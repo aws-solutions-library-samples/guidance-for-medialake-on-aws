@@ -1,0 +1,35 @@
+# Standalone resource: Transcript News Segment Metadata (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The prompt the `transcript-news-segment-metadata-pipeline` binds, by SLUG.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: transcript-news-segment-metadata
+  name: Transcript News Segment Metadata
+  kind: prompt
+  description: >-
+    Text-model prompt logging a diarized news transcript as stories, interviews and
+    speaker turns, into the same lane fields as the Pegasus method, with every boundary
+    on a transcript cue.
+  category: content-analysis
+  tags: [transcript, segmentation, timecode, news, prompt, metadata, interviews, speakers]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/transcript-news-segment-metadata/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies:
+    # Publish resolves each definition's block to build its fields, and fails closed if
+    # one is missing — so the three lane schemas must be imported (and published) first.
+    - type: references
+      target: story-segment-schema
+    - type: references
+      target: interview-segment-schema
+    - type: references
+      target: news-speaker-segment-schema

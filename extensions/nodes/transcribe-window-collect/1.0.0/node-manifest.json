@@ -1,0 +1,143 @@
+{
+  "node_id": "transcribe-window-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Transcribe Windows (Collect)",
+  "description": "Gathers every window's finished transcription after a map-items fan-out of transcribe-window-submit: reads each chunk's job id off the map manifest, fetches the completed job from the Models\u2026",
+  "icon": "text-select",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "map_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Map result",
+        "description": "map-items' output (reduce strategy 'manifest'): manifest_uri, map_run_id, chunk_count, empty. Every chunk output must carry the job_id transcribe-window-submit wrote and the folded completion callback."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Window transcript",
+        "description": "asr_output (segments in asset time, language, languageConfidence) for transcribe-speech's inline path, plus segments, segment_count, window_count, per-window job ids, region_count, languages_detected and the LOWEST language confidence across windows.",
+        "output_schema": [
+          {
+            "path": "asr_output",
+            "type": "object",
+            "description": "Merged block shaped like a Models job's result.output."
+          },
+          {
+            "path": "asr_output.segments",
+            "type": "array",
+            "description": "All windows' cues, asset time, in order."
+          },
+          {
+            "path": "asr_output.quality",
+            "type": "object",
+            "description": "The windows' quality blocks combined: scores weighted by speech seconds, the worst loop signal, and summed counts (wordTimingsEstimatedSegments, wordProbabilitiesUnavailableSegments). Null when no window reported quality."
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "Total cues."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Windows collected."
+          },
+          {
+            "path": "region_count",
+            "type": "number",
+            "description": "Speech regions decoded across all windows."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "First window's detected language."
+          },
+          {
+            "path": "language_confidence",
+            "type": "number",
+            "description": "The LOWEST confidence across windows."
+          },
+          {
+            "path": "asr_output.language",
+            "type": "string",
+            "description": "First window's detected language."
+          },
+          {
+            "path": "asr_output.languageConfidence",
+            "type": "number",
+            "description": "The LOWEST confidence across windows."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Same cues as asr_output.segments, for consumers that read the flat key."
+          },
+          {
+            "path": "failed_windows",
+            "type": "number",
+            "description": "Windows dropped under failOnMissingWindow=false (0 otherwise)."
+          },
+          {
+            "path": "windows",
+            "type": "array",
+            "description": "Per-window {index, start, end, content_seconds, job_id, segment_count}."
+          },
+          {
+            "path": "model",
+            "type": "string",
+            "description": "The model every window used, or null if they disagreed."
+          },
+          {
+            "path": "languages_detected",
+            "type": "array",
+            "description": "Distinct languages across windows, sorted."
+          },
+          {
+            "path": "content_seconds",
+            "type": "number",
+            "description": "Speech seconds decoded across all windows."
+          },
+          {
+            "path": "manifest_uri",
+            "type": "string",
+            "description": "The map manifest this was collected from (absent on an empty Map)."
+          },
+          {
+            "path": "empty",
+            "type": "boolean",
+            "description": "True only when the Map had no items (no speech); absent otherwise."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "failOnMissingWindow",
+      "type": "boolean",
+      "label": "Fail if a window has no result",
+      "default": true,
+      "description": "When true (default) a chunk whose job did not succeed \u2014 or whose output document cannot be read \u2014 fails the node. When false that window is dropped and counted in failed_windows, leaving a hole in the transcript that downstream stages will not notice; only set it if the Map's own failure policy already tolerates losses."
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "preset_id": "news-interview",
+  "name": "News Interviews (People, Topics, Organisations, Places)",
+  "description": "Collects the shared entities an interview register refers to, from an Analyze Text step running the transcript-partition prompt, whose segments[] covers the whole programme. Five kinds: a person per distinct speaker, a person per individual merely named, a topic per IPTC category, an organization per stated affiliation, a location per spoken place. person and location are seeded system types; the rest resolve against shipped templates. Run it BEFORE map-items and pass its lookup to the per-interview step.\n\nA person carries a WITHIN-ASSET voice handle as its external id, {assetId}:{speaker_id}. That handle unifies one speaker named variably inside a programme ('Kaylee Lyons' then 'Kaylee' are one voice), which a name match alone cannot see. It never matches across assets, so CROSS-ASSET convergence falls back to name and aliases, keeping the verbatim reading as an alias so a re-spelling still matches. The two person specs overlap by construction (a presenter is named aloud in their own programme); the mention spec declares excludeMatching against participants, spanning the whole segment list, so the speaker always wins.\n\nNo asset -> PARTICIPANT edge is written here: participation is interview-level (interview -> person via hasParticipant, written by the materialize step, which carries speakerId and nameSource as edge metadata), so the asset reaches speakers through containsInterview -> hasParticipant. Mentioned people and places are different: an asset -> mentions edge IS written here (assetEdge on the mentionedPersona and location specs), because a mention can occur in a non-interview segment with no interview root to anchor it, leaving those entities orphaned and unsearchable. The pre-pass sees every segment, so it is the only step that can link them once per distinct entity. affiliatedWith links each speaker to the organisation they state, in the pre-pass rather than per-interview because an affiliation is a fact about the PERSON and a fan-out would race.",
+  "icon": "users-round",
+  "tags": [
+    "interview",
+    "person",
+    "topic",
+    "organization",
+    "location",
+    "mentions",
+    "iptc",
+    "news",
+    "knowledge-graph"
+  ],
+  "version": "1.0.0",
+  "node_version_range": "^1.0.0",
+  "partial": true,
+  "configuration": {
+    "sourcePath": "analysis",
+    "listPath": "segments",
+    "pageSize": 50,
+    "failOnEmpty": true,
+    "collect": [
+      {
+        "key": "persona",
+        "entityTypeId": "person",
+        "itemsPath": "participants",
+        "namePath": "name",
+        "aliasPaths": [
+          "name_as_spoken",
+          "name_on_screen"
+        ],
+        "externalIdKey": "medialake:voice",
+        "externalIdTemplate": "{assetId}:{speaker_id}",
+        "metadataPaths": {
+          "sortName": "name"
+        },
+        "unverifiedWhenPath": "name_spelling_corrected",
+        "unverifiedMetadata": {
+          "description": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+        },
+        "entityEdges": [
+          {
+            "relationshipType": "affiliated-with",
+            "targetKey": "organization",
+            "targetNamePath": "affiliation",
+            "metadata": {
+              "evidenceModality": "text"
+            },
+            "metadataPaths": {
+              "role": "role"
+            }
+          }
+        ]
+      },
+      {
+        "key": "mentionedPersona",
+        "entityTypeId": "person",
+        "itemsPath": "mentioned_people",
+        "namePath": "name",
+        "aliasPaths": [
+          "name_as_spoken"
+        ],
+        "metadataPaths": {
+          "sortName": "name"
+        },
+        "excludeMatching": {
+          "itemsPath": "participants",
+          "namePath": "name"
+        },
+        "unverifiedWhenPath": "name_spelling_corrected",
+        "unverifiedMetadata": {
+          "description": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+        },
+        "assetEdge": {
+          "relationshipType": "mentions"
+        }
+      },
+      {
+        "key": "topic",
+        "entityTypeId": "topic",
+        "itemsPath": "topics",
+        "namePath": "category",
+        "metadataPaths": {
+          "description": "description"
+        }
+      },
+      {
+        "key": "organization",
+        "entityTypeId": "organization",
+        "itemsPath": "participants",
+        "namePath": "affiliation"
+      },
+      {
+        "key": "location",
+        "entityTypeId": "location",
+        "itemsPath": "locations",
+        "namePath": "name",
+        "assetEdge": {
+          "relationshipType": "mentions"
+        }
+      }
+    ]
+  }
+}

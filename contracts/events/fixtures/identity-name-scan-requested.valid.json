@@ -1,0 +1,10 @@
+{
+  "detail-type": "IdentityNameScanRequested",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "entity_type_id": "person",
+    "requested_by": "user-1",
+    "requested_at": "2026-11-25T12:00:00+00:00"
+  }
+}

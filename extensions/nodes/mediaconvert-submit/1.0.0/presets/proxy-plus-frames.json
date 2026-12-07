@@ -1,0 +1,40 @@
+{
+  "preset_id": "proxy-plus-frames",
+  "description": "Retired. Proxy and frame grabs in ONE MediaConvert job: an H.264 QVBR viewing proxy capped at 1080p / 8000 kbps plus a JPEG frame sequence at 1 fps (320 px). This was the Default Video Pipeline's shape through 1.4.x; from 1.5.x the pipeline runs two jobs so the proxy can be padded to the audio duration (input.pad_video) — MediaConvert cannot pad a job that also emits frame captures. Use proxy-1080p-padded and frames-1fps-with-carrier instead. Kept so pipelines carrying it as provenance still resolve.",
+  "deprecated": true,
+  "partial": false,
+  "version": "1.0.0",
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "name": "Proxy + Frames (Default Parity) — retired",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "proxy",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 7,
+        "max_height": 1080,
+        "max_bitrate_kbps": 8000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      },
+      {
+        "kind": "frame_sequence",
+        "name": "frames",
+        "format": "JPEG",
+        "interval_seconds": 1,
+        "width": 320,
+        "name_modifier": "frame_"
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "node_id": "appearance-identify",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Bind Identities To Lane Rows",
+  "description": "Puts the resolved personId onto lane rows, producing the artifact the lane is actually written from.",
+  "icon": "user-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "deterministic": true,
+  "connections": {
+    "inputs": [
+      {
+        "name": "appearances",
+        "kinds": [
+          "any"
+        ],
+        "label": "Appearance Rows",
+        "description": "face-name's appearance artifact \u2014 lane-ready segment rows keyed by clusterId, with no personId yet."
+      },
+      {
+        "name": "overlays",
+        "kinds": [
+          "any"
+        ],
+        "label": "Identity Overlays",
+        "description": "Where the cluster-to-person bindings come from. Either a map manifest (the fan-out case, via mapManifestUri or the upstream manifest_uri), a single overlay artifact from the upstream output, or an explicit overlayArtifacts list. An EMPTY set is legitimate and not an error: an asset whose faces all appeared once resolves nobody, and the right outcome is the lane written with no personId rather than a failed run.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "segments",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "segment_rows",
+        "label": "Lane Rows",
+        "description": "The joined artifact reference, for update-asset-metadata's itemsSourceUri with grain=segments and namespace appearances.people. Also reports row_count, identified_count and unidentified_count, which is the honest measure of how much of an asset's screen time is attributed."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "appearancesArtifact",
+      "type": "json",
+      "label": "Appearance Rows",
+      "description": "Explicit reference to face-name's appearance artifact. Normally wired rather than set.",
+      "face": true
+    },
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Map Manifest",
+      "description": "The map-items manifest whose per-chunk outputs carry the identity overlays. Required in the fanned-out (unattended) pipeline, because map-items keeps per-chunk outputs OUT of its own output \u2014 its concat reduce reads keys the resolvers do not emit, so the manifest is the only route to them.",
+      "face": true
+    },
+    {
+      "name": "identityOverlay",
+      "type": "json",
+      "label": "Identity Overlay",
+      "description": "A single overlay artifact, for the un-fanned-out case \u2014 which is what the review-gated pipeline produces.",
+      "face": false
+    },
+    {
+      "name": "overlayArtifacts",
+      "type": "array",
+      "label": "Identity Overlays",
+      "description": "An explicit list of overlay artifacts, for a graph that names them. Order does NOT decide precedence \u2014 provenance rank does.",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "Explicit asset id. Normally carried by the upstream output.",
+      "face": false
+    },
+    {
+      "name": "joinKey",
+      "type": "select",
+      "label": "Join Key",
+      "description": "The payload field holding the run-local grouping key: 'clusterId' for appearances.people (the default), 'speaker' for audio.speaker-turns.",
+      "default": "clusterId",
+      "face": true,
+      "options": [
+        {
+          "value": "clusterId",
+          "label": "clusterId"
+        },
+        {
+          "value": "speaker",
+          "label": "speaker"
+        }
+      ]
+    },
+    {
+      "name": "segmentsNamespace",
+      "type": "select",
+      "label": "Lane",
+      "description": "The lane these rows belong to, reported on the output so the downstream write does not have to repeat a string this node already knows. Default appearances.people.",
+      "default": "appearances.people",
+      "face": true,
+      "options": [
+        {
+          "value": "appearances.people",
+          "label": "appearances.people"
+        },
+        {
+          "value": "audio.speaker-turns",
+          "label": "audio.speaker-turns"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "appearances",
+    "faces",
+    "identity",
+    "person",
+    "persona-identity",
+    "segments",
+    "speaker",
+    "voice"
+  ]
+}

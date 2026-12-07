@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/node-run-started.schema.json",
+  "title": "NodeRunStarted",
+  "description": "Emitted by the node middleware when a middleware-wrapped node invocation begins. Lineage grain: one NodeRun vertex per middleware-wrapped invocation (there is no StepRun). Consumers: Entity Service graph projector, Activity. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "NodeRunStarted" },
+    "source": { "const": "media-lake.pipelines" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "node_run_id",
+        "node_instance_id",
+        "pipeline_run_id",
+        "node_id",
+        "node_version",
+        "pipeline",
+        "started_at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "node_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "Identity of this NodeRun. Join invariant: any scope-owner event caused by this run carries created_by_run_id == this node_run_id, and any representation registered by this run carries produced_by.nodeRunId == this node_run_id."
+        },
+        "node_instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The node instance (step) in the pipeline graph this run executes."
+        },
+        "pipeline_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "The PipelineRun (one Step Functions execution) this NodeRun belongs to."
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The node extension identifier (e.g. transcode-video)."
+        },
+        "node_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Resolved node version executing this run."
+        },
+        "pipeline": {
+          "$ref": "common.defs.schema.json#/$defs/pipelineIdentity"
+        },
+        "iteration_key": {
+          "type": "string",
+          "description": "Present when the node runs inside a Map/iterator; distinguishes sibling NodeRuns of the same node instance."
+        },
+        "parent_node_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "The enclosing NodeRun when this run was spawned by another node (e.g. sub-pipeline / fan-out)."
+        },
+        "execution_mode": {
+          "type": "string",
+          "enum": ["production", "dry_run", "test"],
+          "description": "Execution mode context. Dry-run/test force candidate metadata writes server-side."
+        },
+        "step_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Step Functions state name this run executes ($$.State.Name). The execution step projection is keyed by (execution, step_name, attempt); without it a consumer cannot locate the step row this run belongs to."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Redrive epoch (0 on a first run, $$.Execution.RedriveCount). This is the attempt discriminator step rows are keyed by — NOT the in-state retry counter, which travels as retry_count."
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "In-state Step Functions retry counter ($$.State.RetryCount), 0 on the first try."
+        },
+        "log_group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CloudWatch log group this invocation writes to. Reported so a per-step log query can target the group directly instead of reverse-engineering it from the pipeline deploy manifest (which only covers Lambda-backed nodes)."
+        },
+        "log_stream": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CloudWatch log stream for THIS invocation, so a reader can target the exact stream rather than scanning the whole group."
+        },
+        "lambda_request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lambda request id of this invocation; correlates with the runtime REPORT line."
+        },
+        "started_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      }
+    }
+  }
+}

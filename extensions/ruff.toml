@@ -1,0 +1,43 @@
+# Ruff settings for `extensions/` — pipeline nodes, connectors and templates.
+#
+# Why this file exists: nothing above `extensions/` carries a `[tool.ruff]`
+# table, so ruff fell back to its OWN defaults here — most visibly
+# `line-length = 88` against the 100 that `infra/` and `backend/` both set.
+# The result was a formatter that disagreed with the repo depending on which
+# directory you happened to be in: a node reformatted locally came out wrapped
+# at 88, and the next person to run the repo's own tooling over it rewrapped
+# the same lines to 100. This file makes the answer the same everywhere.
+#
+# Scope, stated plainly: `extensions/` is NOT gated. The pre-commit ruff hooks
+# and the CI `lint` job both scope to `^(infra|backend|layers/shared-utilities)/`,
+# and this file does not change that. It aligns the settings ruff uses when it
+# IS run here — by hand, by an editor, or by an agent. Gating `extensions/`
+# is a separate decision with a real backlog behind it: with the settings below,
+# `ruff check` reports 358 findings and `ruff format --check` would rewrite 224
+# of the 514 Python files, across node versions owned by several people.
+#
+# `target-version`, `line-length` and `[format]` are checked against
+# `infra/pyproject.toml` and `backend/pyproject.toml` by
+# `scripts/pre-commit/check-ruff-settings-parity.py`. Change them together.
+
+target-version = "py313"
+line-length = 100
+
+[lint]
+# Same rule set as `infra/` and `backend/` so a manual run here answers the same
+# question it would one directory over. `ignore` mirrors backend's, including
+# UP042: StrEnum changes str(member)/f-string output, which is load-bearing
+# wherever these values are serialized into events.
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501", "B008", "UP042"]
+
+[lint.per-file-ignores]
+# Node/connector tests carry fixture and mock signatures, exactly like the other
+# projects' tests.
+"*/tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"

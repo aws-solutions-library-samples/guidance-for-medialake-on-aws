@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-reclassified.schema.json",
+  "title": "AssetReclassified",
+  "description": "An asset's exclusive-axis value changed after ingest. The consumer rebuilds the COMPOSITION, not just the search document. Because that consumer is asynchronous and EventBridge is at-least-once and unordered, `classification_revision` is REQUIRED: without it a duplicate or reversed video->audio/audio->video pair leaves the composition permanently inconsistent with the classification, and the only symptom is missing search results. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AssetReclassified"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "before",
+        "after",
+        "classification_revision"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "type": "string",
+          "description": "Previous exclusive-axis value."
+        },
+        "after": {
+          "type": "string",
+          "description": "New exclusive-axis value."
+        },
+        "classification_revision": {
+          "$ref": "common.defs.schema.json#/$defs/revision",
+          "description": "Monotonic, bumped on every exclusive-axis change. The composition consumer applies COMPARE-AND-SET on this and drops a revision <= composition_revision, which is what makes it idempotent under at-least-once, unordered delivery."
+        },
+        "axis_id": {
+          "type": "string",
+          "description": "Which exclusive axis changed. Defaults to mediaType."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "source_representation_generation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a PROBE-driven reassignment: the produced_by generation the probe observed. A command whose generation is behind current state is dropped and metered as stale, never applied."
+        },
+        "reclassified_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

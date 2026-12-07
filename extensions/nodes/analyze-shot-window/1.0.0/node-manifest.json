@@ -1,0 +1,236 @@
+{
+  "node_id": "analyze-shot-window",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Analyze Shot Window",
+  "description": "Reads one window of consecutive shots with a vision model and returns one document per shot, including whether it opens a new scene. More frames than the prompt declares is refused, not truncated.",
+  "icon": "scan-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "build": {
+    "source_path": "src"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "window",
+        "kinds": [
+          "any"
+        ],
+        "label": "Window",
+        "description": "One window from shot-window-plan, as a map-items chunk of size 1 (resolved via windowPath, default 'items.0'). Each frame already carries its f0..fN slot key, label and s3 uri, and the window carries the transcript heard over its span already rendered in the frame labels' time format."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "shot_documents",
+        "kinds": [
+          "data"
+        ],
+        "shape": "shot_window_documents",
+        "label": "Shot Documents",
+        "description": "shot_documents[] in the order the ids were asked, plus window_index, context_shot_id, required_shot_ids, missing_shot_ids, unexpected_shot_ids, frame_count, usage and prompt_id. missing_shot_ids is a coverage gap for the assembler to record \u2014 never fabricated; unexpected_shot_ids holds ids that were not asked about and cannot be placed.",
+        "required": false
+      },
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Emitted instead of the documents when `async` is set: wire it into a Wait For Async Job node, which resumes the execution on ModelJobCompleted rather than holding a Lambda open. A 40-image window is slow enough that the synchronous path can exhaust the timeout.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the window is missing or frameless, carries more frames than the prompt declares, a frame uri is unfetchable, no prompt is configured, the answer is not parseable, or not one required shot was reported.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "required": true,
+      "face": true,
+      "source": "prompts-service",
+      "default": {
+        "promptId": "shot-window-enrichment-prompt",
+        "alias": "production"
+      },
+      "description": "Point it at shot-window-enrichment-prompt, whose 40 label/image_ref segment pairs are what carry the frames. Every message part comes from the compiled prompt \u2014 a prompt without those pairs sends text only, and the model answers from the labels alone.",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      }
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Vision Model",
+      "required": true,
+      "face": true,
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true,
+      "allow_expression": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-sonnet-5-5"
+      },
+      "description": "Must accept IMAGE input: the Models Service checks the declared modalities before the call and refuses a text-only model by name. Cost is dominated by the images: measured at ~1780 input tokens per 1080p frame across two full runs, so a 22-image window is ~38k input tokens. Name the model as an OBJECT ({kind, providerId, providerModelId}) using the provider model id the Models Service catalog holds \u2014 a string is forwarded verbatim as a model NAME, and a cross-region inference prefix (us.) is not a catalog id.",
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slots",
+      "type": "prompt_slots",
+      "label": "Prompt Slots",
+      "face": false,
+      "default": {
+        "frames": "frames",
+        "labels": "labels",
+        "window_index": "window_index",
+        "required_shot_ids": "required_shot_ids",
+        "context_shot_id": "context_shot_id",
+        "transcript": "transcript"
+      },
+      "description": "Maps each PROMPT slot name to the value this node puts there. The node computes all of them \u2014 frames, labels, window_index, required_shot_ids, context_shot_id, transcript \u2014 so an author never supplies values, only names. It is required anyway because create_pipeline validates that a node supplies every slot its prompt declares required-with-no-default, and it reads the KEYS of this map; a node that filled its slots silently is refused with PIPE_020 on each one. It also stops the prompt's slot names being hardcoded in the handler: a prompt variant calling the frame map 'images' is {\"images\": \"frames\"} here rather than a new node version. `transcript` is the one slot whose value may legitimately be empty \u2014 a silent span, or no transcript wired upstream \u2014 and the prompt's segment for it is conditional, so an empty value renders nothing."
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "face": true,
+      "integer": true,
+      "min": 0,
+      "max": 1000000,
+      "default": 8000,
+      "description": "One document per shot at 16 shots measured ~1.7k output tokens; the provider's own default truncates that mid-object, which arrives as an unparseable answer rather than a short one. 0 lets the provider decide."
+    },
+    {
+      "name": "windowPath",
+      "type": "text",
+      "label": "Window Path",
+      "face": false,
+      "default": "items.0",
+      "description": "Dot-path to the window on the input. The default is the shape a map-items chunk of size 1 hands over."
+    },
+    {
+      "name": "pollIntervalSeconds",
+      "type": "number",
+      "label": "Poll Interval",
+      "face": false,
+      "min": 0.5,
+      "max": 60,
+      "default": 3,
+      "description": "Seconds between polls of the queued job. Each poll is a fast status read, so the cadence trades a little latency against call volume."
+    },
+    {
+      "name": "maxWaitSeconds",
+      "type": "number",
+      "label": "Max Wait",
+      "face": false,
+      "integer": true,
+      "min": 5,
+      "max": 270,
+      "default": 240,
+      "description": "Wall-clock bound on waiting for the queued job, in seconds. Kept below BOTH the Lambda's 300s and the middleware's SIGALRM guard (~30s before it) so an overrun surfaces as this node's own retryable timeout rather than the generic guard error. The slowest window measured end to end was 60.4s."
+    },
+    {
+      "name": "async",
+      "type": "boolean",
+      "label": "Asynchronous",
+      "face": false,
+      "default": false,
+      "description": "Hand the queued job to a downstream wait-for-async-job node instead of waiting here. Off by default and only usable OUTSIDE a Map: a Map chunk admits exactly one processor, so no wait node can follow this one inside a fan-out. The call itself is always queued either way \u2014 the Models Service's synchronous route sits behind API Gateway's hard 29s ceiling, which a multi-image window exceeds."
+    }
+  ],
+  "tags": [
+    "shot",
+    "scene",
+    "boundary",
+    "window",
+    "vision",
+    "multi-image",
+    "episodic"
+  ]
+}

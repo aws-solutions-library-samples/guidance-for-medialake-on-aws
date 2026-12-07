@@ -1,0 +1,48 @@
+{
+  "namespace": "editorial.segments",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Programme segments",
+  "description": "The parts of a programme that are not interviews (headlines, market recaps, summaries, breaks, promos, clips), one marker each, with the people, organisations and places they name.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-eeab747f-f185-4470-a38d-b2f2ba514219",
+      "name": "storyType",
+      "tightenings": {
+        "enum": [
+          "headlines",
+          "market_recap",
+          "summary",
+          "break",
+          "promo",
+          "clip",
+          "other"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-52246231-42ba-4b6a-97d6-312553ef1148",
+      "name": "people"
+    },
+    {
+      "fieldId": "fld-6dc4b3b2-bae7-469c-8278-d3a0eab88482",
+      "name": "organizations"
+    },
+    {
+      "fieldId": "fld-8767ad5a-5f06-43ed-8508-5750b30d71ff",
+      "name": "locationsMentioned"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

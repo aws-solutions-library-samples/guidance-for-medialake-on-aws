@@ -1,0 +1,47 @@
+# Transcribe Audio
+
+`transcribe-audio` · latest **1.0.0** · runs as `lambda`
+
+> Turns speech into a timed transcript and emits it as node outputs — the full text, OpenTimelineIO-timed cues ready for a timeline write, and an asset-whole summary block.
+
+Turns speech into a timed transcript and emits it as node outputs — the full text, OpenTimelineIO-timed cues ready for a timeline write, and an asset-whole summary block. This node writes NOTHING itself: every metadata mutation in a pipeline is visible in the DAG as an Update Asset Metadata step, so pair it with one at grain=segments (publishing output.segments as a new version of a timeline namespace such as audio.transcript) and one at grain=asset (recording output.transcript_summary in the governed sch-system-asset-transcript namespace). Reads the audio from a fetchable URL (pair it with a Presign URL node upstream) and hands it to a speech-to-text model through the Models Service, so the provider key never lives in the pipeline and swapping models is a dropdown change. The result is normalized to OpenTimelineIO time ranges, the same timebase the shot and marker lanes use, so a transcript cue lines up with everything else on the asset; cue ends are clamped to the asset's probed duration because the segment plane validates a batch all-or-nothing and models routinely overshoot the media by a few hundredths of a second. Works on an audio asset's proxy and equally on a video proxy whose container carries the audio track. Note that cue granularity belongs to the model: Whisper-family models report roughly one cue per decode window, so a continuous minute of narration can arrive as a handful of long cues rather than per-sentence ones. For a source whose duration was never probed, transcriptDurationSeconds reports the transcript's own extent — the end of the last cue — rather than 0. That is a lower bound on the media rather than the media's duration, because trailing silence is invisible to a transcript; 0 means only that nothing was observed. A missing clamp bound is always logged, so an unprobed asset, the one case where no cue is bounded, still produces a signal.
+
+## Inputs
+
+| Handle | Types | Description |
+|---|---|---|
+| `audio` |  | Output of the upstream node, normally a Presign URL node. Supplies the audio URL when 'audioUrl' is not configured (inputs.data.url), and the asset id when 'assetId' is not configured (inputs.data.asset_id, then inputs.data.detail.asset_id). |
+
+## Outputs
+
+| Handle | Types | Description |
+|---|---|---|
+| `transcript` |  | Carries output.text (the full transcript), output.language (detected or requested), output.segments (write-ready items — each {timeRange, payload} with OTIO start_time/duration in the range and label / speaker / confidence / language / translated in the payload — hand the list to an Update Asset Metadata step at grain=segments via itemsSourcePath), output.segment_count, output.character_count, output.asset_id, output.model_id, output.duration_seconds, output.clamped_count, output.dropped_count, output.skipped and output.status ('completed' \| 'empty'). Every one of those keys is present on EVERY outcome, including an empty transcript, so a downstream step never has to know which branch produced its input. output.transcript_summary is the asset-whole report pre-shaped in the field names of the governed sch-system-asset-transcript namespace, ready to hand to an Update Asset Metadata step at grain=asset via sourcePath — reference the block, not eight separate placeholders, because an unresolved placeholder is substituted as literal '{{...}}' text that a governed namespace will either store verbatim or reject with a 422. (The summary deliberately omits transcriptLayer: a pure producer cannot know which lane the pipeline's segment-writer step targets, so supply it statically on that step's metadata.) Downstream steps reference {{nodes.<alias>.output.text}} or iterate output.segments. |
+| `failure` |  | Emitted when no audio URL can be resolved, the model rejects the audio, the provider is unavailable, or the transcript is empty while 'failOnEmpty' is on. This node performs no writes, so there are no write failures here — a rejected segment batch or summary write fails the downstream Update Asset Metadata step instead, where the target namespace is configured. |
+
+## Parameters
+
+Mode: **config** — you set it in the settings form; **wired** — it arrives from an upstream node via a `{{…}}` reference and has no form control; **either** — both.
+
+| Name | Label | Type | Mode | Default | Help | Description |
+|---|---|---|---|---|---|---|
+| `model` | Model | `select` | config | `fal/fal-ai/wizper` |  | Which speech-to-text model transcribes the audio. Resolved through the Models Service, so the provider credential stays in the Integration Service and cost is tracked per tenant. Whisper v3 is the default: it is the most accurate of these on proper nouns and names, at the cost of coarse cue boundaries. The Scribe models return word-level timings and speaker labels, which give tighter cues on multi-speaker material but transcribe names less reliably. Any model listed here must be present in the synced catalog with the transcribe capability. |
+| `modelOverride` | Model (override) | `text` | config | `` |  | Use a model that is not in the list above: either a model alias id, or a direct 'providerId/providerModelId' reference. Takes precedence over 'Model' when set. Prefer an alias so the concrete model can be re-pointed centrally without editing every pipeline. |
+| `audioUrl` | Audio URL | `text` | config | `` |  | Fetchable HTTPS URL the model reads the audio from. Leave blank to take the upstream node's 'url' output, which is what a Presign URL node emits. Audio is passed by URL rather than uploaded because a request body is capped at a few minutes of audio, and a URL puts no ceiling on asset length. The URL only has to outlive the transcription, so keep the upstream expiry short. |
+| `assetId` | Asset ID | `text` | config | `` |  | The asset the audio belongs to. Optional for this node (it writes nothing); used to read the asset's probed duration for the cue-end clamp and carried on the outputs so downstream metadata steps can target it. Falls back to inputs.data.asset_id then inputs.data.detail.asset_id. |
+| `language` | Spoken Language | `select` | config | `` |  | Tell the model which language is being spoken. Auto-detect is right for most material; naming the language helps on short clips, noisy audio, or heavy accents, where detection can pick the wrong one and produce fluent nonsense. This describes the INPUT — use 'Translate To English' to change the output language. |
+| `translate` | Translate To English | `boolean` | config | `false` |  | Return English text instead of a verbatim transcript of the spoken language. The timings still describe the original audio. Write a translation to its own layer rather than over 'speech.transcript', so the verbatim transcript is not lost. |
+| `diarize` | Label Speakers (Diarization) | `boolean` | config | `false` |  | Ask the model to label WHO is speaking, putting a provider-scoped `speaker` tag (`speaker_0`) on every cue. This is what makes voice identity binding possible (PersonaIdentity, Phase 4b) — `speaker-identify` groups turns by that tag. REQUESTABLE, NOT GUARANTEED: support is per-endpoint, and a model that does not diarize returns a perfectly good transcript with every speaker empty rather than an error. Read `output.diarized` to see whether it actually happened; `diarization_requested` without `diarized` means the configured model cannot label speakers, which is otherwise indistinguishable from an asset where nobody spoke. |
+| `maxSpeakers` | Expected Speakers (hint) | `text` | config | `` |  | Optional hint for how many distinct speakers to expect (1-32). A HINT, never a constraint: voice binding resolves recurring speakers within one asset and must not be told the answer in advance, so an interview that turns out to have three voices is not forced into two. Ignored unless 'Label Speakers' is on, and a value outside 1-32 is dropped rather than failing the transcription — losing a good transcript over a bad hint is the worse trade. |
+| `durationSeconds` | Media Duration (seconds) | `text` | config | `` |  | Upper bound used to clamp cue ends. Models routinely report a final cue that ends a few hundredths of a second past the media, and the segment write is validated all-or-nothing, so one overshooting cue would discard the whole transcript. Leave blank and the node reads the asset's own probed duration, which is the value the write path validates against; set it (literal or an upstream reference) only to override that. |
+| `failOnEmpty` | Fail On Empty Transcript | `boolean` | config | `false` |  | Treat 'no speech found' as a failure. Off by default because silence is a legitimate answer — a music bed or room tone should not break a run that also does other work. Turn it on in a transcription-only pipeline where an empty result means something went wrong upstream. |
+
+## Versions
+
+| Version | Released | Change | Notes |
+|---|---|---|---|
+| `1.0.0` | 2026-11-30 | feature | Initial release. Turns speech into a timed transcript and emits it as node outputs — the full |
+
+---
+
+*Generated from the node's manifests and release records by `scripts/gen-node-reference.py`. Do not edit by hand — edit the source and regenerate (`make gen-docs`).*

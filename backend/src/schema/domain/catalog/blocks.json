@@ -1,0 +1,768 @@
+{
+  "core_block_namespaces": [
+    "descriptive.base",
+    "technical.general",
+    "provenance.probe"
+  ],
+  "blocks": [
+    {
+      "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+      "namespace": "descriptive.base",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-e3e70682-c209-4cac-a29f-6fbed82c07cd",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-eb1167b3-67a9-4378-bc65-c1e582e2e662"
+      ]
+    },
+    {
+      "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+      "namespace": "technical.general",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-f7c1bd87-4da5-4709-9471-3d60c8a70639",
+        "fld-e443df78-9558-467f-9ba9-1faf7a024204",
+        "fld-23a7711a-8133-4876-b7eb-dcd9e87a1613"
+      ]
+    },
+    {
+      "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+      "namespace": "provenance.probe",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-38c1962e-9148-424f-aac1-c14f30e9c5cc",
+        "fld-247a8333-f7b0-47d2-8da8-056c3d15eef7",
+        "fld-1759edc3-72ae-4244-8b01-63c1cd9d2b7d",
+        "fld-e005b860-51ef-4922-be43-c49e149818d1",
+        "fld-7d41e602-eece-428b-bf7b-118e820865d6",
+        "fld-4a84eb03-8d1f-49b7-8d2b-9deb1beb3711"
+      ],
+      "extension_slot": null,
+      "instance_versioned": false
+    },
+    {
+      "block_id": "blk-1775336d-71ea-4d05-89a3-e80e966e1277",
+      "namespace": "technical.audio",
+      "major": 3,
+      "plane": "asset",
+      "field_ids": [
+        "fld-1846d424-c17c-4279-a3c6-612f48268673",
+        "fld-fcbd04c3-4021-4ef7-8ca5-a5a19e4d6e3c",
+        "fld-b4862b21-fb97-4435-8856-1712e8e5216a",
+        "fld-85776e9a-dd84-439e-b154-5a137a1d5006",
+        "fld-eb2083e6-ce16-4dba-8ff1-8e0242af9fc3",
+        "fld-17e0aa3c-0398-4ca8-aa7e-9d498c778ea6"
+      ]
+    },
+    {
+      "block_id": "blk-5129fb7c-6288-41a5-8c45-782198a6416d",
+      "namespace": "technical.video",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-1846d424-c17c-4279-a3c6-612f48268673",
+        "fld-fcbd04c3-4021-4ef7-8ca5-a5a19e4d6e3c",
+        "fld-b4862b21-fb97-4435-8856-1712e8e5216a",
+        "fld-259f4329-e6f4-490b-9a16-4106cf6a659e",
+        "fld-12e0c8b2-bad6-40fb-9948-8dec4f65d4d9",
+        "fld-5487ce1e-af19-422a-99b8-a714e61a441c",
+        "fld-5a921187-19c7-4df4-8f4f-f31e78de5857",
+        "fld-a3f2c9bf-9c63-46b9-90f2-44556f25e2a2",
+        "fld-8d723104-f773-43c1-b458-a748e9bb17bc"
+      ]
+    },
+    {
+      "block_id": "blk-29d4f6a8-1b3c-4e5d-8f7a-6c0e2b4d8f1a",
+      "namespace": "subtitle.summary",
+      "major": 2,
+      "plane": "asset",
+      "field_ids": [
+        "fld-60bad4d9-da40-45f4-93cd-8884a6d90364",
+        "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9",
+        "fld-6a2f9c41-8d3e-4b57-a1c0-2e7f5d9b3c18",
+        "fld-b7e1d2a3-5f64-4c89-9e0b-1a3c5d7f9e2b",
+        "fld-c3d5e7f9-1a2b-4c6d-8e0f-2b4d6f8a0c1e",
+        "fld-d4e6f8a0-2b3c-4d7e-9f1a-3c5e7a9b1d2f",
+        "fld-e5f7a9b1-3c4d-4e8f-a02b-4d6f8b0c2e3a",
+        "fld-f6a8b0c2-4d5e-4f9a-b13c-5e7a9c1d3f4b",
+        "fld-07b9c1d3-5e6f-4a0b-c24d-6f8b0d2e4a5c",
+        "fld-18c0d2e4-6f7a-4b1c-d35e-7a9c1e3f5b6d"
+      ]
+    },
+    {
+      "block_id": "blk-e43807dd-a265-4f53-97eb-07d02dceb7dd",
+      "namespace": "segmentation.objects",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-ea4c24f4-f28e-451d-8280-2edc62c01024",
+        "fld-61a152ae-dee7-4ed0-8ef9-89f7d68b71b5",
+        "fld-2d389612-30b5-4221-974d-a76083ddcb6e",
+        "fld-1fdec68b-3d82-4dd8-a766-4b02a7957733",
+        "fld-10bced6a-70b5-435f-86f3-bf8494244e00",
+        "fld-08db373a-1aff-4e46-874e-0ffa14c31b46",
+        "fld-247a8333-f7b0-47d2-8da8-056c3d15eef7"
+      ]
+    },
+    {
+      "block_id": "blk-5e7fd636-bc2e-49aa-a5d6-f1cb397cce59",
+      "namespace": "segmentation.concepts",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-ea4c24f4-f28e-451d-8280-2edc62c01024",
+        "fld-61a152ae-dee7-4ed0-8ef9-89f7d68b71b5",
+        "fld-2d389612-30b5-4221-974d-a76083ddcb6e",
+        "fld-1fdec68b-3d82-4dd8-a766-4b02a7957733",
+        "fld-10bced6a-70b5-435f-86f3-bf8494244e00",
+        "fld-08db373a-1aff-4e46-874e-0ffa14c31b46",
+        "fld-247a8333-f7b0-47d2-8da8-056c3d15eef7"
+      ]
+    },
+    {
+      "block_id": "blk-6afe75d7-9876-4afd-8097-d913016390a1",
+      "namespace": "editorial.interviews-committed",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-e207869d-0792-4989-aabd-68271ef1d3c5",
+        "fld-ec5d994a-314a-45b9-ae86-e1777e5fb224"
+      ]
+    },
+    {
+      "block_id": "blk-0f39a6d5-947d-437a-98b3-885383aa3b08",
+      "namespace": "technical.model",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-60bad4d9-da40-45f4-93cd-8884a6d90364",
+        "fld-eadd0393-23d2-4544-9a6a-adf56ce19716",
+        "fld-86409a0e-d5d0-4dfc-936f-3e9d09884df2",
+        "fld-98b2c33f-e974-4a5d-9324-db64d5745877",
+        "fld-4a0257e0-b35d-44a5-96f9-39ded8623734",
+        "fld-302011c0-c156-4f81-b38b-816ec05f5866",
+        "fld-1d01cf5f-56ae-466d-b114-ef7e25ab2937",
+        "fld-2d614998-41cb-46da-af9a-e69ee5cf85a8",
+        "fld-d60ef466-2d57-4d1c-a360-88129d2e18b0",
+        "fld-97b2f5fd-c7e8-4114-acf5-2cf164509a25",
+        "fld-9a95859e-95dd-40f3-ac89-dc638a20ed6f"
+      ]
+    },
+    {
+      "block_id": "blk-2f120554-4a53-48cc-bdfa-bc08935ddd72",
+      "namespace": "technical.image",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-259f4329-e6f4-490b-9a16-4106cf6a659e",
+        "fld-12e0c8b2-bad6-40fb-9948-8dec4f65d4d9",
+        "fld-b5d32b16-6619-4cb1-9710-37d1b83e90ec",
+        "fld-a0116be5-ab0c-4681-88f8-e3d0d3290a4c",
+        "fld-d3fbf47a-7e5b-4e7f-9ca5-499d004ae545",
+        "fld-baf3897a-3e70-416a-9548-5822de1b372a",
+        "fld-101fbccc-ded7-43e8-b421-eaeb534097ca"
+      ]
+    },
+    {
+      "block_id": "blk-ad5e2e0e-5c5f-491a-8e6a-f59d25673705",
+      "namespace": "audio.transcript",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
+        "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9",
+        "fld-a366d87a-64c8-4add-8cfa-3cfc95a13804"
+      ],
+      "granularity_policy": {
+        "enabled": true,
+        "target_duration_ms": 20000,
+        "minimum_duration_ms": 5000,
+        "maximum_duration_ms": 45000,
+        "boundary_strategy": "source_aligned",
+        "boundary_snap_tolerance_ms": 1500,
+        "inclusion_threshold": 0.2,
+        "text_fields": [
+          "label",
+          "notes"
+        ],
+        "correlation_fields": [
+          "speaker",
+          "language",
+          "translated"
+        ],
+        "aggregate_fields": {
+          "confidence": "mean"
+        },
+        "member_fields": [
+          "timerange"
+        ],
+        "phrase_padding_ms": 5000
+      }
+    },
+    {
+      "block_id": "blk-fb82bfa2-b64c-4db6-aa4f-42f5bf636e15",
+      "namespace": "audio.speaker-turns",
+      "major": 3,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
+        "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
+        "fld-87204a7b-f505-43ae-bbbc-45fb342223a3",
+        "fld-4ba13777-1494-4f84-a2c9-ea6a2f94a211",
+        "fld-a8ed6177-dd11-4f1a-a2fd-ca392e35c0a9",
+        "fld-da80ee10-ac12-4498-80e5-c7e5f212c3c8",
+        "fld-cee343c9-b169-40e2-be10-c9eb47041ce9"
+      ],
+      "granularity_policy": {
+        "enabled": true,
+        "target_duration_ms": 30000,
+        "minimum_duration_ms": 5000,
+        "maximum_duration_ms": 60000,
+        "boundary_strategy": "source_aligned",
+        "boundary_snap_tolerance_ms": 2000,
+        "inclusion_threshold": 0.2,
+        "text_fields": [
+          "notes",
+          "label",
+          "speakerName"
+        ],
+        "correlation_fields": [
+          "personId",
+          "nameSource",
+          "speaker",
+          "sentiment",
+          "globalSpeakerId",
+          "speakerAssignmentId"
+        ],
+        "aggregate_fields": {
+          "confidence": "mean"
+        },
+        "member_fields": [
+          "timerange"
+        ]
+      }
+    },
+    {
+      "block_id": "blk-f58c9300-c65d-4d97-a4ec-724442e3203c",
+      "namespace": "appearances.people",
+      "major": 2,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-87204a7b-f505-43ae-bbbc-45fb342223a3",
+        "fld-4ba13777-1494-4f84-a2c9-ea6a2f94a211",
+        "fld-904118c2-b60e-4453-9125-c25c5d8673ea",
+        "fld-6cc4c362-d76c-4f9a-a0a0-3a25ed416c73",
+        "fld-6b1fb31d-86ee-47e4-8cfa-869712d3c38b"
+      ],
+      "granularity_policy": {
+        "enabled": true,
+        "target_duration_ms": 30000,
+        "boundary_strategy": "source_aligned",
+        "boundary_snap_tolerance_ms": 2000,
+        "text_fields": [
+          "label",
+          "notes"
+        ],
+        "correlation_fields": [
+          "personId",
+          "nameSource",
+          "globalFaceId",
+          "hourFaceId",
+          "faceAssignmentId"
+        ],
+        "aggregate_fields": {
+          "confidence": "mean"
+        },
+        "member_fields": [
+          "timerange"
+        ]
+      }
+    },
+    {
+      "block_id": "blk-dbb679f8-887a-4ea8-9d24-1ab04b4465c6",
+      "namespace": "video.shots",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-1e8a3c52-13ed-492e-bc46-71b18c31a872",
+        "fld-43bddac0-ea64-49f2-a5cb-c785974aa542",
+        "fld-0740fd7c-c492-43b2-9ebc-c53e6841707e",
+        "fld-76ca88b2-5db7-4238-8c24-62ce10dce3ba",
+        "fld-d6564303-d686-4036-9f18-a910def370c5"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-7c3e1b52-4a8d-4f61-9b2e-5d0c8a17e3f4",
+      "namespace": "text.subtitles",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
+        "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9"
+      ],
+      "granularity_policy": {
+        "enabled": true,
+        "target_duration_ms": 20000,
+        "minimum_duration_ms": 5000,
+        "maximum_duration_ms": 45000,
+        "boundary_strategy": "source_aligned",
+        "boundary_snap_tolerance_ms": 1500,
+        "inclusion_threshold": 0.2,
+        "text_fields": [
+          "label",
+          "notes"
+        ],
+        "correlation_fields": [
+          "speaker",
+          "language",
+          "translated"
+        ],
+        "aggregate_fields": {
+          "confidence": "mean"
+        },
+        "member_fields": [
+          "timerange"
+        ],
+        "phrase_padding_ms": 5000
+      }
+    },
+    {
+      "block_id": "blk-3e10a6e0-fd0b-4e82-9bd3-aef1f858fb07",
+      "namespace": "reframe.crop.9x16",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-5b71e231-f7fe-4536-9d0e-ecde07ef377f",
+      "namespace": "reframe.crop.4x5",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-4e4c0d09-64e9-4db8-8eaf-0571a575fcd7",
+      "namespace": "reframe.crop.3x4",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-96feb373-d9b2-487d-ac91-ef7bf41dd632",
+      "namespace": "reframe.crop.1x1",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-e5a494f6-f966-406f-bde0-f67f2d940807",
+      "namespace": "reframe.crop.2x3",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-827849de-4a92-4443-bb40-0fe05218a9e3",
+      "namespace": "reframe.crop.16x9",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-eceedf20-0d45-472c-b6ea-6daa38e67c87",
+      "namespace": "reframe.crop.1_91x1",
+      "major": 1,
+      "plane": "segment",
+      "field_ids": [
+        "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+        "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+        "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+        "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+        "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+        "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+        "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+        "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42"
+      ],
+      "granularity_policy": {}
+    },
+    {
+      "block_id": "blk-f3e5be0c-fcf3-4400-abe8-1f2f08e32d09",
+      "namespace": "embedded.exif",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-7af03b17-3da1-4b53-a642-ffa23b193ed6",
+        "fld-5f37949e-1ca5-4a7e-8724-3fd2d7a145a7",
+        "fld-c7c6f50a-48e9-4711-8b1a-ef1bcfda26c4",
+        "fld-4cfd3b20-2f7c-4d72-8397-447220ab4294",
+        "fld-e84c4ce5-1a8c-4f6e-836e-d7a66ed830c6",
+        "fld-7aa8e354-ed0c-46b5-bc49-4a836cacf55a"
+      ],
+      "extension_slot": null,
+      "instance_versioned": false,
+      "presentation_group": "technical",
+      "scope": "representation"
+    },
+    {
+      "block_id": "blk-2301eb7c-5161-46ff-aab9-865c01d99e8b",
+      "namespace": "embedded.iptc",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-b6f9ae1b-9d9b-4f9d-887f-72b1333b419b",
+        "fld-be2e0988-192b-48dd-9554-b3d90526d220",
+        "fld-f1be2351-39f8-4d97-a614-e96b57cb0886",
+        "fld-56a63974-ca5e-415d-a499-e925b9768264",
+        "fld-05a5982c-71a5-49ef-a06a-33adb20e0b2e"
+      ],
+      "extension_slot": null,
+      "instance_versioned": false,
+      "presentation_group": "structural",
+      "scope": "representation"
+    },
+    {
+      "block_id": "blk-1a868c0c-868e-4b37-a073-92c37f3775e6",
+      "namespace": "embedded.xmp",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-e19db053-eca8-4257-a681-0353f47e84e9",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-47fe3bd2-3a96-4892-a36b-78a2830c0204",
+        "fld-05a5982c-71a5-49ef-a06a-33adb20e0b2e"
+      ],
+      "extension_slot": null,
+      "instance_versioned": false,
+      "presentation_group": "structural",
+      "scope": "representation"
+    },
+    {
+      "block_id": "blk-556f338c-691b-4de8-94bc-4a401fce3589",
+      "namespace": "embedded.id3",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-e3e70682-c209-4cac-a29f-6fbed82c07cd",
+        "fld-400b0547-73c0-4d52-aa02-19bea3a6e8b7",
+        "fld-114bd87d-a74a-4501-bfcd-28d623722e5a",
+        "fld-c03d5169-b287-4f77-83cc-d7c8e59dea9e"
+      ],
+      "extension_slot": null,
+      "instance_versioned": false,
+      "presentation_group": "technical",
+      "scope": "representation"
+    },
+    {
+      "block_id": "blk-76c2f9bd-9f4d-4afe-a009-a3b3de6feef6",
+      "namespace": "entity.person",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+        "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+        "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+        "fld-cf35d226-4efe-4455-8988-6dbdc267b1c9",
+        "fld-a9ef51c5-d5f6-41bb-b93e-050f069f8e7a",
+        "fld-2d2c4b4d-633d-43b7-aa56-683f0edf2144",
+        "fld-65604bd7-69b5-43b8-8931-5d8f5ebd6755",
+        "fld-0f56cf31-059d-40a9-860e-483435a309f9",
+        "fld-03126e80-b709-4977-a616-9e4c1c744692",
+        "fld-db2352ca-5281-417e-845c-f315afd4ff2d",
+        "fld-720af401-e39b-43aa-affb-ce7e1f35507e"
+      ],
+      "scope": "entity",
+      "display_name": "Person",
+      "description": "System person entity type.",
+      "presentation": {
+        "icon": "user",
+        "color": "blue",
+        "plural_display_name": "People",
+        "title_field": "name",
+        "subtitle_field": "identityKind",
+        "thumbnail_field": "keyArt",
+        "list_columns": [
+          "name",
+          "identityKind",
+          "verificationState",
+          "aliases"
+        ],
+        "facet_order": [
+          "identityKind",
+          "verificationState",
+          "lifecycleState",
+          "role",
+          "name"
+        ]
+      },
+      "key_policy": [
+        "slug",
+        "name"
+      ],
+      "required": [
+        "name",
+        "identityKind"
+      ]
+    },
+    {
+      "block_id": "blk-e43588f3-c93f-4229-ab07-9f668f860bc7",
+      "namespace": "entity.location",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+        "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+        "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+        "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+        "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+        "fld-c0ac5ef2-ffae-42a8-b521-70b1055d7e34",
+        "fld-8c69e4e5-3185-4d4e-840e-fd0622baf673",
+        "fld-ff1e32d7-c892-4642-a198-eb138e3e7d01",
+        "fld-24f3946f-af9e-48c0-b1e0-96e7d2c71791",
+        "fld-518019f0-2a97-4756-b3d1-a5d423effee8",
+        "fld-8a13e335-2c96-4c76-bc62-6e6024b34f8d",
+        "fld-c03b790f-973b-4d07-a695-9add051171c5",
+        "fld-e8aadbaa-8030-481d-b278-0f68801a801f",
+        "fld-d992ea24-4b0c-4849-a85e-d14768622103",
+        "fld-f93fdee1-81fa-49db-9246-b282731a6751",
+        "fld-5dc91581-ed54-4193-bc39-7c09c2fad4cb",
+        "fld-def76e64-dfd5-4eb7-b295-503154984866",
+        "fld-e0682fff-89ce-4929-a113-5f0d8a9a7af6",
+        "fld-720af401-e39b-43aa-affb-ce7e1f35507e"
+      ],
+      "scope": "entity",
+      "display_name": "Location",
+      "description": "System location entity type.",
+      "presentation": {
+        "icon": "map-pin",
+        "color": "green",
+        "plural_display_name": "Locations",
+        "title_field": "name",
+        "subtitle_field": "locationType",
+        "thumbnail_field": "keyArt",
+        "list_columns": [
+          "name",
+          "locationType",
+          "country"
+        ],
+        "facet_order": [
+          "locationType",
+          "countryCode",
+          "country",
+          "region",
+          "name"
+        ]
+      },
+      "key_policy": [
+        "slug",
+        "name"
+      ],
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "block_id": "blk-7a82098d-5461-4cda-a072-59e1e32a2b1b",
+      "namespace": "relationship.part-of",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
+      ],
+      "scope": "relationship",
+      "display_name": "Part Of",
+      "description": "System hierarchy relationship type (the target is the parent).",
+      "relationship": {
+        "source_types": [
+          "location"
+        ],
+        "target_types": [
+          "location"
+        ],
+        "cardinality": "many_to_one",
+        "reverse_label": "hasPart",
+        "hierarchy": true
+      }
+    },
+    {
+      "block_id": "blk-f2052e96-ca67-418a-ae7c-6307d2c6fe74",
+      "namespace": "relationship.portrays",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-6985c466-851d-48b4-b881-a8164bf05982",
+        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
+      ],
+      "scope": "relationship",
+      "display_name": "Portrays",
+      "description": "A human person portrays a fictional or animated character.",
+      "relationship": {
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "person"
+        ],
+        "reverse_label": "portrayedBy",
+        "endpoint_constraints": {
+          "source": {
+            "entity_type_id": "person",
+            "fields": {
+              "identityKind": [
+                "human_person"
+              ]
+            }
+          },
+          "target": {
+            "entity_type_id": "person",
+            "fields": {
+              "identityKind": [
+                "fictional_character",
+                "animated_character"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "block_id": "blk-b08f8d74-69c1-4e3a-953f-8bb500a65a20",
+      "namespace": "relationship.same-as",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+        "fld-f5519239-317b-4fe4-a547-c7aec35fa390",
+        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
+      ],
+      "scope": "relationship",
+      "display_name": "Same As",
+      "description": "Asserts two identities refer to the same subject (merge lineage).",
+      "relationship": {
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "person"
+        ],
+        "reverse_label": "sameAs"
+      }
+    },
+    {
+      "block_id": "blk-b8614622-2aa3-4b4c-8ea2-6a37ad18596c",
+      "namespace": "relationship.based-in",
+      "major": 1,
+      "plane": "asset",
+      "field_ids": [
+        "fld-5eb26329-5673-47e1-a3c6-d88dc4da975d",
+        "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420"
+      ],
+      "scope": "relationship",
+      "display_name": "Based In",
+      "description": "A person is based at a location.",
+      "relationship": {
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "location"
+        ],
+        "reverse_label": "baseOf"
+      }
+    }
+  ]
+}

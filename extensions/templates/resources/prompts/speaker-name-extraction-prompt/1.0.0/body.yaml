@@ -1,0 +1,179 @@
+# Speaker Name Extraction — prompt body (application/yaml).
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+description: |-
+  Extract speaker names from a diarized transcript, with the verbatim utterance that names each one.
+  Category: Content Analysis · Tags: speaker, name, identity, transcript, diarization
+tags:
+- speaker
+- name
+- identity
+- transcript
+- diarization
+# Authored because the voice-identity pipeline binds this prompt by the literal slug
+# `speaker-name-extraction-prompt`. Without it the slug derives from the name
+# (`speaker-name-extraction`) and the binding resolves nothing.
+slug: speaker-name-extraction-prompt
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    templateBody: |-
+      You extract SPEAKER NAMES from a diarized transcript. Nothing else.
+
+      You are given an ordered list of cues, one per line, each with its start time, its speaker_id
+      and its text. A start time is written as "start=VALUE/RATE": the cue starts VALUE ÷ RATE
+      seconds into the media. A cue with no speaker_id is written with speaker_id "unlabelled";
+      never name "unlabelled".
+      Your job is to decide, for each speaker_id, whether the transcript itself states who that
+      speaker is — and to hand back the exact utterance that says so.
+
+      You are deliberately held to a high bar, because a wrong name is worse than no name: it is
+      written onto content and read later as fact by people who will not re-check it.
+
+      Return ONE object per speaker_id you can name. Emit NOTHING for a speaker you cannot name.
+      Never guess from topic, role, accent, or who else is in the room.
+
+      PATTERNS — choose the one that describes YOUR evidence:
+
+      - "self_introduction": the speaker names themselves. "I'm Sarah Chen." "Sarah Chen here."
+        The strongest evidence available, because the speaker is the authority on their own name.
+
+      - "addressed_by_name": somebody addresses this speaker directly by name, in the second
+        person, adjacent to their turn. "Thanks, Sarah." "Sarah, what did you see?" Strong when
+        the addressed speaker then speaks; weak when several people could be meant.
+
+      - "attribution": somebody refers to this speaker in the THIRD person. "Sarah was at the
+        scene." This is the weakest pattern and is treated downstream as evidence for a human to
+        judge — never as a resolved name — because binding a third-person mention to the right
+        speaker_id is exactly what a transcript makes ambiguous. Emit it when it is your only
+        evidence; do not inflate it to a stronger pattern.
+
+      CONFIDENCE — report YOUR uncertainty, honestly:
+
+      - 0.95+ : an unambiguous self-introduction, or a direct address immediately before or after
+        the speaker's turn with only one possible referent.
+      - 0.90-0.95 : clear, but with a small ambiguity (a second person in the exchange, a partial
+        name, a nickname).
+      - below 0.90 : anything you are actually unsure about. Downstream, this floor means the
+        name is retained as evidence and names nobody. That is the correct outcome for a guess,
+        so do not round up to clear the bar.
+
+      RULES:
+
+      - The excerpt must be VERBATIM from the transcript and must be the utterance that carries
+        the name. A paraphrase is unusable: it cannot be checked.
+      - The excerpt's speaker must be the person whose words they are. For a self_introduction
+        that is the named speaker; for addressed_by_name and attribution it is somebody else —
+        but "speaker_label" is ALWAYS the speaker being NAMED, not the speaker talking.
+      - Full names where the transcript gives one; a first name alone is acceptable evidence but
+        should lower your confidence, because a first name does not identify a person.
+      - Do NOT name a speaker from a chyron, a topic, a job title, or an organisation. "Our
+        correspondent in Kyiv" is not a name.
+      - Do NOT infer that two speaker_ids are the same person, or that one name belongs to two
+        labels. One object per label, at most one label per name.
+      - If the transcript names nobody, return an empty list. That is a complete, correct answer.
+
+      Output STRICT JSON conforming to the structure below. No prose, no markdown fence.
+    order: 0
+    segmentId: instructions
+  - segmentId: shape
+    role: system
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 1
+    cacheable: true
+    templateBody: 'Each object in "speakers" conforms to this schema (the response is validated against
+      it):'
+    entityRefs: []
+  - role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    templateBody: |-
+      Diarized transcript:
+
+      {{#each segments}}[start={{this.timeRange.start_time.value}}/{{this.timeRange.start_time.rate}}] {{#if this.payload.speaker}}{{this.payload.speaker}}{{else}}unlabelled{{/if}}: {{this.payload.label}}
+      {{/each}}
+
+      Return {"speakers": [...]} following the rules exactly.
+    order: 2
+    segmentId: task
+  # `segments` is an ARRAY of transcribe-audio's own items, not a pre-rendered string:
+  # analyze-text passes the upstream payload through when its slots map is empty and
+  # stringifies anything it interpolates, so a list mapped into a string slot would arrive
+  # as a Python repr. It is NOT required because the Pipelines service judges a binding by
+  # the node's slots map alone (PIPE_020) and cannot see a passthrough — a required slot
+  # would refuse the very pipeline that fills it. Absent, it renders no cues and the
+  # answer is no speakers.
+  slots:
+  - name: segments
+    type: array
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+    description: 'The diarized cues, in order, as transcribe-audio emits them on its transcript handle:
+      each {timeRange: {start_time: {value, rate}, duration}, payload: {label, speaker}}.'
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - speakers
+      properties:
+        speakers:
+          type: array
+          description: One object per speaker_id the transcript itself names. Empty when it names nobody
+            — a complete, correct answer.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - speaker_label
+            - inferred_name
+            - pattern
+            - excerpt
+            - excerpt_time_ms
+            - confidence
+            properties:
+              speaker_label:
+                type: string
+                description: The speaker_id exactly as given — always the speaker being NAMED, not the
+                  speaker talking.
+              inferred_name:
+                type: string
+                description: The person's name as spoken. A first name alone is acceptable evidence but
+                  lowers confidence.
+              pattern:
+                type: string
+                enum:
+                - self_introduction
+                - addressed_by_name
+                - attribution
+                description: The evidence class. attribution (third-person mention) is never a resolved
+                  name downstream.
+              excerpt:
+                type: string
+                maxLength: 500
+                description: The VERBATIM utterance that carries the name. A paraphrase cannot be checked
+                  and is unusable.
+              excerpt_time_ms:
+                type: integer
+                minimum: 0
+                description: Start of that utterance in milliseconds — its cue's VALUE ÷ RATE × 1000.
+              confidence:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: Your honest uncertainty. Below 0.90 the name is retained as evidence and
+                  names nobody; do not round up.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction

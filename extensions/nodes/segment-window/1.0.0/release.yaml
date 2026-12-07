@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Runs speaker segmentation (VAD) over ONE fixed chunk of a long asset —
+  submits its own async Models job and polls for it, so N chunks run concurrently as N Map
+  iterations and the pipeline pays the…

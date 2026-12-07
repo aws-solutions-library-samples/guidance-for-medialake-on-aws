@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/storage-tier-requested.schema.json",
+  "title": "StorageTierRequested",
+  "description": "A placement request was accepted: one representation's bytes will move to another S3 storage class. Colder moves are carried out by the connector's lifecycle rule after the Worker tags the object; warmer moves by a restore-then-copy. Completion is announced by StorageTierChanged.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "StorageTierRequested"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "request_id",
+        "target_storage_class",
+        "direction"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The placement request id; the key every later event about this request carries."
+        },
+        "connector_id": {
+          "type": "string"
+        },
+        "from_storage_class": {
+          "type": "string"
+        },
+        "target_storage_class": {
+          "type": "string",
+          "enum": [
+            "STANDARD",
+            "INTELLIGENT_TIERING",
+            "STANDARD_IA",
+            "ONEZONE_IA",
+            "GLACIER_IR",
+            "GLACIER",
+            "DEEP_ARCHIVE"
+          ],
+          "description": "The class the bytes will sit in."
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "colder",
+            "warmer"
+          ]
+        },
+        "requested_by": {
+          "type": "string",
+          "description": "The user, or the pipeline execution, that asked."
+        },
+        "bulk_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bulk request this item belongs to, when any."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,549 @@
+{
+  "node_id": "assemble-scenes",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Assemble Scenes",
+  "description": "Folds the shot-window fan-out into a structure.scenes lane: groups shots on the model's flags, absorbs a few spurious boundaries, votes scene attributes and joins people by time.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "build": {
+    "source_path": "src"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "window_results",
+        "kinds": [
+          "any"
+        ],
+        "label": "Window Results",
+        "description": "Output of the map-items node that fanned analyze-shot-window out. Only its manifest_uri is used: map-items keeps per-chunk outputs out of its own output, so the documents are read from the manifest."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "scenes",
+        "kinds": [
+          "data"
+        ],
+        "shape": "scene_lane",
+        "label": "Scenes",
+        "description": "scenes is the {uri, total_items, sha256} reference to the structure.scenes lane rows for update-asset-metadata's itemsSourceUri. scene_records is the same scenes inline, which is what a downstream map-items can iterate \u2014 it cannot read an artifact. Also reports scene_count, shots_gap_count, scene_person_links and the shot ids the fan-out itself declared missing.",
+        "output_schema": [
+          {
+            "path": "scenes",
+            "type": "object",
+            "description": "The structure.scenes lane artifact reference. The BARE block, so `scenes.uri` is addressable."
+          },
+          {
+            "path": "scenes.uri",
+            "type": "string",
+            "description": "s3:// URI of the lane artifact manifest \u2014 what update-asset-metadata's itemsSourceUri reads.",
+            "example": "s3://bucket/tenants/t-1/runs/run-1/artifacts/segments/manifest.json"
+          },
+          {
+            "path": "scenes.total_items",
+            "type": "number",
+            "description": "Rows in the artifact, which is the scene count."
+          },
+          {
+            "path": "scenes.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest; carrying it is what makes the consumer's read verifiable."
+          },
+          {
+            "path": "scenes.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "scenes.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "scene_records",
+            "type": "array",
+            "description": "The same scenes INLINE, which is what a downstream map-items iterates \u2014 it resolves a dot-path and cannot read an artifact."
+          },
+          {
+            "path": "scene_records[].scene_index",
+            "type": "number",
+            "description": "Zero-based position of the scene in the asset.",
+            "example": "3"
+          },
+          {
+            "path": "scene_records[].scene_label",
+            "type": "string",
+            "description": "What the scene is CALLED: 'Scene 64 - bedroom', or 'Scene 27' when the scene has no setting \u2014 a black frame, a credit roll, a full-screen graphic, which the prompt lets the model answer by omitting the field. Always non-empty, so a consumer naming an entity from it never falls through to a bare index. Composed here rather than by a consumer's nameTemplate because a template is all-or-nothing: one unresolved placeholder empties the whole string.",
+            "example": "Scene 64 - bedroom"
+          },
+          {
+            "path": "scene_records[].start_time",
+            "type": "number",
+            "description": "Scene start in SECONDS, taken from the shot lane rather than from the model."
+          },
+          {
+            "path": "scene_records[].end_time",
+            "type": "number",
+            "description": "Scene end in seconds, from the shot lane."
+          },
+          {
+            "path": "scene_records[].shot_count",
+            "type": "number",
+            "description": "Shots the scene spans."
+          },
+          {
+            "path": "scene_records[].shot_ids",
+            "type": "array",
+            "description": "The shotIndex values the scene spans, in order."
+          },
+          {
+            "path": "scene_records[].person_ids",
+            "type": "array",
+            "description": "Resolved personIds whose appearance overlaps the scene, ranked by overlap descending then id. Empty when no appearances source was configured or none overlapped."
+          },
+          {
+            "path": "scene_records[].people",
+            "type": "array",
+            "description": "The same ranking as a list of objects, each {person_id, seconds} \u2014 the shape an edge writer can iterate. materialize-entity-graph walks an edge's entityIdPath INTO each element of `each`, so over the bare strings of person_ids the path resolves to nothing and the edge writes no links at all. Empty until an appearances artifact is wired."
+          },
+          {
+            "path": "scene_records[].setting",
+            "type": "string",
+            "description": "Majority-voted setting across the scene's shots. Null when the vote reached no answer."
+          },
+          {
+            "path": "scene_records[].summary",
+            "type": "string",
+            "description": "The scene's shot descriptions joined into one string, in order, with nothing generated. The same value the lane row carries as payload.summary, computed once here and read there, so the lane and the scene entity cannot describe one scene two ways. Null when no member shot carried a description. This is the only path a dot-path resolver can reach a scene's prose through: shot_descriptions is a list of objects, which materialize-entity-graph would store verbatim where a reader expects text."
+          },
+          {
+            "path": "scene_records[].shots_gap",
+            "type": "array",
+            "description": "Shots inside the scene the model never reported \u2014 a recorded coverage gap, never fabricated."
+          },
+          {
+            "path": "scene_records[].absorbed_boundaries",
+            "type": "array",
+            "description": "Shot ids where the model declared a scene boundary and this node overrode it: a subject change with the voted setting unchanged (mergeWeakBoundaries), a place change at a window seam (mergeAtWindowEdge), or a cut between two alike set-ups (similarityMergeThreshold). Which rule absorbed which shot is in absorbed_boundaries_by_rule. Empty when none were absorbed. Recorded because each override is a heuristic about grain rather than a fact about the content, so a reader comparing this lane against the model's own answer can see where the two differ."
+          },
+          {
+            "path": "absorbed_boundary_count",
+            "type": "number",
+            "description": "How many declared boundaries were absorbed across the whole lane, by all rules together."
+          },
+          {
+            "path": "absorbed_boundaries_by_rule",
+            "type": "object",
+            "description": "The absorbed shot ids split by the rule that absorbed them, each list ascending. Every key is always present, empty when its rule absorbed nothing or did not run."
+          },
+          {
+            "path": "absorbed_boundaries_by_rule.weak",
+            "type": "array",
+            "description": "Absorbed by mergeWeakBoundaries: a subject change in an unchanged place, or a run of placeless graphics."
+          },
+          {
+            "path": "absorbed_boundaries_by_rule.window_edge",
+            "type": "array",
+            "description": "Absorbed by mergeAtWindowEdge: a location_change on a window's first shot whose own setting repeats the shot before it."
+          },
+          {
+            "path": "absorbed_boundaries_by_rule.similarity",
+            "type": "array",
+            "description": "Absorbed by the similarity rule: the opener's first two shots and the previous scene's last shots look like one set-up."
+          },
+          {
+            "path": "merge_at_window_edge",
+            "type": "boolean",
+            "description": "Whether the window-edge rule RAN: enabled and the window starts were known. False when the analyzer did not echo required_shot_ids, so 'on but could not run' is not mistaken for 'ran and found nothing'."
+          },
+          {
+            "path": "window_start_count",
+            "type": "number",
+            "description": "Windows whose first shot was known, read or unread. The rule only ever looks at these shots."
+          },
+          {
+            "path": "window_edge_absorbed_count",
+            "type": "number",
+            "description": "Boundaries the window-edge rule absorbed."
+          },
+          {
+            "path": "similarity_merge",
+            "type": "boolean",
+            "description": "Whether the similarity rule RAN: centroids were wired, at least one was read, and similarityMergeThreshold is above 0."
+          },
+          {
+            "path": "similarity_merge_threshold",
+            "type": "number",
+            "description": "The configured cosine threshold, reported whether or not the rule ran."
+          },
+          {
+            "path": "similarity_lookback_shots",
+            "type": "number",
+            "description": "How many shots at the end of the previous scene each opener was compared with."
+          },
+          {
+            "path": "centroids_read",
+            "type": "number",
+            "description": "Shot centroids read from the centroids artifact. 0 when it was not wired."
+          },
+          {
+            "path": "similarity_absorbed_count",
+            "type": "number",
+            "description": "Boundaries the similarity rule absorbed."
+          },
+          {
+            "path": "pairing_repair_count",
+            "type": "number",
+            "description": "How many shots declared a scene boundary while naming a reason that denies one, and were regrouped as continuing. An override of the model's answer, counted so it is not invisible."
+          },
+          {
+            "path": "pairing_repairs",
+            "type": "array",
+            "description": "The shot ids behind pairing_repair_count, ascending. A rising count means the prompt's two reason groups have stopped being understood, which is worth seeing before the scene grain drifts."
+          },
+          {
+            "path": "merge_weak_boundaries",
+            "type": "boolean",
+            "description": "Whether the weak-boundary merge was on for this run, so a lane says which grouping produced it rather than leaving a reader to diff two versions."
+          },
+          {
+            "path": "scene_count",
+            "type": "number",
+            "description": "Scenes assembled."
+          },
+          {
+            "path": "shot_count",
+            "type": "number",
+            "description": "Shots the scenes were assembled from."
+          },
+          {
+            "path": "shots_gap_count",
+            "type": "number",
+            "description": "Total shots across all scenes the fan-out never reported."
+          },
+          {
+            "path": "namespace",
+            "type": "string",
+            "description": "The lane the rows are written to.",
+            "example": "structure.scenes"
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the scenes belong to."
+          },
+          {
+            "path": "source_fps",
+            "type": "number",
+            "description": "Source frame rate read off the shot lane; the scene lane is written on the same timebase."
+          },
+          {
+            "path": "windows_read",
+            "type": "number",
+            "description": "Fan-out chunks folded."
+          },
+          {
+            "path": "reported_missing_shot_ids",
+            "type": "array",
+            "description": "Shot ids the analyzer itself declared it had not reported."
+          },
+          {
+            "path": "appearances_source",
+            "type": "string",
+            "description": "Which route the people came from: 'named_clusters' (the inline join of namedClusters), 'artifact' (the appearance lane) or 'none'. Without it a run that named nobody cannot say whether no source was configured, the source was empty, or nothing overlapped \u2014 all three are one indistinguishable zero.",
+            "example": "lane"
+          },
+          {
+            "path": "appearance_span_fallbacks",
+            "type": "number",
+            "description": "Appearance ARTIFACT rows that carried no presenceIntervals and were therefore correlated on their bounding span. The difference between a measured answer and an inferred one, and the inferred one overstates: on the reference programme the span route produced 21 scene-person links where real presence produced 13. Zero on the named-clusters route, which carries intervals or nothing."
+          },
+          {
+            "path": "named_clusters_unresolved",
+            "type": "number",
+            "description": "Named clusters the lookup had no Person for \u2014 a vote with no provider id, or an externalIdTemplate that does not match the pipeline's. A run where every cluster is unresolved is a wiring fault that would otherwise look exactly like an asset with no celebrities in it."
+          },
+          {
+            "path": "named_clusters_without_intervals",
+            "type": "number",
+            "description": "Named clusters dropped for carrying no presence intervals. No span fallback exists on this route by design: attributing a person to every scene because their intervals were missing is the failure the intervals exist to end."
+          },
+          {
+            "path": "appearances_considered",
+            "type": "number",
+            "description": "Identified appearance rows read."
+          },
+          {
+            "path": "scene_person_links",
+            "type": "number",
+            "description": "Scene-to-person links the overlap join produced."
+          },
+          {
+            "path": "scenes_with_people",
+            "type": "number",
+            "description": "Scenes that name at least one person."
+          },
+          {
+            "path": "windows_planned",
+            "type": "number",
+            "description": "Windows the fan-out was asked to read \u2014 the denominator the unread ratio is measured against. Measuring losses against survivors makes the ratio improve as more windows are lost."
+          },
+          {
+            "path": "unread_window_count",
+            "type": "number",
+            "description": "Windows whose output never appeared. Tolerated by the Map and accounted here rather than refused; above maxUnreadWindowPercent the node raises."
+          },
+          {
+            "path": "unread_shot_ids",
+            "type": "array",
+            "description": "Shot ids covered by the unread windows, recovered from each chunk's own input document so they are named exactly rather than inferred from the gap. They carry no document, so they are never flagged as scene openings and appear in their scene's shots_gap."
+          },
+          {
+            "path": "unread_windows",
+            "type": "array",
+            "description": "Per-window record of what was lost: chunk index, the shot ids it covered, and the reason from its failure document. Bounded to 16 entries; the counts stay exact however many were lost."
+          },
+          {
+            "path": "unread_windows[].index",
+            "type": "number",
+            "description": "The map chunk index that was never read."
+          },
+          {
+            "path": "unread_windows[].shot_ids",
+            "type": "array",
+            "description": "Shot ids that window was responsible for."
+          },
+          {
+            "path": "unread_windows[].reason",
+            "type": "string",
+            "description": "Cause from the iteration's failure.json, or a note that it left none."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the map manifest names no chunks, a chunk output is missing or still a job handle, the shot lane is empty or carries a duplicate shot index, rows disagree about the source rate, a timeRange is not OTIO, the fan-out reports a shot the lane does not contain, two windows report one shot, or the inline scene list would exceed the payload cap.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Map Manifest URI",
+      "face": true,
+      "description": "The map-items manifest listing every analyze-shot-window chunk. A manifest with zero chunks fails: shot-window-plan never emits an empty plan, so publishing one scene over the whole programme instead would be worse than failing.",
+      "placeholder": "{{nodes.analyze_windows.output.manifest_uri}}"
+    },
+    {
+      "name": "shots",
+      "type": "json",
+      "label": "Shot Lane",
+      "face": true,
+      "description": "The video.shots lane artifact from shot-detect. It is the authoritative source of every scene's times and of the source frame rate, which is read off the rows rather than configured \u2014 a rate stated twice is a rate that can drift, and a drifted rate shifts every scene boundary with no error.",
+      "placeholder": "{{nodes.shot_detect.output.shots}}",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total_items": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      }
+    },
+    {
+      "name": "appearances",
+      "type": "json",
+      "label": "Appearances Lane",
+      "face": true,
+      "description": "The appearances.people ARTIFACT from appearance-identify, produced in this same execution. Supplies the resolved personIds a scene is correlated to BY TIME \u2014 the prompt never names anyone, so matching on names would mint a duplicate entity per spelling. There is deliberately no route that reads the lane out of durable asset state: AR-5 reserves the scope owner's segment plane to the dedicated metadata nodes. Without this the scenes are still correct and simply name nobody.",
+      "placeholder": "{{nodes.appearance_identify.output.appearances}}",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total_items": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      }
+    },
+    {
+      "name": "namedClusters",
+      "type": "json",
+      "label": "Named Clusters",
+      "face": true,
+      "description": "face-name's decided clusters, INLINE \u2014 each with the provider's stable celebrity id and its real presence intervals. Joined against entityLookup to reach the Person entities collect-entities minted, which is how a recognised public figure reaches a scene with no identity-overlay artifact and no appearance-identify step. Takes precedence over the appearances artifact when both are wired: a run that produced named clusters in THIS execution knows who is on screen and when, while an artifact may be an older lane whose rows predate presence intervals.",
+      "placeholder": "{{nodes.face_name.output.named_clusters}}"
+    },
+    {
+      "name": "entityLookup",
+      "type": "json",
+      "label": "Entity Lookup",
+      "face": true,
+      "description": "collect-entities' lookup map, which answers external id -> entity id for the People it minted or matched. Required alongside namedClusters: without it every cluster is unresolved, and the node reports named_clusters_unresolved rather than quietly producing scenes with nobody on them.",
+      "placeholder": "{{nodes.collect_entities.output.lookup}}"
+    },
+    {
+      "name": "entityLookupKey",
+      "type": "text",
+      "label": "Entity Lookup Key",
+      "face": false,
+      "default": "person",
+      "description": "Which bucket of the lookup holds the people \u2014 the collect-entities spec's own `key`. A pipeline-authoring choice, so it is configurable rather than fixed."
+    },
+    {
+      "name": "externalIdTemplate",
+      "type": "text",
+      "label": "External Id Template",
+      "face": false,
+      "default": "rekognition:celebrity:{celebrity_id}",
+      "description": "How a named cluster's provider id becomes the external id collect-entities keyed the Person on. Must match the pipeline's own externalIdTemplate exactly or every join misses. No {assetId} on purpose: Rekognition's celebrity id is globally stable, so one Person per public figure serves the whole library instead of one per episode. The NAME is never the key \u2014 two spellings of one actor would be two people."
+    },
+    {
+      "name": "minOverlapSeconds",
+      "type": "number",
+      "label": "Minimum Overlap",
+      "face": true,
+      "min": 0,
+      "default": 0.5,
+      "description": "How long an appearance must overlap a scene before the person is listed on it. A face visible for three frames as someone crosses the background is not a participant, and zero would make every scene boundary a membership change."
+    },
+    {
+      "name": "mergeWeakBoundaries",
+      "type": "boolean",
+      "label": "Merge Weak Boundaries",
+      "face": true,
+      "default": true,
+      "description": "Absorb a scene boundary the model declared as a change of SUBJECT when the voted setting is unchanged. Measured on one 719 s programme, this is what turns five consecutive one-shot end-card scenes (distributor, studio, camera, lab and audio-format logos - each boundary_reason subject_change, each setting title_card) back into one, taking 17 scenes to 12 while leaving every location_change, every after_black, and a subject_change that did move place, untouched. Off removes only this rule; with mergeAtWindowEdge off and similarityMergeThreshold 0 as well, the grouping is the model's raw flags, which is how the two are compared on new material without shipping a version to find out. Where a boundary was overridden is recorded per scene in absorbedBoundaries, never silently."
+    },
+    {
+      "name": "mergeAtWindowEdge",
+      "type": "boolean",
+      "label": "Merge At Window Edges",
+      "face": true,
+      "default": true,
+      "description": "Absorb a location_change on the FIRST shot of a window when that shot's own setting repeats the setting of the shot just before it. That shot is answered with the least context - one context shot crosses the seam - so the repeat there is far more often the seam than a cut. Measured on four runs of a 55-minute drama it removed no reference boundary and raised mean precision from 0.553 to 0.571. Needs the analyzer to echo required_shot_ids; without that it does not run and merge_at_window_edge says so. Everywhere off the seam a repeated label is still a cut, because two places can share one."
+    },
+    {
+      "name": "centroids",
+      "type": "json",
+      "label": "Shot Centroids",
+      "face": true,
+      "description": "shot-detect's per-shot centroid artifact (384-d DINOv2, the same shot lane). Wired, it lets the similarity rule absorb a boundary whose two sides look like one set-up. Not wired, the grouping is exactly as without the rule. Centroids naming a shot the lane does not hold are refused: they belong to a different shot lane.",
+      "placeholder": "{{nodes.shot_detect.output.centroids}}",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total_items": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      }
+    },
+    {
+      "name": "similarityMergeThreshold",
+      "type": "number",
+      "label": "Similarity Merge Threshold",
+      "face": true,
+      "min": 0,
+      "max": 1,
+      "default": 0.7,
+      "description": "Cosine similarity at or above which a boundary is absorbed: the best pair between the opener's first two shots and the previous scene's last similarityLookbackShots shots. 0 turns the rule off. Never applied to after_black, graphics_boundary or time_change, which are statements about the edit that a picture cannot argue against. Measured on four runs of a 55-minute drama against a 77-scene reference, with the window-edge rule on: mean F1 0.541 -> 0.571 (precision 0.553 -> 0.661, recall 0.530 -> 0.503), 8 reference cuts lost over the four runs. 0.65 scored F1 0.575 losing 9; 0.8 scored 0.560 losing 4."
+    },
+    {
+      "name": "similarityLookbackShots",
+      "type": "number",
+      "label": "Similarity Look-back",
+      "face": false,
+      "integer": true,
+      "min": 1,
+      "default": 4,
+      "description": "How many shots at the end of the previous scene an opener is compared with. 4 beat 8 at every threshold measured: a longer look-back reaches set-ups from earlier in the scene, which a genuinely new scene can also resemble."
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "face": false,
+      "default": "",
+      "description": "Carried onto the output and the journal. Not needed to assemble the scenes themselves \u2014 update-asset-metadata holds its own assetId \u2014 so an absent value fails at the step that needs it rather than failing assembly.",
+      "placeholder": "{{trigger.output.asset_id}}"
+    },
+    {
+      "name": "maxUnreadWindowPercent",
+      "type": "number",
+      "label": "Max Unread Windows",
+      "face": false,
+      "min": 0,
+      "max": 100,
+      "default": 10,
+      "description": "How much of the fan-out may be missing before assembly refuses, as a percent of PLANNED windows. Defaults to 10 to match the Map's failure_policy.tolerate_percent in the shipped body: the Map decides how many windows a run may lose and this decides how many the lane may be assembled without, so setting them apart means the run pays for every window and then fails here. A lost window is accounted, not hidden \u2014 its shots are named in unread_shot_ids and surface in their scene's shots_gap. Above the ceiling, assembling from a minority of answered windows would be confident nonsense."
+    },
+    {
+      "name": "maxInlineBytes",
+      "type": "number",
+      "label": "Max Inline Bytes",
+      "face": false,
+      "integer": true,
+      "min": 0,
+      "default": 0,
+      "description": "Optional operator bound on the scene record list, in bytes. 0 (the default) means no bound. This is NOT the Step Functions 256 KB state limit: the list reaches the next node through this node's output.json on S3, never through state, and the same mechanism carries multi-megabyte lists elsewhere in this pipeline. Set a value only against a ceiling that exists; the real ones (prepare Lambda memory, artifact part caps) are in megabytes."
+    }
+  ],
+  "tags": [
+    "scene",
+    "shot",
+    "fold",
+    "structure",
+    "lane",
+    "people",
+    "episodic"
+  ]
+}

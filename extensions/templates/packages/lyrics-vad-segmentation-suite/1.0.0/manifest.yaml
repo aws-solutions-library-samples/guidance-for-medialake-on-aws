@@ -1,0 +1,69 @@
+# Template package: Lyrics — Vocal-Activity Segmentation Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: lyrics-vad-segmentation-suite
+  name: Lyrics — Vocal-Activity Segmentation Suite
+  description: >-
+    Lyrics from Whisper turbo with spans that follow sung phrases: the lyrics pipeline
+    plus the Lyrics and Song Structure lanes it writes and the WAV producer it reads from.
+  category: audio
+  tags: [audio, music, lyrics, transcription, whisper, vad, structure, separation, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/lyrics-vad-segmentation-suite/1.0.0
+  availability:
+    # `schema` owns the lane namespaces, `pipelines` the graphs; both must be deployed
+    # for the import to have anywhere to land.
+    required_capabilities: [pipelines, schema]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # `none`: no resource declares an integration binding. Separation, structure and
+    # Whisper turbo are internal audio models resolved when the pipeline RUNS.
+    activation: none
+  model_requirements:
+    - model_id: allin1-structure
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: demucs-htdemucs
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: whisper-large-v3-turbo-onnx
+      version_range: ">=1.0.0 <2.0.0"
+  resources:
+    # The lanes first: the pipeline writes into both, and a standalone import of the
+    # pipeline brings neither (a standalone import plans exactly one resource, and a
+    # standalone manifest's own `dependencies` are never resolved), which is why this
+    # package exists. Without the Song Structure lane a run fails at Write Song
+    # Structure Lane with a 404, after separation and structure analysis have run.
+    - logical_id: schema.audio.lyrics
+      kind: schema
+      resource_ref: lyric-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.audio.song-structure
+      kind: schema
+      resource_ref: song-section-segment-schema
+      version_range: "^1.0.0"
+    # The analysis WAV producer. Resolve Analysis Audio asks for `analysis/audio` with no
+    # fallback, so an asset without one fails at the first step. Resources are shared
+    # across packages, so a tenant that installs several gets one copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.lyrics.vad-segmentation
+      kind: pipeline
+      resource_ref: lyrics-vad-segmentation-pipeline
+      # Reads the shared analysis WAV instead of making its own.
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+        - type: references
+          target: schema.audio.lyrics
+        - type: references
+          target: schema.audio.song-structure

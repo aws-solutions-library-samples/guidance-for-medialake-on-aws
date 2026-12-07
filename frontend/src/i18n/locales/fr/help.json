@@ -1,0 +1,20 @@
+{
+  "TITLE": "Guide utilisateur et configuration",
+  "START_HERE": "Commencer ici",
+  "NODE_REFERENCE": "Référence des nœuds",
+  "SIDEBAR_LABEL": "Chapitres du guide",
+  "VERIFIED_AT": "Ce guide a été vérifié sur le produit en fonctionnement au commit {{commit}} le {{date}}.",
+  "NOT_FOUND_TITLE": "Page introuvable",
+  "NOT_FOUND_BODY": "Il n'y a pas de page de guide à « {{path}} ».",
+  "LEARN_MORE": "En savoir plus",
+  "LEARN_MORE_ARIA": "En savoir plus — ouvre le guide utilisateur dans un nouvel onglet",
+  "PARTS": {
+    "USING": "Utiliser Media Lake",
+    "PIPELINES": "Construire des pipelines",
+    "ADMIN": "Administration",
+    "REFERENCE": "Référence"
+  },
+  "SETUP": "Configuration",
+  "YOU_WANT_TO": "Vous voulez :",
+  "ON_THIS_PAGE": "Sur cette page"
+}

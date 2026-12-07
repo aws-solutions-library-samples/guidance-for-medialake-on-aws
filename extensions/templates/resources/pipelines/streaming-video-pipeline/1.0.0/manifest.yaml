@@ -1,0 +1,45 @@
+# Standalone resource: Streaming Video Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: streaming-video-pipeline
+  name: Streaming Video Pipeline
+  kind: pipeline
+  description: >-
+    Transcodes a video while its multipart upload is still arriving: MP4 analysis
+    clips as each closes, then the viewing proxy, frames, audio proxy and technical
+    metadata once the upload completes.
+  category: video
+  tags: [video, proxy, streaming, getpart, multipart, clips, frames, webvtt, scrub, mediainfo, ingest, audio-proxy, fargate]
+spec:
+  #
+  # 1.0.0: for uploads decodable from their first part (an MP4/MOV with its index
+  # before the media, MPEG-TS, Matroska), which Default Video Pipeline 2.2.0 excludes.
+  # streaming-transcode encodes while the upload arrives, announcing 30 s MP4 clips
+  # (fan-out topic streaming-clips, for Streaming Clip Embeddings) as they close and
+  # the viewing proxy once the upload completes and is
+  # verified; it replaces the MediaConvert proxy job. The rest is Default Video
+  # Pipeline's graph after the upload: full media info, frames, scrub track, poster,
+  # audio proxy, technical metadata.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/streaming-video-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Streaming-Video-Pipeline" when omitted.
+      default: Streaming-Video-Pipeline
+  dependencies: []

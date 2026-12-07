@@ -1,0 +1,51 @@
+# Standalone resource: Social Reframe on Collection (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: social-reframe-collection-pipeline
+  name: Social Reframe on Collection
+  kind: pipeline
+  description: >-
+    Automated: whenever a video or segment is added to one collection, MediaConvert renders
+    9:16, 1:1 and 16:9 renditions and registers them on the asset as proxy/reframe.
+  category: social
+  tags: [video, social, reframe, mediaconvert, collection, automated]
+spec:
+  hydration:
+    # Not unattended: `collection_id` has no default, so the import parks until the
+    # installer names the collection that should drive it.
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/social-reframe-collection-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: collection_id
+      type: string
+      required: true
+      description: >-
+        The collection whose new items start a run. Create a collection for the purpose
+        (for a test: "Social Reframe — Test"), copy its id from the collection page, and
+        import this pipeline with it. Adding a video or a video segment to that collection
+        then renders the three renditions.
+    - name: custom_aspect_ratios
+      type: string
+      required: false
+      default: ""
+      description: >-
+        Optional custom ratios rendered alongside 9:16, 1:1 and 16:9, as W:H separated by
+        commas (for example 5:7, 21:9). Whole numbers 1-100, between 1:3 and 3:1. A ratio
+        equal to one already rendered is not repeated. Leave empty for the three presets.
+    - name: pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline. Defaults to "Social-Reframe-Collection" when omitted.
+      default: Social-Reframe-Collection
+  dependencies: []

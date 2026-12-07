@@ -1,0 +1,154 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "model"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy",
+      "nodeType": "model-proxy",
+      "alias": "model_proxy",
+      "label": "Model Proxy",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "thumbnail_dimension": 512,
+        "output_quality": 82
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_model",
+      "nodeType": "representation-register",
+      "alias": "register_model",
+      "label": "Register GLB Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 120
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.model_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.model_proxy.output.model.technical}}",
+        "outputComponents": "{{nodes.model_proxy.output.model.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_thumb",
+      "nodeType": "representation-register",
+      "alias": "register_thumbnail",
+      "label": "Register Thumbnail",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 320
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.model_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.model_proxy.output.thumbnail.technical}}",
+        "outputComponents": "{{nodes.model_proxy.output.thumbnail.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_technical",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_technical",
+      "label": "Write Model Facts",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 480
+      },
+      "configuration": {
+        "assetId": "{{nodes.model_proxy.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "technical.model",
+        "sourcePath": "technical_metadata"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_proxy",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_model",
+      "source": "n_proxy",
+      "sourceHandle": "model",
+      "target": "n_register_model",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_thumb",
+      "source": "n_proxy",
+      "sourceHandle": "thumbnail",
+      "target": "n_register_thumb",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_write_technical",
+      "source": "n_proxy",
+      "sourceHandle": "technical_metadata",
+      "target": "n_write_technical",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

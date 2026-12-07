@@ -1,0 +1,22 @@
+{
+  "profile": "internal",
+  "inbound_authorizer": {
+    "type": "CUSTOM_JWT",
+    "allowedClients": ["browser-app-client", "agents-runtime-machine-client"]
+  },
+  "protocol_versions": ["2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"],
+  "methods": {
+    "allowed_without_policy": ["initialize", "ping", "notifications/initialized"],
+    "deferred": ["tasks/get", "tasks/update", "tasks/cancel"],
+    "filtered_and_authorized": ["tools/list", "tools/call", "prompts/list", "prompts/get", "resources/list", "resources/read", "resources/templates/list"]
+  },
+  "run_binding": {
+    "header_names": ["X-ML-Run-Id", "X-ML-Action-Id", "Idempotency-Key"]
+  },
+  "per_target_headers": {
+    "medialake-api": {
+      "allowed_request_headers": ["X-ML-Run-Id", "X-ML-Action-Id", "Idempotency-Key"]
+    }
+  },
+  "x_extension_field": "ignored"
+}

@@ -1,0 +1,63 @@
+{
+  "namespace": "entity.organization",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Organization",
+  "description": "Organization entity type — a company, team, broadcaster or other named body.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+      "name": "aliases"
+    },
+    {
+      "fieldId": "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+      "name": "description"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    },
+    {
+      "fieldId": "fld-4b3103d5-6411-43db-8f5d-b46a95f9d673",
+      "name": "orgType"
+    },
+    {
+      "fieldId": "fld-8c69e4e5-3185-4d4e-840e-fd0622baf673",
+      "name": "country"
+    },
+    {
+      "fieldId": "fld-ab74d18f-0619-498e-a2e2-f73c0de608ba",
+      "name": "website"
+    }
+  ],
+  "presentation": {
+    "icon": "building",
+    "color": "violet",
+    "pluralDisplayName": "Organizations",
+    "titleField": "name",
+    "subtitleField": "orgType",
+    "listColumns": [
+      "name",
+      "orgType",
+      "country"
+    ],
+    "facetOrder": [
+      "orgType",
+      "country",
+      "name"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

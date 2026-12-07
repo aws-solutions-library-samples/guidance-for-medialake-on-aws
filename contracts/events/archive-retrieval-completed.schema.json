@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/archive-retrieval-completed.schema.json",
+  "title": "ArchiveRetrievalCompleted",
+  "description": "A retrieval completed: the representation is readable until restore_expiry. Raised from the connector Worker's restore_completed Location PATCH or the storage-tier sweep's HeadObject. The async-job router resumes a parked Retrieve Offline Media node on it.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "ArchiveRetrievalCompleted"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "request_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "storage_class": {
+          "type": "string"
+        },
+        "restore_expiry": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When the readable copy goes away (ISO 8601), when S3 reported it."
+        },
+        "requested_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Makes each new asset's analysis WAV once and transcribes and diarizes it
+  inside Media Lake: the Analysis Audio Pipeline plus Transcription & Diarization.

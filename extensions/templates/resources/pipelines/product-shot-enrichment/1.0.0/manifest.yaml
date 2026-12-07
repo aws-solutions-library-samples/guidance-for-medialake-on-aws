@@ -1,0 +1,40 @@
+# Standalone resource: Product Shot Enrichment (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: product-shot-enrichment
+  name: Product Shot Enrichment
+  kind: pipeline
+  description: >-
+    Golden-path image enrichment: a manual trigger fans out per image asset, extracts
+    embedded image metadata, generates a product description and tags via the Models
+    Service (prompt compiled by the…
+  category: image-enrichment
+  tags: [image, enrichment, product, ai, metadata]
+spec:
+  # 1.0.1: `pipeline_name` defaults to a value POST /pipelines accepts. Up to
+  # 1.0.0 it defaulted to "Product Shot Enrichment" — a space, which the create route
+  # refuses with PIPE_004 (`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`). Deploy-time hydration
+  # never hit it because the synth-time bundler hyphenated the value before the
+  # hydration CR saw it; a USER import took the default verbatim and failed at
+  # the pipeline, after everything else in the import had been created. That
+  # rewrite is now gone, so this file is what both callers send. Body unchanged.
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/product-shot-enrichment/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Product-Shot-Enrichment" when omitted.
+      default: Product-Shot-Enrichment
+  dependencies: []

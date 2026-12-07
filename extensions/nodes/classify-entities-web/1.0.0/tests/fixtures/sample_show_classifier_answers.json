@@ -1,0 +1,2247 @@
+{
+ "description": "Example classifier calls (classify-entities-web, prompt 1.1.0 under native_structured_output). Candidates keep ids, names, slots, role, affiliation and each result's number and URL (invented URLs); titles, dates and result text are not kept. Verdicts are the model's verdict fields. replays_of_call_2: three replays of call 2: r1 with the 1.1.0 text and the schema instruction in the system turn, r2 and r3 with prompt 2.0.0 as compiled.",
+ "calls": [
+  {
+   "call": 1,
+   "finish_reason": "stop",
+   "output_tokens": 81,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Edmund Calloway",
+     "alternate_spellings": [
+      "President Calloway"
+     ],
+     "slots": [
+      "mention"
+     ],
+     "role": "President",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/f74782b980"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Edmund_Calloway"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Presidency_of_Edmund_Calloway"
+      },
+      {
+       "n": 4,
+       "url": "https://simple.wikipedia.org/wiki/Edmund_Calloway"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/01c446bbb9"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Warren Ashby",
+     "alternate_spellings": [
+      "Wen Ashby"
+     ],
+     "slots": [
+      "participant",
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Warren_Ashby"
+      },
+      {
+       "n": 2,
+       "url": "https://simple.wikipedia.org/wiki/Warren_Ashby"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Second_presidency_of_Warren_Ashby"
+      },
+      {
+       "n": 4,
+       "url": "https://en.wikipedia.org/wiki/Political_positions_of_Warren_Ashby"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/faeb486992"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "",
+     "verdict": "person",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 2,
+   "finish_reason": "stop",
+   "output_tokens": 82,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Clarisse Valdermoor",
+     "alternate_spellings": [],
+     "slots": [
+      "participant",
+      "mention"
+     ],
+     "affiliation": "ECB",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/168b70f6ca"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/b41ae0a2cd"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/259c63381e"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/7ce3acc18a"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/c5ab52c942"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Netflix",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/310f1619d4"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/92706fc524"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/5b7c2b6d8f"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/e0e30e92fd"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Netflix"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "",
+     "verdict": "not_found",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 3,
+   "finish_reason": "stop",
+   "output_tokens": 88,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Tessa Holden",
+     "alternate_spellings": [
+      "TESSA HOLDEN"
+     ],
+     "slots": [
+      "participant"
+     ],
+     "role": "presenter",
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/7895766d56"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/7bfab9a39a"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/ad87822785"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/a996803329"
+      },
+      {
+       "n": 5,
+       "url": null
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Northwind",
+     "alternate_spellings": [],
+     "slots": [
+      "affiliation",
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/ac4826fe36"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/0c15d46bf4"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/b9b52657b0"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/244d431513"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/d3076f36f7"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "x",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "x",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 4,
+   "finish_reason": "stop",
+   "output_tokens": 83,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Avril Tang",
+     "alternate_spellings": [
+      "AVRIL TANG"
+     ],
+     "slots": [
+      "participant",
+      "mention"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/058026c281"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/a88340c1d1"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/316b386284"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/363522a13c"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/a0c180c9a0"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "TSMC",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/3928f0007b"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/d09773210e"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/a01fcf71a1"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/58155b892e"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/TSMC"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "",
+     "verdict": "not_found",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 5,
+   "finish_reason": "stop",
+   "output_tokens": 82,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Priti Mehra",
+     "alternate_spellings": [
+      "PRITI MEHRA"
+     ],
+     "slots": [
+      "participant"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/6f5e3db96a"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/0c12ff9926"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/5b4b6f1e1a"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/bfd41a4eeb"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/1a3d33417e"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Barnaby Hargrove",
+     "alternate_spellings": [
+      "President Hargrove"
+     ],
+     "slots": [
+      "mention"
+     ],
+     "role": "former President",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/4b3ef3953d"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Marcus_Hargrove"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/f8752c09bc"
+      },
+      {
+       "n": 4,
+       "url": "https://simple.wikipedia.org/wiki/Marcus_Hargrove"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/c16d430e9e"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 6,
+   "finish_reason": "stop",
+   "output_tokens": 378,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Nadine Castellan",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/eacd6e4e6d"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Nadine_Castellan"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/7cfec9f214"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/8741b3cd1c"
+      },
+      {
+       "n": 5,
+       "url": "https://simple.wikipedia.org/wiki/Nadine_Castellan"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "The Capital Post",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Capital_Post_(disambiguation)"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/The_Capital_Post"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/276342be82"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/a5ade0b21c"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/3850a7a16c"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Nadine Castellan",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Nadine_Castellan",
+      "https://ref.example.org/7cfec9f214",
+      "https://ref.example.org/eacd6e4e6d"
+     ],
+     "reason": "Results 1, 2, 3 and 5 describe the American politician Nadine Castellan, former Speaker of the House.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "organization",
+     "canonical_name": "The Capital Post",
+     "org_type": "company",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/The_Capital_Post",
+      "https://ref.example.org/276342be82",
+      "https://ref.example.org/a5ade0b21c"
+     ],
+     "reason": "Results 2 and 3 describe The Capital Post, the American daily newspaper and its owning company.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 7,
+   "finish_reason": "stop",
+   "output_tokens": 87,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "R.T. Kessler",
+     "alternate_spellings": [
+      "R.T."
+     ],
+     "slots": [
+      "mention"
+     ],
+     "role": "VP pick",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/RT_Kessler"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/276a3336ec"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/d4947d3af6"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/42b4ad37cd"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/2001_Unity_Party_running_mate_selection"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Elias Mott",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Elias_Mott"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Mott_family"
+      },
+      {
+       "n": 3,
+       "url": "https://simple.wikipedia.org/wiki/Elias_Mott"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/df9f69b73b"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/1d14fbdc02"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "x",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "x",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 8,
+   "finish_reason": "stop",
+   "output_tokens": 84,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Mack Cadwell",
+     "alternate_spellings": [],
+     "slots": [
+      "participant"
+     ],
+     "role": "executive editor",
+     "affiliation": "Market Hour",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d781203a34"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/0dfbf91fe0"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/8b6fe22ea7"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/27f048f4d4"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/5077e10cf0"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Market Hour",
+     "alternate_spellings": [],
+     "slots": [
+      "affiliation"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d561914f9b"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/d781203a34"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/27f048f4d4"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/5077e10cf0"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/8b6fe22ea7"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 9,
+   "finish_reason": "stop",
+   "output_tokens": 83,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Mara Daley",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "affiliation": "Fed",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Mara_C._Daley"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/9c5e57324e"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/68163a389b"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/6abef9bda3"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Mara_C._Daley"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Arabella Groulers",
+     "alternate_spellings": [
+      "ARABELLA GROULERS"
+     ],
+     "slots": [
+      "participant"
+     ],
+     "role": "tech reporter",
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/1e47354fc1"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/b0c84c9102"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/1cbe417732"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/fd14651aa8"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/f5922f355c"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "",
+     "verdict": "not_found",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 10,
+   "finish_reason": "stop",
+   "output_tokens": 466,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Northwind Insight",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/af99124202"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/57d840ff4f"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/f450901b8a"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/0f922b1a52"
+      },
+      {
+       "n": 5,
+       "url": null
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Toumanna Dercetche",
+     "alternate_spellings": [
+      "TOUMANNA DERCETCHE"
+     ],
+     "slots": [
+      "participant"
+     ],
+     "role": "Crossroads Gulf and Africa anchor",
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/05d7076ba9"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/447fa75eb2"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/bbd79a77fc"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/cb048274db"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/BTV_Europe"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "organization",
+     "canonical_name": "Northwind Insight",
+     "org_type": "company",
+     "confidence": 0.93,
+     "source_urls": [
+      "https://ref.example.org/af99124202",
+      "https://ref.example.org/f450901b8a",
+      "https://ref.example.org/57d840ff4f"
+     ],
+     "reason": "Results 1, 2 and 3 describe Northwind Insight as the independent research arm of Northwind, a research organization.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Toumanna Dercetche",
+     "org_type": "none",
+     "confidence": 0.95,
+     "source_urls": [
+      "https://ref.example.org/05d7076ba9",
+      "https://ref.example.org/447fa75eb2",
+      "https://ref.example.org/bbd79a77fc"
+     ],
+     "reason": "Results 1, 2 and 3 are Northwind profile and press pages describing her as a Northwind Television anchor, a person.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 11,
+   "finish_reason": "stop",
+   "output_tokens": 491,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Benedict Navon",
+     "alternate_spellings": [
+      "Navon"
+     ],
+     "slots": [
+      "mention"
+     ],
+     "role": "Prime Minister",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Aaron_Navon"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/111b3694e9"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Thirty-seventh_government_of_Israel"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/733e53a228"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/List_of_prime_ministers_of_Israel"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Ella Champlin",
+     "alternate_spellings": [],
+     "slots": [
+      "participant"
+     ],
+     "role": "Head of Regional Energy Transitions",
+     "affiliation": "Northwind NRG",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/888d472146"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/45b11581cb"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/bbc934ff04"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/75476d50b4"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/abad86c28f"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Benedict Navon",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Aaron_Navon",
+      "https://ref.example.org/111b3694e9",
+      "https://en.wikipedia.org/wiki/List_of_prime_ministers_of_Israel"
+     ],
+     "reason": "Wikipedia and Britannica results describe the Israeli prime minister Benedict Navon, matching the mention context.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Ella Champlin",
+     "org_type": "none",
+     "confidence": 0.93,
+     "source_urls": [
+      "https://ref.example.org/45b11581cb",
+      "https://ref.example.org/888d472146",
+      "https://ref.example.org/bbc934ff04"
+     ],
+     "reason": "Northwind author page, transcript and presentation identify Ella Champlin as Head of Regional Energy Transitions at NorthwindNRG.",
+     "same_subject": true,
+     "excluded_results": [
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "call": 12,
+   "finish_reason": "stop",
+   "output_tokens": 465,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Northwind NRG",
+     "alternate_spellings": [],
+     "slots": [
+      "affiliation"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/888d472146"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/45b11581cb"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/bbc934ff04"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/abad86c28f"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/f4d6dff123"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Rhona Reeder",
+     "alternate_spellings": [],
+     "slots": [
+      "participant",
+      "mention"
+     ],
+     "role": "UK Chancellor",
+     "affiliation": "UK Treasury",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/List_of_lords_commissioners_of_the_Treasury"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Rhona_Reeder"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Chancellorship_of_Rhona_Reeder"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/d7f11b3755"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/e1dd5c3f42"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "organization",
+     "canonical_name": "Northwind NRG",
+     "org_type": "company",
+     "confidence": 0.9,
+     "source_urls": [
+      "https://ref.example.org/abad86c28f",
+      "https://ref.example.org/45b11581cb",
+      "https://ref.example.org/bbc934ff04"
+     ],
+     "reason": "Results 2, 4 and 5 describe NorthwindNRG, the research body that employs the speakers, and result 3 names it in a presentation.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Rhona Reeder",
+     "org_type": "none",
+     "confidence": 0.95,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Rhona_Reeder",
+      "https://en.wikipedia.org/wiki/Chancellorship_of_Rhona_Reeder",
+      "https://ref.example.org/e1dd5c3f42"
+     ],
+     "reason": "Results 2, 3 and 5 describe Rhona Reeder, the British politician who served as Chancellor of the Exchequer.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 13,
+   "finish_reason": "stop",
+   "output_tokens": 82,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Ravi Sunder",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Ravi_Sunder"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Ravi_Sunder"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/c9eb8087b5"
+      },
+      {
+       "n": 4,
+       "url": "https://simple.wikipedia.org/wiki/Ravi_Sunder"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Premiership_of_Ravi_Sunder"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "NorthwindNRG",
+     "alternate_spellings": [
+      "NNRG"
+     ],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/abad86c28f"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/8e1d3610c5"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/9738ec2a02"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/4b3886753e"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/87789da01c"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 14,
+   "finish_reason": "stop",
+   "output_tokens": 84,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Apple",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/71fea9500c"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Apple_Inc."
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/a522b68aa2"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/37eb45cf3b"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/96d1ca9121"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Microsoft",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/e41debf05b"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Microsoft"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/d1a31e901b"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/e97f4c456b"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/815f38d60d"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "organization",
+     "canonical_name": "",
+     "org_type": "company",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 15,
+   "finish_reason": "stop",
+   "output_tokens": 83,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Amazon",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Amazon_(company)"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/History_of_Amazon"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/eaa134a9c8"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/bbd9d658a6)"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Amazon_(company)"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Capital Post",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Capital_Post_(disambiguation)"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/The_Capital_Post"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/276342be82"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/d6e27e6162"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/a5ade0b21c"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "organization",
+     "canonical_name": "",
+     "org_type": "company",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 16,
+   "finish_reason": "stop",
+   "output_tokens": 433,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Melody Garland",
+     "alternate_spellings": [],
+     "slots": [
+      "participant"
+     ],
+     "role": "Associate Professor in Conflict Resolution and International Security",
+     "affiliation": "Kingsbridge College London",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d715c4bd8c"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/452e209f85"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/779e69a5b6"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/94424ae5e9"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/b1c1710b9c"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Kingsbridge College London",
+     "alternate_spellings": [],
+     "slots": [
+      "affiliation"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d715c4bd8c"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/452e209f85"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/94424ae5e9"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/b1c1710b9c"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/477ff71907"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Melody Garland",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://ref.example.org/d715c4bd8c",
+      "https://ref.example.org/452e209f85",
+      "https://ref.example.org/94424ae5e9"
+     ],
+     "reason": "Results 1, 2, 4 and 5 are profiles of Dr Melody Garland, an academic at UCL and cyber policy lead at the Halden Institute, matching the participant role.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "organization",
+     "canonical_name": "Kingsbridge College London",
+     "org_type": "education",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://ref.example.org/477ff71907",
+      "https://ref.example.org/d715c4bd8c"
+     ],
+     "reason": "Result 5 is the UCL institutional profile page and results 1 to 3 describe UCL's Political Science department, confirming the university as an education body.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 17,
+   "finish_reason": "stop",
+   "output_tokens": 88,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Miriam Hargrove",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/6b2a190aee"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Diane_Hargrove"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Family_of_Marcus_Hargrove"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/5997ac3eaf"
+      },
+      {
+       "n": 5,
+       "url": "https://simple.wikipedia.org/wiki/Diane_Hargrove"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Ipsos",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/5d3a446ed7"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/6d1227743a"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Ipsos"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/4dfec1da99"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Ipsos"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "x",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "x",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 18,
+   "finish_reason": "stop",
+   "output_tokens": 82,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Kip Darrow",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "role": "former British ambassador to the U.S.",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Kip_Darrow"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Kip_Darrow"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/b6b6159eed"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/b883bd4894"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/0fab9f84e2"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "UK Treasury",
+     "alternate_spellings": [],
+     "slots": [
+      "affiliation"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Rhona_Reeder"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/975b6b6270"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/d0b02d19bf"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/f3e0d583ae"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/e1dd5c3f42"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "",
+     "verdict": "not_found",
+     "canonical_name": "",
+     "org_type": "none",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 19,
+   "finish_reason": "stop",
+   "output_tokens": 945,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Marianne Delcroix",
+     "alternate_spellings": [],
+     "slots": [
+      "participant",
+      "mention"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/6b4013dc25"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/f4b7db7531"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/13a80b94fc"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/e23937dd8c"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/c6c84c1ebb"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Nils Thorne-Symonds",
+     "alternate_spellings": [],
+     "slots": [
+      "participant"
+     ],
+     "role": "UK Minister for EU Relations",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Nils_Thomsen-Symonds"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/e8332b9061"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/287f439690"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/cffe69bf73"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/e8332b9061"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Marianne Delcua",
+     "org_type": "none",
+     "confidence": 0.85,
+     "source_urls": [
+      "https://ref.example.org/6b4013dc25",
+      "https://ref.example.org/13a80b94fc",
+      "https://ref.example.org/e23937dd8c"
+     ],
+     "reason": "Results 1 to 4 are Northwind pages about the TV anchor Marianne Delcua, and result 5 is a transcript of her podcast, so the person is confirmed but the spelling differs from the transcribed Delcroix.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Nils Thorne-Symonds",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Nils_Thomsen-Symonds",
+      "https://ref.example.org/e8332b9061",
+      "https://ref.example.org/287f439690"
+     ],
+     "reason": "Wikipedia and gov.uk results describe the British politician and MP for Eastbrook who served as Minister for the Constitution and European Union Relations.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 20,
+   "finish_reason": "stop",
+   "output_tokens": 804,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Owen Crookes",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/f528d23a98"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/7c5ac14fbb"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/9a0ee00cd1"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/2aced8af59"
+      },
+      {
+       "n": 5,
+       "url": null
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Winston Churchill",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/53c25e60ba"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Winston_Churchill"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/05a38be480"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/4a3caf69f8"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/9bd052f116"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Owen Crookes",
+     "org_type": "none",
+     "confidence": 0.9,
+     "source_urls": [
+      "https://ref.example.org/2aced8af59",
+      "https://ref.example.org/9a0ee00cd1",
+      "https://ref.example.org/f528d23a98"
+     ],
+     "reason": "Results 3 and 4 identify Northwind's Owen Crookes as a correspondent reporting from Europe, and result 1 is his Northwind talent page; result 5 is an unrelated 1907 American serial killer.",
+     "same_subject": true,
+     "excluded_results": [
+      5
+     ]
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Winston Churchill",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Winston_Churchill",
+      "https://ref.example.org/05a38be480",
+      "https://ref.example.org/9bd052f116"
+     ],
+     "reason": "Multiple results, including Wikipedia, Britannica and GOV.UK, describe Sir Winston Churchill, the British statesman and wartime prime minister.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 21,
+   "finish_reason": "stop",
+   "output_tokens": 506,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Mattis Möller",
+     "alternate_spellings": [
+      "Mattis Moller"
+     ],
+     "slots": [
+      "mention"
+     ],
+     "role": "governor",
+     "affiliation": "Bank of Norland",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Mattis_M%C3%B6ller"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/f25dd38cc9"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/9789d510da"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/bbf2a7bdfb"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Mattis_M%C3%B6ller"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Emile Marchand",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://en.wikipedia.org/wiki/Emile_Marchand"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Emile_Marchand_II"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/da8594ce62"
+      },
+      {
+       "n": 4,
+       "url": "https://en.wikipedia.org/wiki/Presidency_of_Emile_Marchand"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/d9645c87fe"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Mattis Möller",
+     "org_type": "none",
+     "confidence": 0.9,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Mattis_M%C3%B6ller",
+      "https://ref.example.org/bbf2a7bdfb",
+      "https://ref.example.org/9789d510da"
+     ],
+     "reason": "Wikipedia and the Bank of Norland speech and CV results describe Mattis Möller as Norlandic banker and Bank of Norland governor.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Emile Marchand",
+     "org_type": "none",
+     "confidence": 0.95,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Emile_Marchand",
+      "https://ref.example.org/da8594ce62",
+      "https://en.wikipedia.org/wiki/Presidency_of_Emile_Marchand"
+     ],
+     "reason": "Multiple results, including Wikipedia and Britannica, describe Emile Marchand as French president and politician.",
+     "same_subject": true,
+     "excluded_results": [
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "call": 22,
+   "finish_reason": "stop",
+   "output_tokens": 84,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Meta",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d03e341527"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/de4ec432d8"
+      },
+      {
+       "n": 3,
+       "url": "https://en.wikipedia.org/wiki/Meta_Platforms"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/865bf6d5b8"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/e1463c4749"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Broadcom",
+     "alternate_spellings": [],
+     "slots": [
+      "organization"
+     ],
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/95e02328d3"
+      },
+      {
+       "n": 2,
+       "url": "https://en.wikipedia.org/wiki/Broadcom"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/425841a754"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/ceefd95ab7"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/f1930b09c5"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "organization",
+     "canonical_name": "",
+     "org_type": "company",
+     "confidence": 0,
+     "source_urls": [],
+     "reason": "",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 23,
+   "finish_reason": "stop",
+   "output_tokens": 538,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Dean Curran",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/dfb1e0633b"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/abdaa31c0b"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/2544df04b0"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/da9f1c2d8b"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/411d1db6d0"
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "name": "Carolyn Conway",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/3e75cf3f14"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/e1d5368056"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/c284246f6f"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/75b467f1fb"
+      },
+      {
+       "n": 5,
+       "url": "https://ref.example.org/aade3e6c37"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Dean Curran",
+     "org_type": "none",
+     "confidence": 0.9,
+     "source_urls": [
+      "https://ref.example.org/abdaa31c0b",
+      "https://ref.example.org/2544df04b0",
+      "https://ref.example.org/411d1db6d0"
+     ],
+     "reason": "Results 2, 3 and 5 describe a Northwind TV markets editor named Dean Curran; result 1 and 4 concern a deceased US television director of the same name.",
+     "same_subject": false,
+     "excluded_results": [
+      1
+     ]
+    },
+    {
+     "id": "c2",
+     "verdict": "person",
+     "canonical_name": "Carolyn Conwan",
+     "org_type": "none",
+     "confidence": 0.85,
+     "source_urls": [
+      "https://ref.example.org/3e75cf3f14",
+      "https://ref.example.org/e1d5368056",
+      "https://ref.example.org/c284246f6f"
+     ],
+     "reason": "Multiple results (Northwind talent page, Northwind author page, EverybodyWiki, Quill Rack) describe Carolyn Conwan as a Northwind Television correspondent, matching the affiliation; the transcribed spelling Conway differs.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  {
+   "call": 24,
+   "finish_reason": "stop",
+   "output_tokens": 678,
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Guy Hendry",
+     "alternate_spellings": [],
+     "slots": [
+      "mention"
+     ],
+     "affiliation": "Northwind",
+     "results": [
+      {
+       "n": 1,
+       "url": "https://ref.example.org/d979d7e5f7"
+      },
+      {
+       "n": 2,
+       "url": "https://ref.example.org/c8370a52db"
+      },
+      {
+       "n": 3,
+       "url": "https://ref.example.org/f37abc64d6"
+      },
+      {
+       "n": 4,
+       "url": "https://ref.example.org/fe4d7a100e"
+      },
+      {
+       "n": 5,
+       "url": "https://en.wikipedia.org/wiki/Guy_Hendry_(disambiguation)"
+      }
+     ]
+    }
+   ],
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Guy Hendry",
+     "org_type": "none",
+     "confidence": 0.85,
+     "source_urls": [
+      "https://ref.example.org/c8370a52db",
+      "https://ref.example.org/fe4d7a100e",
+      "https://ref.example.org/d979d7e5f7"
+     ],
+     "reason": "Northwind author page (result 2) and Quill Rack profile (result 4) describe a Northwind Television journalist named Guy Hendry; the disambiguation page (result 5) lists other people with that name.",
+     "same_subject": true,
+     "excluded_results": [
+      5
+     ]
+    }
+   ]
+  }
+ ],
+ "replays_of_call_2": {
+  "r1": {
+   "finish_reason": "stop",
+   "output_tokens": 390,
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Clarisse Valdermoor",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://ref.example.org/168b70f6ca",
+      "https://ref.example.org/b41ae0a2cd",
+      "https://ref.example.org/259c63381e"
+     ],
+     "reason": "ECB curriculum vitae pages in several languages describe Clarisse Valdermoor as President of the European Central Bank, matching the affiliation.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "organization",
+     "canonical_name": "Netflix",
+     "org_type": "company",
+     "confidence": 0.95,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Netflix",
+      "https://ref.example.org/5b7c2b6d8f",
+      "https://ref.example.org/92706fc524"
+     ],
+     "reason": "Results describe Netflix as a video streaming service and company website, and the slot is organization.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  "r2": {
+   "finish_reason": "stop",
+   "output_tokens": 356,
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Clarisse Valdermoor",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://ref.example.org/168b70f6ca",
+      "https://ref.example.org/b41ae0a2cd"
+     ],
+     "reason": "The ECB curriculum vitae pages describe Clarisse Valdermoor as President of the European Central Bank, matching the participant role.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "brand",
+     "canonical_name": "Netflix",
+     "org_type": "company",
+     "confidence": 0.9,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Netflix",
+      "https://ref.example.org/92706fc524"
+     ],
+     "reason": "Results describe Netflix as a video streaming service and company website, and the name was spoken as an organization; it is the company that also sells its service under the name.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  },
+  "r3": {
+   "finish_reason": "stop",
+   "output_tokens": 384,
+   "verdicts": [
+    {
+     "id": "c1",
+     "verdict": "person",
+     "canonical_name": "Clarisse Valdermoor",
+     "org_type": "none",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://ref.example.org/168b70f6ca",
+      "https://ref.example.org/b41ae0a2cd",
+      "https://ref.example.org/c5ab52c942"
+     ],
+     "reason": "Official ECB biography pages describe Clarisse Valdermoor as President of the European Central Bank, matching the participant slot.",
+     "same_subject": true,
+     "excluded_results": []
+    },
+    {
+     "id": "c2",
+     "verdict": "organization",
+     "canonical_name": "Netflix",
+     "org_type": "company",
+     "confidence": 0.97,
+     "source_urls": [
+      "https://en.wikipedia.org/wiki/Netflix",
+      "https://ref.example.org/5b7c2b6d8f",
+      "https://ref.example.org/92706fc524"
+     ],
+     "reason": "Results describe Netflix as a American video streaming service company with its own website and Wikipedia entry, matching the organization slot.",
+     "same_subject": true,
+     "excluded_results": []
+    }
+   ]
+  }
+ }
+}

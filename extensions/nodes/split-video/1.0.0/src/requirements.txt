@@ -1,0 +1,2 @@
+# Static ffmpeg binary in the manylinux wheel; no system install (as audio-normalize).
+imageio-ffmpeg==0.6.0

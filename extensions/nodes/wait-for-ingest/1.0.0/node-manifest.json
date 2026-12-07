@@ -1,0 +1,109 @@
+{
+  "node_id": "wait-for-ingest",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Wait for Ingest",
+  "description": "Pauses the run until the subject asset's upload has fully landed, then passes the upstream data through. Resumes at once if already complete; fails if the upload is aborted.",
+  "icon": "clock",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream",
+        "description": "Any upstream output (e.g. media info on the partial object). Passed through unchanged once the upload is complete."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "ingested",
+        "kinds": [
+          "any"
+        ],
+        "label": "Ingested",
+        "description": "The upstream data, unchanged, plus an ingest block recording the completed upload.",
+        "output_schema": [
+          {
+            "path": "*",
+            "type": "object",
+            "description": "Every key of the upstream data, passed through unchanged."
+          },
+          {
+            "path": "ingest",
+            "type": "object",
+            "description": "The upload this step waited for."
+          },
+          {
+            "path": "ingest.status",
+            "type": "string",
+            "description": "Always 'completed' once the step resumes.",
+            "example": "completed"
+          },
+          {
+            "path": "ingest.asset_id",
+            "type": "string",
+            "description": "The asset whose upload completed."
+          },
+          {
+            "path": "ingest.waited",
+            "type": "boolean",
+            "description": "False when the upload was already complete and the step did not pause."
+          },
+          {
+            "path": "ingest.upload_id",
+            "type": "string",
+            "description": "The multipart upload that completed, when the step paused for it."
+          },
+          {
+            "path": "ingest.completed_at",
+            "type": "string",
+            "description": "When the step resumed, ISO 8601."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Longest time to wait for the upload to complete before failing the run. Size it to the slowest upload you expect.",
+      "default": 21600,
+      "face": true,
+      "integer": true,
+      "min": 60.0,
+      "max": 86400.0
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset to wait for. Leave blank to wait for the run's subject asset.",
+      "default": "",
+      "face": false
+    }
+  ],
+  "tags": [
+    "wait",
+    "ingest",
+    "multipart",
+    "task-token",
+    "control",
+    "platform"
+  ]
+}

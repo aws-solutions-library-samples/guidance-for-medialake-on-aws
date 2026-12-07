@@ -1,0 +1,64 @@
+/**
+ * Omakase Player v1.0 container constraints.
+ *
+ * The official `@byomakase/omakase-player/dist/omakase-player.css` (imported in
+ * OmakaseVideoPlayer.tsx) provides the real chroming + sizing: it sets
+ * `.omakase-media-theme` to `width: 100%` with an `aspect-ratio`, which derives
+ * the player height from its width.
+ *
+ * These rules only keep that themed player inside its asset-detail panel and
+ * centered, so a tall/short panel letterboxes cleanly and never scrolls. We must
+ * NOT force `width/height: 100%` on the media-theme — that would fight the
+ * official aspect-ratio sizing. v1.0 uses `.omakase-media-theme` / `.omakase-video`
+ * (the old `.omakase-player` wrapper class no longer exists).
+ */
+
+/* Mount container: fill the available player area, center the theme, no overflow.
+   `omakase-live-` is the live-source player's mount (LiveSourcePlayer): without these
+   rules its theme took its height from its width alone and ran past a shorter mount,
+   pushing the control bar out of the box. */
+[id^='omakase-player-'],
+[id^='omakase-live-'] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: black;
+}
+
+/* Cap the themed player to the container bounds; the official CSS keeps the
+   aspect ratio, max-* just prevents it from exceeding the panel in either axis. */
+[id^='omakase-player-'] .omakase-media-theme,
+[id^='omakase-live-'] .omakase-media-theme {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Embedded player in a box that is not the picture's aspect (the entity hero's key art is
+   16:10, 4:5 or 2:3). EmbeddedAssetPlayer marks its root `data-player-fit="box"`. Here the
+   theme fills the whole box, so media-chrome lays its control bar along the BOX bottom at
+   full width, and only the <video> letterboxes inside it. Without this the theme keeps
+   the picture's aspect and is centred, so the bar floats at the bottom of the picture,
+   ~100 px above the bottom of a 300 px 4:5 rail. Rotated video keeps the official
+   absolute centring, which already sizes it from the player box. */
+[data-player-fit='box'] [id^='omakase-player-'] .omakase-media-theme,
+[data-player-fit='box'] [id^='omakase-live-'] .omakase-media-theme {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+[data-player-fit='box']
+  [id^='omakase-player-']
+  .omakase-media-theme:not(.media-video-rotated)
+  .omakase-video,
+[data-player-fit='box']
+  [id^='omakase-live-']
+  .omakase-media-theme:not(.media-video-rotated)
+  .omakase-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

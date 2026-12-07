@@ -1,0 +1,3 @@
+# Nothing is bundled into handler.zip. The Lambda runtime provides boto3/botocore, and the
+# provisioner attaches the AWS Powertools layer (aws_lambda_powertools, pydantic) and the
+# shared-utilities layer (shared_utilities.tams, requests).

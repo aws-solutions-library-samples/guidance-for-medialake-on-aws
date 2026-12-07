@@ -1,0 +1,241 @@
+{
+  "node_id": "register-renditions",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Register Renditions",
+  "description": "Copies the reframed renditions a MediaConvert completion reports into managed storage and registers each as a proxy/reframe representation of the asset, or as a new asset derived from it.",
+  "icon": "layers-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "renditions",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "representation_set",
+        "label": "Reframed Renditions",
+        "description": "The MediaConvert completion output: outputs[] (reframed renditions), source_asset_id and source_representation_id.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "representations",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "representation_set",
+        "label": "Registered Renditions",
+        "description": "One entry per registered rendition: the asset and representation it became, its ratio and managed URI.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The parent asset the renditions were made from."
+          },
+          {
+            "path": "save_as",
+            "type": "string",
+            "description": "How the renditions were registered: representation or new_asset."
+          },
+          {
+            "path": "purpose",
+            "type": "string",
+            "description": "The purpose each representation was registered with.",
+            "example": "proxy/reframe"
+          },
+          {
+            "path": "representations",
+            "type": "array",
+            "description": "The registered renditions, in output order."
+          },
+          {
+            "path": "representations[].asset_id",
+            "type": "string",
+            "description": "The asset the rendition lives on: the parent (representation mode) or the new derived asset (new_asset mode)."
+          },
+          {
+            "path": "representations[].parent_asset_id",
+            "type": "string",
+            "description": "new_asset mode: the parent asset the derived asset was made from."
+          },
+          {
+            "path": "representations[].representation_id",
+            "type": "string",
+            "description": "The registered representation id."
+          },
+          {
+            "path": "representations[].title",
+            "type": "string",
+            "description": "new_asset mode: the title given to the derived asset."
+          },
+          {
+            "path": "representations[].version_id",
+            "type": "string",
+            "description": "The id of the representation version registered."
+          },
+          {
+            "path": "representations[].purposes",
+            "type": "array",
+            "description": "Purposes of the registered representation."
+          },
+          {
+            "path": "representations[].aspect_ratio",
+            "type": "string",
+            "description": "Catalog ratio key.",
+            "example": "9x16"
+          },
+          {
+            "path": "representations[].framing_label",
+            "type": "string",
+            "description": "How the rendition was framed (center_crop, letterbox, smart_crop, ...)."
+          },
+          {
+            "path": "representations[].width",
+            "type": "number",
+            "description": "Width in pixels."
+          },
+          {
+            "path": "representations[].height",
+            "type": "number",
+            "description": "Height in pixels."
+          },
+          {
+            "path": "representations[].uri",
+            "type": "string",
+            "description": "Managed s3:// URI of the copied rendition."
+          },
+          {
+            "path": "representations[].size_bytes",
+            "type": "number",
+            "description": "Size of the copied object in bytes, when readable."
+          },
+          {
+            "path": "representations[].save_as",
+            "type": "string",
+            "description": "representation or new_asset."
+          },
+          {
+            "path": "representation_count",
+            "type": "number",
+            "description": "How many renditions were registered."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when a copy or registration fails",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "save_as",
+      "type": "select",
+      "label": "Save As",
+      "description": "'representation' registers each rendition as a proxy/reframe representation of the parent asset (shown in its Files rail). 'new_asset' registers each as its own asset, linked DERIVED_FROM the parent, so it can be searched, collected and shared on its own.",
+      "required": true,
+      "default": "representation",
+      "face": true,
+      "options": [
+        {
+          "value": "representation",
+          "label": "Representation of the asset"
+        },
+        {
+          "value": "new_asset",
+          "label": "New asset derived from it"
+        }
+      ]
+    },
+    {
+      "name": "purpose",
+      "type": "select",
+      "label": "Purpose",
+      "description": "Purpose tag for renditions registered as representations. Defaults to proxy/reframe.",
+      "required": false,
+      "default": "proxy/reframe",
+      "face": false,
+      "visible_when": {
+        "field": "save_as",
+        "equals": "representation"
+      },
+      "options": [
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy (proxy/reframe)"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web Preview (proxy/web)"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing Proxy (proxy/editing)"
+        }
+      ],
+      "options_strict": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset Id",
+      "description": "The parent asset, when it does not arrive on the upstream payload as source_asset_id. A {{...}} reference.",
+      "input_mode": "wired",
+      "required": false,
+      "face": false,
+      "allow_expression": true
+    },
+    {
+      "name": "source_representation_id",
+      "type": "text",
+      "label": "Source Representation Id",
+      "description": "The representation the renditions were made from (lineage), when it does not arrive on the upstream payload. A {{...}} reference.",
+      "input_mode": "wired",
+      "required": false,
+      "face": false,
+      "allow_expression": true
+    },
+    {
+      "name": "parent_title",
+      "type": "text",
+      "label": "Parent Title",
+      "description": "new_asset only: the parent asset's title, used to name the derived assets ('{title} \u2014 9:16'). A {{...}} reference; falls back to 'Reframed 9:16'.",
+      "input_mode": "wired",
+      "required": false,
+      "face": false,
+      "allow_expression": true,
+      "visible_when": {
+        "field": "save_as",
+        "equals": "new_asset"
+      }
+    }
+  ],
+  "tags": [
+    "reframe",
+    "social",
+    "register",
+    "representation",
+    "derived",
+    "asset"
+  ]
+}

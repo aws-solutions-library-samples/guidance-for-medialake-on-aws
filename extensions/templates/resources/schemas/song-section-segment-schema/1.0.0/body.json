@@ -1,0 +1,19 @@
+{
+  "namespace": "audio.song-structure",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Song Structure",
+  "description": "Musical divisions of a track — intro, verse, chorus and the rest, as spans on the asset's timeline.",
+  "fields": [
+    { "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4", "name": "label" },
+    { "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f", "name": "confidence" },
+    { "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65", "name": "notes" },
+    { "fieldId": "fld-3ebe0046-5ff6-4ca9-9663-fbcd97e37b6a", "name": "regionIndex" },
+    { "fieldId": "fld-86a4b143-8d72-45a3-9c8d-523a33ba7b28", "name": "bpm" },
+    { "fieldId": "fld-173518fd-65f3-4daf-8bff-f76bedcfe5de", "name": "unknownLabel" }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

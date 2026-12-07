@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Makes each asset's analysis WAV (48 kHz, 16-bit, stereo PCM) once, when its
+  audio proxy is registered or on request, and registers it as analysis/audio for every audio
+  analysis.

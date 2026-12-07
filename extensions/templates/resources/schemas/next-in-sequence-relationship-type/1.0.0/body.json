@@ -1,0 +1,27 @@
+{
+  "namespace": "relationship.next-in-sequence",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Next In Sequence",
+  "description": "Sequence contract — the target follows the source. Previous is the reverse edge.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "season",
+      "episode"
+    ],
+    "targetTypes": [
+      "season",
+      "episode"
+    ],
+    "cardinality": "one_to_one",
+    "reverseLabel": "Previous In Sequence",
+    "allowCircular": false,
+    "hierarchy": false
+  }
+}

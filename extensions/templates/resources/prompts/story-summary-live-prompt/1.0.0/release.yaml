@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes the summary of one live news story from its interviews and
+  monologues in time order: two to five sentences on what the story is, who it is about and
+  how it developed.

@@ -1,0 +1,92 @@
+# Template package: Episodic Scene Extraction Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# WHY THIS PACKAGE EXISTS AT ALL
+#
+# The pipeline body carries `{{ref:prompt.shot.window.enrichment}}`, and a cross-resource
+# reference resolves against the LOGICAL IDS of its own package. A standalone pipeline has
+# no siblings, so the reference can never resolve and the import records TEMPLATE-017 on
+# that resource. The package is therefore the only importable form of this pipeline, not a
+# convenience wrapper.
+#
+# WHAT IT INSTALLS, AND WHY EACH PIECE IS REQUIRED
+#
+# The prompt is what carries the frames: its forty label/image_ref segment pairs are the
+# only route a window's images reach the model, because the Models Service ignores
+# `input.messages` when a prompt is compiled.
+#
+# The three schemas are what make the entity half writable. `scene-entity-type` is the
+# thing an edge can point at — `structure.scenes` already existed as a segment lane, and a
+# lane row is not an endpoint. `contains-scene` is the asset -> scene edge. And
+# `has-participant` is pinned at `^1.4.0` on purpose: earlier versions do not admit `scene`
+# as a source at all, and an endpoint naming a type the route does not admit is refused at
+# link time.
+#
+# `has-participant` 1.4.0 is installed even though the person edge does not fire in
+# pipeline 1.0.1 (see that version's release record — a node cannot read the
+# `appearances.people` lane, AR-5). It is here because the edge is already DECLARED on the
+# pipeline's materialise step, so the type has to exist for the body to be coherent, and
+# because the moment an appearances artifact is wired nothing else needs importing.
+#
+# WHOLE-PACKAGE-ONLY
+#
+# Matching every other suite: a partial install leaves the pipeline referencing a prompt
+# that was not created. `activation: none` because nothing here needs a third-party
+# credential — the vision model is resolved through the Models Service, not a tenant
+# binding, so the import must not park pretending to wait for one.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: episodic-scene-extraction-suite
+  name: Episodic Scene Extraction Suite
+  description: >-
+    Native scene extraction: the window-enrichment prompt, the Scene entity type and
+    its two relationship types, and the pipeline that reads whole windows of shots
+    with a vision model.
+  category: content-analysis
+  tags: [scenes, shots, boundaries, episodic, vision, multi-image, structure, entities]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/episodic-scene-extraction-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    # The two domains this package writes into. Derived from the deployed domain layers
+    # (`LambdaLayers.DOMAIN_LAYER_NAMES`): a manifest requiring a capability the deployment
+    # does not declare is permanently ineligible for every tenant, and the only symptom is
+    # an eligibility banner nobody expected.
+    required_capabilities: [pipelines, entities]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    # ── The ontology the entity half writes into ─────────────────────────────
+    - logical_id: schema.scene.entity
+      kind: schema
+      resource_ref: scene-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.rel.containsScene
+      kind: schema
+      resource_ref: contains-scene-relationship-type
+      version_range: "^1.0.0"
+    # `^1.4.0`, not `^1.0.0`: 1.4.0 is the version that adds `scene` to sourceTypes, and
+    # the pipeline already declares a scene -> person edge.
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.4.0"
+    # ── What carries the frames to the model ─────────────────────────────────
+    - logical_id: prompt.shot.window.enrichment
+      kind: prompt
+      resource_ref: shot-window-enrichment-prompt
+      version_range: "^1.0.0"
+    # ── The pipeline ─────────────────────────────────────────────────────────
+    # `^1.0.1`: 1.0.0 names the prompt by its RESOURCE id rather than the logical id
+    # above, so it resolves against nothing and its import fails with TEMPLATE-017.
+    - logical_id: pipeline.episodic.scene.extraction
+      kind: pipeline
+      resource_ref: episodic-scene-extraction-pipeline
+      version_range: "^1.0.1"

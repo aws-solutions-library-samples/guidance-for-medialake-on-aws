@@ -1,0 +1,55 @@
+# TEST-ONLY acceptance fixture.
+# One Version on two drivers: the echo stub on sagemaker-async and on lambda-container, so an
+# active-active placement in home proves one ArtifactSet bundle with two image keys, one
+# catalog row and one providerModelId. Never listed in any catalog: lint gate G21 refuses a
+# reference to a test- package anywhere else in extensions/.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: test-dual-runtime-echo
+  version: 1.0.0
+  name: Dual-runtime echo (test fixture)
+  description: Test-only echo stub declaring both a SageMaker serving image and a Lambda runtime
+    image, for the Phase 8 multi-driver acceptance run. Not for production use.
+  capability: audio
+  license: Apache-2.0
+  source:
+    type: first-party
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: sagemaker-async
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: sagemaker-serving-v1
+      architectures:
+      - amd64
+      config:
+        instance_types:
+        - ml.m5.large
+        provision_timeout_seconds: 1200
+        max_capacity: 1
+        scale_in_idle_minutes: 15
+        invocation_timeout_seconds: 900
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 2048
+        timeout_seconds: 300
+  images:
+  - contract: sagemaker-serving-v1
+    architecture: amd64
+    ref: extensions/images/audio-stub-serving/1.0.0
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/audio-stub-lambda/1.0.0
+  weights: []
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 600
+  billing:
+    basis: instance_hour

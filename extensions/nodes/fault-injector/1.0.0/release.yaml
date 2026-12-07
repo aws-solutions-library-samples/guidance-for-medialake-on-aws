@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Permanent test node with a fixed, allowlisted failure repertoire: raise one
+  of the six contract error classes, succeed on attempt N (retry-path testing),
+  sleep-then-timeout, or long-sleep for abort…

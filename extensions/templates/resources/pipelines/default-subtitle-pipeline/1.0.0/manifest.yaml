@@ -1,0 +1,37 @@
+# Standalone resource: Default Subtitle Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-subtitle-pipeline
+  name: Default Subtitle Pipeline
+  kind: pipeline
+  description: >-
+    Ingests any subtitle/caption file (srt, vtt, ttml, itt, dfxp, sbv, lrc, scc, smi,
+    ass, ssa, sub) from any connector.
+  category: document
+  tags: [subtitle, caption, timed_text, vtt, srt, ttml, itt, segments, ingest]
+spec:
+  # Owns mediaType timed_text. default-text-pipeline 1.2.0 drops timed_text from
+  # its trigger at the same time so a caption is not proxied twice.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-subtitle-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Subtitle-Pipeline" when omitted.
+      default: Default-Subtitle-Pipeline
+  dependencies: []

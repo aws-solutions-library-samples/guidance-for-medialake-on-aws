@@ -1,0 +1,118 @@
+{
+ "probe": "fal_text_to_image",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"prompt\": \"a lighthouse on a cliff at dawn, film photo\", \"num_images\": 1, \"image_size\": \"square\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/status",
+    "user_queue_position": 0,
+    "user_queued_count": 1
+   },
+   "response_headers": {
+    "content-length": "464",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/flux/schnell?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000",
+    "status": "COMPLETED",
+    "status_url": "https://queue.fal.run/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "435",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "has_nsfw_concepts": [
+     false
+    ],
+    "images": [
+     {
+      "content_type": "image/jpeg",
+      "height": 512,
+      "url": "https://v3b.fal.media/files/generated/output",
+      "width": 512
+     }
+    ],
+    "prompt": "a lighthouse on a cliff at dawn, film photo"
+   },
+   "response_headers": {
+    "content-length": "285",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": "<197854 bytes image/jpeg>",
+   "response_headers": {
+    "content-length": "197854",
+    "content-type": "image/jpeg"
+   },
+   "status": 200,
+   "url": "https://v3b.fal.media/files/generated/output"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 197854,
+    "content_type": "image/jpeg",
+    "host": "v3b.fal.media",
+    "status": 200
+   }
+  ],
+  "final_state": "COMPLETED",
+  "polls": 1,
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "response_url_host": "queue.fal.run",
+  "response_url_path": "/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000",
+  "result": {
+   "has_nsfw_concepts": [
+    false
+   ],
+   "images": [
+    {
+     "content_type": "image/jpeg",
+     "height": 512,
+     "url": "https://v3b.fal.media/files/generated/output",
+     "width": 512
+    }
+   ],
+   "prompt": "a lighthouse on a cliff at dawn, film photo"
+  },
+  "result_status": 200,
+  "result_url": "https://router.huggingface.co/fal-ai/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue",
+  "status_url": "https://router.huggingface.co/fal-ai/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+ }
+}

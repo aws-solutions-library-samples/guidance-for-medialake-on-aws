@@ -1,0 +1,15 @@
+{
+  "detail-type": "ResourceDeleted",
+  "source": "media-lake.schema",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "event_id": "tombstone:block:blk_01M3Q0A4V8B2C6D0E4F8G2H6J0",
+    "resource": { "kind": "block", "id": "blk_01M3Q0A4V8B2C6D0E4F8G2H6J0" },
+    "last_name": "Story (Pegasus)",
+    "coordinate": "editorial.stories.pegasus",
+    "deleted_at": "2026-10-02T21:31:00.000Z",
+    "deleted_by": "user-01J8Z4K2QW",
+    "superseded_by": { "kind": "block", "id": "blk_01M3Q0B9W2X6Y0Z4A8B2C6D0E4" },
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

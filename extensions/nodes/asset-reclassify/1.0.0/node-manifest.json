@@ -1,0 +1,172 @@
+{
+  "node_id": "asset-reclassify",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Reclassify Asset",
+  "description": "Corrects an asset's closed mediaType after ingest by calling PATCH /v1/assets/{assetId}/classification.",
+  "icon": "shuffle",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry asset_id and the judged media type, reachable via mediaTypeSourcePath."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "reclassified",
+        "kinds": [
+          "data"
+        ],
+        "label": "Reclassified",
+        "description": "Result of the reclassification: {asset_id, media_type, previous_media_type, changed}. 'changed' is false when the asset already had that media type.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset does not exist or the media type is invalid."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to reclassify. Supports {{nodes.*}} / {{assets.*}} expressions. If absent, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "mediaType",
+      "type": "select",
+      "label": "Media Type",
+      "description": "The corrected mediaType to write. Leave blank and set 'Media Type Source Path' instead to take the value from an upstream node's output.",
+      "default": "",
+      "face": true,
+      "options": [
+        {
+          "value": "image",
+          "label": "Image"
+        },
+        {
+          "value": "video",
+          "label": "Video"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "document",
+          "label": "Document"
+        },
+        {
+          "value": "timed_text",
+          "label": "Timed Text"
+        },
+        {
+          "value": "data",
+          "label": "Data"
+        },
+        {
+          "value": "project",
+          "label": "Project"
+        },
+        {
+          "value": "model",
+          "label": "3D Model"
+        },
+        {
+          "value": "archive",
+          "label": "Archive"
+        },
+        {
+          "value": "other",
+          "label": "Other"
+        }
+      ]
+    },
+    {
+      "name": "mediaTypeSourcePath",
+      "type": "text",
+      "label": "Media Type Source Path",
+      "description": "Dot-path into inputs.data to read the media type from (e.g. 'verdict.media_type'). Takes precedence over the literal 'mediaType' when it resolves to a value, so an upstream probe or model-judgement node can decide.",
+      "default": "",
+      "placeholder": "verdict.media_type",
+      "face": false
+    },
+    {
+      "name": "reason",
+      "type": "text",
+      "label": "Reason",
+      "description": "Why the asset was reclassified. Carried into the AssetReclassified event for auditability.",
+      "default": "",
+      "placeholder": "rendered 1 page, dense text \u2014 a document",
+      "max_length": 512,
+      "face": false
+    },
+    {
+      "name": "reasonSourcePath",
+      "type": "text",
+      "label": "Reason Source Path",
+      "description": "Dot-path into inputs.data to read the reason from. Takes precedence over the literal 'reason'.",
+      "default": "",
+      "placeholder": "verdict.reason",
+      "face": false
+    },
+    {
+      "name": "confidenceSourcePath",
+      "type": "text",
+      "label": "Confidence Source Path",
+      "description": "Dot-path into inputs.data to read a 0-1 confidence score from. Meaningful when the verdict came from a model rather than from file structure.",
+      "default": "",
+      "placeholder": "verdict.confidence",
+      "face": false
+    },
+    {
+      "name": "onlyIfCurrentlyOther",
+      "type": "boolean",
+      "label": "Only If Currently 'other'",
+      "description": "Safety guard: skip the write unless the asset's current mediaType is 'other'. On by default so a broad pipeline cannot silently retype assets the connector already classified confidently. Turn off to allow correcting any mediaType.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "failOnInvalid",
+      "type": "boolean",
+      "label": "Fail On Invalid",
+      "description": "When on, an unresolvable or invalid media type fails the node. When off (default) the node skips the write and reports skipped=true, so an inconclusive judgement does not break the pipeline.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "asset",
+    "classification",
+    "mediaType",
+    "reclassify",
+    "correction",
+    "triage"
+  ]
+}

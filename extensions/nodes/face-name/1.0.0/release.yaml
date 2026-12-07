@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Runs a RecognizeCelebrities plurality vote over each cluster's best frames
+  and emits the lane-ready appearance rows; also marks named faces shown on a screen.

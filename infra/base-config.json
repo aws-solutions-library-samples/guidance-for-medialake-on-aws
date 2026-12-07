@@ -1,0 +1,120 @@
+{
+  "deployment": {
+    "resource_prefix": "ml2",
+    "enable_encryption": true,
+    "enable_versioning": true,
+    "enable_cloudtrail": true
+  },
+  "infrastructure": {
+    "opensearch": {
+      "engine_version": "3.3",
+      "data_node_count": 1,
+      "data_node_type": "t3.medium.search",
+      "volume_size_gb": 100,
+      "availability_zone_count": 1
+    },
+    "lambda": {
+      "default_memory_mb": 256,
+      "default_timeout_seconds": 60,
+      "long_running_timeout_seconds": 900,
+      "api_timeout_seconds": 35,
+      "background_memory_mb": 1024,
+      "background_timeout_seconds": 300,
+      "log_level": "INFO",
+      "log_retention_days": 30,
+      "debug_mode": false,
+      "enable_tracing": true,
+      "metrics_namespace": "MediaLake",
+      "snap_start": true,
+      "provisioned_concurrency": {
+        "default": 0,
+        "categories": {
+          "authorizer": 30
+        },
+        "functions": {
+          "search-api": 1,
+          "media-api": 3,
+          "assets-api": 2
+        }
+      },
+      "reserved_concurrency": {
+        "enabled": true,
+        "default": null,
+        "categories": {},
+        "functions": {}
+      }
+    },
+    "cloudfront": {
+      "price_class": "PriceClass_100",
+      "default_ttl_seconds": 86400,
+      "min_ttl_seconds": 0,
+      "max_ttl_seconds": 31536000
+    },
+    "s3": {
+      "default_expiration_days": 90,
+      "logs_expiration_days": 365
+    },
+    "dynamodb": {
+      "pitr_max_recovery_days": 30,
+      "enable_encryption": true,
+      "encryption_type": "AWS_MANAGED"
+    }
+  },
+  "audit": {
+    "cloudtrail_retention_days": 90,
+    "cloudwatch_logs_retention_days": 30,
+    "s3_access_logs_retention_days": 90
+  },
+  "pipelines": {
+    "ingestion": {
+      "batch_size": 100,
+      "parallelism": 4,
+      "timeout_seconds": 300
+    },
+    "processing": {
+      "batch_size": 50,
+      "parallelism": 2,
+      "timeout_seconds": 600
+    },
+    "step_log_retention_days": 30,
+    "sfn_logging_enabled": true
+  },
+  "api": {
+    "rate_limiting_enabled": false
+  },
+  "agents": {
+    "metadata_extraction": {
+      "model_version": "v1.0",
+      "confidence_threshold": 0.8
+    },
+    "analysis": {
+      "model_version": "v1.0"
+    }
+  },
+  "faces": {
+    "enabled": true,
+    "suggestion_enabled": true,
+    "auto_accept_matches": true,
+    "enrollment_enabled": true,
+    "unattended_identities": true,
+    "celebrity_naming_enabled": true,
+    "voice_enrollment_enabled": false,
+    "run_artifact_ttl_days": 30
+  },
+  "shots": {
+    "enabled": true
+  },
+  "onnx": {
+    "enabled": true
+  },
+  "intent_router": {
+    "consult_on_query": false,
+    "capture_channel_ranks": false,
+    "budget_ms": 8000
+  },
+  "tags": {},
+  "cognito_email_template": {
+    "invitation_subject": "Welcome to Media Lake - Your Account Details",
+    "invitation_body": "Hello,\n\nYour Media Lake account has been created.\n\nUsername: {username}\nTemporary Password: {####}\n\nPlease log in and change your password on first access.\n\nBest regards,\nThe Media Lake Team"
+  }
+}

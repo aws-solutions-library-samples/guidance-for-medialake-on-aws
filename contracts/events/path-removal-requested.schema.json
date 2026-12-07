@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/path-removal-requested.schema.json",
+  "title": "PathRemovalRequested",
+  "description": "A mount was removed from a schema profile (`DELETE /v1/schemas/profiles/{profileId}/mounts/{mountId}`, 202). Carries the path-removal plan: each path the mount held is `removed` (no co-occurring profile still mounts it, so the search plane stops projecting it and withdraws the offer) or `retained_shared` (another profile keeps it live). Stored values are retained either way and the mapping entry is never reclaimed. `profile_revision` is the profile's revision after the delete; with `profile_id` and `mount_id` it is the idempotency key. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PathRemovalRequested"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "profile_id",
+        "mount_id",
+        "block_id",
+        "major",
+        "profile_revision",
+        "removed_paths",
+        "reindex_required"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mount_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "major": {
+          "$ref": "common.defs.schema.json#/$defs/blockMajor"
+        },
+        "profile_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "removed_paths": {
+          "type": "array",
+          "description": "Empty for a slot mount, which has no authored path.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "disposition"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The mount path; the root mount's path is the empty string."
+              },
+              "disposition": {
+                "enum": [
+                  "removed",
+                  "retained_shared"
+                ]
+              }
+            }
+          }
+        },
+        "reindex_required": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "node_id": "webhook-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Webhook Trigger",
+  "description": "Starts the pipeline when an external system calls this node's own webhook URL. Each node gets a unique endpoint with its own authentication.",
+  "icon": "webhook",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Webhook",
+        "description": "Emitted when an authenticated request reaches this node's endpoint",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset, when the endpoint's subject mapping found one in the request. Absent for a parameters-only run."
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, or null for a parameters-only run."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject the subject mapping produced, in order. Empty for a parameters-only run."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "One subject's asset id."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "The fields the endpoint's parameter mapping extracted from the request body."
+          },
+          {
+            "path": "params.*",
+            "type": "any",
+            "description": "One mapped field, by the name the mapping gives it — replace * with that name, e.g. params.issueKey."
+          },
+          {
+            "path": "params.source_location",
+            "type": "string",
+            "description": "A media URL or S3 URI from the request, when the endpoint's location mapping is set. Feed it to an import node; it is never a subject."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "Always 'webhook'.",
+            "example": "webhook"
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The endpoint id that received the request."
+          },
+          {
+            "path": "origin.endpointId",
+            "type": "string",
+            "description": "The endpoint id that received the request."
+          },
+          {
+            "path": "origin.deliveryId",
+            "type": "string",
+            "description": "The delivery id returned to the caller in the 202 response."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "detail_filter",
+      "type": "json",
+      "label": "Field Filter",
+      "description": "Optional EventBridge content filter over the mapped fields. Only matching requests start a run; others are accepted and recorded as filtered.",
+      "default": {},
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "webhook",
+    "http",
+    "external"
+  ]
+}

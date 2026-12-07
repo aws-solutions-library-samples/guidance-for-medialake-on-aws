@@ -1,0 +1,808 @@
+{
+  "node_id": "materialize-entity-graph",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Materialize Entity Graph",
+  "description": "Turns one analysis item into an entity and its typed edges from a collect-entities lookup; applies a live hour's outbox actions; or reconciles a whole asset with a run's items.",
+  "icon": "share-2",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "item",
+        "kinds": [
+          "any"
+        ],
+        "label": "Item",
+        "description": "The chunk this iteration received. A map-items processor is handed {items, chunk_index, ...}, so itemPath is normally 'items.0' with chunk_size 1. A verbatim JSON string is parsed automatically."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "materialized",
+        "kinds": [
+          "data"
+        ],
+        "shape": "entity_ref",
+        "label": "Materialized",
+        "description": "Item mode: {skipped, entity_id, entity_type_id, name, external_id, created, updated, edges_created, edges_existing, edges_replaced, edges_unresolved[{relationship_type, from, to, missing}], targets_described{written, unchanged, human_edit, failed}, service_calls}. Actions mode: {mode: 'actions', applied[action id], failed[{id, kind, status, code, message}], results{action id: {...}}, service_calls}. Reconcile mode: {mode: 'reconcile', skipped, skipped_reason, roots_current, roots_retired[entity id], participants_removed, appearances_removed, appearances_added, on_screen_removed, described{written, kept, failed}, service_calls}. Also takes the options (edges[].supersededBy, edges[].onlyWhen, root.onlyWhen, root.matchWindow) and their keys: edges_superseded, edges_without_root and root_skipped, root_match, root_window_overlap, root_renamed and edges_moved, each only when its option is declared.",
+        "output_schema": [
+          {
+            "path": "skipped",
+            "type": "boolean",
+            "description": "True when onlyWhen held the item back (item mode); always false in actions mode."
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Item mode, when skipped: 'onlyWhen'. Reconcile mode: 'no_items' or 'unmatched_items'."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "Actions mode: 'actions'; reconcile mode: 'reconcile'.",
+            "example": "actions"
+          },
+          {
+            "path": "applied",
+            "type": "array",
+            "description": "Actions mode: the ids of the actions applied (or already in effect)."
+          },
+          {
+            "path": "failed",
+            "type": "array",
+            "description": "Actions mode: the actions that failed, each {id, kind, status, code, message}. code is the Entity Service's error code (ENTITY_MERGED, ENTITY_TRASHED, ENTITY_PURGING, NOT_FOUND, …), ACTION_INVALID, MISSING_NAMESPACE or ACTION_DEPENDENCY_FAILED."
+          },
+          {
+            "path": "results",
+            "type": "object",
+            "description": "Actions mode: each applied action's result, keyed by action id. A generic metadata write skipped because the stored block's lastAnalysedAt is newer carries skipped: stale; a set_links with skipIfEitherDirection carries links_skipped."
+          },
+          {
+            "path": "entity_id",
+            "type": "string",
+            "description": "Item mode: the root entity's id ('' when skipped)."
+          },
+          {
+            "path": "entity_type_id",
+            "type": "string",
+            "description": "Item mode: the root entity's type."
+          },
+          {
+            "path": "name",
+            "type": "string",
+            "description": "Item mode: the root entity's name."
+          },
+          {
+            "path": "external_id",
+            "type": "string",
+            "description": "Item mode: the root's external id value."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "Item mode: the root entity was created by this run."
+          },
+          {
+            "path": "updated",
+            "type": "boolean",
+            "description": "Item mode: an existing root whose declared metadata was rewritten (a minted root, or one found by external id or window when root.metadataNamespace is set)."
+          },
+          {
+            "path": "edges_created",
+            "type": "integer",
+            "description": "Item mode: links created, including replacements."
+          },
+          {
+            "path": "edges_existing",
+            "type": "integer",
+            "description": "Item mode: links already present, so a redrive is a no-op."
+          },
+          {
+            "path": "edges_replaced",
+            "type": "integer",
+            "description": "Item mode: single-link edges whose stale link was deleted and re-posted."
+          },
+          {
+            "path": "edges_unresolved",
+            "type": "array",
+            "description": "Item mode: declared edges that could not be resolved, each {relationship_type, from, to, missing}."
+          },
+          {
+            "path": "targets_described",
+            "type": "object",
+            "description": "Item mode: edge targets given their describeTargetPath description, as lists of entity ids: written, unchanged, human_edit (left alone), failed ({entityId, status, code, message})."
+          },
+          {
+            "path": "service_calls",
+            "type": "integer",
+            "description": "Entity Service calls this run made."
+          },
+          {
+            "path": "roots_current",
+            "type": "integer",
+            "description": "Reconcile mode: roots over a current item's window."
+          },
+          {
+            "path": "roots_retired",
+            "type": "array",
+            "description": "Reconcile mode: earlier roots archived, with their links removed."
+          },
+          {
+            "path": "participants_removed",
+            "type": "integer",
+            "description": "Reconcile mode: root -> person links removed."
+          },
+          {
+            "path": "appearances_removed",
+            "type": "integer",
+            "description": "Reconcile mode: asset -> person windowed links removed."
+          },
+          {
+            "path": "appearances_added",
+            "type": "integer",
+            "description": "Reconcile mode: asset -> person links added for a kept participant."
+          },
+          {
+            "path": "on_screen_removed",
+            "type": "integer",
+            "description": "Reconcile mode: on-screen links removed."
+          },
+          {
+            "path": "described",
+            "type": "object",
+            "description": "Reconcile mode: on-screen people given a description (written), already described (kept), failed."
+          },
+          {
+            "path": "edges_superseded",
+            "type": "number",
+            "description": "Only when an edge declares supersededBy: planned edges dropped because a superseding type links the same two entities."
+          },
+          {
+            "path": "edges_without_root",
+            "type": "number",
+            "description": "Only when root.onlyWhen is declared: edge entries with a root side skipped because the item has no root."
+          },
+          {
+            "path": "root_skipped",
+            "type": "boolean",
+            "description": "Only when root.onlyWhen is declared: true when the item failed it (no root; asset edges still written)."
+          },
+          {
+            "path": "root_match",
+            "type": "string",
+            "description": "Only when root.matchWindow is declared: exact, window or created."
+          },
+          {
+            "path": "root_window_overlap",
+            "type": "number",
+            "description": "Only when root.matchWindow matched by window: the intersection over union of the two windows."
+          },
+          {
+            "path": "root_renamed",
+            "type": "boolean",
+            "description": "Only when root.matchWindow is declared: true when the reused root took this run's name."
+          },
+          {
+            "path": "edges_moved",
+            "type": "number",
+            "description": "Only when root.matchWindow is declared: the item's earlier-window asset links replaced by this run's window."
+          }
+        ],
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the item cannot be resolved, the root has no name or no external id, or the Entity Service rejects a create or a link.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "'item' (default): materialise the one item at itemPath. 'actions': the value at itemPath is a list of outbox actions (or {actions: [...]}, or one action), applied in order and idempotently by key; a permanent per-action error is reported in 'failed' and never fails the run. Also applies the generic kinds upsert_entity, update_entity_metadata, set_links and delete_links (as upsert_interview, close_interview, set_participants and retract_mention, which keep working) and summarize_story. 'reconcile': run once after the item Map with 'items' (every item the run committed) and the same lookup; the asset's earlier roots over windows no item has are archived, each root's participants and the asset's windowed and on-screen appearances are brought in line with the run, and on-screen people without a description get reconcile.onScreen.describeTemplate. Nothing is removed when no item passes onlyWhen or an item has no root.",
+      "default": "item",
+      "options": [
+        {
+          "value": "item",
+          "label": "Item"
+        },
+        {
+          "value": "actions",
+          "label": "Outbox actions"
+        },
+        {
+          "value": "reconcile",
+          "label": "Reconcile asset"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "root",
+      "type": "json",
+      "label": "Root Entity",
+      "description": "How to build the entity this item becomes: {entityTypeId, nameTemplate, namePath, aliasPaths[], externalIdKey, externalIdTemplate, metadata{}, metadataPaths{}}. Templates accept {assetId} and any field of the item. Declare an external id whenever the item has a stable handle — it is the only thing that makes a redrive find the entity instead of creating a twin. MintKeyTemplate mints the root by key instead of searching for it, and metadataNamespace names the governed namespace an existing root's moved fields are rewritten through.",
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "required": [
+          "entityTypeId"
+        ],
+        "properties": {
+          "entityTypeId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Published scope=entity schema id (e.g. 'interview')."
+          },
+          "nameTemplate": {
+            "type": "string",
+            "description": "Template for the entity name, e.g. 'Interview — {start_time}'. Wins over namePath."
+          },
+          "namePath": {
+            "type": "string",
+            "description": "Path within the item to the entity name, used when no template resolves."
+          },
+          "aliasPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths whose values become aliases."
+          },
+          "externalIdKey": {
+            "type": "string",
+            "description": "External id namespace, e.g. 'medialake:interview'."
+          },
+          "externalIdTemplate": {
+            "type": "string",
+            "description": "Template for the external id value, e.g. '{assetId}:{start_time}'. Declaring one is what makes the node idempotent; an unresolvable template fails the item rather than creating a twin."
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Static metadata for every root of this spec."
+          },
+          "metadataPaths": {
+            "type": "object",
+            "description": "Map of metadata field -> path within the item."
+          },
+          "mintKeyTemplate": {
+            "type": "string",
+            "description": "Template for the root's mint key, e.g. 'live-interview:{hourAssetId}:{seq}'. When set the root is minted by key (POST /entities with mintKey) and never searched: the service derives the id from the key and answers a repeat with the existing row. An unresolvable template fails the item."
+          },
+          "metadataNamespace": {
+            "type": "string",
+            "description": "Entity metadata namespace (e.g. 'entity.interview') through which an EXISTING root's declared metadata is rewritten when it moved: a minted root, or, a root found by its external id or by matchOverlapping (a summary where it had a label, a moved boundary). Unset: an existing root is left as it is."
+          },
+          "rewriteWhen": {
+            "type": "object",
+            "description": "A gate {path, equals} on the item, the shape of onlyWhen: an existing root's metadata is rewritten only when the item passes it (e.g. {path: 'summary_status', equals: ['summarized']}, so a run whose summary was skipped never replaces an earlier summary with a label). Unset: always rewritten when it differs.",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "equals": {}
+            },
+            "additionalProperties": false
+          },
+          "matchOverlapping": {
+            "type": "object",
+            "description": "When no root has the item's external id, take the asset's existing root of this type whose relationshipType link (asset -> root, e.g. contains-interview) window overlaps the item's window the most, when that overlap (intersection over union) is at least minOverlap. A re-run whose boundary moved by a fraction of a second then updates the interview it already made instead of minting a second one over the same span.",
+            "required": [
+              "relationshipType"
+            ],
+            "properties": {
+              "relationshipType": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The asset -> root link type whose startTime/endTime attributes are the root's window."
+              },
+              "startPath": {
+                "type": "string",
+                "description": "Path to the item's start (default start_time): seconds or HH:MM:SS.mmm."
+              },
+              "endPath": {
+                "type": "string",
+                "description": "Path to the item's end (default end_time)."
+              },
+              "minOverlap": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Intersection over union required (default 0.6)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "onlyWhen": {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "equals": {}
+            },
+            "description": "{path, equals} on the item. An item that fails it gets no root (no lookup, no create): edges with a root side are skipped and counted as edges_without_root, and asset-sourced edges are still planned, superseded and written. Absent: every item gets a root."
+          },
+          "matchWindow": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "relationshipType",
+              "startPath",
+              "endPath"
+            ],
+            "properties": {
+              "relationshipType": {
+                "type": "string",
+                "minLength": 1
+              },
+              "startPath": {
+                "type": "string",
+                "minLength": 1
+              },
+              "endPath": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minOverlap": {
+                "type": "number",
+                "minimum": 0.5,
+                "exclusiveMaximum": 1,
+                "default": 0.5
+              }
+            },
+            "description": "Reuse the item's root on a re-run that placed it differently. With no root holding the exact external id, the asset's existing links of relationshipType are read and the root whose window overlaps the item's (startPath to endPath) by more than minOverlap (intersection over union, 0.5 to below 1) is reused and takes this run's name. The item's asset links this pipeline wrote with an earlier window of the item (the root's previous one, or one overlapping by more than minOverlap, also for items without a root) move to the new one (edges_moved). Needs assetId. Absent: a moved start time creates a new root. The same matcher as matchOverlapping (taken when the overlap is strictly above minOverlap); the item's asset links carrying the earlier window are moved as replaceOverlapping would."
+          }
+        }
+      },
+      "required_when": {
+        "field": "mode",
+        "in": [
+          "item",
+          "reconcile"
+        ]
+      }
+    },
+    {
+      "name": "edges",
+      "type": "json",
+      "label": "Edges",
+      "description": "One entry per edge: {relationshipType, each, from, to, metadata{}, metadataPaths{}, itemMetadataPaths{}}. metadataPaths read the per-'each' source object; itemMetadataPaths read the ITEM being materialised, which is the only way an edge that iterates a list can carry a fact belonging to the whole item (an interview's start/end on an asset->participant edge). On a key collision the per-source value wins. 'each' names a list on the item to iterate, so both endpoints of one entry come from the SAME source object (a participant and their affiliation). 'from'/'to' are {root:true} (the default for an omitted side), {asset:true}, {entityIdPath} for an id an upstream resolver already produced, or {lookupKey, namePath} resolved through the collect-entities lookup. Pick a preset rather than authoring this by hand. PositionIdentity 'open' makes an edge an open-identity link keyed on startTime, sourceAssetId and hourAssetId, whose end and live flag the service updates in place; every other edge is written closed, with its start and end in its identity.",
+      "default": [],
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "relationshipType"
+          ],
+          "properties": {
+            "relationshipType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A published relationship type id whose endpoint contract admits these two types."
+            },
+            "each": {
+              "type": "string",
+              "description": "Path to a list on the item; both endpoints of one entry resolve from the same element. Omitted means one pass with the item itself as the source."
+            },
+            "from": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "root": {
+                  "type": "boolean",
+                  "description": "The item's own root entity. The default when the side is omitted."
+                },
+                "asset": {
+                  "type": "boolean",
+                  "description": "The run's subject asset."
+                },
+                "entityIdPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to an ALREADY-RESOLVED entity id on the source object. Nothing to find, nothing to create — use this for anything an upstream resolver identified (a face pipeline's personId, a diarization's speaker). It is also the only form that is unconditionally Map-safe on a shared target: a lookup target is find-or-create, so concurrent iterations all read 'not linked' and all create it, while a known id has no create step to race on. Resolving to nothing means the resolver named nobody here, not a failure."
+                },
+                "lookupKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Bucket in the collect-entities lookup to resolve namePath against."
+                },
+                "namePath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to the entity NAME on the source object, resolved through lookupKey."
+                }
+              },
+              "description": "Source endpoint: {root:true} (default when omitted), {asset:true}, {entityIdPath}, or {lookupKey, namePath}. A LOOKUP source is only Map-safe when that entity is unique to this item: a shared source (a person's affiliation, say) would be reached by several iterations at once, all reading 'not linked' and all creating it. Put those edges in the pre-pass that sees the whole list, or address them by entityIdPath, which has no create step to race on."
+            },
+            "to": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "root": {
+                  "type": "boolean",
+                  "description": "The item's own root entity. The default when the side is omitted."
+                },
+                "asset": {
+                  "type": "boolean",
+                  "description": "The run's subject asset."
+                },
+                "entityIdPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to an ALREADY-RESOLVED entity id on the source object. Nothing to find, nothing to create — use this for anything an upstream resolver identified (a face pipeline's personId, a diarization's speaker). It is also the only form that is unconditionally Map-safe on a shared target: a lookup target is find-or-create, so concurrent iterations all read 'not linked' and all create it, while a known id has no create step to race on. Resolving to nothing means the resolver named nobody here, not a failure."
+                },
+                "lookupKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Bucket in the collect-entities lookup to resolve namePath against."
+                },
+                "namePath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to the entity NAME on the source object, resolved through lookupKey."
+                }
+              },
+              "description": "Target endpoint, same four forms."
+            },
+            "metadata": {
+              "type": "object",
+              "description": "Static edge metadata. Values must satisfy the relationship type's own field contract."
+            },
+            "metadataPaths": {
+              "type": "object",
+              "description": "Map of edge metadata field -> path within the source object."
+            },
+            "itemMetadataPaths": {
+              "type": "object",
+              "description": "Map of edge metadata field -> path within the ITEM being materialised, rather than within the per-'each' source object."
+            },
+            "positionIdentity": {
+              "type": "string",
+              "enum": [
+                "open"
+              ],
+              "description": "'open' for a link written before its end is known. Its metadata must carry startTime, sourceAssetId and hourAssetId."
+            },
+            "describeTargetPath": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Path on the source object (the each element) to a description of the edge's TARGET entity (a participant's sentence). After the links are written the target gets it as its description when it has none or a pipeline wrote the one it has; a user's or an agent's edit is never overwritten. Reported in targets_described."
+            },
+            "targetUnverifiedWhenPath": {
+              "type": "string",
+              "minLength": 1,
+              "description": "With describeTargetPath: path on the source object to a flag (e.g. name_spelling_corrected). When it is true, targetUnverifiedMetadata is written with the target's description, so a review note survives a description that replaces it."
+            },
+            "targetUnverifiedMetadata": {
+              "type": "object",
+              "description": "Metadata written with the target's description when targetUnverifiedWhenPath is true (e.g. {nameReviewNote: '...'}), mirroring collect-entities' unverifiedMetadata for a target that already existed."
+            },
+            "replaceOverlapping": {
+              "type": "object",
+              "description": "Asset-sourced timed edges only ({} for the default). The asset's earlier link of this type to the same target whose window overlaps this link's at least minOverlap (intersection over union, default 0.6) is removed, so a re-run that moved an interview's end replaces the person's appearance instead of adding another. Links this run writes are never removed, and a link in another window is untouched.",
+              "properties": {
+                "minOverlap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Intersection over union required (default 0.6)."
+                },
+                "containedExceptWindowsOf": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A relationship type from the asset to its roots (contains-interview). An earlier link whose window lies inside this link's window is also removed (an interview that grew over a neighbour the earlier run had as a separate one), unless that window is another active root's window of this type (overlap at least minOverlap): the appearance in a second interview is kept. An earlier pipeline-made link whose window contains this link's window (the interview shrank or was split) is removed too, with the same exception."
+                }
+              },
+              "additionalProperties": false
+            },
+            "replaceUnplanned": {
+              "type": "object",
+              "description": "Root-sourced edges only ({} for the default). When this run plans at least one link of this edge, the root's earlier pipeline-made links of this type to a target this run does not plan are removed (a re-run that resolved a participant to another person), with that target's asset-sourced links of the same type whose window overlaps the item's window. Links a person made are never removed.",
+              "properties": {
+                "startPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path on the item to its start (default start_time)."
+                },
+                "endPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path on the item to its end (default end_time)."
+                },
+                "minOverlap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Intersection over union between the item's window and an asset link's window for that link to be removed (default 0.6)."
+                },
+                "keepUnclaimed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The link metadata field that names a participant's slot (speakerId). An earlier link whose slot is set and that no link this run plans claims is kept, with its asset links: the run left that speaker unnamed, which is not evidence of a different person. Only a run that names another person for the slot replaces it."
+                },
+                "orphanWindowsOf": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A relationship type from the asset to its roots (contains-interview). The asset's earlier pipeline-made link of this edge's type, to any target the run does not link from the asset, whose window contains the item's window and overlaps no active root's window (this root's included) at least minOverlap is removed (reason orphan_window): the appearance of an interview that shrank, left on a person the run did not name."
+                }
+              },
+              "additionalProperties": false
+            },
+            "supersededBy": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "relationship types that supersede this edge. A planned edge of this entry is dropped when the same item also plans an edge of one of these types between the same source and target (counted as edges_superseded), e.g. a mentions edge to someone who is a participant of the same interview. Absent: no edge of this entry is superseded."
+            },
+            "onlyWhen": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "equals": {}
+              },
+              "description": "{path, equals} on the ITEM. An item that fails it does not plan this entry at all, so the entry neither writes nor supersedes anything for that item. Absent: the entry applies to every item."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "name": "lookupPath",
+      "type": "text",
+      "label": "Lookup",
+      "description": "Reference to the entity lookup produced by the pre-pass, e.g. {{nodes.collect_entities.output.lookup}}. Resolved from any node on the canvas, not just this node's upstream, because a Map processor has no upstream.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "itemPath",
+      "type": "text",
+      "label": "Item Path",
+      "description": "Dot-path to the single item this iteration materialises. With map-items and chunk_size 1 this is 'items.0'.",
+      "default": "items.0",
+      "face": true
+    },
+    {
+      "name": "actions",
+      "type": "text",
+      "label": "Actions",
+      "description": "Mode actions: the batch of outbox actions as a value, read instead of itemPath when set. A live hour wires the decide step's pending_actions here, because its voiceprints are stored in a step between the two.",
+      "default": "",
+      "placeholder": "{{nodes.decide.output.pending_actions}}"
+    },
+    {
+      "name": "items",
+      "type": "text",
+      "label": "Items (reconcile)",
+      "default": "",
+      "placeholder": "{{nodes.collect_entities.output.items}}",
+      "description": "Mode reconcile: every item the run committed (normally {{nodes.collect_entities.output.items}}), as a list, {items: [...]} or its JSON text. Only items passing onlyWhen count; their start and end (reconcile.startPath/endPath) are the asset's current root windows."
+    },
+    {
+      "name": "reconcile",
+      "type": "json",
+      "label": "Reconcile",
+      "default": {},
+      "face": false,
+      "description": "Mode reconcile: {rootRelationshipType, startPath, endPath, participants{relationshipType, each, lookupKey, namePath, slotPath, slotField}, onScreen{relationshipType, each, lookupKey, namePath, timePath, modality, describeTemplate}}. Only links this node wrote are removed; a link or description a person made is never touched. When the earlier links kept for one speaker the run left unnamed name more than one person across the asset, only the person most of them name is kept and takes the others' place (participants_rewritten); on a tie neither is kept.",
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rootRelationshipType": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The asset -> root link type whose window is the root's (contains-interview)."
+          },
+          "startPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path on an item to its start (default start_time)."
+          },
+          "endPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path on an item to its end (default end_time)."
+          },
+          "participants": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The root -> person links and the asset -> person links over the root's window.",
+            "properties": {
+              "relationshipType": {
+                "type": "string",
+                "minLength": 1
+              },
+              "each": {
+                "type": "string",
+                "minLength": 1,
+                "description": "List of participants on the item (default participants)."
+              },
+              "lookupKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "collect-entities lookup bucket the names resolve through."
+              },
+              "namePath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Path to a participant's name (default name)."
+              },
+              "slotPath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Path to a participant's speaker (default speaker_id)."
+              },
+              "slotField": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Link metadata field holding the speaker (default speakerId). An earlier link is kept for a speaker the item has but left unnamed."
+              }
+            }
+          },
+          "onScreen": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The asset -> person links a lower-third card placed (start only).",
+            "properties": {
+              "relationshipType": {
+                "type": "string",
+                "minLength": 1
+              },
+              "each": {
+                "type": "string",
+                "minLength": 1,
+                "description": "List of on-screen people on the item (default on_screen_speakers)."
+              },
+              "lookupKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "namePath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Default name."
+              },
+              "timePath": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Default time (seconds)."
+              },
+              "modality": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The links' evidenceModality (default image)."
+              },
+              "describeTemplate": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Description parts rendered from the card ({name}, {role}, {organization}); a part whose placeholder resolves to nothing is dropped, and without the first there is no description. Written only to a person with no description."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "onlyWhen",
+      "type": "json",
+      "label": "Only When",
+      "description": "Gate: {path, equals} — materialise only items whose field matches. A non-matching item returns skipped=true and writes nothing, because a Map runs the processor for every chunk and refusing an item is normal control flow.",
+      "default": {},
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "equals": {}
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the items belong to; fills {assetId} in a template and is the source of any {asset:true} edge. Actions that name every endpoint ({mintKey}, {entityId} or {assetId}) need none: the live stories-only run passes null.",
+      "default": "",
+      "face": false,
+      "nullable": true
+    },
+    {
+      "name": "pageSize",
+      "type": "number",
+      "label": "Search Page Size",
+      "description": "Candidates fetched when looking the root up by external id. Verification is exact on the external id, never on search rank, so a wider page only buys recall.",
+      "default": 50,
+      "integer": true,
+      "min": 1.0,
+      "max": 200.0,
+      "face": false
+    },
+    {
+      "name": "policyRef",
+      "type": "text",
+      "label": "Policy Reference",
+      "description": "Actions mode: the policyRef recorded as the authorization of the transitions and evidence bindings this node makes (archive, merge, voice evidence), with the execution id as the run id.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "metadataNamespace",
+      "type": "text",
+      "label": "Metadata Namespace",
+      "description": "Actions mode: the default entity metadata namespace for an action that does not name one (the interview's own-type namespace, which a summarize_interview action writes). Only the interview kinds fall back to it: a generic kind (upsert_entity, update_entity_metadata, summarize_story) without metadataNamespace fails with code MISSING_NAMESPACE.",
+      "default": "entity.interview",
+      "face": false
+    },
+    {
+      "name": "faultInjection",
+      "type": "json",
+      "label": "Failure Injection",
+      "description": "Mode actions, validation only, off when empty. A list of {point, hourAssetId, ...} entries. A fail_action entry whose hourAssetId is this step's assetId refuses the actions of its kinds (or with ids in actionIds) with a 400 FAULT_INJECTED before any service call, reported in failed like any permanent failure; the acknowledging step dead-letters them after its attempt limit. Points other steps host are checked and ignored; an unknown point fails the run.",
+      "default": [],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  ],
+  "tags": [
+    "entity",
+    "idempotent",
+    "knowledge-graph",
+    "map-processor",
+    "outbox",
+    "relationship"
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "entity",
+      "relationship_revision"
+    ]
+  }
+}

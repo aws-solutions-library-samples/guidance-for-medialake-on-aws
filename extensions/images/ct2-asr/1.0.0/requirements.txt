@@ -1,0 +1,21 @@
+# faster-whisper on CTranslate2 — pinned EXACTLY, and to the versions m2cv6's own
+# speech-diarization image runs (read with `pip freeze` from
+# speech-diarization-on-aws@sha256:c7cdc128…). Matching them is the point of this image:
+# its reason to exist is a measured quality gap against that decoder, and a different
+# faster-whisper or CTranslate2 would reopen the question of what is being compared.
+#
+# ctranslate2 is ALSO pinned in scripts/requirements-audio-export.txt, which converts the
+# model this image loads; the two must move together or the model.bin format can drift
+# from the runtime that reads it.
+faster-whisper==1.2.1
+ctranslate2==4.8.2
+av==18.1.0
+tokenizers==0.22.2
+onnxruntime==1.24.2
+huggingface_hub==1.30.0
+numpy==2.4.2
+tqdm==4.67.3
+filelock==4.2.6
+fsspec==2026.7.0
+packaging==26.3
+PyYAML==6.0.3

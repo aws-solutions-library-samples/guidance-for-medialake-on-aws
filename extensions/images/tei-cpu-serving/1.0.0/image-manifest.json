@@ -1,0 +1,14 @@
+{
+  "image_id": "tei-cpu-serving",
+  "version": "1.0.0",
+  "name": "Text Embeddings Inference CPU Serving",
+  "description": "Serves text-embedding models imported from the Hugging Face Hub (tei-async profile) with the TEI CPU DLC behind a timing proxy, after verifying the staged bundle.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "683313688378.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

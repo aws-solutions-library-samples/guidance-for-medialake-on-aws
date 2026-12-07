@@ -1,0 +1,673 @@
+# Content Routing — First Pass — prompt body (application/yaml).
+description: Labels a video for routing (content type, programme form, production stage, each with a confidence)
+  from up to 16 frames sampled across the whole asset plus technical facts.
+tags:
+- routing
+- content-type
+- video
+- vision
+- nova
+draft:
+  category: vision
+  modalityIo:
+    input:
+    - text
+    - image
+    output:
+    - json
+  segments:
+  - segmentId: rubric
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: "You label video content for routing. You see frames sampled across the WHOLE asset,\
+      \ in time order, plus technical facts. Choose exactly one label per facet from the allowed values.\
+      \ Never infer release context or episode identity.\n\nLabels:\neditorial_domain — what kind of content\
+      \ this is:\n  - news: current-events journalism — anchors or presenters at a desk, live or recorded\
+      \ news\n    shows, market/business news with tickers and lower-thirds, current-affairs interviews.\
+      \ A\n    recurring news or markets show is news at any length.\n  - factual: documentaries and factual\
+      \ series — one story told with narration, archive footage,\n    interviews and b-roll (investigative,\
+      \ biographical, business or science documentaries,\n    branded \"originals\" and specials).\n \
+      \ - scripted: fiction performed by actors (drama, comedy, feature film) or animation, including\n\
+      \    animated and live-action short films.\n  - sports: a sporting event or sports coverage.\n \
+      \ - music: ANY music performance — live concerts, festival sets, recorded performances, music\n\
+      \    videos. A live set at a festival is music, not a live event.\n  - advertising: the WHOLE asset\
+      \ is a commercial or advert. A drama with product shots, a\n    stylish title card or a glossy look\
+      \ is NOT advertising.\n  - education_training: lectures, tutorials, training.\n  - corporate_internal:\
+      \ corporate presentations, town halls, internal communications.\n  - live_event_other: live events\
+      \ that are NOT primarily music or sport — ceremonies,\n    conferences, circus or stage shows, speeches.\n\
+      \  - mixed: ONLY when the frames clearly show several unrelated kinds of content (a compilation\
+      \ reel).\n  - unknown: the frames genuinely do not allow a decision.\nprogram_form — the shape of\
+      \ the programme:\n  - long_form: a full episode, feature film or feature-length documentary; normally\
+      \ 20 minutes or longer.\n  - short_form: a complete short film or short programme, normally under\
+      \ 20 minutes.\n  - news_form: a news bulletin, news show, package, interview or press conference.\n\
+      \  - music_form: a concert, festival set or music video.\n  - sports_form: a sports event or highlights.\n\
+      \  - promotional: a trailer, promo or commercial — normally under 3 minutes.\n  - supplementary:\
+      \ behind the scenes, rehearsal, bonus material.\n  - unknown: cannot tell.\nproduction_stage:\n\
+      \  - finished_program: graded and edited, with titles, graphics or credits as broadcast.\n  - work_in_progress:\
+      \ a rough cut or unfinished edit (burn-ins, missing graphics, slugs).\n  - raw_footage: unedited\
+      \ camera feed or b-roll.\n  - test_signal: colour bars, slates or tone.\n  - unknown: cannot tell.\n\
+      \nDecision rules:\n1. Use the duration in the technical facts: under 3 minutes suggests promotional\
+      \ or a clip;\n   3–20 minutes suggests short_form unless it is news, music or sports; 20 minutes\
+      \ or more suggests\n   long_form unless it is news, music or sports.\n2. news vs factual: a recurring\
+      \ news/markets show with a desk, presenters and live tickers is news;\n   a single narrated story\
+      \ built from interviews, archive and b-roll is factual.\n3. scripted vs advertising: choose advertising\
+      \ only if the entire asset is an advert.\n4. The frames are low-resolution thumbnails sampled across\
+      \ the WHOLE asset in time order; small\n   on-screen text may be illegible. Judge from the overall\
+      \ look across all frames, not one frame.\n5. Prefer 'unknown' over a guess, and give a confidence\
+      \ that reflects how sure you are."
+  - segmentId: frame_01_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: '{{#if frame_01_url}}frame at {{frame_01_seconds}}s ({{frame_01_position}} through){{/if}}'
+  - segmentId: frame_01
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 2
+    templateBody: '{{frame_01_url}}'
+  - segmentId: frame_02_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 3
+    templateBody: '{{#if frame_02_url}}frame at {{frame_02_seconds}}s ({{frame_02_position}} through){{/if}}'
+  - segmentId: frame_02
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 4
+    templateBody: '{{frame_02_url}}'
+  - segmentId: frame_03_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 5
+    templateBody: '{{#if frame_03_url}}frame at {{frame_03_seconds}}s ({{frame_03_position}} through){{/if}}'
+  - segmentId: frame_03
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 6
+    templateBody: '{{frame_03_url}}'
+  - segmentId: frame_04_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 7
+    templateBody: '{{#if frame_04_url}}frame at {{frame_04_seconds}}s ({{frame_04_position}} through){{/if}}'
+  - segmentId: frame_04
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 8
+    templateBody: '{{frame_04_url}}'
+  - segmentId: frame_05_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 9
+    templateBody: '{{#if frame_05_url}}frame at {{frame_05_seconds}}s ({{frame_05_position}} through){{/if}}'
+  - segmentId: frame_05
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 10
+    templateBody: '{{frame_05_url}}'
+  - segmentId: frame_06_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 11
+    templateBody: '{{#if frame_06_url}}frame at {{frame_06_seconds}}s ({{frame_06_position}} through){{/if}}'
+  - segmentId: frame_06
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 12
+    templateBody: '{{frame_06_url}}'
+  - segmentId: frame_07_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 13
+    templateBody: '{{#if frame_07_url}}frame at {{frame_07_seconds}}s ({{frame_07_position}} through){{/if}}'
+  - segmentId: frame_07
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 14
+    templateBody: '{{frame_07_url}}'
+  - segmentId: frame_08_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 15
+    templateBody: '{{#if frame_08_url}}frame at {{frame_08_seconds}}s ({{frame_08_position}} through){{/if}}'
+  - segmentId: frame_08
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 16
+    templateBody: '{{frame_08_url}}'
+  - segmentId: frame_09_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 17
+    templateBody: '{{#if frame_09_url}}frame at {{frame_09_seconds}}s ({{frame_09_position}} through){{/if}}'
+  - segmentId: frame_09
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 18
+    templateBody: '{{frame_09_url}}'
+  - segmentId: frame_10_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 19
+    templateBody: '{{#if frame_10_url}}frame at {{frame_10_seconds}}s ({{frame_10_position}} through){{/if}}'
+  - segmentId: frame_10
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 20
+    templateBody: '{{frame_10_url}}'
+  - segmentId: frame_11_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 21
+    templateBody: '{{#if frame_11_url}}frame at {{frame_11_seconds}}s ({{frame_11_position}} through){{/if}}'
+  - segmentId: frame_11
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 22
+    templateBody: '{{frame_11_url}}'
+  - segmentId: frame_12_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 23
+    templateBody: '{{#if frame_12_url}}frame at {{frame_12_seconds}}s ({{frame_12_position}} through){{/if}}'
+  - segmentId: frame_12
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 24
+    templateBody: '{{frame_12_url}}'
+  - segmentId: frame_13_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 25
+    templateBody: '{{#if frame_13_url}}frame at {{frame_13_seconds}}s ({{frame_13_position}} through){{/if}}'
+  - segmentId: frame_13
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 26
+    templateBody: '{{frame_13_url}}'
+  - segmentId: frame_14_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 27
+    templateBody: '{{#if frame_14_url}}frame at {{frame_14_seconds}}s ({{frame_14_position}} through){{/if}}'
+  - segmentId: frame_14
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 28
+    templateBody: '{{frame_14_url}}'
+  - segmentId: frame_15_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 29
+    templateBody: '{{#if frame_15_url}}frame at {{frame_15_seconds}}s ({{frame_15_position}} through){{/if}}'
+  - segmentId: frame_15
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 30
+    templateBody: '{{frame_15_url}}'
+  - segmentId: frame_16_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 31
+    templateBody: '{{#if frame_16_url}}frame at {{frame_16_seconds}}s ({{frame_16_position}} through){{/if}}'
+  - segmentId: frame_16
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 32
+    templateBody: '{{frame_16_url}}'
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 33
+    templateBody: 'Technical facts: {{technical_facts}}
+
+      Record the routing labels with the tool.'
+  slots:
+  - name: technical_facts
+    description: One line of source technical facts (duration, frame size, frame rate, audio tracks),
+      written by content-routing-evidence.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_01_url
+    description: Fetchable URL of selected frame 1 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_01_seconds
+    description: Timestamp of frame 1 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_01_position
+    description: How far through the asset frame 1 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_02_url
+    description: Fetchable URL of selected frame 2 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_02_seconds
+    description: Timestamp of frame 2 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_02_position
+    description: How far through the asset frame 2 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_03_url
+    description: Fetchable URL of selected frame 3 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_03_seconds
+    description: Timestamp of frame 3 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_03_position
+    description: How far through the asset frame 3 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_04_url
+    description: Fetchable URL of selected frame 4 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_04_seconds
+    description: Timestamp of frame 4 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_04_position
+    description: How far through the asset frame 4 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_05_url
+    description: Fetchable URL of selected frame 5 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_05_seconds
+    description: Timestamp of frame 5 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_05_position
+    description: How far through the asset frame 5 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_06_url
+    description: Fetchable URL of selected frame 6 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_06_seconds
+    description: Timestamp of frame 6 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_06_position
+    description: How far through the asset frame 6 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_07_url
+    description: Fetchable URL of selected frame 7 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_07_seconds
+    description: Timestamp of frame 7 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_07_position
+    description: How far through the asset frame 7 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_08_url
+    description: Fetchable URL of selected frame 8 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_08_seconds
+    description: Timestamp of frame 8 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_08_position
+    description: How far through the asset frame 8 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_09_url
+    description: Fetchable URL of selected frame 9 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_09_seconds
+    description: Timestamp of frame 9 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_09_position
+    description: How far through the asset frame 9 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_10_url
+    description: Fetchable URL of selected frame 10 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_10_seconds
+    description: Timestamp of frame 10 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_10_position
+    description: How far through the asset frame 10 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_11_url
+    description: Fetchable URL of selected frame 11 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_11_seconds
+    description: Timestamp of frame 11 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_11_position
+    description: How far through the asset frame 11 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_12_url
+    description: Fetchable URL of selected frame 12 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_12_seconds
+    description: Timestamp of frame 12 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_12_position
+    description: How far through the asset frame 12 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_13_url
+    description: Fetchable URL of selected frame 13 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_13_seconds
+    description: Timestamp of frame 13 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_13_position
+    description: How far through the asset frame 13 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_14_url
+    description: Fetchable URL of selected frame 14 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_14_seconds
+    description: Timestamp of frame 14 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_14_position
+    description: How far through the asset frame 14 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_15_url
+    description: Fetchable URL of selected frame 15 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_15_seconds
+    description: Timestamp of frame 15 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_15_position
+    description: How far through the asset frame 15 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_16_url
+    description: Fetchable URL of selected frame 16 (time order). Every frame is optional (a
+      short or static video has fewer); an unset frame is left out.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_16_seconds
+    description: Timestamp of frame 16 in whole seconds.
+    type: number
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: frame_16_position
+    description: How far through the asset frame 16 is, e.g. '44%'.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - editorial_domain
+      - editorial_domain_confidence
+      - program_form
+      - program_form_confidence
+      - production_stage
+      - production_stage_confidence
+      properties:
+        editorial_domain:
+          type: string
+          enum:
+          - scripted
+          - factual
+          - news
+          - sports
+          - music
+          - advertising
+          - education_training
+          - corporate_internal
+          - live_event_other
+          - mixed
+          - unknown
+        editorial_domain_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        program_form:
+          type: string
+          enum:
+          - long_form
+          - news_form
+          - music_form
+          - sports_form
+          - promotional
+          - short_form
+          - supplementary
+          - unknown
+        program_form_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        production_stage:
+          type: string
+          enum:
+          - finished_program
+          - work_in_progress
+          - raw_footage
+          - test_signal
+          - unknown
+        production_stage_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    enforcementMode: native_tool_schema
+    onUnsupported: validate_and_retry
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

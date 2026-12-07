@@ -1,0 +1,26 @@
+# Standalone resource: Speaker Name Extraction (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  # `name` is not cosmetic. The `prompts` destination declares a `name_field` and the body
+  # carries no `name`, so THIS is the name the created tenant prompt gets.
+  standalone_resource_id: speaker-name-extraction-prompt
+  name: Speaker Name Extraction
+  kind: prompt
+  description: >-
+    Extracts speaker names from a diarized transcript — the name, the pattern that
+    evidences it, and the verbatim utterance that says so — for voice identity binding.
+  category: speaker-name-extraction
+  tags: [speaker, name, identity, prompt, extraction, transcript, diarization, voice]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/speaker-name-extraction-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

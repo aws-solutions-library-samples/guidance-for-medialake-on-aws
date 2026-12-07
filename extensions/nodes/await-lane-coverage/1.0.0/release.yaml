@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Waits, bounded, until a segment lane of an asset reaches a target (the
+  timeline's end, or an explicit target in ms), checking on an interval, then proceeds; or
+  proceeds or fails at the limit.

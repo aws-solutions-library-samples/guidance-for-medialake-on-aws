@@ -1,0 +1,123 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "audio"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "source-media-info",
+      "alias": "source_media_info",
+      "label": "Media Info",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy",
+      "nodeType": "audio-proxy",
+      "alias": "audio_proxy",
+      "label": "Audio Proxy",
+      "category": "media_processing",
+      "executionPattern": "ecs_fargate",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "audio_bitrate_kbps": 128,
+        "sample_rate": 48000,
+        "channels": 2,
+        "timeout_seconds": 14400,
+        "heartbeat_seconds": 600
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "audio-stem-mp3-128k",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_register",
+      "nodeType": "representation-register",
+      "alias": "register_proxy",
+      "label": "Register Listening Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 220
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.audio_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing",
+          "proxy/audio"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.audio_proxy.output.proxy.technical}}",
+        "outputComponents": "{{nodes.audio_proxy.output.proxy.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_media_info",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_proxy",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register",
+      "source": "n_proxy",
+      "sourceHandle": "proxy",
+      "target": "n_register",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

@@ -1,0 +1,836 @@
+{
+  "$comment": "Shared by shared_utilities.node_conditions (Python) and features/workflow-canvas/utils/nodeConditions.ts (TypeScript). Every case must pass in both. 'invalid' conditions must be refused by both parsers.",
+  "limits": {
+    "maxDepth": 4,
+    "maxLeaves": 16
+  },
+  "cases": [
+    {
+      "name": "equals: value matches",
+      "condition": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "values": {
+        "modality": "text"
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "equals: value differs",
+      "condition": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "values": {
+        "modality": "image"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "equals: absent key reads the default",
+      "condition": {
+        "field": "modality",
+        "equals": "image"
+      },
+      "values": {},
+      "defaults": {
+        "modality": "image"
+      },
+      "expected": true
+    },
+    {
+      "name": "equals: the value wins over the default",
+      "condition": {
+        "field": "modality",
+        "equals": "image"
+      },
+      "values": {
+        "modality": "text"
+      },
+      "defaults": {
+        "modality": "image"
+      },
+      "expected": false
+    },
+    {
+      "name": "equals: missing (no value, no default) equals nothing",
+      "condition": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "values": {},
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "equals: null is a value that equals no scalar",
+      "condition": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "values": {
+        "modality": null
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: \"1\" is not 1",
+      "condition": {
+        "field": "n",
+        "equals": 1
+      },
+      "values": {
+        "n": "1"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: 1 is not \"1\"",
+      "condition": {
+        "field": "n",
+        "equals": "1"
+      },
+      "values": {
+        "n": 1
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: true is not \"true\"",
+      "condition": {
+        "field": "b",
+        "equals": true
+      },
+      "values": {
+        "b": "true"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: true is not 1",
+      "condition": {
+        "field": "b",
+        "equals": true
+      },
+      "values": {
+        "b": 1
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: false is not 0",
+      "condition": {
+        "field": "b",
+        "equals": false
+      },
+      "values": {
+        "b": 0
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "strict: 1 equals 1.0",
+      "condition": {
+        "field": "n",
+        "equals": 1
+      },
+      "values": {
+        "n": 1.0
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "strict: booleans compare by value",
+      "condition": {
+        "field": "b",
+        "equals": false
+      },
+      "values": {
+        "b": false
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "in: member",
+      "condition": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "values": {
+        "modality": "audio"
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "in: not a member",
+      "condition": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "values": {
+        "modality": "image"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "in: missing is in nothing",
+      "condition": {
+        "field": "modality",
+        "in": [
+          "video"
+        ]
+      },
+      "values": {},
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "in: mixed types stay strict",
+      "condition": {
+        "field": "n",
+        "in": [
+          "2",
+          true
+        ]
+      },
+      "values": {
+        "n": 2
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "in: reads the default",
+      "condition": {
+        "field": "modality",
+        "in": [
+          "image"
+        ]
+      },
+      "values": {},
+      "defaults": {
+        "modality": "image"
+      },
+      "expected": true
+    },
+    {
+      "name": "sub-key: model.kind matches",
+      "condition": {
+        "field": "model.kind",
+        "equals": "providerModel"
+      },
+      "values": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock"
+        }
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "sub-key: model.kind differs",
+      "condition": {
+        "field": "model.kind",
+        "equals": "providerModel"
+      },
+      "values": {
+        "model": {
+          "kind": "alias"
+        }
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "sub-key: missing sub-key is missing",
+      "condition": {
+        "field": "model.kind",
+        "equals": "providerModel"
+      },
+      "values": {
+        "model": {}
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "sub-key: a scalar has no sub-key",
+      "condition": {
+        "field": "model.kind",
+        "equals": "alias"
+      },
+      "values": {
+        "model": "search-default"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "sub-key: reads the default object",
+      "condition": {
+        "field": "model.kind",
+        "equals": "providerModel"
+      },
+      "values": {},
+      "defaults": {
+        "model": {
+          "kind": "providerModel"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "all: both hold",
+      "condition": {
+        "all": [
+          {
+            "field": "modality",
+            "equals": "text"
+          },
+          {
+            "field": "model.kind",
+            "equals": "providerModel"
+          }
+        ]
+      },
+      "values": {
+        "modality": "text",
+        "model": {
+          "kind": "providerModel"
+        }
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "all: one fails",
+      "condition": {
+        "all": [
+          {
+            "field": "modality",
+            "equals": "text"
+          },
+          {
+            "field": "model.kind",
+            "equals": "providerModel"
+          }
+        ]
+      },
+      "values": {
+        "modality": "text",
+        "model": {
+          "kind": "alias"
+        }
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "any: one holds",
+      "condition": {
+        "any": [
+          {
+            "field": "modality",
+            "equals": "video"
+          },
+          {
+            "field": "modality",
+            "equals": "audio"
+          }
+        ]
+      },
+      "values": {
+        "modality": "audio"
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "any: none holds",
+      "condition": {
+        "any": [
+          {
+            "field": "modality",
+            "equals": "video"
+          },
+          {
+            "field": "modality",
+            "equals": "audio"
+          }
+        ]
+      },
+      "values": {
+        "modality": "text"
+      },
+      "defaults": {},
+      "expected": false
+    },
+    {
+      "name": "not: negates",
+      "condition": {
+        "not": {
+          "field": "modality",
+          "equals": "text"
+        }
+      },
+      "values": {
+        "modality": "image"
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "not: of a missing value is true",
+      "condition": {
+        "not": {
+          "field": "modality",
+          "equals": "text"
+        }
+      },
+      "values": {},
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "nested: not of any",
+      "condition": {
+        "not": {
+          "any": [
+            {
+              "field": "a",
+              "equals": 1
+            },
+            {
+              "field": "b",
+              "equals": 2
+            }
+          ]
+        }
+      },
+      "values": {
+        "a": 0,
+        "b": 0
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "group child: reads a sibling inside the group",
+      "condition": {
+        "field": "mode",
+        "equals": "fixed"
+      },
+      "values": {
+        "mode": "fixed",
+        "duration": 6
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "group child: reads the child default",
+      "condition": {
+        "field": "mode",
+        "equals": "dynamic"
+      },
+      "values": {},
+      "defaults": {
+        "mode": "dynamic"
+      },
+      "expected": true
+    },
+    {
+      "name": "group child: reads a sibling child in the group object",
+      "scope": "group",
+      "condition": {
+        "field": "mode",
+        "equals": "fixed"
+      },
+      "values": {
+        "mode": "fixed",
+        "duration": 6
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "group child: a child's default stands in for an absent key",
+      "scope": "group",
+      "condition": {
+        "field": "mode",
+        "equals": "fixed"
+      },
+      "values": {
+        "duration": 6
+      },
+      "defaults": {
+        "mode": "fixed"
+      },
+      "expected": true
+    },
+    {
+      "name": "group child: a top-level parameter is not visible to a child rule",
+      "scope": "group",
+      "condition": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "values": {
+        "mode": "fixed"
+      },
+      "defaults": {},
+      "expected": false
+    }
+  ],
+  "invalid": [
+    {
+      "name": "not an object",
+      "condition": "modality"
+    },
+    {
+      "name": "an array",
+      "condition": []
+    },
+    {
+      "name": "no operator",
+      "condition": {
+        "field": "modality"
+      }
+    },
+    {
+      "name": "unknown key",
+      "condition": {
+        "field": "modality",
+        "equals": "text",
+        "extra": 1
+      }
+    },
+    {
+      "name": "both equals and in",
+      "condition": {
+        "field": "modality",
+        "equals": "text",
+        "in": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "object equals",
+      "condition": {
+        "field": "model",
+        "equals": {
+          "kind": "alias"
+        }
+      }
+    },
+    {
+      "name": "null equals",
+      "condition": {
+        "field": "model",
+        "equals": null
+      }
+    },
+    {
+      "name": "empty in",
+      "condition": {
+        "field": "modality",
+        "in": []
+      }
+    },
+    {
+      "name": "in of objects",
+      "condition": {
+        "field": "modality",
+        "in": [
+          {}
+        ]
+      }
+    },
+    {
+      "name": "three-segment path",
+      "condition": {
+        "field": "model.kind.deep",
+        "equals": "x"
+      }
+    },
+    {
+      "name": "path starting with a digit",
+      "condition": {
+        "field": "1model",
+        "equals": "x"
+      }
+    },
+    {
+      "name": "all with one item",
+      "condition": {
+        "all": [
+          {
+            "field": "a",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "any not a list",
+      "condition": {
+        "any": {
+          "field": "a",
+          "equals": 1
+        }
+      }
+    },
+    {
+      "name": "not with an extra key",
+      "condition": {
+        "not": {
+          "field": "a",
+          "equals": 1
+        },
+        "field": "b"
+      }
+    },
+    {
+      "name": "deeper than 4 levels",
+      "condition": {
+        "not": {
+          "not": {
+            "not": {
+              "not": {
+                "field": "a",
+                "equals": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "more than 16 leaves",
+      "condition": {
+        "any": [
+          {
+            "field": "f0",
+            "equals": 0
+          },
+          {
+            "field": "f1",
+            "equals": 1
+          },
+          {
+            "field": "f2",
+            "equals": 2
+          },
+          {
+            "field": "f3",
+            "equals": 3
+          },
+          {
+            "field": "f4",
+            "equals": 4
+          },
+          {
+            "field": "f5",
+            "equals": 5
+          },
+          {
+            "field": "f6",
+            "equals": 6
+          },
+          {
+            "field": "f7",
+            "equals": 7
+          },
+          {
+            "field": "f8",
+            "equals": 8
+          },
+          {
+            "field": "f9",
+            "equals": 9
+          },
+          {
+            "field": "f10",
+            "equals": 10
+          },
+          {
+            "field": "f11",
+            "equals": 11
+          },
+          {
+            "field": "f12",
+            "equals": 12
+          },
+          {
+            "field": "f13",
+            "equals": 13
+          },
+          {
+            "field": "f14",
+            "equals": 14
+          },
+          {
+            "field": "f15",
+            "equals": 15
+          },
+          {
+            "field": "f16",
+            "equals": 16
+          }
+        ]
+      }
+    }
+  ],
+  "derived": {
+    "name": "Generate Embeddings 2.0.0 execution",
+    "spec": {
+      "rules": [
+        {
+          "when": {
+            "all": [
+              {
+                "field": "modality",
+                "equals": "text"
+              },
+              {
+                "field": "model.kind",
+                "equals": "providerModel"
+              }
+            ]
+          },
+          "value": "sync",
+          "reason": "Text on a pinned model answers inline"
+        }
+      ],
+      "otherwise": {
+        "value": "async",
+        "reason": "Video, audio, image and model aliases run as a separate job"
+      },
+      "shown_under": "modality"
+    },
+    "defaults": {
+      "modality": "image"
+    },
+    "cases": [
+      {
+        "name": "text on a pinned model is inline",
+        "values": {
+          "modality": "text",
+          "model": {
+            "kind": "providerModel"
+          }
+        },
+        "expected_value": "sync"
+      },
+      {
+        "name": "text on an alias is a job",
+        "values": {
+          "modality": "text",
+          "model": {
+            "kind": "alias"
+          }
+        },
+        "expected_value": "async"
+      },
+      {
+        "name": "text on a reference string is a job",
+        "values": {
+          "modality": "text",
+          "model": "{{nodes.pick.output.model}}"
+        },
+        "expected_value": "async"
+      },
+      {
+        "name": "image on a pinned model is a job",
+        "values": {
+          "modality": "image",
+          "model": {
+            "kind": "providerModel"
+          }
+        },
+        "expected_value": "async"
+      },
+      {
+        "name": "video is a job",
+        "values": {
+          "modality": "video",
+          "model": {
+            "kind": "providerModel"
+          }
+        },
+        "expected_value": "async"
+      },
+      {
+        "name": "the default modality (image) is a job",
+        "values": {
+          "model": {
+            "kind": "providerModel"
+          }
+        },
+        "expected_value": "async"
+      }
+    ]
+  },
+  "fires": [
+    {
+      "name": "a port with no rule always fires",
+      "port": {
+        "name": "out"
+      },
+      "values": {},
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "a port fires when its rule holds",
+      "port": {
+        "name": "embeddings",
+        "fires_when": {
+          "field": "execution",
+          "equals": "sync"
+        }
+      },
+      "values": {
+        "execution": "sync"
+      },
+      "defaults": {},
+      "expected": true
+    },
+    {
+      "name": "a port does not fire when its rule fails",
+      "port": {
+        "name": "embeddings",
+        "fires_when": {
+          "field": "execution",
+          "equals": "sync"
+        }
+      },
+      "values": {
+        "execution": "async"
+      },
+      "defaults": {},
+      "expected": false
+    }
+  ]
+}

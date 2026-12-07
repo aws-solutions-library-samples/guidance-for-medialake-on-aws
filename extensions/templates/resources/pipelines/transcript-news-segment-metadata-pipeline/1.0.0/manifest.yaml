@@ -1,0 +1,96 @@
+# Standalone resource: Transcript News Segment Metadata (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: transcript-news-segment-metadata-pipeline
+  name: Transcript News Segment Metadata
+  kind: pipeline
+  description: >-
+    Logs a news programme from its diarized transcript with a text model into Story,
+    Interview and Speaker lanes, every boundary on a transcript cue.
+  category: news
+  tags: [news, transcript, segmentation, timecode, metadata, stories, interviews, speakers,
+         prompt, async, on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/transcript-news-segment-metadata-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Transcript-News-Segment-Metadata
+      description: Display name for the instantiated pipeline.
+    - name: transcript_source_lane
+      type: string
+      required: false
+      default: audio.transcript
+      description: >-
+        The timed transcript lane to read: each row's time range is a cue, its label the
+        text and its speaker the diarization label. Any producer's transcript works —
+        Amazon Transcribe with speaker labels, native diarization, or a corrected one.
+    - name: transcript_model_id
+      type: string
+      required: false
+      default: anthropic.claude-sonnet-4-6
+      description: Bedrock model (or inference profile) that reads the transcript.
+    - name: transcript_story_lane
+      type: string
+      required: false
+      default: editorial.stories.transcript
+      description: >-
+        Lane the stories are written to. editorial.stories.transcript is this method's own
+        lane (compare lanes side by side); editorial.stories writes the shared lane (compare
+        producers there as versions). Any lane of the same shape works.
+    - name: transcript_interview_lane
+      type: string
+      required: false
+      default: editorial.interviews.transcript
+      description: >-
+        Lane the interviews are written to. editorial.interviews.transcript is this method's
+        own lane; editorial.interviews writes the shared lane.
+    - name: transcript_speaker_lane
+      type: string
+      required: false
+      default: editorial.speakers.transcript
+      description: >-
+        Lane the speaker turns are written to. editorial.speakers.transcript is this
+        method's own lane; editorial.speakers writes the shared lane.
+    - name: transcript_publish_mode
+      type: string
+      required: false
+      default: publish
+      enum:
+        - publish
+        - propose
+      description: >-
+        publish lets each lane's write mode decide; propose holds every version for review
+        beside other producers' proposals, to compare and promote.
+    - name: transcript_producer_label
+      type: string
+      required: false
+      default: Transcript + Claude
+      description: How this pipeline is named on the lane versions it writes.
+  dependencies:
+    - type: references
+      target: transcript-news-segment-metadata
+    - type: references
+      target: story-segment-schema-transcript
+    - type: references
+      target: interview-segment-schema-transcript
+    - type: references
+      target: news-speaker-segment-schema-transcript
+    - type: references
+      target: story-segment-schema
+    - type: references
+      target: interview-segment-schema
+    - type: references
+      target: news-speaker-segment-schema

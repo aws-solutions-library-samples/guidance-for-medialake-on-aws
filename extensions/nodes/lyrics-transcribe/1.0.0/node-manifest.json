@@ -1,0 +1,142 @@
+{
+  "node_id": "lyrics-transcribe",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Transcribe Lyrics",
+  "icon": "mic-vocal",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "description": "Transcribes sung lyrics from an asset's music regions and emits timestamped cues (audio-intelligence B5).",
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Normalized Audio",
+        "description": "Output of Audio Normalize with emit_asr_derivative enabled \u2014 supplies the 16 kHz mono asr_derivative, the asset id, and any music regions the upstream detector found."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "data"
+        ],
+        "label": "Lyrics",
+        "description": "Timestamped lyric cues plus the asset-grain summary. Wire `segments` into Update Asset Metadata at grain=segments (itemsSourcePath) and `transcript_summary` into one at grain=asset (sourcePath)."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when transcription could not be attempted or the model failed."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "text",
+      "label": "Lyrics Model",
+      "description": "Models Service alias for the lyrics transcription capability.",
+      "default": "lyrics-transcribe-default",
+      "face": false
+    },
+    {
+      "name": "audioS3Uri",
+      "type": "text",
+      "label": "ASR Audio URI",
+      "description": "s3:// URI of the 16 kHz mono audio. Blank takes Audio Normalize's asr_derivative.",
+      "default": "",
+      "placeholder": "s3://bucket/.../asr-16k-mono.wav",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the lyrics belong to.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language",
+      "description": "Optional ISO 639-1 hint; blank auto-detects.",
+      "default": "",
+      "placeholder": "en",
+      "face": false
+    },
+    {
+      "name": "translate",
+      "type": "boolean",
+      "label": "Translate To English",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "text",
+      "label": "Duration Override (s)",
+      "description": "Explicit media duration for clamping cue ends. Blank probes the asset.",
+      "default": "",
+      "value_schema": {
+        "type": "number"
+      },
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail When No Lyrics",
+      "description": "Off by default \u2014 an instrumental track legitimately has no lyrics.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "audioUrl",
+      "type": "text",
+      "label": "Audio Url",
+      "description": "Optional presigned URL for the same audio, used only by external providers. Internal models read the s3:// URI under their own role.",
+      "input_mode": "wired",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "regions",
+      "type": "array",
+      "label": "Regions",
+      "description": "Optional explicit music spans as [{startMs, endMs}] in asset time; endMs 0 means to the end of the file. Leave empty to take them from upstream, or to transcribe the whole file when no detector has run.",
+      "input_mode": "wired",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    }
+  ]
+}

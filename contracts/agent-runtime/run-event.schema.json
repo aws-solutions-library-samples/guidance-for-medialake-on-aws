@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/run-event.schema.json",
+  "title": "RunEvent",
+  "description": "One ingest event, posted in an IngestBatch to POST /agents/runs/{runId}/events. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": [
+    "sequence",
+    "type",
+    "occurredAt"
+  ],
+  "properties": {
+    "sequence": {
+      "type": "integer",
+      "description": "Contiguous across batches."
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "RunStarted",
+        "MessageCompleted",
+        "ToolInvocationStarted",
+        "ToolInvocationCompleted",
+        "ActionProposed",
+        "ApprovalRequested",
+        "ApprovalResolved",
+        "AuthorizationRequired",
+        "DelegationRequested",
+        "DelegationCompleted",
+        "SkillActivated",
+        "MediaProduced",
+        "InputRequired",
+        "UsageReported",
+        "RunTerminated"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "traceId": {
+      "type": "string"
+    },
+    "spanId": {
+      "type": "string"
+    },
+    "actionId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Set on ActionProposed, ApprovalRequested and ApprovalResolved."
+    },
+    "interruptId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Set on ApprovalRequested, AuthorizationRequired and InputRequired."
+    },
+    "relayedFrom": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Set on an interrupt event that pauses a parent on its child's interrupt (relay).",
+      "required": [
+        "runId",
+        "interruptId"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "interruptId": {
+          "type": "string"
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "description": "Inline up to the size limit (64 KB recommended)."
+    },
+    "payloadRef": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "S3 reference for large payloads."
+    },
+    "payloadDigest": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

@@ -1,0 +1,384 @@
+{
+  "node_id": "collect-entities",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Collect Entities",
+  "description": "Find-or-creates every distinct entity a list of analysis items refers to, once, before any fan-out, and emits a lookup by external id and name; remembers resolutions when the pipeline keeps state.",
+  "icon": "library-big",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "Upstream output holding the item list (resolved via sourcePath + listPath). An LLM node's verbatim JSON string is parsed automatically."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "lookup",
+        "kinds": [
+          "data"
+        ],
+        "label": "Entity Lookup",
+        "description": "{lookup: {<key>: {<identity>: {entity_id, entity_type_id, name, matched, unverified}}}, created, matched, skipped_unnamed, asset_edges, conflicts, item_count, asset_id, items, from_names_state, unresolved}. Each record is indexed under BOTH its external id and its case-folded name.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "lookup",
+            "type": "object",
+            "description": "key -> {identity -> {entity_id, name, created, unverified}}. The per-item step that follows only has to create its own root entity and wire edges to endpoints that already exist, which is the whole reason this node runs outside the Map."
+          },
+          {
+            "path": "lookup.*",
+            "type": "object",
+            "description": "One bucket per collect spec, named by its `key`. Indexed on BOTH the rendered external id and the case-folded name, so a consumer may join on either \u2014 but joining on the external id is what survives a rename and avoids two spellings becoming two people."
+          },
+          {
+            "path": "created",
+            "type": "number",
+            "description": "Entities this run created."
+          },
+          {
+            "path": "matched",
+            "type": "number",
+            "description": "Entities that already existed and were adopted. Zero against created tells a first run from a redrive."
+          },
+          {
+            "path": "skipped_unnamed",
+            "type": "number",
+            "description": "Sources with no resolvable name. Skipped deliberately rather than invented: on real material a diarized speaker is often never named, and 'Unknown' entities would pollute the graph with rows nothing can resolve."
+          },
+          {
+            "path": "skipped_excluded",
+            "type": "number",
+            "description": "Sources dropped because another list on the same item already carries the name. Counted so the exclusion is visible instead of being an unexplained gap in the totals."
+          },
+          {
+            "path": "asset_edges",
+            "type": "number",
+            "description": "Asset -> entity edges written from `assetEdge`."
+          },
+          {
+            "path": "asset_edges_existing",
+            "type": "number",
+            "description": "Asset edges already present, so a redrive is a no-op instead of a doubling."
+          },
+          {
+            "path": "entity_edges",
+            "type": "number",
+            "description": "Entity -> entity edges written from `entityEdges`."
+          },
+          {
+            "path": "entity_edges_existing",
+            "type": "number",
+            "description": "Entity edges already present."
+          },
+          {
+            "path": "entity_edges_unresolved",
+            "type": "array",
+            "description": "Declared edges whose target was never collected \u2014 usually because no spec declares that key. Reported, never invented: the graph projection merges an edge with MATCH/MATCH/MERGE and would accept the edge and drop it silently."
+          },
+          {
+            "path": "conflicts",
+            "type": "array",
+            "description": "An external id two different names claimed. Reported, never silently resolved \u2014 two real people behind one handle is a fact about the source data, and picking one would hide it."
+          },
+          {
+            "path": "item_count",
+            "type": "number",
+            "description": "Items read from `listPath`."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the collection belongs to."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The items passed through, so a following map-items can resolve its items_path against THIS node instead of reaching back upstream."
+          },
+          {
+            "path": "from_names_state",
+            "type": "number",
+            "description": "1.3.0: resolutions answered by the hour's names state document, with no search. High against matched on a later window is the point of the cache."
+          },
+          {
+            "path": "names_state_rejected",
+            "type": "number",
+            "description": "1.5.0, requireSameName: names-state entries and in-run name matches refused because their entity's name is another person. 0 with the setting off."
+          },
+          {
+            "path": "unresolved",
+            "type": "array",
+            "description": "1.3.0, resolveOnly: [{key, entity_type_id, name}] for every candidate nothing existing matched. Empty otherwise."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when a spec is malformed, the list is empty, or the Entity Service rejects a search or a create.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "collect",
+      "type": "json",
+      "label": "Collection Specs",
+      "description": "Array of specs, one per kind of entity to collect. Each: {key, entityTypeId, itemsPath, namePath, aliasPaths[], externalIdKey, externalIdTemplate, metadataPaths{}, staticMetadata{}, additionalExternalIds{}, excludeMatching{itemsPath, namePath}, unverifiedWhenPath, unverifiedMetadata{}, assetEdge{relationshipType, metadata}, entityEdges[{relationshipType, targetKey, targetNamePath, metadata, metadataPaths}]}. Paths are relative to each list item; externalIdTemplate accepts {assetId} and any field of the source object. excludeMatching drops a source whose name is already carried by another list on the same item, so two overlapping lists cannot become two entities. mintKeyTemplate (1.3.0) mints a created entity by key so concurrent runs converge. Pick a preset rather than authoring this by hand.",
+      "required": true,
+      "default": [],
+      "face": true,
+      "min_items": 1,
+      "value_schema": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "entityTypeId",
+            "namePath"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Bucket name in the emitted lookup (e.g. 'persona')."
+            },
+            "entityTypeId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Published scope=entity schema id (e.g. 'person')."
+            },
+            "itemsPath": {
+              "type": "string",
+              "description": "Path within each list item to the source object(s). Empty means the item itself."
+            },
+            "namePath": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Path within the source object to the entity name. A source with no resolvable name is skipped, never invented."
+            },
+            "aliasPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Additional paths whose values become aliases (e.g. the verbatim spelling a transcript actually carried)."
+            },
+            "externalIdKey": {
+              "type": "string",
+              "description": "External id namespace, e.g. 'medialake:voice'."
+            },
+            "externalIdTemplate": {
+              "type": "string",
+              "description": "Template for the external id value, e.g. '{assetId}:{speaker_id}'. An unresolvable placeholder yields no external id at all rather than a partial key."
+            },
+            "metadataPaths": {
+              "type": "object",
+              "description": "Map of metadata field -> path within the source object."
+            },
+            "staticMetadata": {
+              "type": "object",
+              "description": "Metadata applied to every entity of this spec (e.g. a required discriminator field)."
+            },
+            "excludeMatching": {
+              "type": "object",
+              "description": "Do not collect a source whose name already appears in ANOTHER list, anywhere in the item list. Use it when two lists overlap by construction \u2014 an extraction that reports a presenter both as a speaking participant and among the people a segment names aloud. The spec that declares this option loses the overlap, so declare it on the weaker list. {itemsPath, namePath}; namePath defaults to this spec's own namePath. The scope is the whole list rather than one item because that is where the overlap is measured to be: a name that speaks in one item and is merely named in another is one person. Comparison is case-insensitive exact equality, never fuzzy, against the other list's names AND the aliases its own spec collects (so a caption-corrected participant still excludes the transcript spelling of their name); a source that still resolves to an entity the other list already collected gets no asset edge.",
+              "required": [
+                "itemsPath"
+              ],
+              "properties": {
+                "itemsPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path within each list item to the other list."
+                },
+                "namePath": {
+                  "type": "string",
+                  "description": "Path to the name within that list's objects."
+                }
+              }
+            },
+            "unverifiedWhenPath": {
+              "type": "string",
+              "description": "Path to a boolean; when true the entity is marked with unverifiedMetadata instead of being accepted as fact."
+            },
+            "unverifiedMetadata": {
+              "type": "object",
+              "description": "Metadata merged in when unverifiedWhenPath is true."
+            },
+            "assetEdge": {
+              "type": "object",
+              "description": "Optional edge from the ASSET to every distinct entity of this spec, created once per entity and never once per list item. {relationshipType, metadata}.",
+              "required": [
+                "relationshipType"
+              ],
+              "properties": {
+                "relationshipType": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "metadata": {
+                  "type": "object"
+                }
+              }
+            },
+            "entityEdges": {
+              "type": "array",
+              "description": "Optional edges FROM each collected entity of this spec to an entity another spec collects, resolved by name at the end of the run so declaration order does not matter. Belongs here rather than in a per-item processor for the same reason assetEdge does: an affiliation is a fact about the person, not about the item that stated it, so a fan-out would race \u2014 two concurrent iterations both read 'not linked' and both create it. Each: {relationshipType, targetKey, targetNamePath, metadata{}, metadataPaths{}}.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "relationshipType",
+                  "targetKey",
+                  "targetNamePath"
+                ],
+                "properties": {
+                  "relationshipType": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "targetKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The lookup bucket holding the target, i.e. another spec's 'key'."
+                  },
+                  "targetNamePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path within the SAME source object to the target's name, so a role and an affiliation cannot be crossed between two people."
+                  },
+                  "metadata": {
+                    "type": "object"
+                  },
+                  "metadataPaths": {
+                    "type": "object",
+                    "description": "Map of edge metadata field -> path within the source object."
+                  }
+                }
+              }
+            },
+            "additionalExternalIds": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Extra external ids written BESIDE the primary one, as {namespace: path}. Paths resolve against the source object like every other path here. Written on CREATE only, like metadata \u2014 an entity the search matched keeps what it has. These take no part in identity: matching still uses the primary external id, the name and the aliases, so a secondary identifier can never merge two entities the primary says are distinct. A value that resolves to nothing is dropped rather than written blank. The motivating case is stating an identity a downstream node can act on, e.g. 'wikidata' from a provider's own link, which lets resolve-person-portrait short-circuit its identity gates instead of refusing a shared name as ambiguous."
+            },
+            "mintKeyTemplate": {
+              "type": "string",
+              "description": "1.3.0: template for the mint key a created entity is minted with (POST /entities with mintKey), e.g. '{entityTypeId}:{assetId}:{normalizedName}'. Accepts {assetId}, {entityTypeId}, {normalizedName} (the case-folded name tokens joined by '-') and any field of the source object. A concurrent run that missed the same search then converges on one entity. An unresolvable template mints without a key."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sourcePath",
+      "type": "text",
+      "label": "Source Path",
+      "description": "Dot-path into the upstream output holding the analysis object (e.g. 'analysis'). Left empty, the whole payload is used.",
+      "default": "analysis",
+      "face": true
+    },
+    {
+      "name": "listPath",
+      "type": "text",
+      "label": "List Path",
+      "description": "Dot-path, relative to the source, resolving to the item array (e.g. 'interviews' or 'stories').",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the items belong to; fills {assetId} in an external-id template. Defaults to the triggering asset.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "pageSize",
+      "type": "number",
+      "label": "Search Page Size",
+      "description": "Candidates fetched per search. Verification is done in-node on exact external-id or name/alias equality, never on search rank, so a wider page only buys recall.",
+      "default": 50,
+      "integer": true,
+      "min": 1.0,
+      "max": 200.0,
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail When The List Is Empty",
+      "description": "An empty list usually means the paths do not match the upstream shape. Failing loudly beats creating nothing and reporting success.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "resolveOnly",
+      "type": "boolean",
+      "label": "Resolve Only",
+      "description": "1.3.0: create nothing and write no edge. Only entities that already exist (in the hour's names state or verified by search) are resolved; the others are listed in 'unresolved'. A shadow run uses it to bind voice evidence to existing people without minting any.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "requireSameName",
+      "type": "boolean",
+      "label": "Require Same Name",
+      "description": "1.5.0: use a names-state entry, or a record another handle of this run resolved by name, only when the entity's name is the candidate's person (token containment against the name or an alias). Otherwise the candidate is resolved on its own, and a name is remembered only on an entity it names. Off: 1.4.0's resolution.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "entity",
+    "knowledge-graph",
+    "dedupe",
+    "find-or-create",
+    "map",
+    "prepare"
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "entity"
+    ]
+  },
+  "state": {
+    "pipeline": [
+      {
+        "slot": "names",
+        "access": "read_write",
+        "optional": true
+      }
+    ]
+  }
+}

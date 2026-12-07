@@ -1,0 +1,422 @@
+# Media Lake Pre-commit Configuration
+# See: https://pre-commit.com for more information
+#
+# Installation:
+#   pip install pre-commit
+#   pre-commit install
+#   pre-commit install --hook-type commit-msg
+#   pre-commit install --hook-type pre-push
+#
+# Manual run:
+#   pre-commit run --all-files
+#
+# ============================================================================
+# THE TIERS — keep new hooks in the right one
+# ============================================================================
+# A commit you cannot afford to make is a commit you work around, so the cost of
+# each tier is part of its contract. Measured on this repo, one changed frontend
+# file:
+#
+#   pre-commit  (every commit, target < ~5s/hook)
+#       Formatters and checks that can be SCOPED TO THE CHANGED FILES.
+#       ruff / ruff-format / prettier / eslint all take filenames. The custom
+#       guard scripts are greps over the staged paths. mypy is warm-cached
+#       (0.9s) and scoped by `files:`.
+#
+#   pre-push    (once per push, whole-program / whole-suite work)
+#       Checks with no per-file form: `tsc --noEmit`, cdk-nag, and the test
+#       suites. They still run before anything leaves the machine.
+#
+#   CI          (the gate)
+#       The full matrix, including everything above over the whole tree.
+#       Reproduce it locally with `make lint` — which is deliberately the FULL
+#       check, not the per-commit one.
+#
+# Two rules that follow from this, and the history behind them:
+#
+# 1. If a hook can take filenames, it MUST set `pass_filenames: true`. The
+#    eslint hook did not, so it linted the entire frontend on every commit that
+#    touched one ts/tsx file: 42s, versus 1.5s for the file you actually
+#    changed. That is the difference between a hook people keep and a hook
+#    people start passing `--no-verify` to.
+#
+# 2. If a check is whole-program or a full suite, it belongs at `pre-push`
+#    (or behind an opt-in env var), NOT here. Moving one up to pre-commit to
+#    "catch things earlier" trades a 1s commit for a 45s one and buys nothing
+#    that pre-push does not already catch before the code leaves the machine.
+#
+# The test hooks are also OPT-IN (PRE_COMMIT_RUN_TESTS=1) and, when enabled,
+# already run the focused form rather than the full suite: `pytest --testmon`
+# (test-impact analysis) and `vitest --changed`. Same for
+# PRE_COMMIT_RUN_CDK_NAG=1. Do not "simplify" those into full runs — the
+# iterative, focused form is the point. AGENTS.md carries the same ladder for
+# agent use (`pnpm lint` -> `pnpm test` -> `pnpm typecheck` -> `pnpm build`,
+# with `:full` / `:watch` / `:coverage` as explicit escalations), and
+# pre-commit is not a substitute for those targeted steps.
+
+# Fail fast disabled to show all issues at once
+fail_fast: false
+
+# Default to pre-commit stage unless overridden
+default_stages: [pre-commit]
+
+repos:
+  # ============================================================================
+  # GENERAL FILE QUALITY CHECKS
+  # Implements: Requirement 3
+  # ============================================================================
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/)
+      - id: end-of-file-fixer
+        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/)
+      - id: check-yaml
+        args: [--unsafe]
+      - id: check-json
+        exclude: ^(frontend/package-lock\.json|\.kiro/|frontend/tsconfig.*\.json|69e9cb8e-7ae5-44df-a96d-0634e8c54c18/)
+      - id: check-added-large-files
+        args: ["--maxkb=10240"]
+      - id: check-merge-conflict
+      - id: detect-private-key
+        # False positives only: these files assert on the literal PEM *header*
+        # marker (BEGIN + "PRIVATE KEY" + dashes) to verify Secrets Manager
+        # writes — they contain no key material.
+        exclude: ^(backend/tests/media/workers/test_signing_key_provisioner\.py|docs/archive/plans/2026-07-02-media-signing-key-autoprovision\.md)$
+      - id: check-case-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  # ============================================================================
+  # PYTHON CODE QUALITY (Ruff)
+  # Implements: Requirement 1
+  # ============================================================================
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.21
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+        files: ^(infra|backend|layers/shared-utilities)/
+      - id: ruff-format
+        files: ^(infra|backend|layers/shared-utilities)/
+
+  # ============================================================================
+  # TYPESCRIPT/JAVASCRIPT CODE QUALITY
+  # Implements: Requirement 2
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: ./frontend/node_modules/.bin/prettier --write --ignore-unknown
+        language: system
+        # `.storybook/` is in the CI gate's scope (`pnpm lint` = `eslint src
+        # .storybook`), so it belongs here too — a `.storybook`-only change used
+        # to skip these hooks entirely and first fail in CI.
+        files: ^frontend/(src|\.storybook)/.*\.(ts|tsx|js|jsx|json|css|md)$
+        exclude: (routeTree\.gen\.ts|\.stories\.tsx)
+        pass_filenames: true
+
+      - id: eslint
+        name: eslint (changed files)
+        # Filenames are PASSED so this lints what you changed, not the whole
+        # frontend. It used to run `eslint` with no paths and
+        # `pass_filenames: false`, which linted every file in `src` +
+        # `.storybook` on every commit that touched one ts/tsx: 42s per commit,
+        # measured. Per-file it is ~1.5s. `${@#frontend/}` strips the
+        # repo-relative prefix because the command runs from `frontend/`.
+        # `--no-warn-ignored` keeps an eslint-ignored path from failing the hook.
+        entry: bash -c 'cd frontend && exec npx eslint --fix --cache --no-warn-ignored "${@#frontend/}"' --
+        language: system
+        files: ^frontend/(src|\.storybook)/.*\.(ts|tsx)$
+        exclude: (routeTree\.gen\.ts)
+        pass_filenames: true
+
+  # ============================================================================
+  # TYPE CHECKING
+  # Implements: Requirement 7
+  # ============================================================================
+  - repo: local
+    hooks:
+      # PRE-PUSH, not pre-commit. `tsc --noEmit` is whole-program by nature —
+      # there is no per-file version of it, so unlike eslint it cannot be scoped
+      # to what you changed. Running it on every commit taxed each commit with a
+      # full-program check; at pre-push it still runs before anything leaves the
+      # machine, and CI + `make lint` run it again.
+      #
+      # This is NOT a reduction in coverage. Per AGENTS.md, `pnpm typecheck` is
+      # the targeted step you run when you change a type shape or an API
+      # contract — pre-commit was never the thing meant to catch it.
+      - id: tsc
+        name: typescript (whole program)
+        entry: bash -c 'cd frontend && npx tsc --noEmit --incremental'
+        language: system
+        files: ^frontend/(src|\.storybook)/.*\.(ts|tsx)$
+        exclude: (routeTree\.gen\.ts)
+        stages: [pre-push]
+        pass_filenames: false
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.2.0
+    hooks:
+      - id: mypy
+        name: mypy (python type checking)
+        files: ^infra/(constructs|stacks)/.*\.py$
+        args: [--ignore-missing-imports, --no-error-summary, --disable-error-code=attr-defined, --disable-error-code=has-type, --config-file=infra/pyproject.toml]
+        additional_dependencies:
+          - aws-cdk-lib>=2.276.0
+          - constructs>=10.0.0
+          - pydantic>=2.0.0
+          - types-python-dateutil>=2.8.0
+          - types-PyYAML>=6.0.0
+
+  # ============================================================================
+  # SECURITY SCANNING
+  # Implements: Requirement 4, 16, 17, 18
+  # ============================================================================
+  # Pinned to the same release as the CI secret scan. Keep the two in step: a local scanner that differs from CI is
+  # how a commit passes here and fails there. pre-commit builds this version
+  # itself (needs Go), so it no longer depends on whatever gitleaks is on PATH.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # AWS Credential Detection (Implements: Requirement 18)
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-aws-credentials
+        args: [--allow-missing-credentials]
+
+  # Python Dependency Vulnerability Scanning - pip-audit (Implements: Requirement 17)
+  # Scans pyproject.toml files for known CVEs in dependencies
+  - repo: https://github.com/pypa/pip-audit
+    rev: v2.8.0
+    hooks:
+      - id: pip-audit
+        name: pip-audit (infra)
+        args: ["--desc", "on", "--progress-spinner", "off", "--ignore-vuln", "GHSA-58qw-9mgm-455v"]
+        files: ^infra/pyproject\.toml$
+
+      - id: pip-audit
+        name: pip-audit (lambdas)
+        args: ["--desc", "on", "--progress-spinner", "off", "--ignore-vuln", "GHSA-58qw-9mgm-455v"]
+        files: ^backend/src/.*/pyproject\.toml$
+        exclude: ^backend/src/(_examples)/
+
+  # ============================================================================
+  # COMMIT MESSAGE VALIDATION
+  # Implements: Requirement 5
+  # ============================================================================
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.6.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args:
+          [
+            feat,
+            fix,
+            docs,
+            style,
+            refactor,
+            perf,
+            test,
+            build,
+            ci,
+            chore,
+            revert,
+            release,
+          ]
+
+  # ============================================================================
+  # GENERATED FILE PROTECTION
+  # Implements: Requirement 13
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: no-ds-store
+        name: check no .DS_Store
+        entry: scripts/pre-commit/check-no-ds-store.sh
+        language: script
+        pass_filenames: false
+
+      - id: no-pycache
+        name: check no __pycache__
+        entry: scripts/pre-commit/check-no-pycache.sh
+        language: script
+        pass_filenames: false
+
+      - id: no-cdk-out
+        name: check no cdk.out
+        entry: scripts/pre-commit/check-no-cdk-out.sh
+        language: script
+        pass_filenames: false
+
+  # ============================================================================
+  # I18N VALIDATION
+  # Implements: Requirement 6
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: i18n-key-sync
+        name: i18n key synchronization
+        entry: node scripts/pre-commit/check-i18n-keys.mjs
+        language: system
+        files: ^frontend/src/(i18n/locales/.*\.json|.*\.(ts|tsx))$
+        pass_filenames: false
+        verbose: true
+
+  # ============================================================================
+  # DEPENDENCY LOCK FILE VALIDATION
+  # Implements: Requirement 14
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: check-lock-files
+        name: check lock files
+        entry: scripts/pre-commit/check-lock-files.sh
+        language: script
+        files: (package\.json|pyproject\.toml)$
+        pass_filenames: true
+        verbose: true
+
+      # The pinned ruff version, line-length, target-version and [format] block
+      # must agree across infra/, backend/ and extensions/ — they decide whether
+      # ruff answers the same question in pre-commit, `make lint` and the CI
+      # `lint` job. A mismatch is silent and one-directional: pre-commit passes
+      # on the files you touched, then CI reports findings you were never shown.
+      - id: check-ruff-settings-parity
+        name: ruff settings parity (local vs CI)
+        entry: scripts/pre-commit/check-ruff-settings-parity.py
+        language: system
+        files: ^(infra/pyproject\.toml|backend/pyproject\.toml|extensions/ruff\.toml|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+  # ============================================================================
+  # CDK VALIDATION
+  # Implements: Requirement 12
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: cdk-constants
+        name: cdk constants check
+        entry: python3 scripts/pre-commit/check-cdk-constants.py
+        language: system
+        files: ^infra/(constructs|stacks)/.*\.py$
+        pass_filenames: true
+
+  # ============================================================================
+  # PROFILE NAMES ARE QUALIFIED
+  # Feature: schema-service-v2
+  # Two unrelated things are called a profile: a SchemaProfile (which blocks mount
+  # where) and a SearchProfile (which fields a surface enables). The design chose to
+  # qualify everywhere rather than rename either, so a bare `Profile` type name is
+  # a review hazard: it reads as whichever one the reader has in mind, and both
+  # are plausible because the two records have near-identical shape.
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: profile-qualified
+        name: profile type names are qualified
+        entry: python3 scripts/pre-commit/check-profile-qualified.py
+        language: system
+        files: ^(backend|infra)/.*\.py$
+        exclude: (^|/)(\.venv|site-packages|__pycache__)/
+        pass_filenames: true
+
+  # ============================================================================
+  # MANAGED QUEUE INVARIANT
+  # Feature: platform-observability
+  # Every CDK queue goes through ManagedQueue (name + tags + DLQ alarm together);
+  # every SQS send goes through shared_utilities.sqs_send (tenant stamping).
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: managed-queues
+        name: managed queue check
+        entry: python3 scripts/pre-commit/check-managed-queues.py
+        language: system
+        files: ^(infra/(constructs|stacks)/.*|backend/src/.*|layers/shared-utilities/python/.*)\.py$
+        pass_filenames: true
+
+  # ============================================================================
+  # RESPONSE MODEL VALIDATION
+  # Implements: Requirement 14 (Regression Prevention)
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: response-models
+        name: response model check
+        entry: python3 scripts/pre-commit/check-response-models.py
+        language: system
+        files: ^backend/src/.*/.*\.py$
+        exclude: ^backend/src/(shared|_examples)/
+        pass_filenames: true
+
+  # ============================================================================
+  # LAMBDA SECURITY VALIDATION
+  # Implements: Requirement 20
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: lambda-security
+        name: lambda security check
+        entry: python3 scripts/pre-commit/check-lambda-security.py
+        language: system
+        files: ^backend/src/.*/.*\.py$
+        exclude: ^backend/src/(shared|_examples)/
+        pass_filenames: true
+
+  # ============================================================================
+  # LAMBDA PACKAGING LINT
+  # Implements: Requirement 19 (Regression Prevention)
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: lambda-packaging
+        name: lambda packaging lint
+        entry: python3 scripts/lint-lambda-packaging.py
+        language: system
+        files: ^infra/(constructs|stacks)/.*\.py$
+        pass_filenames: false
+
+  # ============================================================================
+  # CDK-NAG COMPLIANCE (OPT-IN)
+  # Implements: Requirement 19
+  # Enabled via: PRE_COMMIT_RUN_CDK_NAG=1
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: cdk-nag
+        name: cdk-nag compliance
+        entry: python3 scripts/pre-commit/run-cdk-nag.py
+        language: system
+        files: ^infra/(constructs|stacks)/.*\.py$
+        stages: [pre-push]
+        pass_filenames: false
+
+  # ============================================================================
+  # OPTIONAL: TEST EXECUTION (pre-push)
+  # Implements: Requirement 8
+  # Enabled via: PRE_COMMIT_RUN_TESTS=1
+  # ============================================================================
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest (infra)
+        entry: scripts/pre-commit/run-pytest.sh
+        language: script
+        files: ^infra/.*\.py$
+        stages: [pre-push]
+        pass_filenames: false
+
+      - id: vitest
+        name: vitest (frontend)
+        entry: scripts/pre-commit/run-vitest.sh
+        language: script
+        files: ^frontend/src/.*\.(ts|tsx)$
+        stages: [pre-push]
+        pass_filenames: false

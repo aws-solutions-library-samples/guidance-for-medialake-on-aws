@@ -1,0 +1,57 @@
+# pyannote segmentation 3.0 (ONNX). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: pyannote-segmentation-3-0-onnx
+  version: 1.0.0
+  name: pyannote segmentation 3.0 (ONNX)
+  description: Speaker segmentation (who speaks when, frame level) for native diarization, ONNX on CPU
+    in Lambda.
+  capability: audio
+  license: MIT
+  source:
+    type: huggingface
+    repo: onnx-community/pyannote-segmentation-3.0
+    revision: 733a93b6473d019a773298e08cefa686894b1854
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 4096
+        timeout_seconds: 900
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-audio-inference/1.0.0
+  weights:
+  - path: segmentation_int8.onnx
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854/onnx/model_int8.onnx
+    member: ''
+    sha256: 465d0975bf70fbf14fb77c0589a5d346a9c07c2170345f529cf774678446db76
+  - path: config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854/config.json
+    member: ''
+    sha256: 5a4c6bb4f49f1b47c9bd398aac78b8cd4a9f30a0ff91b5c2dc68d05e13e160cf
+  - path: preprocessor_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/pyannote-segmentation-3.0/resolve/733a93b6473d019a773298e08cefa686894b1854/preprocessor_config.json
+    member: ''
+    sha256: dfc7d35a3895f8997eb94521e28b1921c03480a34fa9bcbb6bef1f1934f81480
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 3600
+  billing:
+    basis: invocation_duration

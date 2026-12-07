@@ -1,0 +1,32 @@
+[project]
+name = "authorizer-deps"
+version = "1.0.0"
+description = "Dependencies layer for custom authorizer Lambda"
+requires-python = ">=3.13"
+
+# Deps-only layer (like domain-*): no [build-system], so uv treats it as an
+# unpackaged workspace member. The authorizer code itself ships with the
+# Lambda from backend/src/auth; this member only pins the layer's third-party
+# deps in uv.lock. Unpackaged means `uv export --package authorizer-deps`
+# emits only installable requirements (no `./authorizer-deps` self-reference
+# that pip in CodeBuild cannot build).
+dependencies = [
+    "pydantic>=2.5.0",
+    "pyjwt[crypto]>=2.8.0",
+    "cryptography>=41.0.0",
+    "requests>=2.32.0,<3.0.0",
+    "cachetools>=5.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]

@@ -1,0 +1,171 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_presign",
+      "nodeType": "presign-url",
+      "alias": "presign",
+      "label": "Presign Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "purpose": "proxy/audio",
+        "fallbackPurposes": [
+          "proxy/viewing",
+          "source/original"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 900,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_transcribe",
+      "nodeType": "transcribe-audio",
+      "alias": "transcribe",
+      "label": "Transcribe Audio",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "model": "fal/fal-ai/wizper",
+        "language": "",
+        "translate": false,
+        "failOnEmpty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_meta",
+      "nodeType": "update-asset-metadata",
+      "alias": "transcript_meta",
+      "label": "Record Transcript Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 320
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "{{ref:schema.transcript.summary}}",
+        "sourcePath": "transcript_summary",
+        "metadata": {
+          "transcriptLayer": "audio.transcript"
+        },
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "transcript-to-metadata",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_segments",
+      "nodeType": "update-asset-metadata",
+      "alias": "transcript_segments",
+      "label": "Write Transcript Segments",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 80
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "transcript-to-segments",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_presign",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_presign",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_presign_transcribe",
+      "source": "n_presign",
+      "sourceHandle": "presigned",
+      "target": "n_transcribe",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_transcribe_segments",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_segments",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_transcribe_meta",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_meta",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": false
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

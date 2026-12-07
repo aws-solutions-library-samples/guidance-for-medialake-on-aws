@@ -1,0 +1,210 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_presign",
+      "nodeType": "presign-url",
+      "alias": "presign",
+      "label": "Presign Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "purpose": "proxy/audio",
+        "fallbackPurposes": [
+          "proxy/viewing",
+          "source/original"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 900,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_transcribe",
+      "nodeType": "transcribe-audio",
+      "alias": "transcribe",
+      "label": "Transcribe Audio",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "model": "fal/fal-ai/wizper",
+        "language": "",
+        "translate": false,
+        "failOnEmpty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_check_speech",
+      "nodeType": "conditional-branch",
+      "alias": "check_speech",
+      "label": "Check For Speech",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "branches": [
+          {
+            "id": "no_speech",
+            "label": "No Speech",
+            "field": "character_count",
+            "operator": "eq",
+            "value": 0,
+            "value_type": "number"
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_embed",
+      "nodeType": "generate-embeddings",
+      "alias": "embed_transcript",
+      "label": "Embed Transcript",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 80
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "amazon.titan-embed-text-v2:0"
+        },
+        "modality": "text",
+        "execution": "sync",
+        "text": "{{nodes.transcribe.output.text}}",
+        "dimension": 512,
+        "failOnMissing": true,
+        "embeddingOptions": [],
+        "embeddingScopes": [],
+        "segmentationMethod": "",
+        "fusedEmbedding": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_store",
+      "nodeType": "store-embeddings",
+      "alias": "store_text_vectors",
+      "label": "Store Text Vectors",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 200
+      },
+      "configuration": {
+        "replaceAssetVectors": true,
+        "modelVersion": "2.0",
+        "failOnEmpty": false,
+        "routes": [
+          {
+            "representation": "text",
+            "granularity": "asset",
+            "routeAlias": "text-asset"
+          }
+        ],
+        "onUnmapped": "fail"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_presign",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_presign",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_presign_transcribe",
+      "source": "n_presign",
+      "sourceHandle": "presigned",
+      "target": "n_transcribe",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_transcribe_check",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_check_speech",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_check_embed",
+      "source": "n_check_speech",
+      "sourceHandle": "default",
+      "target": "n_embed",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_check_store_no_speech",
+      "source": "n_check_speech",
+      "sourceHandle": "branch_no_speech",
+      "target": "n_store",
+      "targetHandle": "embeddings",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_embed_store",
+      "source": "n_embed",
+      "sourceHandle": "embeddings",
+      "target": "n_store",
+      "targetHandle": "embeddings",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

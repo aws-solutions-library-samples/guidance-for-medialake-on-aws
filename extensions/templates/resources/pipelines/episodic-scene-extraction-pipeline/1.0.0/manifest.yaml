@@ -1,0 +1,258 @@
+# Standalone resource: Scene Extraction — Episodic (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: episodic-scene-extraction-pipeline
+  name: Scene Extraction — Episodic
+  kind: pipeline
+  description: >-
+    Finds scene boundaries by reading whole windows of consecutive shots with a vision
+    model, publishes the structure.scenes lane, and makes each scene an entity linked to
+    the asset.
+  category: content-analysis
+  tags:
+    [
+      scenes,
+      shots,
+      boundaries,
+      episodic,
+      vision,
+      multi-image,
+      structure,
+      entities,
+      people,
+      timeline,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/episodic-scene-extraction-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: scene_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in a package declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Scene-Extraction-Episodic
+      description: Display name for the instantiated pipeline.
+    - name: coarse_fps
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 30
+      description: >-
+        Frames extracted per second. 4 is the rate every shot-detection distance threshold
+        was measured at; lowering it de-calibrates the detector, which then over-cuts
+        without erroring. It is ALSO the grid the window planner turns a time into an S3
+        key on, which is why ONE variable feeds the extractor, the detector and the
+        planner — two values that disagreed would address the wrong pictures, and a
+        boundary judged on the wrong evidence looks exactly like one judged on the right
+        evidence.
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: >-
+        Content seconds per extraction invocation. Sized against the DECODE budget rather
+        than the frame count: the HEAVY profile allows 900 s, and five minutes of content
+        plus its uploads finishes with wide margin even if a proxy decodes only at real time.
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 11
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows extract in parallel. Each is a HEAVY (4 GB) function doing
+        sustained decode, so this is the knob that decides how much of the account's Lambda
+        concurrency one asset consumes. 11 is one WAVE for a 55-minute asset at the default
+        300 s pitch: measured, a wave takes ~125 s, 14% of the HEAVY profile's 900 s
+        timeout, so splitting the fan-out into three waves at a lower setting costs 4
+        minutes and buys nothing. It feeds BOTH extraction fan-outs (shot frames at
+        coarse_fps, face frames at face_frame_fps), which run at different times, so the
+        concurrent cost is 11 functions and not 22.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 12
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many shot-embed batches run in parallel, and the single biggest lever on
+        wall-clock time: measured at a concurrency of 5, this fan-out is 274 iterations and
+        39% of a 45-minute run, and 12 cuts it from ~17.5 to ~7.5 minutes. NOT 20, and the
+        reason is a hard one. `shot-embed` embeds through the Models Service and its
+        measured Duration is p50 15.0 s, p99 21.6 s, max 24.6 s against a 35 s node timeout
+        — 70% of the budget already spent at the maximum. The Map is `fail_fast`, so a
+        SINGLE batch pushed past 35 s by a cold start ends the whole run after the
+        embeddings are paid for. 12 is 2.4x the load of 5 rather than 4x, and concentrates
+        cold starts in a 12-container first wave. Raise it further only after a clean run,
+        and watch the node's Duration maximum rather than its error count — the error count
+        is zero right up to the moment it is not.
+    - name: shot_centroid_route_alias
+      type: string
+      required: false
+      default: video-visual-segment-shot
+      description: >-
+        Vector route alias the per-shot centroids are written into. PINNED rather than
+        resolved: a shot centroid is 384-dimensional while the default video route is 512,
+        so resolving by selector would hand back a route that rejects the width.
+    # The provider model ID ONLY, not a model reference.
+    #
+    # A string variable can only produce a string, and `ModelsClient._model_field`
+    # forwards a string VERBATIM as a model NAME, so a whole reference serialised into a
+    # variable would be looked up as a model literally called `{"kind":"providerModel",...}`
+    # and fail with `Model reference '…' not found`. The reference is assembled in the
+    # body as an object, as every other shipped body does, and only the id is a knob.
+    - name: scene_vision_model_id
+      type: string
+      required: false
+      default: anthropic.claude-sonnet-5
+      description: >-
+        Bedrock provider model id for the vision pass, as the Models Service CATALOG holds
+        it. Claude Sonnet 5 is the model the scene boundaries, the cast links and the
+        `scene_vision_max_tokens` cap were measured on; Sonnet 4.6 is also accepted. No
+        cross-region inference prefix: the catalog row is
+        `PROVIDER_MODEL#bedrock#anthropic.claude-sonnet-5` and it contains no `us.`-prefixed
+        ids at all, so `us.anthropic…` resolves to nothing. The model MUST accept image
+        input — the Models Service checks the declared modalities before the call and
+        refuses a text-only model by name. This is the single largest cost in the pipeline,
+        and the reason `maxWidth` is set on `extract_frames`: a vision model prices an image
+        by its DIMENSIONS. Measured at 1080p on Sonnet 4.6, ~1780 input tokens per frame put
+        one 35-call run at $8.75 with this node accounting for 100% of the model spend; at
+        the 1024-wide grid this pipeline extracts, the same frame is ~786 tokens.
+    - name: scene_vision_max_tokens
+      type: number
+      required: false
+      default: 24000
+      validation:
+        minimum: 4000
+        maximum: 65536
+      description: >-
+        Output-token cap for one window's vision answer. Sized against the ANSWER, which is
+        far larger than it looks: Sonnet 5 returns this node's answer double-encoded, and
+        escaping roughly doubles the payload, so a complete 28-shot answer carrying no
+        `texts_on_screen` already measures 7202 characters. These answers run at about one
+        character per token — escaped JSON is token-expensive, `\"` is its own token — so
+        budget this in characters, not in prose-sized tokens. A cap of 8000 lost two windows
+        of 36: both answers stopped at 8023 characters, cut mid-key inside a
+        `texts_on_screen` array, and a truncated answer is a LOST window rather than a
+        degraded one. It moves with `window_shot_target`: more shots per window means a
+        longer answer, and this is the ceiling that binds first.
+    - name: window_shot_target
+      type: number
+      required: false
+      default: 28
+      validation:
+        minimum: 1
+        maximum: 64
+      description: >-
+        Upper bound on shots per window. The count floats DOWNWARD from this when long shots
+        stack up, never above it, and `window_image_budget` binds first when shots carry
+        more than one frame. This is the model's whole HORIZON for a boundary judgement: it
+        sees these shots plus ONE carried-forward context shot, so a return to a place it
+        last saw outside the window is invisible and reads as a new location. 16 was
+        measured on its own against the external reference and did not help (boundary F1
+        0.537 against 0.514-0.558 at 28), and it put more of the cuts the reference does not
+        make on a window's first shot, 11 against 4-7, because every seam is a shot answered
+        with the least context. The seam cuts that remain are what assemble-scenes'
+        window-edge rule absorbs. Fewer windows also means fewer calls for the same number
+        of images, which dominate the cost.
+    - name: window_image_budget
+      type: number
+      required: false
+      default: 36
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        Upper bound on frames per window, and the real cost knob. The ceiling of 40 is what
+        `shot-window-enrichment-prompt` declares as label/image_ref segment pairs; a larger
+        budget is refused at plan time rather than silently truncated at the model, because
+        a dropped frame does not error — it produces a plausible boundary judgement made on
+        evidence nobody knows was missing.
+    - name: window_concurrency
+      type: number
+      required: false
+      default: 10
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows are read in parallel. Each is one multi-image vision call, queued
+        and polled, so this is concurrent provider throughput — still the first thing to
+        lower on a throttling error. Measured: the fan-out is 35 iterations and 12.5% of a
+        45-minute run, `analyze-shot-window`'s Duration maximum is 58 s against its 300 s
+        timeout (19% of the budget) and Bedrock reported ZERO throttles across 663
+        invocations. This is the SAFE one to push — unlike the embed fan-out it has a wide
+        timeout margin and its Map tolerates 10%, so a throttled window retries instead of
+        ending the run.
+    - name: scene_person_min_overlap
+      type: number
+      required: false
+      default: 0.5
+      validation:
+        minimum: 0
+        maximum: 60
+      description: >-
+        How long an appearance must overlap a scene, in seconds, before the person is
+        listed on it. A face visible for three frames as someone crosses the background is
+        not a participant, and 0 would make every scene boundary a membership change.
+    - name: entity_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+    - name: face_frame_fps
+      # Deliberately NOT `coarse_fps`. The shot grid and the face grid are different
+      # measurements of the same video and tying them together is what would make better
+      # shot detection cost four times as much face recognition. See the manifest header.
+      type: number
+      required: false
+      default: 1
+      validation:
+        minimum: 0.1
+        maximum: 30
+    - name: face_concurrency
+      # Separate from `max_concurrency` (the embed fan-out) and `window_concurrency` (the
+      # vision fan-out): this one multiplies concurrent Rekognition DetectFaces calls, which
+      # is a different service with a different account-level limit.
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 20
+    - name: enable_celebrity_naming
+      # Off means the faces are still clustered and tracked but nobody is named, so no
+      # Person is minted and the scenes publish without people. The deployment-level flag
+      # still has the final say; this only lets an installer decline it per pipeline.
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        How many scenes are materialised in parallel. Each iteration writes one scene
+        entity and its edges, which is safe to parallelise precisely because the person
+        targets are addressed by a KNOWN entity id: a name-resolved target would be
+        find-or-create, and concurrent iterations would all read "not linked" and all
+        create it.
+  dependencies:
+    - type: depends_on
+      target: shot-window-enrichment-prompt
+      ref: prompt.shot.window.enrichment

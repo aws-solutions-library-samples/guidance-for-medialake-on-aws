@@ -1,0 +1,391 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_load_transcript",
+      "nodeType": "load-output",
+      "alias": "load_transcript",
+      "label": "Load Transcript Lane",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "source": "segment_lane",
+        "laneNamespace": "${transcript_source_lane}",
+        "laneAlias": "production",
+        "laneTextField": "label",
+        "laneSpeakerField": "speaker",
+        "format": "json",
+        "timeFormat": "hms",
+        "durationSeconds": 0,
+        "failOnEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_submit",
+      "nodeType": "analyze-text",
+      "alias": "analyze_submit",
+      "label": "Log News From Transcript (submit)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "transcript-news-segment-metadata",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${transcript_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 64000,
+        "slots": {
+          "transcript": "{{nodes.load_transcript.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_transcript.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_transcript.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_transcript.output.total_duration}}"
+        },
+        "async": true,
+        "temperature": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait",
+      "label": "Wait For Analysis",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 10800,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_collect",
+      "nodeType": "analyze-text",
+      "alias": "analyze_collect",
+      "label": "Read Transcript Timelines",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1040,
+        "y": 200
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "transcript-news-segment-metadata",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${transcript_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 64000,
+        "slots": {
+          "transcript": "{{nodes.load_transcript.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_transcript.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_transcript.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_transcript.output.total_duration}}"
+        },
+        "async": true,
+        "temperature": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_story_norm",
+      "nodeType": "normalize-partition",
+      "alias": "story_norm",
+      "label": "Snap Stories To Cues",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 60
+      },
+      "configuration": {
+        "cues": "{{nodes.load_transcript.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "news_story",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {},
+        "speakerField": "speaker_id",
+        "segmentItems": {
+          "payloadPath": "metadata",
+          "labelPath": "metadata.headline",
+          "skipInserted": true
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_interview_norm",
+      "nodeType": "normalize-partition",
+      "alias": "interview_norm",
+      "label": "Snap Interviews To Cues",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 200
+      },
+      "configuration": {
+        "cues": "{{nodes.load_transcript.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "interview",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {},
+        "speakerField": "speaker_id",
+        "segmentItems": {
+          "payloadPath": "metadata",
+          "labelPath": "metadata.headline",
+          "skipInserted": true
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_speaker_norm",
+      "nodeType": "normalize-partition",
+      "alias": "speaker_norm",
+      "label": "Snap Speaker Turns To Cues",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 340
+      },
+      "configuration": {
+        "cues": "{{nodes.load_transcript.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "speaker_turn",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {},
+        "speakerField": "speaker_id",
+        "segmentItems": {
+          "payloadPath": "metadata",
+          "labelPath": "metadata.speaker",
+          "skipInserted": true
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_story_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "story_lane",
+      "label": "Write Story Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 60
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.load_transcript.output.asset_id}}",
+        "segmentsNamespace": "${transcript_story_lane}",
+        "itemsSourcePath": "segment_items",
+        "skipIfEmpty": true,
+        "publishMode": "${transcript_publish_mode}",
+        "producerLabel": "${transcript_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_interview_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "interview_lane",
+      "label": "Write Interview Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 200
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.load_transcript.output.asset_id}}",
+        "segmentsNamespace": "${transcript_interview_lane}",
+        "itemsSourcePath": "segment_items",
+        "skipIfEmpty": true,
+        "publishMode": "${transcript_publish_mode}",
+        "producerLabel": "${transcript_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_speaker_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "speaker_lane",
+      "label": "Write Speaker Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 340
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.load_transcript.output.asset_id}}",
+        "segmentsNamespace": "${transcript_speaker_lane}",
+        "itemsSourcePath": "segment_items",
+        "skipIfEmpty": true,
+        "publishMode": "${transcript_publish_mode}",
+        "producerLabel": "${transcript_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_load",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_load_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_load_submit",
+      "source": "n_load_transcript",
+      "sourceHandle": "transcript",
+      "target": "n_analyze_submit",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_analyze_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_analyze_collect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_story",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_story_norm",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_interview",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_interview_norm",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_speaker",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_speaker_norm",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_story_write",
+      "source": "n_story_norm",
+      "sourceHandle": "normalized",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_interview_write",
+      "source": "n_interview_norm",
+      "sourceHandle": "normalized",
+      "target": "n_interview_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_speaker_write",
+      "source": "n_speaker_norm",
+      "sourceHandle": "normalized",
+      "target": "n_speaker_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 14400,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

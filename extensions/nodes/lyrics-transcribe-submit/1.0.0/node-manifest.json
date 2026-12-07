@@ -1,0 +1,136 @@
+{
+  "node_id": "lyrics-transcribe-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Submit Lyrics Transcription",
+  "icon": "mic-vocal",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "description": "Queues an asynchronous lyrics transcription and returns a job handle for Wait For Async Job to park on (audio-intelligence B5).",
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Normalized Audio",
+        "description": "Output of Audio Normalize with emit_asr_derivative enabled \u2014 supplies the 16 kHz mono asr_derivative, the asset id, and any music regions the upstream detector found."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Flat job_id and event_source for Wait For Async Job, plus the language, translate flag, regions and duration that Collect Lyrics needs on the far side of the wait."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the transcription could not be submitted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "text",
+      "label": "Lyrics Model",
+      "description": "Models Service alias for the lyrics transcription capability.",
+      "default": "lyrics-transcribe-default",
+      "face": false
+    },
+    {
+      "name": "audioS3Uri",
+      "type": "text",
+      "label": "ASR Audio URI",
+      "description": "s3:// URI of the 16 kHz mono audio. Blank takes Audio Normalize's asr_derivative.",
+      "default": "",
+      "placeholder": "s3://bucket/.../asr-16k-mono.wav",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the lyrics belong to.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language",
+      "description": "Optional ISO 639-1 hint; blank auto-detects.",
+      "default": "",
+      "placeholder": "en",
+      "face": false
+    },
+    {
+      "name": "translate",
+      "type": "boolean",
+      "label": "Translate To English",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "text",
+      "label": "Duration Override (s)",
+      "description": "Explicit media duration, carried across the wait for clamping. Blank probes the asset.",
+      "default": "",
+      "value_schema": {
+        "type": "number"
+      },
+      "face": false
+    },
+    {
+      "name": "audioUrl",
+      "type": "text",
+      "label": "Audio Url",
+      "description": "Optional presigned URL for the same audio, used only by external providers. Internal models read the s3:// URI under their own role.",
+      "input_mode": "wired",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "regions",
+      "type": "array",
+      "label": "Regions",
+      "description": "Music spans to transcribe as [{startMs, endMs}] in milliseconds, normally carried from an upstream detector. endMs 0 or absent means to the end of the file. An empty list means the whole file, which is every asset today because there is no music detector yet. An unresolved {{...}} reference is REFUSED rather than read as 'no regions', because an empty list means the whole file and falling through would transcribe the entire asset and report success. Speech regions in SECONDS belong to Submit Speech Transcription, which states that contract instead of inferring it.",
+      "input_mode": "wired",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "face": false,
+      "allow_expression": true
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "node_id": "dedupe-items",
+  "version": "1.0.0",
+  "title": "Dedupe Items",
+  "description": "Keeps one entry per identity in a list: matches items on the first key field with a value, merges their fields by rule and maps every input item to its entry.",
+  "category": "data_transformation",
+  "icon": "list-filter",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 0,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 60
+  },
+  "tags": [
+    "dedupe",
+    "distinct",
+    "group",
+    "entities",
+    "data",
+    "utility"
+  ],
+  "parameters": [
+    {
+      "name": "itemsPath",
+      "type": "text",
+      "label": "Items Path",
+      "description": "Dot-path in the input to the list to deduplicate. Empty when the input itself is the list.",
+      "default": "items",
+      "face": false
+    },
+    {
+      "name": "keys",
+      "type": "array",
+      "label": "Key Fields",
+      "description": "Field paths compared in order; the first with a value is an item's key. An item keyed on one field never matches one keyed on another (an id is not a spelling).",
+      "required": true,
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      }
+    },
+    {
+      "name": "normalise",
+      "type": "select",
+      "label": "Normalise",
+      "description": "How key values are compared. Basic ignores case, spacing and edge punctuation. Names also drops leading titles (Sen., Dr.) and trailing legal suffixes (Inc., Ltd).",
+      "default": "basic",
+      "face": false,
+      "options": [
+        {
+          "value": "none",
+          "label": "Exact (trimmed)"
+        },
+        {
+          "value": "basic",
+          "label": "Basic"
+        },
+        {
+          "value": "names",
+          "label": "Names"
+        }
+      ]
+    },
+    {
+      "name": "groupBy",
+      "type": "text",
+      "label": "Group By",
+      "description": "Optional field that scopes keys, so items in different groups never merge (for example the entity type: a topic Apple and a company Apple stay apart).",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "merge",
+      "type": "json",
+      "label": "Merge Rules",
+      "description": "How a field is combined across duplicates, as {field: rule}: first, last, longest, union (lists), max or min. Fields not listed keep the first item's value.",
+      "default": {},
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "enum": [
+            "first",
+            "last",
+            "longest",
+            "union",
+            "max",
+            "min"
+          ]
+        }
+      }
+    },
+    {
+      "name": "keepSources",
+      "type": "boolean",
+      "label": "Keep Sources",
+      "description": "Write the input positions each entry came from on the entry (in the Sources Field).",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "sourcesField",
+      "type": "text",
+      "label": "Sources Field",
+      "description": "Field written on each entry with its input positions when Keep Sources is on.",
+      "default": "_sources",
+      "face": false,
+      "visible_when": {
+        "field": "keepSources",
+        "equals": true
+      }
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The step output holding the list at Items Path."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Deduplicated",
+        "description": "items: one entry per identity, in first-seen order. index: for each input item, the position of its entry in items. counts: input, output, duplicates and unkeyed.",
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "One entry per identity in first-seen order. Each is the first duplicate, with merged fields and, when Keep Sources is on, its input positions."
+          },
+          {
+            "path": "index",
+            "type": "array",
+            "description": "For each input item, in input order, the position of its entry in items."
+          },
+          {
+            "path": "counts",
+            "type": "object",
+            "description": "input, output, duplicates (input minus output) and unkeyed (items with no value in any key field, each kept as its own entry)."
+          }
+        ]
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "preset_id": "verbatim-auto-detect",
+  "name": "Verbatim, auto-detect language",
+  "description": "Transcribe exactly what was said, letting the model detect the language. The safe default for unknown or mixed-language material.",
+  "version": "1.0.0",
+  "partial": true,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "icon": "captions",
+  "tags": ["transcription", "verbatim", "auto-detect"],
+  "configuration": {
+    "language": "",
+    "translate": false,
+    "diarize": false
+  }
+}

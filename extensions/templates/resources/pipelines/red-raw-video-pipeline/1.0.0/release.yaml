@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Ingests RED .R3D camera originals and decodes them with REDline on the AWS
+  Batch GPU tier into a ProRes mezzanine, then produces the standard proxy, frames, scrub track,
+  poster and audio proxy.

@@ -1,0 +1,16 @@
+{
+  "name": "media-lake",
+  "version": "2.1.0",
+  "description": "Search this Media Lake, play assets inline, read metadata, manage collections, comments and tags, and hand tasks to Media Lake agents, as yourself. Every call runs with your own Media Lake permissions and the tools your tenant allows for MCP clients.",
+  "author": {
+    "name": "Media Lake"
+  },
+  "license": "MIT-0",
+  "keywords": [
+    "media",
+    "search",
+    "video",
+    "metadata",
+    "mcp"
+  ]
+}

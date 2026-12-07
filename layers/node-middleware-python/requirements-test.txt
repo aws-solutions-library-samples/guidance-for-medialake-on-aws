@@ -1,0 +1,17 @@
+# Test dependencies for the node_middleware Lambda layer.
+#
+# These are development-only — they are NOT bundled into the deployed
+# layer ZIP.  The bundled runtime dependencies (aws-lambda-powertools,
+# boto3, requests) are pulled in from the project-wide Lambda layer
+# requirements.
+pytest>=8.0
+pytest-xdist>=3.5
+hypothesis>=6.100
+moto[s3,secretsmanager,events,dynamodb]>=5.0
+boto3>=1.34
+aws-lambda-powertools>=3.0
+requests>=2.31
+# Contract conformance: validates NodeRunStarted/NodeRunCompleted
+# emissions against contracts/events/*.schema.json (jsonschema major 4,
+# draft 2020-12).
+jsonschema[format-nongpl]>=4,<5

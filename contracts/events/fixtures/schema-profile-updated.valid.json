@@ -1,0 +1,15 @@
+{
+  "detail-type": "SchemaProfileUpdated",
+  "source": "media-lake.schema",
+  "detail": {
+    "tenant_id": "t-acme",
+    "profile_id": "episodic",
+    "revision": 5,
+    "mount_table_digest": "sha256:8c1d0b6f4a29e73518d2c4b9a06e5f37c81b4d692a0f7e3c5b8d1a4f6c9e2b70",
+    "change": "mount_added",
+    "event_id": "evt-01J8Z4K2R0",
+    "performed_by": "user-789",
+    "at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

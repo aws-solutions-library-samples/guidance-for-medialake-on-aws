@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/archive-retrieval-started.schema.json",
+  "title": "ArchiveRetrievalStarted",
+  "description": "A retrieval was accepted: an offline representation's bytes are being made readable for a number of days at a retrieval speed. The restore_archived command is on the owning connector's queue.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "ArchiveRetrievalStarted"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "request_id",
+        "retrieval_tier"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connector_id": {
+          "type": "string"
+        },
+        "storage_class": {
+          "type": "string"
+        },
+        "retrieval_tier": {
+          "type": "string",
+          "enum": [
+            "Expedited",
+            "Standard",
+            "Bulk"
+          ]
+        },
+        "days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 365,
+          "description": "Null for an Intelligent-Tiering archive tier (S3 takes no Days there)."
+        },
+        "requested_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

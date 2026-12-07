@@ -1,0 +1,6 @@
+# Neptune Database openCypher client layer dependencies
+# These are installed into the Lambda layer via CodeBuild (build-layer.yml)
+# Note: botocore is available in the Lambda runtime, but httpx and
+# aws-requests-auth must be bundled in the layer.
+httpx[http2]>=0.27.0
+aws-requests-auth>=0.4.3

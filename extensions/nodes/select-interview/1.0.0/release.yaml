@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Picks ONE item (by 1-based position) out of a list inside an upstream LLM
+  analysis and flattens it so the entity nodes can address each value with a plain dot-path.

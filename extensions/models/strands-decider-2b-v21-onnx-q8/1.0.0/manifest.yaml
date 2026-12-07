@@ -1,0 +1,823 @@
+# Strands decider 2B v21 (ONNX q8). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: strands-decider-2b-v21-onnx-q8
+  version: 1.0.0
+  name: Strands decider 2B v21 (ONNX q8)
+  description: Strands decider 2B (hobson v21) vision-language decisions, q8 ONNX exported in the staging
+    build, on CPU in Lambda.
+  capability: decide
+  license: Apache-2.0
+  source:
+    type: huggingface
+    repo: StrandsAgents/strands-decider-2B-hobson-v21
+    revision: 2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 10240
+        timeout_seconds: 900
+        ephemeral_storage_mb: 10240
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/decider-inference/1.0.0
+  weights:
+  - path: decoder_model_merged_q8.onnx
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: decoder_model_merged_q8.onnx
+    sha256: 7b2acfd7c7198229557ca2beb91cc87e1cea1184209f3ef8495e1567a9d18fa6
+  - path: decoder_model_merged_q8.onnx_data
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: decoder_model_merged_q8.onnx_data
+    sha256: bbbdf02966e5997feb99176d8e3d73730fcdfe63031f4cb3ea3bc56fc0c7e77d
+  - path: embed_tokens.onnx
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: embed_tokens.onnx
+    sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+  - path: embed_tokens.onnx_data
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: embed_tokens.onnx_data
+    sha256: 799a9a442cadeafb311a5c70f4335f0a78926dd6de061e9522ce2364211ae637
+  - path: vision_encoder_q8.onnx
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: vision_encoder_q8.onnx
+    sha256: b2919da584ded9297a8489803d21cbf16d08519aac15f778622ab5359a5c529b
+  - path: vision_encoder_q8.onnx_data
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: vision_encoder_q8.onnx_data
+    sha256: 278deeeb875b9915cb4ed5706252a419f478536ba969186d60b48ca1b76a467b
+  - path: head.npy
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: head.npy
+    sha256: 4f70ffb0c88e1baf142afa6fa41e625d0cb7056cc4f134e9ca04a189e24fac55
+  - path: decider_config.json
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: decider_config.json
+    sha256: 03166814fa85faa757ed48c69b2a65428ae78943930755b2bff04d7718dcaf1f
+  - path: tokenizer.json
+    upstream:
+      type: export
+      recipe: decider-onnx-q8@1
+      sources:
+      - path: adapter_model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_model.safetensors
+        sha256: 59be987f5eb664a7f74f11ef69383a0de526fe30c684932102984eb9c11f4028
+      - path: adapter_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/lora/adapter_config.json
+        sha256: d225e3224e1bdff50aed5967bdc1026a51d40db1b21f3b55e49726d820ac25df
+      - path: head.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/head.safetensors
+        sha256: 0fc78684d7504d334082d6ac8e6cb7825b5eb0e230601181cd273757f9f6ebef
+      - path: strands_decider_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/strands_decider_config.json
+        sha256: 9b660cabb91ab9683dd62dee83e00a5ca30dff8657489e6ce473136f8d9eb529
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/StrandsAgents/strands-decider-2B-hobson-v21/resolve/2b52a6235c1b8306bbfa30b00b9d4b74b63a39f5/tokenizer.json
+        sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+      - path: model.safetensors-00001-of-00001.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/model.safetensors-00001-of-00001.safetensors
+        sha256: 928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen3.5-2B-Base/resolve/b1485b2fa6dfa1287294f269f5fb618e03d52d7c/config.json
+        sha256: ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4
+      - path: decoder_model_merged_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx
+        sha256: 05d93ffb2f4893ebac81a7bfd18a0b10965331e2ca552ce1c7a0218b80703c46
+      - path: decoder_model_merged_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data
+        sha256: be1b6d641faae337c7d5a69153c20549802bc346bda0b2dd16fa1d0228ec72dc
+      - path: decoder_model_merged_quantized.onnx_data_1
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/decoder_model_merged_quantized.onnx_data_1
+        sha256: b398e186469f86ebeddf8354108eb0cddcd199eb41cd48a4a2e65ea078395c89
+      - path: embed_tokens.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx
+        sha256: 07c5dd174e03ae7b0f3a9b09cd00c9f8d59e55f172ae00d974d4a831f0413abb
+      - path: embed_tokens.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/embed_tokens.onnx_data
+        sha256: c71ca207523ffa26999159178b9b663e9ab78c7f32a5ba33a6a12d80c74e999b
+      - path: vision_encoder.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx
+        sha256: 4cc538a51fe4eb3484c7dd998c7ce973a138f3a7a70901c3b183a6788240f4f3
+      - path: vision_encoder.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder.onnx_data
+        sha256: 3dcf0611664fdc765aa5dc39f7bbe845c69d470e9e572072c04d27ed0db0ac4e
+      - path: vision_encoder_quantized.onnx
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx
+        sha256: 7841101f07390afbfdcadd94205accb31e516b24b450a8c4b8c0f21481a425e5
+      - path: vision_encoder_quantized.onnx_data
+        upstream:
+          type: https
+          url: https://huggingface.co/onnx-community/Qwen3.5-2B-ONNX-OPT/resolve/2ea7886f48b926aca97de8b0e041ffca7e3ebaa9/onnx/vision_encoder_quantized.onnx_data
+        sha256: 30d547a84ea6e0872627d76e0769aeee25a23e3c5a3a57f66be790a552293416
+    member: tokenizer.json
+    sha256: a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 1
+  billing:
+    basis: invocation_duration

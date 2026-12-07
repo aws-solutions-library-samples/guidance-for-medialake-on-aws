@@ -1,0 +1,73 @@
+{
+    "asset_id": "019f197ed94d_c9b1adea82ec",
+    "tenant_id": "default",
+    "title": "output_no_sound3.mp4",
+    "asset_type": "video",
+    "status": "active",
+    "connector_id": "c00c4985-9c02-49d8-b766-b4c8aaae2e67",
+    "effective_storage_class": "STANDARD",
+    "effective_storage_status": "available",
+    "compliance_status": "unvalidated",
+    "validation_errors": [],
+    "tags": [],
+    "source_tags": {},
+    "collections": [],
+    "projects": [],
+    "created_at": "2026-06-30T17:06:11.405980Z",
+    "created_by": "",
+    "updated_at": "2026-06-30T17:06:11.405980Z",
+    "updated_by": "",
+    "representations": [
+        {
+            "representation_id": "rep-e04ff8f3",
+            "tenant_id": "default",
+            "asset_id": "019f197ed94d_c9b1adea82ec",
+            "purposes": [
+                "source_original",
+                "viewing_proxy"
+            ],
+            "structure": "single_file",
+            "status": "active",
+            "version": 1,
+            "size_bytes": 1983262,
+            "produced_by": {
+                "kind": "connector_run"
+            },
+            "technical": {
+                "format": "mov,mp4,m4a,3gp,3g2,mj2"
+            },
+            "components": [
+                {
+                    "component_id": "comp-f58fcd7f",
+                    "representation_id": "rep-e04ff8f3",
+                    "tenant_id": "default",
+                    "kind": "video",
+                    "format": "mov,mp4,m4a,3gp,3g2,mj2",
+                    "layout": "single",
+                    "checksum_algorithm": "CRC64NVME",
+                    "content_hash": "fxzN636mGXo=",
+                    "locations": [
+                        {
+                            "location_id": "loc-d8203f39",
+                            "component_id": "comp-f58fcd7f",
+                            "representation_id": "rep-e04ff8f3",
+                            "tenant_id": "default",
+                            "provider": "s3",
+                            "uri": "s3://example-ingest-bucket/output_no_sound3.mp4",
+                            "locator": {
+                                "bucket": "example-ingest-bucket",
+                                "region": "us-east-1",
+                                "key": "output_no_sound3.mp4"
+                            },
+                            "connector_id": "c00c4985-9c02-49d8-b766-b4c8aaae2e67",
+                            "storage_class": "STANDARD",
+                            "storage_status": "available",
+                            "content_hash": "fxzN636mGXo="
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "relationships": []
+}

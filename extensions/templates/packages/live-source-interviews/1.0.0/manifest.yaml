@@ -1,0 +1,485 @@
+# Template package: Live Source Interviews (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The news-persona interview graph for live sources, built as each hour (a derived asset)
+# is transcribed. Opt-in: news-persona-package is installed by VoD tenants that have no
+# live sources, so nothing here ships in it, and no released live package installs it.
+#
+#   live-source-filmstrip-pipeline     one run per video window of a live hour: frames into
+#                                      the hour's still/filmstrip in Media Lake's managed S3
+#                                      (never the TAMS store).
+#   live-hour-interviews-incremental   (1.6.1) one short run per committed transcript window:
+#                                      partitions the hour's unsettled tail with the live
+#                                      prompt into the hour's pipeline state, creates each
+#                                      interview when it ends (final, with its participants,
+#                                      organizations, topics and mentions linked), keeps the
+#                                      hour's interview lane current (an open interview in
+#                                      progress), and at the hour's end seals the filmstrip and
+#                                      validates against one whole-hour partition. An hourly
+#                                      finalize sweep re-drives hours whose completion was lost
+#                                      and closes stalled ones without a model.
+#                                      From 1.5.0 it also writes the hour's
+#                                      audio.speaker-turns lane by range; from 1.6.0 it
+#                                      groups the source's interviews and monologues into
+#                                      stories that carry across hours.
+#
+# 2.7.8 floors live-hour-interviews-incremental at ^1.8.8 and reconcile-live-partition at
+# ^1.8.1 (one conversation is one interview and one story; a guest's card names the
+# person; a presenter hand-over is not an interview). No other resource changes.
+#
+# 2.7.7 floors live-hour-interviews-incremental at ^1.8.7 and reconcile-live-partition at
+# ^1.8.0 (the model's story call stands inside the maximum gap; introductions join the
+# interview they introduce; the hour-close merge only joins adjacent stories or a late
+# continuation). No other resource changes.
+#
+# 2.7.6 floors live-hour-interviews-incremental at ^1.8.6 (the partition guard reads the
+# partition job and retries a failed one) and reconcile-live-partition at ^1.7.5 (the
+# matched person's name in summaries and titles; one interview across a change of topic).
+#
+# 2.7.5 floors live-hour-interviews-incremental at ^1.8.5 (a window run skips the coverage
+# step, the interview lane runs beside the other lanes, a 300 s partition tail by default,
+# one interview across the presenter's piece about the guest, titles from the whole
+# interview and summaries never skipped for length), reconcile-live-partition at ^1.7.4
+# and assign-hour-faces at ^1.0.3 (the final face resolve in batches), and adds
+# interview-summary-titled-live-prompt, which the pipeline's summaries now call.
+#
+# 2.7.4 floors live-hour-interviews-incremental at ^1.8.4, which bounds one window's
+# partition tail (a long interview no longer slows every window) and runs validate-hour's
+# retry at high, and reconcile-live-partition at ^1.7.3. No other resource changes.
+#
+# 2.7.3 floors live-hour-interviews-incremental at ^1.8.3, which applies an hour's
+# summaries and writes in a separate apply run so they never hold a window back, and
+# reconcile-live-partition at ^1.7.2. No other resource changes.
+#
+# 2.7.2 floors live-hour-interviews-incremental at ^1.8.2, which runs materialize beside the
+# partition chain, and reconcile-live-partition at ^1.7.1, whose stories and guest rule
+# follow the segment's own guest label. No other resource changes.
+#
+# 2.7.1 floors live-hour-interviews-incremental at ^1.8.1, whose story lane and voice
+# store read the decision's data again (1.8.0's story lane failed every window run and
+# its voice store stored nothing). No other resource changes.
+#
+# 2.7.0 floors live-hour-interviews-incremental at ^1.8.0, which runs a window's
+# independent steps in parallel stages, applies the previous run's actions beside the
+# speaker steps, moves the faces seal and validate-hour to a post-close run, coalesces held
+# window starts, and applies the live story rules of reconcile-live-partition 1.7.0 (also
+# floored here). No other resource changes.
+#
+# 2.6.7 floors live-hour-interviews-incremental at ^1.7.9, which keeps the extraction's
+# spelling-review note in nameReviewNote instead of the person's description. No other
+# resource changes.
+#
+# 2.6.6 floors live-hour-interviews-incremental at ^1.7.6 and assign-hour-faces at ^1.0.2,
+# which card-enrolls a returning guest the hour recognised by voice. No other resource
+# changes.
+#
+# 2.6.5 floors live-hour-interviews-incremental at ^1.7.5, face-window-detect at ^1.0.4 and
+# assign-hour-faces at ^1.0.1, which make the faces steps' calls concurrently so they fit
+# the live window budget. No other resource changes.
+#
+# 2.6.4 floors live-hour-interviews-incremental at ^1.7.4 and face-window-detect at ^1.0.3,
+# which ends a face track at a shot cut, so a name card never pairs with the previous
+# speaker's face in a fixed news inset. No other resource changes.
+#
+# 2.6.3 floors live-source-filmstrip-pipeline at ^1.2.0 (append-window-filmstrip 1.1.1),
+# whose name-card crop is a variable per installation and per live source
+# (filmstrip_ocr_crop_fraction, filmstrip_ocr_crop_by_source), and
+# live-hour-interviews-incremental at ^1.7.3 (face-window-detect 1.0.2), whose face crop
+# size and crops per track are variables (face_min_box_height_px default 120,
+# face_crops_per_track default 2). No other resource changes.
+#
+# 2.6.2 floors live-hour-interviews-incremental at ^1.7.2 and reconcile-live-partition at
+# ^1.6.1, which reads voice labels in requests the API's WAF accepts (1.6.0's 50-id query
+# string was refused with 403, so the decision point degraded). No other resource changes.
+#
+# 2.6.1 floors live-hour-interviews-incremental at ^1.7.1 and face-window-detect at ^1.0.1,
+# which cuts face crops on box height and yaw only: 1.0.0's sharpness floor, read from a
+# 30-frame grid cell, rejected every real broadcast face. No other resource changes.
+#
+# 2.6.0 adds face-based person tracking (person-faces Phase 2):
+# live-hour-interviews-incremental ^1.7.0 detects, tracks and clusters the hour's faces in a
+# transient collection the entities domain opens and registers, writes the hour's
+# appearances.people lane by range, and counts a face as evidence for a speaker under the
+# co-occurrence rule; live-source-filmstrip-pipeline ^1.1.0 captures the 1280 px faces
+# frames it reads (ephemeral, 7 days). The tenant face switch decides what runs: off
+# nothing, hour_only hour faces only, persistent the tenant-wide face clusters. The node
+# requirements name the three face nodes and reconcile-live-partition ^1.6.0, the
+# decision point that weighs card, voice and face by one precedence. Every other entry is
+# 2.5.2's.
+#
+# 2.5.2 floors live-hour-interviews-incremental at ^1.6.1, whose summary steps run
+# summarize-live-interview 1.1.1: the story summary cache in the source group is pruned on
+# every write instead of growing by one entry per story state. No other resource changes.
+#
+# 2.5.1 floors story-segment-schema at ^2.2.0, whose rows colour by storyEntityId: the
+# story id in 2.1.0's storyRef (a reference field, an object) was refused, so no story lane
+# could be written. A package freezes its resolved resources when it is published, so an
+# install of 2.5.0 keeps 2.1.0. No other resource changes.
+#
+# 2.5.0 adds live stories (live): story-entity-type ^2.0.0 and the new
+# monologue-entity-type, five relationship types (part-of-story, contains-story,
+# contains-monologue, has-key-entity, possibly-same-story), the editorial.stories lane
+# (story-segment-schema ^2.1.0), the partition prompt ^3.0.0 (a story claim per segment),
+# the story summary prompt (story-summary-live-prompt, no prompt caching), the Story and
+# Monologue Entity Pages, and the Interview Entity Page ^2.0.0 (its story section; a new
+# major, because the section binds part-of-story and story, which 1.x consumers lack).
+# interview-entity-type ^2.1.0 adds guestStartTime. The incremental pipeline ^1.6.0 writes
+# them all.
+#
+# 2.4.2 floors live-hour-interviews-incremental at ^1.5.2, whose ack settings resolve
+# (1.5.1's `?? []` default is not a supported literal, so every run failed at ack).
+#
+# 2.4.1 floors live-hour-interviews-incremental at ^1.5.1, which runs ack after the
+# speaker-turns steps (1.5.0 could not be installed, PIPE_032).
+#
+# 2.4.0 adds speaker labels to live transcripts (decision D17–):
+# live-hour-interviews-incremental ^1.5.0 writes every speaker turn of the hour to its
+# audio.speaker-turns lane as soon as it is known, rewritten by range when a later window
+# merges or renames a speaker (spoken names marked transcript_inference), and under the
+# tenant voiceprint switch persistent gives voices tenant-wide global speaker ids.
+#
+# 2.3.1 turns prompt caching off for the interview summary only: interview-summary-live-prompt
+# ^1.0.1 and live-hour-interviews-incremental ^1.4.1 (summarize-live-interview 1.0.1).
+# Every other prompt keeps its caching setting.
+#
+# 2.3.0 adds interview summaries: the incremental pipeline 1.4.0 writes each
+# final interview's description of two to four sentences with one call to
+# interview-summary-live-prompt, and one sentence on each named participant's person page
+# (never over a person's own edit). live_interview_summaries false turns it off.
+#
+# 2.0.0 removes the whole-hour pipeline (news-interview-lower-third-live-pipeline, decision
+#): the incremental pipeline is the hour's only interview producer. live_hour_shadow
+# true installs it in shadow (state only, no interview, link, lane or new entity).
+#
+# The graph's types, edges, prompts and the Interview Entity Page are the resources
+# news-persona-package declares, except interview-entity-type, which is 2.0.0 here (the
+# live status fields). The frame reads use lower-third-extraction-live-prompt. It does not
+# carry the diarization producer: an hour's speakers come from its transcript lane.
+#
+# NEEDS live-source-analysis INSTALLED for the hour's audio.transcript lane. A package
+# cannot require another package; the README says so.
+#
+# INSTALL ORDER
+#
+# The incremental pipeline `depends_on` the filmstrip pipeline (it reads and seals the
+# filmstrip that one writes). The Interview Entity Page `depends_on` the incremental
+# pipeline, the package's last long-running create, for the reason news-persona-package
+# records: it moves the page's create past the entity-type projection lag (ENTITYVIEW-002
+# on a fresh import otherwise).
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: live-source-interviews
+  name: Live Source Interviews
+  description: Interviews, people, organizations and topics of a live source, created as each interview
+    ends, with name cards read from frames each window captures into the hour's filmstrip.
+  category: live
+  tags:
+  - live
+  - live-source
+  - derived-asset
+  - news
+  - persona
+  - interview
+  - lower-third
+  - name-card
+  - filmstrip
+  - knowledge-graph
+  - entities
+  - event-driven
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/live-source-interviews/1.0.0
+  availability:
+    allowed_regions:
+    - us-east-1
+    - us-west-2
+    - eu-west-1
+    required_capabilities:
+    - pipelines
+    - entities
+    min_platform_version: 2.0.0
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+  - logical_id: schema.interview.entity
+    kind: schema
+    resource_ref: interview-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.story.entity
+    kind: schema
+    resource_ref: story-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.monologue.entity
+    kind: schema
+    resource_ref: monologue-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.interview.segment
+    kind: schema
+    resource_ref: interview-segment-schema
+    version_range: ^1.0.0
+  - logical_id: schema.story.segment
+    kind: schema
+    resource_ref: story-segment-schema
+    version_range: ^1.0.0
+  - logical_id: schema.topic.entity
+    kind: schema
+    resource_ref: topic-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.organization.entity
+    kind: schema
+    resource_ref: organization-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.rel.containsInterview
+    kind: schema
+    resource_ref: contains-interview-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+  - logical_id: schema.rel.hasParticipant
+    kind: schema
+    resource_ref: has-participant-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+  - logical_id: schema.rel.aboutTopic
+    kind: schema
+    resource_ref: about-topic-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.topic.entity
+  - logical_id: schema.rel.affiliatedWith
+    kind: schema
+    resource_ref: affiliated-with-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.organization.entity
+  - logical_id: schema.rel.mentions
+    kind: schema
+    resource_ref: mentions-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.topic.entity
+    - type: references
+      target: schema.organization.entity
+  - logical_id: schema.rel.featuresOrganization
+    kind: schema
+    resource_ref: features-organization-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.organization.entity
+  - logical_id: schema.rel.partOfStory
+    kind: schema
+    resource_ref: part-of-story-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.monologue.entity
+    - type: references
+      target: schema.story.entity
+  - logical_id: schema.rel.containsStory
+    kind: schema
+    resource_ref: contains-story-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.story.entity
+  - logical_id: schema.rel.containsMonologue
+    kind: schema
+    resource_ref: contains-monologue-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.monologue.entity
+  - logical_id: schema.rel.hasKeyEntity
+    kind: schema
+    resource_ref: has-key-entity-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.story.entity
+    - type: references
+      target: schema.organization.entity
+    - type: references
+      target: schema.topic.entity
+  - logical_id: schema.rel.possiblySameStory
+    kind: schema
+    resource_ref: possibly-same-story-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.story.entity
+  - logical_id: prompt.dialogue.extraction
+    kind: prompt
+    resource_ref: dialogue-interview-extraction-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.lower_third.extraction_live
+    kind: prompt
+    resource_ref: lower-third-extraction-live-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.dialogue.extraction_live
+    kind: prompt
+    resource_ref: dialogue-interview-extraction-live-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.interview.summary_live
+    kind: prompt
+    resource_ref: interview-summary-live-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.interview.summary_titled_live
+    kind: prompt
+    resource_ref: interview-summary-titled-live-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.story.summary_live
+    kind: prompt
+    resource_ref: story-summary-live-prompt
+    version_range: ^1.0.0
+  - logical_id: pipeline.live.filmstrip
+    kind: pipeline
+    resource_ref: live-source-filmstrip-pipeline
+    version_range: ^1.0.0
+  - logical_id: pipeline.live.interviews_incremental
+    kind: pipeline
+    resource_ref: live-hour-interviews-incremental
+    version_range: ^1.0.0
+    dependencies:
+    - type: depends_on
+      target: pipeline.live.filmstrip
+    - type: references
+      target: prompt.dialogue.extraction
+    - type: references
+      target: prompt.dialogue.extraction_live
+    - type: references
+      target: prompt.lower_third.extraction_live
+    - type: references
+      target: prompt.interview.summary_live
+    - type: references
+      target: prompt.interview.summary_titled_live
+    - type: references
+      target: prompt.story.summary_live
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.story.entity
+    - type: references
+      target: schema.monologue.entity
+    - type: references
+      target: schema.interview.segment
+    - type: references
+      target: schema.story.segment
+    - type: references
+      target: schema.topic.entity
+    - type: references
+      target: schema.organization.entity
+    - type: references
+      target: schema.rel.containsInterview
+    - type: references
+      target: schema.rel.hasParticipant
+    - type: references
+      target: schema.rel.aboutTopic
+    - type: references
+      target: schema.rel.affiliatedWith
+    - type: references
+      target: schema.rel.mentions
+    - type: references
+      target: schema.rel.featuresOrganization
+    - type: references
+      target: schema.rel.partOfStory
+    - type: references
+      target: schema.rel.containsStory
+    - type: references
+      target: schema.rel.containsMonologue
+    - type: references
+      target: schema.rel.hasKeyEntity
+    - type: references
+      target: schema.rel.possiblySameStory
+  - logical_id: view.interview
+    kind: entity-view
+    resource_ref: interview-entity-view
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.rel.hasParticipant
+    - type: references
+      target: schema.rel.mentions
+    - type: references
+      target: schema.rel.featuresOrganization
+    - type: references
+      target: schema.rel.aboutTopic
+    - type: references
+      target: schema.rel.partOfStory
+    - type: references
+      target: schema.story.entity
+    - type: depends_on
+      target: pipeline.live.interviews_incremental
+  - logical_id: view.story
+    kind: entity-view
+    resource_ref: story-entity-view
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.story.entity
+    - type: references
+      target: schema.rel.partOfStory
+    - type: references
+      target: schema.rel.hasKeyEntity
+    - type: references
+      target: schema.rel.possiblySameStory
+    - type: references
+      target: schema.rel.containsStory
+    - type: references
+      target: schema.organization.entity
+    - type: references
+      target: schema.topic.entity
+    - type: depends_on
+      target: pipeline.live.interviews_incremental
+  - logical_id: view.monologue
+    kind: entity-view
+    resource_ref: monologue-entity-view
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.monologue.entity
+    - type: references
+      target: schema.rel.partOfStory
+    - type: references
+      target: schema.rel.containsMonologue
+    - type: depends_on
+      target: pipeline.live.interviews_incremental
+  node_requirements:
+  - logical_node_ref: node.face.window_detect
+    node_type: face-window-detect
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.assign_hour
+    node_type: assign-hour-faces
+    version_range: ^1.0.0
+  - logical_node_ref: node.filmstrip.append
+    node_type: append-window-filmstrip
+    version_range: ^1.0.0
+  - logical_node_ref: node.live.reconcile
+    node_type: reconcile-live-partition
+    version_range: ^1.0.0
+  # 2.7.9: the voiceprint step's model (voice-embed-submit, which the live hour adopted
+  # with the merged node lines) is a runtime-installed model since main's runtime models.
+  model_requirements:
+    - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+      version_range: ">=1.0.0 <2.0.0"

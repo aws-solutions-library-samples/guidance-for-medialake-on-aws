@@ -1,0 +1,2465 @@
+{
+  "$defs": {
+    "AgentcoreCompute": {
+      "additionalProperties": false,
+      "description": "An AgentCore invocation; its runtime is sized by AgentCore.",
+      "properties": {
+        "type": {
+          "const": "agentcore",
+          "title": "Type",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AgentcoreCompute",
+      "type": "object"
+    },
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FieldEquals"
+              },
+              {
+                "$ref": "#/$defs/FieldIn"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "title": "All",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "AnyOf": {
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FieldEquals"
+              },
+              {
+                "$ref": "#/$defs/FieldIn"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "title": "Any",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any"
+      ],
+      "title": "AnyOf",
+      "type": "object"
+    },
+    "BatchCompute": {
+      "additionalProperties": false,
+      "description": "An AWS Batch job on a GPU instance.",
+      "properties": {
+        "type": {
+          "const": "batch",
+          "title": "Type",
+          "type": "string"
+        },
+        "vcpu": {
+          "maximum": 192,
+          "minimum": 2,
+          "title": "Vcpu",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "minimum": 2048,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "gpu": {
+          "$ref": "#/$defs/BatchGpu"
+        },
+        "timeout_seconds": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "vcpu",
+        "memory_mb"
+      ],
+      "title": "BatchCompute",
+      "type": "object"
+    },
+    "BatchGpu": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 1,
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        }
+      },
+      "title": "BatchGpu",
+      "type": "object"
+    },
+    "ComponentsMode": {
+      "description": "How much of the resolved representation the node needs.",
+      "enum": [
+        "primary",
+        "all"
+      ],
+      "title": "ComponentsMode",
+      "type": "string"
+    },
+    "DecidesFailure": {
+      "additionalProperties": false,
+      "description": "The sentence for each value of a boolean that changes whether the step fails.\n\nSettings > If it fails shows it. Presentation only: no\nservice reads it, so it holds text and no condition.",
+      "properties": {
+        "when_true": {
+          "minLength": 1,
+          "title": "When True",
+          "type": "string"
+        },
+        "when_false": {
+          "minLength": 1,
+          "title": "When False",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when_true",
+        "when_false"
+      ],
+      "title": "DecidesFailure",
+      "type": "object"
+    },
+    "Derived": {
+      "additionalProperties": false,
+      "description": "A parameter whose value the platform computes from others (``derived``).",
+      "properties": {
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/DerivedRule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "otherwise": {
+          "$ref": "#/$defs/_DerivedOtherwise"
+        },
+        "shown_under": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shown Under"
+        }
+      },
+      "required": [
+        "rules",
+        "otherwise"
+      ],
+      "title": "Derived",
+      "type": "object"
+    },
+    "DerivedRule": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldEquals"
+            },
+            {
+              "$ref": "#/$defs/FieldIn"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            }
+          ],
+          "title": "When"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Value"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "value",
+        "reason"
+      ],
+      "title": "DerivedRule",
+      "type": "object"
+    },
+    "DynamicOutputSpec": {
+      "description": "Specification for dynamically generated output handles.\n\nSupports field_driven (one output per array item) and count_driven\n(numbered outputs from 1..N) modes.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "field_driven",
+          "enum": [
+            "field_driven",
+            "count_driven"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "source_field": {
+          "title": "Source Field",
+          "type": "string"
+        },
+        "output_template": {
+          "$ref": "#/$defs/OutputTemplate"
+        },
+        "min_outputs": {
+          "default": 0,
+          "title": "Min Outputs",
+          "type": "integer"
+        },
+        "max_outputs": {
+          "default": 20,
+          "maximum": 20,
+          "title": "Max Outputs",
+          "type": "integer"
+        },
+        "static_outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Static Outputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_field",
+        "output_template"
+      ],
+      "title": "DynamicOutputSpec",
+      "type": "object"
+    },
+    "ExecutionPattern": {
+      "description": "How a node executes at runtime.",
+      "enum": [
+        "lambda",
+        "ecs_fargate",
+        "aws_batch",
+        "agentcore",
+        "human_approval",
+        "task_token",
+        "eventbridge"
+      ],
+      "title": "ExecutionPattern",
+      "type": "string"
+    },
+    "FargateCompute": {
+      "additionalProperties": false,
+      "description": "An ECS Fargate task of this size.",
+      "properties": {
+        "type": {
+          "const": "fargate",
+          "title": "Type",
+          "type": "string"
+        },
+        "vcpu": {
+          "maximum": 16,
+          "minimum": 0.25,
+          "title": "Vcpu",
+          "type": "number"
+        },
+        "memory_mb": {
+          "maximum": 122880,
+          "minimum": 512,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "ephemeral_gb": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 21,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ephemeral Gb"
+        },
+        "timeout_seconds": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "vcpu",
+        "memory_mb"
+      ],
+      "title": "FargateCompute",
+      "type": "object"
+    },
+    "FieldEquals": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Equals"
+        }
+      },
+      "required": [
+        "field",
+        "equals"
+      ],
+      "title": "FieldEquals",
+      "type": "object"
+    },
+    "FieldIn": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "in": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "In",
+          "type": "array"
+        }
+      },
+      "required": [
+        "field",
+        "in"
+      ],
+      "title": "FieldIn",
+      "type": "object"
+    },
+    "FieldTransform": {
+      "description": "Describes how a field changes between versions.",
+      "properties": {
+        "old_name": {
+          "title": "Old Name",
+          "type": "string"
+        },
+        "new_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Name"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transform"
+        }
+      },
+      "required": [
+        "old_name"
+      ],
+      "title": "FieldTransform",
+      "type": "object"
+    },
+    "HandleKind": {
+      "description": "What a port carries, in transport terms. Closed set; the whole legend.\n\nDeliberately ten. Anything more specific is a :attr:`Handle.shape`, not a\nkind \u2014 a `face_clusters` output is a structured record that happens to hold\nface clusters, and a reader who knows \"structured record\" plus the field list\nknows everything a 45-colour legend could have told them.",
+      "enum": [
+        "trigger",
+        "media",
+        "image",
+        "video",
+        "audio",
+        "text",
+        "data",
+        "reference",
+        "job",
+        "error",
+        "any"
+      ],
+      "title": "HandleKind",
+      "type": "string"
+    },
+    "IamPolicy": {
+      "description": "IAM policy attached to a node's execution role.",
+      "properties": {
+        "statements": {
+          "items": {
+            "$ref": "#/$defs/IamStatement"
+          },
+          "title": "Statements",
+          "type": "array"
+        }
+      },
+      "title": "IamPolicy",
+      "type": "object"
+    },
+    "IamStatement": {
+      "description": "A single IAM policy statement.",
+      "properties": {
+        "effect": {
+          "default": "Allow",
+          "title": "Effect",
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Resources",
+          "type": "array"
+        }
+      },
+      "title": "IamStatement",
+      "type": "object"
+    },
+    "InputMode": {
+      "enum": [
+        "config",
+        "wired",
+        "either"
+      ],
+      "title": "InputMode",
+      "type": "string"
+    },
+    "LambdaCompute": {
+      "additionalProperties": false,
+      "description": "A Lambda function. ``profile`` is the baseline; the other keys override it.",
+      "properties": {
+        "type": {
+          "const": "lambda",
+          "default": "lambda",
+          "title": "Type",
+          "type": "string"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "enum": [
+                "API",
+                "API_PARALLEL",
+                "BACKGROUND",
+                "HEAVY",
+                "LIGHT",
+                "VCPU_1",
+                "VCPU_2",
+                "VCPU_4",
+                "VCPU_6"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile"
+        },
+        "memory_mb": {
+          "anyOf": [
+            {
+              "maximum": 10240,
+              "minimum": 128,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Mb"
+        },
+        "ephemeral_mb": {
+          "anyOf": [
+            {
+              "maximum": 10240,
+              "minimum": 512,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ephemeral Mb"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
+        }
+      },
+      "title": "LambdaCompute",
+      "type": "object"
+    },
+    "LineageDeclaration": {
+      "additionalProperties": false,
+      "description": "Manifest ``lineage`` block \u2014 the provenance contract's node declarations.\n\nKeys are camelCase in the manifest (``outputPolicy``), matching the middleware\nreaders in every runtime.\n\n``outputPolicy``: ``auto`` (own model calls, else inputs' contributions one hop\nfurther), ``append`` (own and inputs'), ``pass_through`` (inputs' only), ``none``.\n``produces``: the artefact kinds this node writes, documentary.",
+      "properties": {
+        "outputPolicy": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "append",
+            "pass_through",
+            "none"
+          ],
+          "title": "Outputpolicy",
+          "type": "string"
+        },
+        "produces": {
+          "items": {
+            "enum": [
+              "meta_version",
+              "segment_version",
+              "representation",
+              "entity",
+              "relationship_revision",
+              "evidence_binding",
+              "vector_set"
+            ],
+            "type": "string"
+          },
+          "title": "Produces",
+          "type": "array"
+        }
+      },
+      "title": "LineageDeclaration",
+      "type": "object"
+    },
+    "MigrationFrom": {
+      "description": "Migration descriptor from a previous version.",
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "automatic": {
+          "default": true,
+          "title": "Automatic",
+          "type": "boolean"
+        },
+        "rename_fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Rename Fields",
+          "type": "object"
+        },
+        "add_fields": {
+          "additionalProperties": true,
+          "title": "Add Fields",
+          "type": "object"
+        },
+        "remove_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Remove Fields",
+          "type": "array"
+        },
+        "convert_fields": {
+          "items": {
+            "$ref": "#/$defs/FieldTransform"
+          },
+          "title": "Convert Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "MigrationFrom",
+      "type": "object"
+    },
+    "ModelCapability": {
+      "additionalProperties": false,
+      "description": "A parameter fixed by a capability of the model another parameter selects.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "key"
+      ],
+      "title": "ModelCapability",
+      "type": "object"
+    },
+    "NodeBuild": {
+      "additionalProperties": false,
+      "description": "How this node version's artifact is produced.\n\nPresent \u21d2 the node has an artifact to build and the derived build set includes\nit. Absent \u21d2 the node is buildless by declaration (EventBridge triggers,\nAgentCore hand-offs, task-token waits). ``execution_pattern`` does **not**\ndecide this \u2014 ``task_token``, ``agentcore`` and ``human_approval`` each ship\nboth built and unbuilt versions \u2014 so buildability is declared by the presence\nof this block and nothing else.\n\n``source_path`` is relative to the version directory (``\"src\"`` or ``\".\"``),\nnever repo-relative: a repo-relative path is how one version came to point at\nanother version's sources.",
+      "properties": {
+        "strategy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Strategy"
+        },
+        "architecture": {
+          "default": "arm64",
+          "enum": [
+            "arm64",
+            "x86_64"
+          ],
+          "title": "Architecture",
+          "type": "string"
+        },
+        "handler": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handler"
+        },
+        "source_path": {
+          "default": "src",
+          "title": "Source Path",
+          "type": "string"
+        },
+        "packaging": {
+          "default": "zip",
+          "enum": [
+            "zip",
+            "container"
+          ],
+          "title": "Packaging",
+          "type": "string"
+        },
+        "dockerfile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dockerfile"
+        },
+        "build_assets": {
+          "items": {
+            "$ref": "#/$defs/NodeBuildAsset"
+          },
+          "title": "Build Assets",
+          "type": "array"
+        }
+      },
+      "title": "NodeBuild",
+      "type": "object"
+    },
+    "NodeBuildAsset": {
+      "additionalProperties": false,
+      "description": "One bring-your-own build asset declared under ``build.build_assets``.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "ssm_key": {
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Ssm Key",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "ssm_key"
+      ],
+      "title": "NodeBuildAsset",
+      "type": "object"
+    },
+    "NodeCategory": {
+      "description": "The 9 intent-based node categories.\n\nCategories describe *user intent* (what the node does), not execution mechanism. Step Functions\nstate-type selection is keyed off ``execution_pattern`` + ``node_type``, not\ncategory (see pipelines ``sfn_generator``).",
+      "enum": [
+        "trigger",
+        "media_processing",
+        "content_analysis",
+        "content_generation",
+        "data_transformation",
+        "review",
+        "entities",
+        "asset_operations",
+        "third_party_integration",
+        "flow"
+      ],
+      "title": "NodeCategory",
+      "type": "string"
+    },
+    "NodeConnection": {
+      "additionalProperties": false,
+      "description": "A single input or output connection handle.\n\nThe handle contract lives in :mod:`domain.handles`: a port declares `kinds`\n(closed vocabulary) and an optional `shape`, and the legacy ``types`` list\nevery existing consumer reads is DERIVED from those \u2014 declared once, mirrored\nby one function, exactly as ``config_schema`` is derived from ``parameters``\n(R4/G4). 1,919 shipped edge ``dataType`` values and 62 backend modules read\nthe mirror; nothing authors it.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/HandleKind"
+          },
+          "minItems": 1,
+          "title": "Kinds",
+          "type": "array"
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shape"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "max_connections": {
+          "default": -1,
+          "title": "Max Connections",
+          "type": "integer"
+        },
+        "output_schema": {
+          "items": {
+            "$ref": "#/$defs/OutputField"
+          },
+          "title": "Output Schema",
+          "type": "array"
+        },
+        "fires_when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldEquals"
+            },
+            {
+              "$ref": "#/$defs/FieldIn"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fires When"
+        }
+      },
+      "required": [
+        "name",
+        "kinds",
+        "label"
+      ],
+      "title": "NodeConnection",
+      "type": "object"
+    },
+    "NodeConnections": {
+      "description": "Typed connection handles for a node.",
+      "properties": {
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/NodeConnection"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "outputs": {
+          "items": {
+            "$ref": "#/$defs/NodeConnection"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "dynamic_outputs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DynamicOutputSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "NodeConnections",
+      "type": "object"
+    },
+    "NodeConsumes": {
+      "description": "What the node needs from the run's subject asset.",
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/SubjectRequirement",
+          "default": "none"
+        },
+        "accepts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Accepts",
+          "type": "array"
+        },
+        "components": {
+          "$ref": "#/$defs/ComponentsMode",
+          "default": "primary"
+        },
+        "constraints": {
+          "additionalProperties": true,
+          "title": "Constraints",
+          "type": "object"
+        },
+        "pin": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pin"
+        }
+      },
+      "title": "NodeConsumes",
+      "type": "object"
+    },
+    "NodeProduces": {
+      "description": "What the node writes back onto the asset.",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/ProduceTarget",
+          "default": "new_representation"
+        },
+        "representation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProducedRepresentation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/ProducedComponent"
+          },
+          "title": "Components",
+          "type": "array"
+        }
+      },
+      "title": "NodeProduces",
+      "type": "object"
+    },
+    "NodeSection": {
+      "additionalProperties": false,
+      "description": "One optional-field group of the node settings panel.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "NodeSection",
+      "type": "object"
+    },
+    "NodeStateDeclaration": {
+      "additionalProperties": false,
+      "description": "Manifest ``state`` block: which pipeline-state scopes the node uses.\n\nThe compiler bakes it into the node's context at deploy (so a manifest edited\nlater cannot change a deployed pipeline); the middleware's ``ctx.state`` refuses\nany scope, slot or write the block does not declare, and the pipeline must\nenable every declared scope in ``settings.state`` (``PIPE_050``), except the\npipeline scope when every ``state.pipeline`` slot is ``optional``. A node that\ndeclares state is never reused by step replay.",
+      "properties": {
+        "trigger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateTriggerDeclaration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pipeline": {
+          "items": {
+            "$ref": "#/$defs/StatePipelineSlot"
+          },
+          "title": "Pipeline",
+          "type": "array"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateStepDeclaration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "execution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateExecutionDeclaration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "NodeStateDeclaration",
+      "type": "object"
+    },
+    "NotOf": {
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldEquals"
+            },
+            {
+              "$ref": "#/$defs/FieldIn"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            }
+          ],
+          "title": "Not"
+        }
+      },
+      "required": [
+        "not"
+      ],
+      "title": "NotOf",
+      "type": "object"
+    },
+    "OutputField": {
+      "additionalProperties": false,
+      "description": "One field reachable under ``{{nodes.<alias>.output.\u2026}}``.\n\n`path` is dotted and may name a list element's field with ``[]`` \u2014 e.g.\n``segments[].payload.speaker`` \u2014 so a nested payload is expressible without a\nrecursive schema, and so the reference picker can offer exactly the string an\nauthor would otherwise hand-type.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "default": "string",
+          "title": "Type",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "example": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Example"
+        }
+      },
+      "required": [
+        "path",
+        "description"
+      ],
+      "title": "OutputField",
+      "type": "object"
+    },
+    "OutputTemplate": {
+      "description": "Template for generating dynamic output handle names and labels.",
+      "properties": {
+        "name_prefix": {
+          "title": "Name Prefix",
+          "type": "string"
+        },
+        "name_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name From"
+        },
+        "name_pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name Pattern"
+        },
+        "types": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "label_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label From"
+        },
+        "label_pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Pattern"
+        }
+      },
+      "required": [
+        "name_prefix"
+      ],
+      "title": "OutputTemplate",
+      "type": "object"
+    },
+    "Parameter": {
+      "additionalProperties": false,
+      "description": "One declared parameter. See module docstring.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/ParameterType"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "input_mode": {
+          "$ref": "#/$defs/InputMode",
+          "default": "config"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Placeholder"
+        },
+        "face": {
+          "default": false,
+          "title": "Face",
+          "type": "boolean"
+        },
+        "visible_when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VisibleWhen"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "help": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Help"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "required_when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldEquals"
+            },
+            {
+              "$ref": "#/$defs/FieldIn"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required When"
+        },
+        "applies_when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldEquals"
+            },
+            {
+              "$ref": "#/$defs/FieldIn"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applies When"
+        },
+        "not_applicable_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not Applicable Reason"
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Derived"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model_capability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelCapability"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "decides_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecidesFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nullable": {
+          "default": false,
+          "title": "Nullable",
+          "type": "boolean"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ParameterOption"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options"
+        },
+        "options_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options Source"
+        },
+        "depends_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depends On"
+        },
+        "integer": {
+          "default": false,
+          "title": "Integer",
+          "type": "boolean"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "exclusive_min": {
+          "default": false,
+          "title": "Exclusive Min",
+          "type": "boolean"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        },
+        "min_length": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Length"
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Length"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pattern"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format"
+        },
+        "min_items": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Items"
+        },
+        "max_items": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Items"
+        },
+        "unique_items": {
+          "default": false,
+          "title": "Unique Items",
+          "type": "boolean"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "enum": [
+                "text",
+                "number",
+                "integer",
+                "boolean",
+                "object"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Items"
+        },
+        "children": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Parameter"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Children"
+        },
+        "array": {
+          "default": false,
+          "title": "Array",
+          "type": "boolean"
+        },
+        "value_schema": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Schema"
+        },
+        "options_strict": {
+          "default": true,
+          "title": "Options Strict",
+          "type": "boolean"
+        },
+        "allow_expression": {
+          "default": false,
+          "title": "Allow Expression",
+          "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "capability": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capability"
+        },
+        "allow_direct": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allow Direct"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "integration_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Integration Type"
+        },
+        "hosts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hosts"
+        },
+        "auth_methods": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth Methods"
+        },
+        "help_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Help Url"
+        },
+        "local_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Local Only"
+        },
+        "credential_scope": {
+          "anyOf": [
+            {
+              "const": "node_type",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credential Scope"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "label"
+      ],
+      "title": "Parameter",
+      "type": "object"
+    },
+    "ParameterOption": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Value"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "ParameterOption",
+      "type": "object"
+    },
+    "ParameterType": {
+      "description": "The closed set of parameter types.\n\nSynonyms collapsed (``string``\u2192``text``, ``checkbox``\u2192``boolean``,\n``integer``\u2192``number`` + ``integer: true``). Reference kinds are distinct\nbecause the canvas renders each with its own picker.",
+      "enum": [
+        "text",
+        "textarea",
+        "number",
+        "slider",
+        "boolean",
+        "select",
+        "multiselect",
+        "json",
+        "array",
+        "keyvalue",
+        "prompt_slots",
+        "group",
+        "code",
+        "color",
+        "file",
+        "variable",
+        "model_reference",
+        "prompt_reference",
+        "agent_reference",
+        "integration_reference",
+        "representation_type",
+        "canvas_node_reference",
+        "conditional_branch_rules"
+      ],
+      "title": "ParameterType",
+      "type": "string"
+    },
+    "ProduceTarget": {
+      "description": "Where the node's output lands.",
+      "enum": [
+        "new_representation",
+        "existing_representation"
+      ],
+      "title": "ProduceTarget",
+      "type": "string"
+    },
+    "ProducedComponent": {
+      "description": "One component slot the node writes.\n\n``role`` is the identity: a component id derives from\n``(representation_id, role)``, so declaring the role is what makes a re-run an\nupsert rather than a duplicate.",
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "kind": {
+          "default": "",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provides_content_hash": {
+          "default": false,
+          "title": "Provides Content Hash",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "ProducedComponent",
+      "type": "object"
+    },
+    "ProducedRepresentation": {
+      "description": "The representation a producing node registers.",
+      "properties": {
+        "purposes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Purposes",
+          "type": "array"
+        },
+        "structure": {
+          "default": "single_file",
+          "title": "Structure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "purposes"
+      ],
+      "title": "ProducedRepresentation",
+      "type": "object"
+    },
+    "StateExecutionDeclaration": {
+      "additionalProperties": false,
+      "description": "``state.execution``: documents shared by the steps of one execution.",
+      "properties": {
+        "access": {
+          "enum": [
+            "read",
+            "read_write"
+          ],
+          "title": "Access",
+          "type": "string"
+        }
+      },
+      "required": [
+        "access"
+      ],
+      "title": "StateExecutionDeclaration",
+      "type": "object"
+    },
+    "StatePipelineSlot": {
+      "additionalProperties": false,
+      "description": "One ``state.pipeline`` slot: a logical document name the pipeline maps.\n\nA pipeline maps a slot to a document with the node's ``state_documents``\nconfiguration (default: the slot name); two nodes that share a document map\ntheir slots to the same name.\n\n``optional`` slots are used only when the pipeline keeps state: a pipeline\nwithout ``settings.state`` (or without its pipeline scope) may place the node,\nthe compiler then leaves the slot out of the node's context, and the node runs\nwithout that memory. A required slot (the default) refuses such a pipeline\n(``PIPE_050``).",
+      "properties": {
+        "slot": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Slot",
+          "type": "string"
+        },
+        "access": {
+          "enum": [
+            "read",
+            "read_write"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "sensitive": {
+          "default": false,
+          "title": "Sensitive",
+          "type": "boolean"
+        },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "slot",
+        "access"
+      ],
+      "title": "StatePipelineSlot",
+      "type": "object"
+    },
+    "StateStepDeclaration": {
+      "additionalProperties": false,
+      "description": "``state.step``: the node instance's private carry across runs.\n\n``schema_version`` is the format of that carry: a row written under another\nversion reads as absent, so a node that changes its carry bumps it.",
+      "properties": {
+        "access": {
+          "enum": [
+            "read",
+            "read_write"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sensitive": {
+          "default": false,
+          "title": "Sensitive",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "access"
+      ],
+      "title": "StateStepDeclaration",
+      "type": "object"
+    },
+    "StateTriggerDeclaration": {
+      "additionalProperties": false,
+      "description": "``state.trigger``: read the pipeline's compound-trigger rows. Read-only by IAM.",
+      "properties": {
+        "access": {
+          "const": "read",
+          "default": "read",
+          "title": "Access",
+          "type": "string"
+        }
+      },
+      "title": "StateTriggerDeclaration",
+      "type": "object"
+    },
+    "SubjectRequirement": {
+      "description": "Whether the node needs the run's subject asset.",
+      "enum": [
+        "required",
+        "optional",
+        "none"
+      ],
+      "title": "SubjectRequirement",
+      "type": "string"
+    },
+    "VisibleWhen": {
+      "additionalProperties": false,
+      "description": "Show this parameter only when sibling ``field``'s value matches.\n\n``equals``: one value, strictly equal. ``in``: any of several values (a field that\napplies to two modes). Exactly one of the two.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "in": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "In"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "VisibleWhen",
+      "type": "object"
+    },
+    "_DerivedOtherwise": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Value"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "reason"
+      ],
+      "title": "_DerivedOtherwise",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Pydantic model for validating node-manifest.json files at seed time.\n\nA **source** model (``extra=\"forbid\"``): an unknown key in\n``node-manifest.json`` is a parse error naming the key, never a silent drop.\nThe seeder-computed fields (``artifact_path``, ``code_package_digest``,\n``allow_reuse``) are set by attribute assignment *after* parsing; a manifest\nthat declares them is refused.",
+  "properties": {
+    "node_id": {
+      "title": "Node Id",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "runtime": {
+      "title": "Runtime",
+      "type": "string"
+    },
+    "category": {
+      "$ref": "#/$defs/NodeCategory"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Summary"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "sections": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/NodeSection"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sections"
+    },
+    "icon": {
+      "default": "",
+      "title": "Icon",
+      "type": "string"
+    },
+    "execution_pattern": {
+      "$ref": "#/$defs/ExecutionPattern"
+    },
+    "compute": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "agentcore": "#/$defs/AgentcoreCompute",
+              "batch": "#/$defs/BatchCompute",
+              "fargate": "#/$defs/FargateCompute",
+              "lambda": "#/$defs/LambdaCompute"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/LambdaCompute"
+            },
+            {
+              "$ref": "#/$defs/FargateCompute"
+            },
+            {
+              "$ref": "#/$defs/BatchCompute"
+            },
+            {
+              "$ref": "#/$defs/AgentcoreCompute"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Compute"
+    },
+    "max_retries": {
+      "default": 0,
+      "maximum": 5,
+      "minimum": 0,
+      "title": "Max Retries",
+      "type": "integer"
+    },
+    "artifact_path": {
+      "default": "",
+      "title": "Artifact Path",
+      "type": "string"
+    },
+    "build": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeBuild"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "connections": {
+      "$ref": "#/$defs/NodeConnections"
+    },
+    "parameters": {
+      "items": {
+        "$ref": "#/$defs/Parameter"
+      },
+      "title": "Parameters",
+      "type": "array"
+    },
+    "iam_policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IamPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "migration_from": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MigrationFrom"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "deterministic": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deterministic"
+    },
+    "write_scope": {
+      "default": "",
+      "title": "Write Scope",
+      "type": "string"
+    },
+    "map_compatible": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Map Compatible"
+    },
+    "service_identity": {
+      "anyOf": [
+        {
+          "const": "live-source-node",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Service Identity"
+    },
+    "lineage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LineageDeclaration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "layers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Layers",
+      "type": "array"
+    },
+    "consumes": {
+      "$ref": "#/$defs/NodeConsumes"
+    },
+    "produces": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeProduces"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NodeStateDeclaration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "code_package_digest": {
+      "default": "",
+      "title": "Code Package Digest",
+      "type": "string"
+    },
+    "allow_reuse": {
+      "default": false,
+      "title": "Allow Reuse",
+      "type": "boolean"
+    },
+    "readme_markdown": {
+      "default": "",
+      "title": "Readme Markdown",
+      "type": "string"
+    },
+    "readme_translations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Readme Translations",
+      "type": "object"
+    },
+    "translations": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "title": "Translations",
+      "type": "object"
+    },
+    "released_at": {
+      "default": "",
+      "title": "Released At",
+      "type": "string"
+    },
+    "release_notes": {
+      "default": "",
+      "title": "Release Notes",
+      "type": "string"
+    },
+    "change_kind": {
+      "default": "",
+      "title": "Change Kind",
+      "type": "string"
+    },
+    "breaking": {
+      "default": false,
+      "title": "Breaking",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "node_id",
+    "version",
+    "runtime",
+    "category",
+    "title",
+    "execution_pattern"
+  ],
+  "title": "NodeVersionDefinition",
+  "type": "object"
+}

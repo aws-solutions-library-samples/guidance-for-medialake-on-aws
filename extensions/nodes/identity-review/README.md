@@ -1,0 +1,5 @@
+# Identity Review
+
+Opens a TYPED identity.naming review for one candidate face cluster and pauses the workflow on its task token. Distinct from human-review, which is a generic gate and cannot express an IdentityNamingPayload: this node copies the cluster's quality-ranked evidence frames, its celebrity vote and its ranked collection matches into the review at creation time, so the review survives the run's artifacts expiring. One cluster per invocation, because a review asks a person about one identity and the .waitForTaskToken integration hands out one task token per invocation — wire it under map-items over face-suggest's review_chunks with chunk_size 1. The decision that comes back on the token is applied by identity-apply, never by this node. Tenant identity rides the signed request header only, never the body.
+
+The review type defaults to `identity`, whose reviews wait unassigned in the Identity queue until a member claims one. Queue (`queueId`) sends them elsewhere and assignees are optional; teams work through queue membership.

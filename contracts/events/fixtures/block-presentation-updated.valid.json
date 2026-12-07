@@ -1,0 +1,48 @@
+{
+  "detail-type": "BlockPresentationUpdated",
+  "source": "media-lake.schema",
+  "detail": {
+    "block_id": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "tenant_id": "SYSTEM",
+    "namespace": "entity.person",
+    "scope": "entity",
+    "display_name": "Person",
+    "status": "active",
+    "presentation": {
+      "group": "People",
+      "group_order": null,
+      "order": null,
+      "icon": "user",
+      "color": null,
+      "levels": [],
+      "color_by": null,
+      "plural_display_name": null,
+      "title_field": "name",
+      "subtitle_field": null,
+      "thumbnail_field": null,
+      "list_columns": [],
+      "facet_order": []
+    },
+    "previous_presentation": {
+      "group": "People",
+      "group_order": null,
+      "order": null,
+      "icon": "user",
+      "color": null,
+      "levels": [],
+      "color_by": null,
+      "plural_display_name": null,
+      "title_field": null,
+      "subtitle_field": null,
+      "thumbnail_field": null,
+      "list_columns": [],
+      "facet_order": []
+    },
+    "updated_at": "2026-12-01T10:15:00Z",
+    "performed_by": "user-123",
+    "event_id": "0b6d1c2e-3f4a-4b5c-8d9e-0f1a2b3c4d5e",
+    "timestamp": "2026-12-01T10:15:00.123Z",
+    "correlation_id": "corr-7f3a",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

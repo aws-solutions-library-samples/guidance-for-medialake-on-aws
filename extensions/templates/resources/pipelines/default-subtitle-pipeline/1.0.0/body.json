@@ -1,0 +1,250 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest (Subtitles)",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "timed_text"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_parse",
+      "nodeType": "subtitle-parse",
+      "alias": "subtitle_parse",
+      "label": "Parse & Validate",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 300
+      },
+      "configuration": {
+        "max_chars_per_second": 20,
+        "min_cue_duration_ms": 800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_text_proxy",
+      "nodeType": "text-proxy",
+      "alias": "text_proxy",
+      "label": "Verbatim Proxy + Thumbnail",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 120
+      },
+      "configuration": {
+        "asset_id": "{{nodes.subtitle_parse.output.asset_id}}",
+        "source_uri": "{{nodes.subtitle_parse.output.proxy_source_uri}}",
+        "format": "{{nodes.subtitle_parse.output.proxy_format}}",
+        "thumbnail_dimension": 512,
+        "thumbnail_lines": 28
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_proxy",
+      "nodeType": "representation-register",
+      "alias": "register_proxy",
+      "label": "Register Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 40
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.text_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.text_proxy.output.proxy.technical}}",
+        "outputComponents": "{{nodes.text_proxy.output.proxy.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_thumb",
+      "nodeType": "representation-register",
+      "alias": "register_thumbnail",
+      "label": "Register Thumbnail",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 200
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.text_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.text_proxy.output.thumbnail.technical}}",
+        "outputComponents": "{{nodes.text_proxy.output.thumbnail.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_caption",
+      "nodeType": "representation-register",
+      "alias": "register_caption",
+      "label": "Register Caption Track",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 380
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.subtitle_parse.output.asset_id}}",
+        "outputPurposes": [
+          "text/caption"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.subtitle_parse.output.webvtt.technical}}",
+        "outputComponents": "{{nodes.subtitle_parse.output.webvtt.components}}",
+        "outputRepresentationId": "{{nodes.subtitle_parse.output.webvtt.representation_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_cues",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_cues",
+      "label": "Write Subtitle Cues",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 560
+      },
+      "configuration": {
+        "assetId": "{{nodes.subtitle_parse.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "text.subtitles",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "itemsSourceUri": "{{nodes.subtitle_parse.output.segments.uri}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_summary",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_summary",
+      "label": "Write Subtitle Summary",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 740
+      },
+      "configuration": {
+        "assetId": "{{nodes.subtitle_parse.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "subtitle.summary",
+        "sourcePath": "summary_metadata"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_parse",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_parse",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_text_proxy",
+      "source": "n_parse",
+      "sourceHandle": "summary",
+      "target": "n_text_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_text_proxy_register_proxy",
+      "source": "n_text_proxy",
+      "sourceHandle": "proxy",
+      "target": "n_register_proxy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_text_proxy_register_thumb",
+      "source": "n_text_proxy",
+      "sourceHandle": "thumbnail",
+      "target": "n_register_thumb",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_register_caption",
+      "source": "n_parse",
+      "sourceHandle": "webvtt",
+      "target": "n_register_caption",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_write_cues",
+      "source": "n_parse",
+      "sourceHandle": "segments",
+      "target": "n_write_cues",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_parse_write_summary",
+      "source": "n_parse",
+      "sourceHandle": "summary_metadata",
+      "target": "n_write_summary",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

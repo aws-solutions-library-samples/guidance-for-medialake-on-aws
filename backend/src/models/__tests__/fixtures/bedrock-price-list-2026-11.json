@@ -1,0 +1,2454 @@
+{
+ "AmazonBedrockFoundationModels": [
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "8FP5E8EDA6KXE8UU.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "8FP5E8EDA6KXE8UU.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.0100000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_long_ctx_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "MDMT744HMHCN4SWC.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "MDMT744HMHCN4SWC.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.0500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_long_ctx_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "XCA8KP4W9DAXTNDB.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "XCA8KP4W9DAXTNDB.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.0550000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "U8VNEEFYKPCVZFB5.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "U8VNEEFYKPCVZFB5.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.0110000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "QMZ693GXPNRSQRMV.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "QMZ693GXPNRSQRMV.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.2000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_long_ctx_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GVZFQ5E2J3BRKEG3.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "GVZFQ5E2J3BRKEG3.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "1.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_long_ctx_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "M3CX8DFV3V8HNT2G.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "M3CX8DFV3V8HNT2G.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "1.1000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "AAZG88FS4RRJD2AH.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "AAZG88FS4RRJD2AH.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.2200000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "CV39UEQ78VU65KM9.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "CV39UEQ78VU65KM9.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1250000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_long_ctx_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "G2KF4HARNER2AXE4.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "G2KF4HARNER2AXE4.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.6250000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_long_ctx_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "QEWYH64DJ7XF8R7P.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "QEWYH64DJ7XF8R7P.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.6875000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "SUN5BR5NYRKSKR7N.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "SUN5BR5NYRKSKR7N.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1375000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "CT2JY6DA5N94ZAXN.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "CT2JY6DA5N94ZAXN.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_long_ctx_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "E7TVM9F3MW6M99X9.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "E7TVM9F3MW6M99X9.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_long_ctx_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "HWV4P4XWUH8AFBTY.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "HWV4P4XWUH8AFBTY.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.5500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GWDHRAKM6RFD2XYJ.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "GWDHRAKM6RFD2XYJ.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1100000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "9C6E7ATQE23Q4W66.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "9C6E7ATQE23Q4W66.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_long_ctx_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "2GHZ832VV8MGPU8X.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "2GHZ832VV8MGPU8X.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_long_ctx_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "RKX4V7MD8AVBAZFQ.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "RKX4V7MD8AVBAZFQ.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.7500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Haiku 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "KYPW3D8EBWFD83XS.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "KYPW3D8EBWFD83XS.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.5500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheReadInputTokenCount-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "Y2USTN98BME666E9.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "Y2USTN98BME666E9.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.3300000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheReadInputTokenCount_Global-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "FAAH2HNZTKVYPW4Z.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "FAAH2HNZTKVYPW4Z.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.3000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheWrite1hInputTokenCount-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "NBR524QDJGN4CKTW.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "NBR524QDJGN4CKTW.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "6.6000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheWrite1hInputTokenCount_Global-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "CZGM4ZWSFPNRXG2N.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "CZGM4ZWSFPNRXG2N.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "6.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheWriteInputTokenCount-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GP3ME74Q5RQMRZ88.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "GP3ME74Q5RQMRZ88.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "4.1250000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_CacheWriteInputTokenCount_Global-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "CHTW5FCNF8AHNHMH.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "CHTW5FCNF8AHNHMH.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "3.7500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_InputTokenCount-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "SSK4DT4JBRUQJYP5.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "SSK4DT4JBRUQJYP5.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "3.3000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_InputTokenCount_Batch-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "U6DMH3A9ZY592SKX.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "U6DMH3A9ZY592SKX.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "1.6500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_InputTokenCount_Global-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GJ7NHAXUYKGEHMVV.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "GJ7NHAXUYKGEHMVV.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "3.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_InputTokenCount_Global_Batch-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "WYHKK945BYFG88WB.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "WYHKK945BYFG88WB.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "1.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_OutputTokenCount-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "3YN5KGC2HJU9VC5A.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "3YN5KGC2HJU9VC5A.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "16.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_OutputTokenCount_Batch-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "JBG5T76ZKNPXGB2J.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "JBG5T76ZKNPXGB2J.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "8.2500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_OutputTokenCount_Global-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "W4BVSJCZM5M9FZYT.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "W4BVSJCZM5M9FZYT.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "15.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_OutputTokenCount_Global_Batch-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 4.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "R6N75VRFRJ78G6RP.4799GE89SK": {
+      "effectiveDate": "2026-09-01T00:00:00Z",
+      "priceDimensions": {
+       "R6N75VRFRJ78G6RP.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "7.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "487WBAJQRFHYFE5M.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "487WBAJQRFHYFE5M.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_read_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "H6MJYZQS5DCKBCCM.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "H6MJYZQS5DCKBCCM.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "0.1100000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "SW4A7584KK4SK2MK.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "SW4A7584KK4SK2MK.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "4.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_1h_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "U9F57AYKUXX89X86.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "U9F57AYKUXX89X86.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "4.4000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "CES7A5M9YH89UF9G.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "CES7A5M9YH89UF9G.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.5000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_cache_write_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "99NPNFEPJP2AB79S.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "99NPNFEPJP2AB79S.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.7500000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "PXMCKMF8EGSRB3GB.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "PXMCKMF8EGSRB3GB.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_input_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "6TG78WT6WYJUVS72.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "6TG78WT6WYJUVS72.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "2.2000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_global_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "HP32J6RXJZ3XYFUM.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "HP32J6RXJZ3XYFUM.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "10.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-MP:USE1_output_tokens_standard-Units",
+     "regionCode": "us-east-1",
+     "servicename": "Claude Sonnet 5.5 (Amazon Bedrock Edition)"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "ZNY2E4B6MTPHYXVH.4799GE89SK": {
+      "effectiveDate": "2026-10-01T00:00:00Z",
+      "priceDimensions": {
+       "ZNY2E4B6MTPHYXVH.4799GE89SK.6YS6EN2CT7": {
+        "unit": "1M tokens",
+        "pricePerUnit": {
+         "USD": "11.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ],
+ "AmazonBedrock": [
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "NZS2WHKW9KB4K2QH.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "NZS2WHKW9KB4K2QH.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000825000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "M9CEZPWPUZHYZWU7.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "M9CEZPWPUZHYZWU7.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-custom-model",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "6UR2BH4N7PNZTJM2.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "6UR2BH4N7PNZTJM2.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "WWN82KHD2ZM9J4MR.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "WWN82KHD2ZM9J4MR.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000412500"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-flex-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "UW47CRH2RWTC4KQD.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "UW47CRH2RWTC4KQD.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000375000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "FNHV78ZEEP6YZYX9.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "FNHV78ZEEP6YZYX9.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001443750"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-read-input-token-count-priority-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "FQJTFVFV3JRE9Y3P.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "FQJTFVFV3JRE9Y3P.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001312500"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "RUKFVY37BYV339ZG.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "RUKFVY37BYV339ZG.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "BTWETBBM42ADRDYS.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "BTWETBBM42ADRDYS.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-custom-model",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "RFNDUGWWU9UUS7CT.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "RFNDUGWWU9UUS7CT.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "HNSNMJ384YJ4ZSU9.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "HNSNMJ384YJ4ZSU9.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-flex-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GYCFAMS794V4XHSR.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "GYCFAMS794V4XHSR.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "SG6XXZU8B25SJYEE.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "SG6XXZU8B25SJYEE.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-cache-write-input-token-count-priority-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "DER66VUD5RAW3Z2C.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "DER66VUD5RAW3Z2C.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0000000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "FY8T82UUN7VZR55K.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "FY8T82UUN7VZR55K.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0003300000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "5UDDRHH997B9FJ63.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "5UDDRHH997B9FJ63.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001650000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "EPMQ24NAG4R6FPX8.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "EPMQ24NAG4R6FPX8.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0003000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-cross-region-global-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "83U3G5RSJJF89KY7.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "83U3G5RSJJF89KY7.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-custom-model",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "X8TV5PP6VQ7EV9RZ.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "X8TV5PP6VQ7EV9RZ.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0003000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "K3X8GZAXPXQXSM37.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "K3X8GZAXPXQXSM37.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001650000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-flex-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "ZNY82PGCJBCWR69W.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "ZNY82PGCJBCWR69W.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "5ATX9W7RD5XA8J66.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "5ATX9W7RD5XA8J66.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0005775000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-input-tokens-priority-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "RMK3686BXA8G9XA6.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "RMK3686BXA8G9XA6.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0005250000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "DY69Q8C3F88CHA2Q.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "DY69Q8C3F88CHA2Q.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0027500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "9695KVZFNHZKXKKM.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "9695KVZFNHZKXKKM.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0013750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "PT8HC9XDED4UMEZX.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "PT8HC9XDED4UMEZX.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0025000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-cross-region-global-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "W5USGV4BVQJD3G6G.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "W5USGV4BVQJD3G6G.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0012500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-custom-model",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "MQ8RJWSFRY9DYVDD.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "MQ8RJWSFRY9DYVDD.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0025000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "KXKW5Z5MGFJJ54DK.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "KXKW5Z5MGFJJ54DK.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0013750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-flex-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "C5SS82Z7722FKBH3.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "C5SS82Z7722FKBH3.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0012500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "R8KFTUX2HDGAD9J3.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "R8KFTUX2HDGAD9J3.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0048125000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-Nova2.0Lite-output-tokens-priority-cross-region-global",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "AC2WNBAHZT2K9HVH.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "AC2WNBAHZT2K9HVH.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0043750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "356TM9ZC3HPGBC58.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "356TM9ZC3HPGBC58.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001650000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-global-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "9HFQJDBPW43QNAWG.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "9HFQJDBPW43QNAWG.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0001500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-global-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "NBE3GJ632RPSJJ9D.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "NBE3GJ632RPSJJ9D.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0005250000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-global-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "QKTNDEAR45PTSTB3.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "QKTNDEAR45PTSTB3.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0003000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "3M3BMETGJZR62BRJ.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "3M3BMETGJZR62BRJ.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0005775000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-read-tokens-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "U2R5H9Q9G6W69JFV.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "U2R5H9Q9G6W69JFV.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0003300000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "EWDYQH4A7SUA3AGN.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "EWDYQH4A7SUA3AGN.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0020625000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-global-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "5DKW7HX82CDDFMDV.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "5DKW7HX82CDDFMDV.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0018750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-global-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "NUS6Q9BB4CJ3NG9K.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "NUS6Q9BB4CJ3NG9K.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0065625000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-global-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "PBJQP3ZFCHS37SZ4.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "PBJQP3ZFCHS37SZ4.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0037500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "GK4DAF77M6F9CYHF.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "GK4DAF77M6F9CYHF.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0072187500"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-cache-write-tokens-30m-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "53NDJ4U8Z4EBTVUK.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "53NDJ4U8Z4EBTVUK.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0041250000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "5PQKT36AFZZYMSUK.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "5PQKT36AFZZYMSUK.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0016500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "HBBXFTN2A7N46K9B.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "HBBXFTN2A7N46K9B.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0016500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-global-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "XFQ4AFQAXCX8WRDC.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "XFQ4AFQAXCX8WRDC.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0015000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-global-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "QA6PGJY4R3YKJG7E.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "QA6PGJY4R3YKJG7E.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0052500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-global-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "XHMUTGR43D3XZNBB.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "XHMUTGR43D3XZNBB.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0030000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "WDV2HBB8GSHT4GYJ.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "WDV2HBB8GSHT4GYJ.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0057750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-input-tokens-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "EKR93TW44YSY44HS.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "EKR93TW44YSY44HS.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0033000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-batch",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "VXHXEB66MBZAYVC4.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "VXHXEB66MBZAYVC4.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0082500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "QN6M9YTKNR8CJ5F4.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "QN6M9YTKNR8CJ5F4.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0082500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-global-flex",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "UN2Y5QUUPAYZJVWQ.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "UN2Y5QUUPAYZJVWQ.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0075000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-global-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "ZR62ZAXEXAA48YMH.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "ZR62ZAXEXAA48YMH.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0262500000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-global-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "VWJK3ANCP48XMM3Z.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "VWJK3ANCP48XMM3Z.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0150000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-priority",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "NW9YDMF3QHJQB96C.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "NW9YDMF3QHJQB96C.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0288750000"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "product": {
+    "attributes": {
+     "usagetype": "USE1-moonshotai.kimi-k3-mantle-output-tokens-standard",
+     "regionCode": "us-east-1",
+     "servicename": "Amazon Bedrock"
+    }
+   },
+   "terms": {
+    "OnDemand": {
+     "Y6B3DXYEC9FPZ8SU.JRTCKXETXF": {
+      "effectiveDate": "2026-11-01T00:00:00Z",
+      "priceDimensions": {
+       "Y6B3DXYEC9FPZ8SU.JRTCKXETXF.6YS6EN2CT7": {
+        "unit": "1K tokens",
+        "pricePerUnit": {
+         "USD": "0.0165000000"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

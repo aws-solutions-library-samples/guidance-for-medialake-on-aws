@@ -1,0 +1,12 @@
+{
+  "image_id": "onnx-vision",
+  "version": "1.0.0",
+  "name": "ONNX Vision",
+  "description": "Image classification and object detection for ONNX models imported from the Hugging Face Hub (onnx-vision-lambda profile), on Lambda.",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

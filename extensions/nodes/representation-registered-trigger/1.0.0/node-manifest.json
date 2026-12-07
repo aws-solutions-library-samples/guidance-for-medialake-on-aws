@@ -1,0 +1,166 @@
+{
+  "node_id": "representation-registered-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Representation Registered Trigger",
+  "description": "Triggers the pipeline when a representation of the selected type is registered on an asset by another workflow.",
+  "icon": "layers",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Representation Registered",
+        "description": "Emitted when a representation matching the selected type(s) is registered",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The asset the representation was registered on.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order \u2014 one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'service-event' (the asset event that completed the join)."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "`media-lake.assets/RepresentationRegistered`."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Always empty: a domain event carries no trigger-form values."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "representation_types",
+      "type": "multiselect",
+      "label": "Representation Types",
+      "description": "Fire when a representation of any selected type is registered. Leave empty to fire for any representation.",
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Source \u2014 Original"
+        },
+        {
+          "value": "master/preservation",
+          "label": "Master \u2014 Preservation"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Master \u2014 Mezzanine"
+        },
+        {
+          "value": "master/audio",
+          "label": "Master \u2014 Audio"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Proxy \u2014 Viewing"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Proxy \u2014 Editing"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Proxy \u2014 Web"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Proxy \u2014 Audio"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Stem \u2014 Audio"
+        },
+        {
+          "value": "still/poster",
+          "label": "Still \u2014 Poster"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Still \u2014 Thumbnail"
+        },
+        {
+          "value": "still/filmstrip",
+          "label": "Still \u2014 Filmstrip"
+        },
+        {
+          "value": "text/caption",
+          "label": "Text \u2014 Caption"
+        },
+        {
+          "value": "text/transcript",
+          "label": "Text \u2014 Transcript"
+        },
+        {
+          "value": "analysis/speech",
+          "label": "Analysis \u2014 Speech"
+        },
+        {
+          "value": "analysis/audio",
+          "label": "Analysis \u2014 Audio"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "trigger",
+    "representation",
+    "proxy",
+    "asset",
+    "workflow"
+  ]
+}

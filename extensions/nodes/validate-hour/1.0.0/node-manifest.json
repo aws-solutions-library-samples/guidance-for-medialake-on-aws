@@ -1,0 +1,459 @@
+{
+  "node_id": "validate-hour",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Validate Hour",
+  "description": "Report-only check of a live hour analysed window by window against a whole-hour reference, including the hour's face checks; writes the diff.",
+  "icon": "clipboard-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 512,
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read_write"
+      },
+      {
+        "slot": "faces",
+        "access": "read"
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "The step that committed the hour final (reconcile-live-partition's finalized output); its data is not read.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "report",
+        "kinds": [
+          "data"
+        ],
+        "label": "Report",
+        "description": "The diff's summary; the full report is the validate-hour.json artifact and its summary is stored in hour.shadow.reference_diff.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The hour validated."
+          },
+          {
+            "path": "reference",
+            "type": "string",
+            "description": "partition or lane."
+          },
+          {
+            "path": "reference_status",
+            "type": "string",
+            "description": "ok; degenerate (a placeholder after every retry); or unavailable (no transcript, no lane rows, or a failed or slow job)."
+          },
+          {
+            "path": "validated_at",
+            "type": "string",
+            "description": "When the report was written (ISO 8601, UTC)."
+          },
+          {
+            "path": "report_uri",
+            "type": "string",
+            "description": "s3:// URI of validate-hour.json, the full report."
+          },
+          {
+            "path": "within_tolerance",
+            "type": "boolean",
+            "description": "Whether every check passed (count, IoU, starts); null without a reference."
+          },
+          {
+            "path": "disagreement",
+            "type": "boolean",
+            "description": "true when a reference was had and a check failed (LiveHourValidationDisagreement)."
+          },
+          {
+            "path": "incremental_interviews",
+            "type": "number",
+            "description": "Interviews in the hour's state, back-to-back ones fused."
+          },
+          {
+            "path": "reference_interviews",
+            "type": "number",
+            "description": "Interviews in the reference, back-to-back ones fused; null without one."
+          },
+          {
+            "path": "count_delta",
+            "type": "number",
+            "description": "Incremental minus reference interviews; null without a reference."
+          },
+          {
+            "path": "mean_iou",
+            "type": "number",
+            "description": "Mean IoU of the matched interviews; null when none matched."
+          },
+          {
+            "path": "min_iou",
+            "type": "number",
+            "description": "Lowest IoU of the matched interviews; null when none matched."
+          },
+          {
+            "path": "max_start_offset_ms",
+            "type": "number",
+            "description": "Largest start offset of a matched interview, in ms; null when none matched."
+          },
+          {
+            "path": "reference_attempts",
+            "type": "number",
+            "description": "Whole-hour partition calls made (0 for a lane reference)."
+          },
+          {
+            "path": "reference_samples",
+            "type": "number",
+            "description": "Good whole-hour partitions the reference is the medoid of (0 for a lane reference or none)."
+          },
+          {
+            "path": "within_tolerance_unfused",
+            "type": "boolean",
+            "description": "The same verdict without fusing back-to-back interviews; null without a reference."
+          },
+          {
+            "path": "attempt_efforts",
+            "type": "array",
+            "description": "The reasoning effort of each reference call, in order."
+          },
+          {
+            "path": "dead_lettered_count",
+            "type": "number",
+            "description": "Actions in the hour's outbox.failed."
+          },
+          {
+            "path": "faces",
+            "type": "object",
+            "description": "1.1.0: the hour's face checks from the hour-faces document, report only: status (ok, sealed, absent or unavailable), assignment_id, hour_faces, named_faces, speaker_faces, on_screen_ms, lane_rows, lane_ms, lane_coverage (appearances.people time over the faces' on-screen time), covered_until_ms, gaps and collection_open (expected true here: the seal runs after this step)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a missing hour document or a state store that cannot be reached. A reference that cannot be had is reported, not failed.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "reference",
+      "type": "select",
+      "label": "Reference",
+      "description": "partition: partition the whole hour once more with the whole-hour prompt. lane: compare with another producer's interview lane on the hour (the hour pipeline's, in the shadow phase), once it holds a committed version.",
+      "default": "partition",
+      "options": [
+        {
+          "value": "partition",
+          "label": "Whole-Hour Partition"
+        },
+        {
+          "value": "lane",
+          "label": "Interview Lane"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The whole-hour prompt (dialogue-interview-extraction-prompt), the one the 1.1.0 hour pipeline partitions with.",
+      "required": false,
+      "default": {
+        "promptId": "",
+        "alias": "production"
+      },
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ],
+        "filledSlots": [
+          "transcript",
+          "chunk_start_time",
+          "chunk_end_time",
+          "total_duration",
+          "transcript_duration"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "The model of the whole-hour reference partition (reference: partition). Use the hour's partition model so the reference is the whole-hour run's.",
+      "required": false,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+      },
+      "face": false,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Sent as input.maxTokens on each reference call; 0 lets the provider decide.",
+      "default": 40000,
+      "integer": true,
+      "min": 0,
+      "max": 200000
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "The first reference call's reasoning effort.",
+      "default": "low",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ]
+    },
+    {
+      "name": "retryReasoningEffort",
+      "type": "select",
+      "label": "Retry Reasoning Effort",
+      "description": "The effort of a call that retries a placeholder answer. High makes the model plan instead of writing the placeholder again.",
+      "default": "high",
+      "options": [
+        {
+          "value": "same",
+          "label": "Same As The First Call"
+        },
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ]
+    },
+    {
+      "name": "maxRetries",
+      "type": "number",
+      "label": "Maximum Retries",
+      "description": "How many times a placeholder reference answer is re-requested before the report says degenerate.",
+      "default": 2,
+      "integer": true,
+      "min": 0,
+      "max": 3
+    },
+    {
+      "name": "referenceSamples",
+      "type": "number",
+      "label": "Reference Samples",
+      "description": "Whole-hour calls made side by side; the one that agrees most with the others (the medoid) is the reference, and their pairwise verdicts are reported as the reference's own noise. Each placeholder answer is retried, up to Maximum Retries per sample.",
+      "default": 3,
+      "integer": true,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "fuseGapSeconds",
+      "type": "number",
+      "label": "Fuse Back-To-Back Interviews (seconds)",
+      "description": "Interviews at most this far apart are compared as one, on both sides, because where a model splits one conversation is the least stable part of a partition. 0 compares them as they are; the unfused verdict is always in the report.",
+      "default": 2,
+      "min": 0,
+      "max": 60
+    },
+    {
+      "name": "breakFuseSeconds",
+      "type": "number",
+      "label": "Join Interviews Across A Break (seconds)",
+      "description": "Two interviews at most this far apart with at least two speakers in common (the same interviewer and guest) are compared as one, on both sides: an ad break inside an interview does not end it, and a different guest starts a new one. 0 turns this off.",
+      "default": 300,
+      "min": 0,
+      "max": 1800
+    },
+    {
+      "name": "minCoverageFraction",
+      "type": "number",
+      "label": "Minimum Coverage",
+      "description": "A reference answer covering less of the hour's transcript than this is a placeholder.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "transcriptLane",
+      "type": "text",
+      "label": "Transcript Lane",
+      "description": "The hour's transcript lane, read by range for the reference partition.",
+      "default": "audio.transcript"
+    },
+    {
+      "name": "referenceLane",
+      "type": "text",
+      "label": "Reference Lane",
+      "description": "reference: lane: the interview lane to compare with.",
+      "default": "editorial.interviews"
+    },
+    {
+      "name": "referenceWaitSeconds",
+      "type": "number",
+      "label": "Reference Wait (s)",
+      "description": "reference: lane: the longest wait for the reference lane's first committed version, polled every 20 s. The producer of that lane starts on the same completion event and finishes minutes later; at the limit the reference is reported unavailable.",
+      "default": 780,
+      "min": 0,
+      "max": 840
+    },
+    {
+      "name": "countTolerance",
+      "type": "number",
+      "label": "Count Tolerance",
+      "description": "The interview counts may differ by at most this much.",
+      "default": 1,
+      "integer": true,
+      "min": 0,
+      "max": 50
+    },
+    {
+      "name": "minIoU",
+      "type": "number",
+      "label": "Minimum IoU",
+      "description": "Every matched interview's overlap over union must reach this.",
+      "default": 0.9,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "startToleranceSeconds",
+      "type": "number",
+      "label": "Start Tolerance (seconds)",
+      "description": "Every matched interview must start within this of its reference.",
+      "default": 30,
+      "min": 0,
+      "max": 3600
+    }
+  ],
+  "tags": [
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "interview",
+    "validation",
+    "report"
+  ]
+}

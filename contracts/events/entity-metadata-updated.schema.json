@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-metadata-updated.schema.json",
+  "title": "EntityMetadataUpdated",
+  "description": "Emitted by the Entity Service (the scope owner — never the pipeline) when a new MetaVersion is written to an entity-scoped namespace. Lineage join: created_by_run_id == the node_run_id of the causing NodeRun (or created_by for a human write). Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "EntityMetadataUpdated" },
+    "source": { "const": "media-lake.entities" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "scope",
+        "grain",
+        "resource_id",
+        "namespace",
+        "meta_version",
+        "alias",
+        "compliance_status",
+        "at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "scope": { "const": "entity" },
+        "grain": { "$ref": "common.defs.schema.json#/$defs/metadataGrain" },
+        "resource_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The entity id the MetaVersion attaches to."
+        },
+        "entity_type": {
+          "type": "string",
+          "description": "The entity's type (e.g. person, series, episode, topic)."
+        },
+        "namespace": { "type": "string", "minLength": 1 },
+        "meta_version": { "type": "integer", "minimum": 1 },
+        "alias": { "$ref": "common.defs.schema.json#/$defs/metadataAlias" },
+        "compliance_status": { "$ref": "common.defs.schema.json#/$defs/complianceStatus" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "created_by_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "Set for workflow writes; equals the causing NodeRun's node_run_id (join invariant across all event families). Mutually exclusive with created_by."
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Set for direct human/API writes. Mutually exclusive with created_by_run_id."
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The producing pipeline execution for a workflow write — what a reader resolves to a pipeline name and a canvas link (created_by_run_id is a NODE run id that no read API can name)."
+        },
+        "provenance": {
+          "$ref": "provenance.defs.schema.json#/$defs/provenance",
+          "description": "The ONE provenance stamp the owner recorded on this version: actor, verified writer run (pipeline and node snapshots) and the list of generation contributions (prompt and model snapshots). The lineage projector materialises MetaVersion/SegmentVersion -GENERATED_BY-> NodeRun and -CONTRIBUTED_BY-> ModelInvocation from it. Only a run-backed write carries contributions."
+        },
+        "at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      },
+      "oneOf": [
+        { "required": ["created_by_run_id"], "not": { "required": ["created_by"] } },
+        { "required": ["created_by"], "not": { "required": ["created_by_run_id"] } }
+      ]
+    }
+  }
+}

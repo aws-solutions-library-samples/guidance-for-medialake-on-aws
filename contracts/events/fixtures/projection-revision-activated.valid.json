@@ -1,0 +1,40 @@
+{
+  "detail-type": "ProjectionRevisionActivated",
+  "source": "media-lake.search",
+  "detail": {
+    "tenant_id": "t-globex",
+    "projection": "asset",
+    "revision": 7,
+    "manifest_hash": "block-publish:technical.audio",
+    "bindings": [
+      {
+        "field_id": "fld-01J8Z4K2QZ",
+        "mapping_type": "float",
+        "sort_mapping_type": null,
+        "source_path": "metadata.technical.audio.loudness_lufs",
+        "normalizer": null,
+        "logical_name": "loudness_lufs",
+        "operations": {
+          "filter": "metadata.technical.audio.loudness_lufs",
+          "sort": "metadata.technical.audio.loudness_lufs"
+        }
+      },
+      {
+        "field_id": "fld-01J8Z4K2R0",
+        "mapping_type": "text",
+        "sort_mapping_type": "keyword",
+        "source_path": "metadata.descriptive.title",
+        "normalizer": "lowercase",
+        "logical_name": "title",
+        "operations": {
+          "keyword": "metadata.descriptive.title",
+          "sort": "metadata.descriptive.title.sort",
+          "highlight": "metadata.descriptive.title"
+        }
+      }
+    ],
+    "event_id": "9b1e7d2c-5a4f-4e3b-8c2d-1f0e9d8c7b6a",
+    "timestamp": "2026-08-25T10:15:01Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

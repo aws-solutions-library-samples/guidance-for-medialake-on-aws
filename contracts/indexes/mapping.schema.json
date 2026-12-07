@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/indexes/mapping.schema.json",
+  "title": "Content-index family baseline",
+  "description": "The fixed mapping of one per-tenant content-index family ({family}_{t}_r001): one entry per document kind the family's index holds. The indexes reconciler creates every tenant index with the union of these kinds, then adds metadata.{namespace} paths from Schema's generated block mappings. Replica count, shard count and the total-fields limit are capacity decisions owned by the reconciler (design 7.6), so a baseline may state them only as documentation and the reconciler overrides them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["family", "description", "kinds"],
+  "properties": {
+    "family": {"enum": ["assets", "entities", "vectors"]},
+    "description": {"type": "string", "minLength": 1},
+    "kinds": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"enum": ["asset", "segment", "entity", "relationship", "vector"]},
+      "additionalProperties": {"$ref": "#/$defs/kind"}
+    }
+  },
+  "$defs": {
+    "kind": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mappings"],
+      "properties": {
+        "settings": {"type": "object"},
+        "mappings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dynamic", "properties"],
+          "properties": {
+            "dynamic": {"const": false},
+            "dynamic_templates": {"type": "array", "items": {"type": "object"}},
+            "properties": {"$ref": "#/$defs/properties"}
+          }
+        }
+      }
+    },
+    "properties": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z_][a-z0-9_]*$"},
+      "additionalProperties": {"$ref": "#/$defs/field"}
+    },
+    "field": {
+      "type": "object",
+      "anyOf": [{"required": ["type"]}, {"required": ["properties"]}],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "properties": {"$ref": "#/$defs/properties"},
+        "fields": {"type": "object", "additionalProperties": {"type": "object", "required": ["type"]}}
+      }
+    }
+  }
+}

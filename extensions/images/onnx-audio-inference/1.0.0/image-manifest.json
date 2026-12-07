@@ -1,0 +1,12 @@
+{
+  "image_id": "onnx-audio-inference",
+  "version": "1.0.0",
+  "name": "ONNX Audio Inference",
+  "description": "Audio ONNX serving for the native speech-diarization port (m2c-v6). The audio counterpart to onnx-inference, which cannot serve these models: onnx-inference is generic over models only because…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

@@ -1,0 +1,357 @@
+{
+  "TITLE": "AI Assistant",
+  "SUBTITLE": "Chat with your media library",
+  "PLACEHOLDER": "Type a message...",
+  "SEND": "Send",
+  "LOADING": "Loading...",
+  "THINKING": "Thinking...",
+  "TYPING": "AI is typing...",
+  "MESSAGE": {
+    "YOU": "You",
+    "ASSISTANT": "AI Assistant",
+    "EDIT": "Edit message",
+    "PLACEHOLDER": "Type a message, or @ to mention…"
+  },
+  "PANEL": {
+    "OPEN": "Open Chat",
+    "CLOSE": "Close Chat",
+    "MINIMIZE": "Minimize",
+    "MAXIMIZE": "Maximize",
+    "TITLE": "Chat",
+    "COLLAPSE": "Collapse to the panel",
+    "EXPAND": "Expand chat"
+  },
+  "MESSAGES": {
+    "EMPTY": "Start a conversation",
+    "WELCOME_HINT": "Ask the assistant to help with your media assets, workflows, or content.",
+    "WELCOME": "Hello! I can help you find and manage your media assets. What would you like to do?",
+    "ERROR": "Something went wrong. Please try again.",
+    "RETRY": "Retry",
+    "COPY": "Copy Message",
+    "COPIED": "Copied!",
+    "LOADING": "Loading assistant…"
+  },
+  "SESSIONS": {
+    "TITLE": "Conversations",
+    "HEADER": "Chat Sessions",
+    "NONE_FOUND": "No sessions found",
+    "NEW": "New Session",
+    "DELETE": "Delete Session",
+    "DELETE_CONFIRM": "Are you sure you want to delete this conversation? This cannot be undone.",
+    "CLEAR": "Clear History",
+    "RENAME": "Rename Session",
+    "EMPTY": "No conversations yet",
+    "START_NEW": "Start a new conversation above",
+    "LOADING": "Loading conversations...",
+    "SEARCH_PLACEHOLDER": "Search sessions...",
+    "NO_MESSAGES": "No messages yet",
+    "DEFAULT_TITLE": "New Conversation",
+    "PREVIEW_UNAVAILABLE": "Open to view messages"
+  },
+  "DATE_GROUPS": {
+    "TODAY": "Today",
+    "YESTERDAY": "Yesterday",
+    "THIS_WEEK": "This Week",
+    "OLDER": "Older"
+  },
+  "SESSION": {
+    "MESSAGES": "messages",
+    "MESSAGES_COUNT": "{{count}} messages",
+    "CREATED": "· Created {{date}}"
+  },
+  "MEDIA": {
+    "TITLE": "Media Assets",
+    "ITEMS_COUNT": "{{count}} items",
+    "EMPTY": "No media in this session",
+    "COUNT": "{{count}} Media",
+    "GENERATED_ALT": "Generated media"
+  },
+  "INPUT": {
+    "HINT": "Press Enter to send, Shift+Enter for new line",
+    "PLACEHOLDER": "Type a message...",
+    "LABEL": "The assistant needs an answer",
+    "EXPIRED": "This request expired.",
+    "ANSWER": "Your answer",
+    "SEND": "Send answer"
+  },
+  "MENTIONS": {
+    "PLACEHOLDER": "Type a message, or # to mention…",
+    "INPUT_LABEL": "Message",
+    "SEND": "Send message",
+    "SUGGESTIONS_LABEL": "Mention suggestions",
+    "GROUP_ENTITY_TYPES": "Entity types",
+    "GROUP_RESOURCES": "Resources",
+    "DEPRECATED": "Deprecated",
+    "DORMANT": "Coming soon",
+    "DEFAULT_BADGE": "default",
+    "DEFAULT_KEY_HINT": "Omitting the key resolves through: {{keys}}",
+    "RESOLVING": "Searching…",
+    "NO_MATCHES": "No matches found",
+    "NO_TYPES": "No matching types",
+    "UNKNOWN_TYPE": "Unknown type \"{{type}}\" — fix or remove to send",
+    "UNKNOWN_KEY": "Unknown key \"{{key}}\" for {{type}} — fix or remove to send",
+    "DEGRADE_TO_TEXT": "Use as plain text",
+    "GRAMMAR_ERROR_BLOCKS_SEND": "Resolve the highlighted mentions before sending."
+  },
+  "WELCOME": {
+    "TITLE": "Welcome to MediaLake AI",
+    "START": "Start the conversation",
+    "DESCRIPTION": "Ask me anything about your assets, workflows, or how to use MediaLake.",
+    "POWERED_BY": "Powered by Interface Agent"
+  },
+  "ATTACHMENTS": {
+    "ADD": "Add Attachment",
+    "REMOVE": "Remove Attachment",
+    "UPLOADING": "Uploading...",
+    "PREVIEW": "Preview",
+    "ASSET": "Attached Asset"
+  },
+  "SUGGESTIONS": {
+    "TITLE": "Suggestions",
+    "FIND_ASSETS": "Find assets from last week",
+    "SUMMARIZE": "Summarize this video",
+    "CREATE_COLLECTION": "Create a collection of images",
+    "DESCRIBE": "Describe what's in this image"
+  },
+  "ACTIONS": {
+    "STOP": "Stop Generation",
+    "REGENERATE": "Regenerate Response",
+    "SHARE": "Share Conversation",
+    "EXPORT": "Export Conversation",
+    "CLEAR_CONTEXT": "Clear Context",
+    "NEW_CONVERSATION": "New conversation",
+    "SEND_MESSAGE": "Send message",
+    "DELETE_SESSION": "Delete session",
+    "APPLIED": "Applied",
+    "APPLY": "Apply",
+    "APPLYING": "Applying automatically…",
+    "APPLY_NOW": "Apply now",
+    "APPROVE": "Approve",
+    "CANCEL": "Cancel",
+    "DISMISS": "Dismiss proposal",
+    "SEND": "Send"
+  },
+  "FEEDBACK": {
+    "HELPFUL": "This was helpful",
+    "NOT_HELPFUL": "This wasn't helpful",
+    "THANKS": "Thanks for your feedback!"
+  },
+  "AGENTS": {
+    "SELECT": "Select Agent",
+    "DEFAULT": "Default Assistant",
+    "CHANGE": "Change Agent",
+    "CAPABILITIES": "Capabilities"
+  },
+  "TOOLS": {
+    "USING": "Using tools...",
+    "SEARCHING": "Searching assets...",
+    "ANALYZING": "Analyzing content...",
+    "CREATING": "Creating...",
+    "WORKING": "Working...",
+    "RUNNING": "running…",
+    "FAILED": "failed",
+    "ARGUMENTS": "Arguments",
+    "RESULT": "Result",
+    "ERROR": "Error",
+    "REASONING": "Reasoning",
+    "SKILL_LOADED": "Used the {{name}} skill",
+    "SKILL_REFERENCE_READ": "Read {{path}} from the {{name}} skill"
+  },
+  "ERRORS": {
+    "CONNECTION": "Connection lost. Reconnecting...",
+    "RATE_LIMIT": "Rate limit exceeded. Please wait.",
+    "CONTEXT_TOO_LONG": "Conversation too long. Starting fresh.",
+    "NOT_CONFIGURED": "The assistant is not available in this environment yet.",
+    "SEND_FAILED": "Couldn't reach the assistant. Please try again.",
+    "DELETE_FAILED": "Failed to delete the session. Please try again.",
+    "RENAME_FAILED": "Failed to rename the session. Please try again."
+  },
+  "WORKFLOW_LAUNCH": {
+    "STARTED": "Launched {{name}} — I'll let you know when it finishes.",
+    "FINISHED": "✅ {{name}} finished — the results were saved to the asset.",
+    "FAILED": "⚠️ {{name}} failed. Check the workflow execution for details."
+  },
+  "SAVE_RESULT": {
+    "SAVED": "Saved as a new asset: {{fileName}}. It will appear in Assets once ingestion finishes.",
+    "FAILED": "I could not save that result as an asset. The result is still available above."
+  },
+  "NOTIFY": {
+    "COMPLETED_TITLE": "Assistant finished replying",
+    "COMPLETED_BODY": "\"{{title}}\" has a new response.",
+    "VIEW": "View"
+  },
+  "APPROVAL": {
+    "LABEL": "Approval required",
+    "TITLE": "Approval required",
+    "BODY": "The assistant wants to run",
+    "NOTHING_YET": "Nothing has been changed yet.",
+    "WORKING": "Working…",
+    "NOT_APPROVER": "You can't approve this request.",
+    "EXPIRED": "This request expired. Ask again to retry.",
+    "FAILED": "The decision wasn't saved. Try again.",
+    "EXPIRES": "Expires {{when}}",
+    "DENIED": "Denied",
+    "APPROVED": "Approved",
+    "REVIEW": "Review details",
+    "DENY": "Deny",
+    "APPROVE": "Approve",
+    "RESOURCES": "What this changes"
+  },
+  "HISTORY": {
+    "MEDIA_UNAVAILABLE": "This generated media is no longer available — it was not saved to the library.",
+    "RESTORING_PREVIEW": "Restoring preview…",
+    "ASSET_LOAD_FAILED": "Asset {{assetId}} could not be loaded.",
+    "GENERATING_MEDIA": "Generating media…",
+    "LOADING_PREVIEW": "Loading preview…",
+    "GENERATION_FAILED": "The generation failed."
+  },
+  "SAVE": {
+    "AS_DERIVATIVE_HINT": "Save as a new asset linked to the one it was made from",
+    "AS_REPRESENTATION": "Add as representation",
+    "AS_REPRESENTATION_HINT": "Same content in another container — added to the existing asset, not a new one",
+    "AS_VERSION": "Save as version",
+    "AS_VERSION_HINT": "A new version of one representation — the previous one is kept",
+    "CANCEL": "Cancel",
+    "FAILED": "The save failed.",
+    "KEEP": "Save to library",
+    "KEEP_LINKED": "Save to library (linked)",
+    "KEEP_LINKED_MANY": "Save to library (linked to {{count}})",
+    "LOADING_REPRESENTATIONS": "Reading representations…",
+    "NO_LOCATION": "Saved, but the destination was not reported.",
+    "NO_REPRESENTATIONS": "That asset has no representation to version.",
+    "OPEN_ASSET": "Saved — open asset",
+    "OPEN_LINKED_ASSET": "Saved and linked — open asset",
+    "PENDING_REVIEW": "Saved — held for duplicate review.",
+    "PICK_REPRESENTATION": "Version which representation?",
+    "REGISTERING": "Registering…",
+    "REPRESENTATIONS_FAILED": "Could not read that asset’s representations.",
+    "REPRESENTATION_OPTION": "{{label}} → new version",
+    "SAVING": "Saving…",
+    "STILL_REGISTERING": "Saved. It is still being registered — it will appear in the library shortly.",
+    "UNLINKED": "Save unlinked",
+    "UNLINKED_HINT": "Save without recording what it was made from"
+  },
+  "PARTS": {
+    "UNSUPPORTED": "This content can't be shown here yet ({{type}}).",
+    "NOT_RECORDED": "Content wasn't recorded.",
+    "ASSET_COUNT": "{{count}} assets",
+    "SEARCH_RESULTS": "{{total}} results for “{{query}}”"
+  },
+  "MODEL": {
+    "APPLIES_NEXT_STREAMING": "Will apply to your next message.",
+    "APPLIES_NEXT": "Applies from your next message.",
+    "UNAVAILABLE": "That model isn't available any more.",
+    "CHIP_LABEL": "Model: {{name}}",
+    "PICKER": "Choose a model",
+    "ONLY_ONE": "No other models are available for this agent.",
+    "SAVE_DEFAULT": "Make this my default for {{agent}}"
+  },
+  "RUN": {
+    "FAILED": "The answer couldn't finish. Use Retry on the message to try again.",
+    "STILL_WORKING": "Still working…",
+    "STALLED": "This answer has stalled."
+  },
+  "INTERRUPT": {
+    "TITLE": "Request from an agent",
+    "LOADING": "Loading",
+    "UNAVAILABLE": "This request isn't available to you.",
+    "LOAD_FAILED": "This request couldn't load.",
+    "OPEN_CHAT": "Open the chat",
+    "SAVED_CONTINUES": "Decision saved. The run continues.",
+    "SAVED_CHAT": "Decision saved. The chat continues when its owner opens it.",
+    "ANSWERED": "This request was answered.",
+    "EXPIRED": "This request expired.",
+    "ABANDONED": "This request was withdrawn.",
+    "CLOSED": "This request is closed.",
+    "ANSWER_IN_CHAT": "Answer this in the chat.",
+    "SEND_FAILED": "The answer wasn't sent. Try again.",
+    "SIGN_IN_ELSEWHERE": "Finish this sign-in from the chat or from My agents."
+  },
+  "STEPS": {
+    "RUNNING": "running",
+    "FAILED": "{{count}} failed",
+    "DELEGATED": "Delegated to {{capability}}",
+    "DELEGATION_CHECK": "Checked the delegated task",
+    "OPEN_CHILD": "Open the delegated run",
+    "CHILD_STARTED": "started",
+    "CHILD_RUNNING": "running",
+    "CHILD_AWAITING_APPROVAL": "waiting for approval",
+    "CHILD_AWAITING_INPUT": "waiting for input",
+    "CHILD_AWAITING_AUTHORIZATION": "waiting for sign-in",
+    "CHILD_COMPLETED": "done",
+    "CHILD_FAILED": "failed",
+    "CHILD_CANCELLED": "cancelled",
+    "CHILD_PARTIAL": "partly done",
+    "CHILD_OUTCOME_UNKNOWN": "outcome unknown",
+    "SUMMARY_one": "{{count}} step",
+    "SUMMARY_other": "{{count}} steps"
+  },
+  "TOOLS_PICKER": {
+    "BUTTON_LABEL": "Tools: {{count}} on",
+    "BUTTON": "Tools",
+    "LOAD_FAILED": "Tools couldn't be loaded",
+    "RETRY": "Retry",
+    "EMPTY": "No tools are available for this agent.",
+    "TOO_MANY": "At most {{max}} tools can be on in one chat ({{count}} would be). Turn off some of: {{servers}}.",
+    "APPLIES_NEXT": "Changes apply from your next message.",
+    "SAVE_FAILED": "The change wasn't saved.",
+    "GROUP_TEAM_NAMED": "TEAM · {{name}}",
+    "GROUP_TEAM": "Team",
+    "GROUP_PLATFORM": "Platform",
+    "GROUP_TENANT": "Tenant",
+    "GROUP_PERSONAL": "Personal",
+    "SEARCH": "Search tools",
+    "CONFLICT": "Tool settings changed elsewhere. Showing the latest.",
+    "APPLY_AGAIN": "Apply my change again",
+    "NO_MATCH": "No tools match",
+    "CLEAR_SEARCH": "Clear search",
+    "SAVING": "Saving…",
+    "NEEDS_SIGN_IN": "Needs sign-in",
+    "SUSPENDED": "Suspended",
+    "UNAVAILABLE": "Unavailable",
+    "EFFECT": {
+      "READ": "read",
+      "WRITE": "write",
+      "DESTRUCTIVE": "destructive",
+      "EXTERNAL_PUBLISH": "external publish",
+      "COST_INCURRING": "cost incurring",
+      "EXTERNAL_MESSAGE": "external message"
+    }
+  },
+  "CONSENT": {
+    "PROVIDER": "the service",
+    "LABEL": "Sign-in needed",
+    "TITLE": "Connect your {{provider}} account to continue",
+    "ACCESS": "Access asked for: {{scopes}}",
+    "CONNECT": "Connect",
+    "NOT_NOW": "Not now",
+    "PAUSED": "The answer waits until you connect."
+  },
+  "COMPOSER": {
+    "NO_MODEL": "No model is available for this assistant. Ask an admin to allow one."
+  },
+  "DOCK": {
+    "LABEL": "Ask the assistant",
+    "PLACEHOLDER": "Ask the assistant, or # to mention…",
+    "SHORTCUT": "Shortcut {{shortcut}}",
+    "HIDE": "Hide the assistant box",
+    "HIDE_HINT": "Hide this box. Bring it back from your user menu or {{palette}}; {{shortcut}} still opens the assistant.",
+    "CONTEXT_NAMED": "Asking about {{name}}",
+    "CONTEXT_ASSET": "Asking about this asset",
+    "CONTEXT_PIPELINE": "Asking about this pipeline",
+    "CONTEXT_COLLECTION": "Asking about this collection",
+    "CONTEXT_SEARCH": "Asking about the search “{{query}}”",
+    "CONTEXT_REMOVE": "Don't include this page",
+    "START_FAILED": "Couldn't start a conversation. Try again.",
+    "HIDDEN_TITLE": "Assistant box hidden",
+    "HIDDEN_BODY": "Bring it back from your user menu, or press {{palette}} and choose “Show assistant box”. {{shortcut}} still opens the assistant.",
+    "UNDO": "Undo",
+    "SHOW_ACTION": "Show assistant box",
+    "HIDE_ACTION": "Hide assistant box",
+    "TOGGLE_DESC": "The “Ask the assistant” box at the bottom of the page"
+  },
+  "CONFIRM": {
+    "REMEMBER": "Don't ask again in this chat",
+    "DECLINE": "Decline"
+  }
+}

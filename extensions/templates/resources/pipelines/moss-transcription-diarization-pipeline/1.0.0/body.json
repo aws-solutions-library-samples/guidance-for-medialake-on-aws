@@ -1,0 +1,521 @@
+{
+  "description": "MOSS Transcription & Diarization producer. Long-form windowed transcription and diarization with the self-hosted MOSS-Transcribe-Diarize model: plans fixed windows over the ASR derivative, fans them out through transcribe-window-submit, stitches the windows with seam de-duplication and overlap speaker linking, resolves the speakers overlap could not link by voiceprint, then builds durable managed WebVTT captions and a rich JSON transcript, writes the audio.speaker-turns lane and commits the speech.diarization summary.",
+  "nodes": [
+    {
+      "instanceId": "n_connector_ingest_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 128,
+        "y": 256
+      },
+      "configuration": {
+        "asset_types": [
+          "audio",
+          "video"
+        ],
+        "connectors": [],
+        "include_multi_component": true,
+        "asset_sub_types": []
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_resolve_audio",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Source (fidelity first)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 248,
+        "y": 256
+      },
+      "configuration": {
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "purpose": "source/original",
+        "fallbackPurposes": [
+          "master/preservation",
+          "master/mezzanine",
+          "stem/audio",
+          "proxy/editing",
+          "proxy/viewing"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_audio_normalize",
+      "nodeType": "audio-normalize",
+      "alias": "audio_normalize",
+      "label": "Speech Analysis Audio (reuse or produce)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 368,
+        "y": 256
+      },
+      "configuration": {
+        "asset_id": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "emit_asr_derivative": true,
+        "sample_rate": 48000,
+        "channels": 2,
+        "source_uri": "{{nodes.resolve_audio.output.uri}}",
+        "emit_analysis_master": false,
+        "reuse_existing_asr": true,
+        "source_representation_id": "{{nodes.resolve_audio.output.representation_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_asr",
+      "nodeType": "representation-register",
+      "alias": "register_asr",
+      "label": "Register Speech Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "position": {
+        "x": 668,
+        "y": 416
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "outputPurposes": [
+          "analysis/speech"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.audio_normalize.output.asr_derivative.technical}}",
+        "outputComponents": "{{nodes.audio_normalize.output.asr_derivative.components}}",
+        "outputSizeBytes": "{{nodes.audio_normalize.output.asr_derivative.technical.size_bytes}}",
+        "outputRepresentationId": "{{nodes.audio_normalize.output.asr_derivative.representation_id}}",
+        "derivedFromRepresentationId": "{{nodes.resolve_audio.output.representation_id}}",
+        "derivedFromRepresentationVersionId": "{{nodes.resolve_audio.output.version_id}}"
+      }
+    },
+    {
+      "instanceId": "n_plan_windows",
+      "nodeType": "plan-time-windows",
+      "alias": "plan_windows",
+      "label": "Plan Transcribe Windows",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 668,
+        "y": 128
+      },
+      "configuration": {
+        "mode": "fixed",
+        "windowSeconds": "${window_seconds}",
+        "overlapSeconds": "${overlap_seconds}",
+        "durationSeconds": "{{nodes.audio_normalize.output.asr_derivative.technical.duration_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_transcribe_windows",
+      "nodeType": "transcribe-window-submit",
+      "alias": "transcribe_window_submit",
+      "label": "Submit Window Transcription",
+      "category": "content_analysis",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1108,
+        "y": 128
+      },
+      "configuration": {
+        "model": "internal/moss-transcribe-diarize-0-9b",
+        "audioS3Uri": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+        "language": "${language}",
+        "translate": false,
+        "mergeGapSeconds": 0,
+        "minWindowSeconds": 0,
+        "padSeconds": 0,
+        "maxContentSeconds": 5600,
+        "modelMaxInputSeconds": 5600,
+        "timeout_seconds": 10800,
+        "transientRetries": 1
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_map_windows",
+      "nodeType": "map-items",
+      "alias": "map_windows",
+      "label": "Map Transcribe Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 888,
+        "y": 128
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "items",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 1,
+        "max_iterations": 200,
+        "processor": {
+          "node_instance_id": "n_transcribe_windows"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "initial_jitter_ms": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_stitch",
+      "nodeType": "stitch-diarized-windows",
+      "alias": "stitch",
+      "label": "Stitch Diarized Windows",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1328,
+        "y": 128
+      },
+      "configuration": {
+        "overlapSeconds": "${overlap_seconds}",
+        "minLinkSeconds": 3,
+        "minLinkFraction": 0.5,
+        "voiceprintSegmentsPerSpeaker": 5,
+        "voiceprintMinSegmentSeconds": 1.5,
+        "failOnIncompleteWindow": false,
+        "languageFallback": "${language}",
+        "representationId": "{{nodes.register_asr.output.representation_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_link",
+      "nodeType": "link-speakers-by-voiceprint",
+      "alias": "link",
+      "label": "Link Speakers By Voiceprint",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2048,
+        "y": 128
+      },
+      "configuration": {
+        "transcriptRef": "{{nodes.stitch.output.transcript_uri}}",
+        "similarityThreshold": 0.6,
+        "audioDurationSeconds": "{{nodes.stitch.output.audio_duration_sec}}",
+        "utterancesRef": "{{nodes.stitch.output.voiceprint_utterances}}",
+        "audioUri": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+        "minEmbeddingSeconds": 0.75,
+        "maxWaitSeconds": 240,
+        "pollIntervalSeconds": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_build_output",
+      "nodeType": "build-diarization-output",
+      "alias": "build_output",
+      "label": "Build Transcription & Diarization Outputs",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2288,
+        "y": 128
+      },
+      "configuration": {
+        "durationSeconds": "{{nodes.stitch.output.audio_duration_sec}}",
+        "sentencesRef": "{{nodes.link.output.sentences}}",
+        "includeWords": false,
+        "language": "{{nodes.stitch.output.language}}",
+        "modelVariant": "moss-transcribe-diarize-0-9b",
+        "snapToSpeechRegions": false,
+        "splitAtSpeechGaps": false,
+        "fillShortUnlabelled": false,
+        "speakerTurnMergeGapSeconds": 1.0,
+        "emitVtt": true,
+        "emitSpeakerSidecar": false,
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "publishManagedOutputs": true,
+        "sourceRepresentationId": "{{nodes.resolve_audio.output.representation_id}}",
+        "speechRepresentationId": "{{nodes.register_asr.output.representation_id}}",
+        "allowEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_speaker_turns",
+      "nodeType": "update-asset-metadata",
+      "alias": "speaker_turns",
+      "label": "Speaker Turns Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "position": {
+        "x": 2588,
+        "y": 128
+      },
+      "configuration": {
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.speaker-turns",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "skipIfEmpty": true
+      }
+    },
+    {
+      "instanceId": "n_register_caption",
+      "nodeType": "representation-register",
+      "alias": "register_caption",
+      "label": "Register WebVTT Captions",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "position": {
+        "x": 2588,
+        "y": 8
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "outputPurposes": [
+          "text/caption"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.build_output.output.caption.technical}}",
+        "outputComponents": "{{nodes.build_output.output.caption.components}}",
+        "outputSizeBytes": "{{nodes.build_output.output.caption.size_bytes}}",
+        "outputRepresentationId": "{{nodes.build_output.output.caption.representation_id}}",
+        "derivedFromRepresentationId": "{{nodes.register_asr.output.representation_id}}",
+        "derivedFromRepresentationVersionId": "{{nodes.register_asr.output.version_id}}",
+        "requirePendingTagClear": true,
+        "embedStandard": "transcription",
+        "embeddedMetadata": "{{nodes.build_output.output.caption.embedded_metadata}}"
+      }
+    },
+    {
+      "instanceId": "n_register_transcript",
+      "nodeType": "representation-register",
+      "alias": "register_transcript",
+      "label": "Register Rich JSON Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "position": {
+        "x": 2588,
+        "y": 248
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "outputPurposes": [
+          "text/transcript"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.build_output.output.transcript.technical}}",
+        "outputComponents": "{{nodes.build_output.output.transcript.components}}",
+        "outputSizeBytes": "{{nodes.build_output.output.transcript.size_bytes}}",
+        "outputRepresentationId": "{{nodes.build_output.output.transcript.representation_id}}",
+        "derivedFromRepresentationId": "{{nodes.register_asr.output.representation_id}}",
+        "derivedFromRepresentationVersionId": "{{nodes.register_asr.output.version_id}}",
+        "requirePendingTagClear": true,
+        "embedStandard": "transcription",
+        "embeddedMetadata": "{{nodes.build_output.output.transcript.embedded_metadata}}"
+      }
+    },
+    {
+      "instanceId": "n_diarization_meta",
+      "nodeType": "update-asset-metadata",
+      "alias": "diarization_meta",
+      "label": "speech.diarization (durable output fan-in)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2828,
+        "y": 128
+      },
+      "configuration": {
+        "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
+        "grain": "asset",
+        "namespace": "speech.diarization",
+        "commit": true,
+        "fail_on_invalid": false,
+        "metadata": {
+          "status": "completed",
+          "language": "{{nodes.build_output.output.language}}",
+          "speaker_count": "{{nodes.build_output.output.num_global_speakers}}",
+          "sentence_count": "{{nodes.build_output.output.num_sentences}}",
+          "caption_representation_id": "{{nodes.register_caption.output.representation_id}}",
+          "caption_representation_version": "{{nodes.register_caption.output.version_id}}",
+          "transcript_representation_id": "{{nodes.register_transcript.output.representation_id}}",
+          "transcript_representation_version": "{{nodes.register_transcript.output.version_id}}",
+          "speaker_turns_version": "{{nodes.speaker_turns.output.segments_written.version}}"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_resolve_audio",
+      "source": "n_connector_ingest_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_audio",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_audio_audio_normalize",
+      "source": "n_resolve_audio",
+      "sourceHandle": "presigned",
+      "target": "n_audio_normalize",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_norm_register_asr",
+      "source": "n_audio_normalize",
+      "sourceHandle": "normalized",
+      "target": "n_register_asr",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_map",
+      "source": "n_plan_windows",
+      "sourceHandle": "items",
+      "target": "n_map_windows",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_map_stitch",
+      "source": "n_map_windows",
+      "sourceHandle": "output",
+      "target": "n_stitch",
+      "targetHandle": "map_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_stitch_link",
+      "source": "n_stitch",
+      "sourceHandle": "transcript",
+      "target": "n_link",
+      "targetHandle": "transcript",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_link_build_output",
+      "source": "n_link",
+      "sourceHandle": "transcript",
+      "target": "n_build_output",
+      "targetHandle": "labels",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_build_output_speaker_turns",
+      "source": "n_build_output",
+      "sourceHandle": "output",
+      "target": "n_speaker_turns",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_build_output_register_caption",
+      "source": "n_build_output",
+      "sourceHandle": "output",
+      "target": "n_register_caption",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_build_output_register_transcript",
+      "source": "n_build_output",
+      "sourceHandle": "output",
+      "target": "n_register_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_speaker_turns_diarization_meta",
+      "source": "n_speaker_turns",
+      "sourceHandle": "metadata_updated",
+      "target": "n_diarization_meta",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_register_caption_diarization_meta",
+      "source": "n_register_caption",
+      "sourceHandle": "representation",
+      "target": "n_diarization_meta",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_register_transcript_diarization_meta",
+      "source": "n_register_transcript",
+      "sourceHandle": "representation",
+      "target": "n_diarization_meta",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_register_asr_plan_windows",
+      "source": "n_register_asr",
+      "target": "n_plan_windows",
+      "sourceHandle": "representation",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 10800,
+    "maxConcurrentExecutions": 20
+  },
+  "variables": {}
+}

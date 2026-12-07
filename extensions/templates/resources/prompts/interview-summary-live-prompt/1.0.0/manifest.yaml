@@ -1,0 +1,37 @@
+# Standalone resource: Interview Summary (Live) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The description of one finished live interview (user, option 2). The
+# partition prompt's description is its boundary_reason, a short clause written to keep
+# the partition answer small, so a live interview's page said only a few words.
+# summarize-live-interview calls this prompt once per interview, when the interview
+# becomes final, with that interview's transcript (ad breaks cut out) and what the
+# partition found: the interview's description and one sentence per named participant.
+#
+# 1.0.1 turns prompt caching off (every segment cacheable: false); the text is 1.0.0's.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: interview-summary-live-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name`. `DELETE /prompts/{id}` archives WITHOUT freeing the name, so it is
+  # single-use per tenant.
+  name: Interview Summary (Live)
+  kind: prompt
+  description: >-
+    Writes the description of one finished live interview from its transcript: two to
+    four substantive sentences for the interview's page and one sentence per named
+    participant for the person's page.
+  category: interview-extraction
+  tags: [interview, prompt, summary, description, transcript, participants, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/interview-summary-live-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

@@ -1,0 +1,40 @@
+# Template package: Live Source Essentials (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# What makes a live source's assets usable, with no analysis. Its pipeline is an ordinary
+# pipeline started by an assets-service event every connector's live source produces
+# (MediaWindowReady); the package names no connector, store or integration, so one install
+# serves every live-source connector the tenant has.
+#
+#   live-source-poster-pipeline       the first window placed on an asset becomes its poster
+#                                     (and the source asset's newest one).
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: live-source-essentials
+  name: Live Source Essentials
+  description: >-
+    Gives a live source and every asset derived from it a poster, taken from the first
+    window placed on each.
+  category: live
+  tags: [live, live-source, poster, thumbnail, derived-asset, essentials, event-driven]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/live-source-essentials/1.0.0
+  availability:
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # No resource declares an integration binding: the staging node reads through the
+    # owning connector's read route with the platform's own identity.
+    activation: none
+  resources:
+    - logical_id: pipeline.poster
+      kind: pipeline
+      resource_ref: live-source-poster-pipeline
+      version_range: ^1.0.0
+  node_requirements: []

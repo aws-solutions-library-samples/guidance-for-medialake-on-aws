@@ -1,0 +1,126 @@
+{
+  "node_id": "pipeline-event-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Pipeline Event Trigger",
+  "description": "Triggers the pipeline when another pipeline starts, completes, or fails execution.",
+  "icon": "git-branch",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Event",
+        "description": "Emitted when the source pipeline's execution event fires. Carries the run's subject asset(s) (assetId, subjects) in the trigger-output/2 envelope.",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset — the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order — one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'service-event' (the asset event that completed the join)."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The event that completed the join, as '<source>/<detail-type>'."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Always empty: a domain event carries no trigger-form values."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_pipeline_id",
+      "type": "select",
+      "label": "Source Pipeline",
+      "description": "The Media Lake pipeline to monitor for execution events. Choose it by name; the pipeline id is what is stored.",
+      "required": true,
+      "face": true,
+      "options_source": "api:/pipelines?fields=pipeline_id,name"
+    },
+    {
+      "name": "event_type",
+      "type": "select",
+      "label": "Event Type",
+      "description": "The pipeline execution event to listen for.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "ExecutionStarted",
+          "label": "Execution Started"
+        },
+        {
+          "value": "ExecutionCompleted",
+          "label": "Execution Completed"
+        },
+        {
+          "value": "ExecutionFailed",
+          "label": "Execution Failed"
+        }
+      ]
+    },
+    {
+      "name": "include_output",
+      "type": "boolean",
+      "label": "Include Output",
+      "description": "Include the source pipeline's output data in the trigger payload",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "pipeline",
+    "event",
+    "cross-pipeline"
+  ]
+}

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Asks the Entity Service who each face cluster is. Match exclusions
+  (keep-distinct decisions) are only added or lifted by reviewers and administrators; this node
+  reads them and never writes them.

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Reads a transcript from a speech-to-text job that has ALREADY finished, and
+  emits it as node outputs — the full text, OpenTimelineIO-timed cues ready for a timeline
+  write, and an asset-whole summary…

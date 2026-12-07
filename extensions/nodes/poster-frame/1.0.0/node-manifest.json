@@ -1,0 +1,225 @@
+{
+  "node_id": "poster-frame",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Poster Frame",
+  "description": "Takes one frame from a video with ffmpeg and makes it an asset's poster (still/thumbnail), once per asset by default, under a stable representation id that new frames supersede.",
+  "icon": "image",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "memory_mb": 3008,
+    "ephemeral_mb": 4096,
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "layers": [
+    "ffmpeg-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source",
+        "description": "Usually the node that staged the video (stage-media-range's staged range). The video itself is named by sourceUri, or is the run's subject when sourceUri is empty.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "poster",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Poster",
+        "description": "What the run did: the asset, registered or skipped (and why), the poster it registered, and the second asset's result when alsoAssetId is set.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the poster is for (assetId, or the run's subject)."
+          },
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "registered, or skipped (see reason).",
+            "example": "registered"
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why the run skipped: present (the asset already has a poster) or no_video (the source has no picture). null when registered.",
+            "example": "present"
+          },
+          {
+            "path": "poster",
+            "type": "object",
+            "description": "The poster registered on the asset; null when the run skipped."
+          },
+          {
+            "path": "poster.uri",
+            "type": "string",
+            "description": "s3:// URI of the JPEG in the managed Derived bucket. Content-addressed: a new frame is a new key.",
+            "example": "s3://derived/tenant/t/assets/a/representations/rep-poster-0123456789abcdef0123/sha256-0123456789abcdef/poster.jpg"
+          },
+          {
+            "path": "poster.width",
+            "type": "number",
+            "description": "Frame width in pixels."
+          },
+          {
+            "path": "poster.height",
+            "type": "number",
+            "description": "Frame height in pixels."
+          },
+          {
+            "path": "poster.sha256",
+            "type": "string",
+            "description": "SHA-256 of the JPEG bytes (hex): the content hash the catalog compares on re-registration."
+          },
+          {
+            "path": "poster.representation_id",
+            "type": "string",
+            "description": "The asset's poster representation: the same id on every run for one asset.",
+            "example": "rep-poster-0123456789abcdef0123"
+          },
+          {
+            "path": "poster.offset_seconds",
+            "type": "number",
+            "description": "Where the frame was taken, in seconds into the video: offsetSeconds clamped into the clip, the clip's end when the last frame was used, or 0 for the first frame."
+          },
+          {
+            "path": "poster.version",
+            "type": "number",
+            "description": "Always null since the object-version model (1.0.2): representation versions are opaque ids. Use poster.version_id."
+          },
+          {
+            "path": "poster.version_id",
+            "type": "string",
+            "description": "1.0.2: the representation's version id after the write."
+          },
+          {
+            "path": "poster.registration",
+            "type": "string",
+            "description": "What the catalog did: created, reaffirmed (the same bytes again) or superseded (a new frame, a new version).",
+            "example": "created"
+          },
+          {
+            "path": "also",
+            "type": "object",
+            "description": "The second asset's result when alsoAssetId named one; null otherwise."
+          },
+          {
+            "path": "also.asset_id",
+            "type": "string",
+            "description": "The second asset (alsoAssetId)."
+          },
+          {
+            "path": "also.outcome",
+            "type": "string",
+            "description": "registered, or skipped (see also.reason).",
+            "example": "registered"
+          },
+          {
+            "path": "also.reason",
+            "type": "string",
+            "description": "Why it was skipped: unchanged (assetId received no new frame in this run) or present (another producer's poster is on it). null when registered.",
+            "example": "unchanged"
+          },
+          {
+            "path": "also.representation_id",
+            "type": "string",
+            "description": "Its poster representation; null when skipped."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source Video URI",
+      "description": "s3:// URI of the video to take the frame from, normally a reference to the node that staged it. Leave empty to use the run's subject (its viewing proxy, else its original). A reference that resolves to nothing (an upstream that staged no video) skips the run with reason no_video.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.video.uri}}",
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset that gets the poster. Leave empty for the run's subject asset, or the upstream output's asset_id when the run has none.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "offsetSeconds",
+      "type": "number",
+      "label": "Offset (seconds)",
+      "description": "Where in the video to take the frame. Clamped into the clip: past the end the last frame that decodes is used, and failing that the first.",
+      "default": 2,
+      "placeholder": "2",
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "onlyIfAbsent",
+      "type": "boolean",
+      "label": "Only If Absent",
+      "description": "Skip when the asset already has a poster (still/thumbnail), so a pipeline that runs once per window registers once per asset. Off, every run refreshes this node's own poster as a new version. A poster another producer registered is never duplicated either way.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "alsoAssetId",
+      "type": "text",
+      "label": "Also Give To",
+      "description": "A second asset that receives the same frame whenever assetId received a new one in this run, even if it already has a poster from this node (e.g. a live source asset, so its poster follows its newest derived asset). Ignored when empty, unresolved or equal to assetId.",
+      "default": "",
+      "placeholder": "{{nodes.stage.output.source_asset_id}}",
+      "face": false
+    },
+    {
+      "name": "jpegQuality",
+      "type": "number",
+      "label": "JPEG Quality",
+      "description": "ffmpeg mjpeg quality, 2 (best) to 31 (worst). Defaults to 3, as Extract Frames does.",
+      "default": 3,
+      "placeholder": "3",
+      "integer": true,
+      "min": 2.0,
+      "max": 31.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "poster",
+    "thumbnail",
+    "frame",
+    "ffmpeg",
+    "video",
+    "representation"
+  ]
+}

@@ -1,0 +1,118 @@
+[project]
+name = "media-lake-layers"
+version = "1.0.0"
+description = "Meta package for the Media Lake Lambda layers workspace (dev/test aggregator, never deployed)"
+requires-python = ">=3.13"
+
+# The packaged code layers, installed editable into the dev venv so one
+# environment can import and test every layer. Deps-only members (domain-*,
+# authorizer-deps) are unpackaged: they only contribute pinned third-party
+# deps to uv.lock and are built per-layer by CodeBuild
+# (uv export --frozen --no-editable --no-dev --package <name>).
+dependencies = [
+    "shared-utilities",
+    "media-processing",
+    "data-access",
+    "opensearch-client",
+    "opensearch-provisioner-layer",
+    "neptune-client",
+]
+
+# PEP 735 dependency groups. `uv sync` and `uv export` include the `dev`
+# group by default, so `uv export -o pylock.toml && uv pip sync pylock.toml`
+# yields a venv that can run pytest/ruff/mypy across the workspace.
+[dependency-groups]
+dev = [
+    # Tooling
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.24.0",
+    "hypothesis>=6.100.0",
+    "ruff>=0.8.0",
+    "mypy>=1.5.0",
+    # Test-support union of the member layers' dev extras
+    "moto[dynamodb,s3,secretsmanager,ssm,iam,sts]>=5.0.0",
+    "aws-lambda-powertools>=3.0.0",
+    "pydantic>=2.0.0",
+    "boto3>=1.44.0",
+    "boto3-stubs[dynamodb,s3,secretsmanager,ssm]>=1.34.0",
+    "respx>=0.22.0",
+]
+
+[tool.uv.workspace]
+members = [
+    "shared-utilities",
+    "media-processing",
+    "data-access",
+    "authorizer-deps",
+    # Node-attachable layers (PersonaIdentity) — deps-only, declarable from
+    # a node manifest's `layers` field. Must stay in sync with
+    # LambdaLayers.NODE_ATTACHABLE_LAYERS.
+    "imaging-python",
+    "ffmpeg-python",
+    # Deps-only layer for the runtime-model control plane (PyYAML + jsonschema for
+    # the driver registry), attached to modelctl-api and deploy_model.
+    "models-runtime",
+    "opensearch-client",
+    "opensearch-provisioner",
+    "neptune-client",
+    "domain-assets",
+    "domain-nodes",
+    "domain-indexes",
+    "domain-audit",
+    "domain-pipelines",
+    "domain-permissions",
+    "domain-teams",
+    "domain-users",
+    "domain-tenants",
+    "domain-config",
+    "domain-integrations",
+    "domain-connectors",
+    "domain-me",
+    "domain-notifications",
+    "domain-agents",
+    "domain-entities",
+    "domain-prompts",
+    "domain-templates",
+    "domain-schema",
+    "domain-media",
+    "domain-search",
+    "domain-dashboard",
+    "domain-reviews",
+    "domain-collections",
+    # Underscore matches backend/src/platform_ops — see that layer's pyproject for
+    # why a hyphen would silently build an empty layer.
+    "domain-platform_ops",
+    "domain-webhooks",
+]
+
+# Sources are only needed for packages this project depends on. Workspace
+# membership above is what makes `uv export --package domain-*` work for the
+# deps-only layers; they don't need source entries.
+[tool.uv.sources]
+shared-utilities = { workspace = true }
+media-processing = { workspace = true }
+data-access = { workspace = true }
+opensearch-client = { workspace = true }
+opensearch-provisioner-layer = { workspace = true }
+neptune-client = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# The meta package ships a single marker module. Explicit file selection is
+# required because the project name (media_lake_layers) has no matching
+# top-level directory for hatchling's heuristics.
+[tool.hatch.build.targets.wheel]
+packages = ["src/media_lake_layers"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "pyproject.toml", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "shared-utilities/tests", "media-processing/tests", "data-access/tests", "opensearch-client/tests", "neptune-client/tests"]
+python_files = ["test_*.py"]
+# importlib mode lets multiple members ship a `tests` package without
+# module-path collisions when the whole workspace is run from the root.
+addopts = "-v --tb=short --import-mode=importlib"

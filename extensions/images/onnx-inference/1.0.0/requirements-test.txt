@@ -1,0 +1,19 @@
+# Test dependencies for the onnx-inference handler. Development-only — the deployed
+# image installs its runtime deps from onnx-runtime-base's requirements.txt.
+#
+# numpy and Pillow are pinned to the SAME versions the base image installs. The
+# preprocessing tests assert arithmetic (resampled pixel values, normalized tensor
+# means), so testing against a different numpy or a different Pillow would be testing a
+# different computation than the one that ships.
+#
+# onnxruntime is deliberately ABSENT: nothing here loads a session. The handler keeps the
+# ONNX call at a thin edge for exactly that reason, and the acceptance comparison
+# against committed reference vectors is what covers the real inference.
+pytest>=8.0
+numpy==2.2.6
+Pillow==13.0.0
+# `medialake_node_core.__init__` imports botocore transitively (s3_helpers), so importing
+# the calibration constants needs it even though nothing here calls AWS. Present in the
+# Lambda base image at runtime; declared here so the tests can import the same module the
+# container does rather than a copy of its constants.
+boto3>=1.34

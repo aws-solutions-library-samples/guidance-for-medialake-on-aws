@@ -1,0 +1,104 @@
+{
+  "namespace": "editorial.interviews.lowerthirds",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Interview (Lower thirds)",
+  "description": "Interviews written by the lower-thirds method (native diarization, Claude over the transcript, on-screen name cards) — a producer lane with exactly the fields and vocabularies of editorial.interviews, so its versions can be compared with another producer’s and the chosen one published to editorial.interviews.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-be2e0988-192b-48dd-9554-b3d90526d220",
+      "name": "headline"
+    },
+    {
+      "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary"
+    },
+    {
+      "fieldId": "fld-2e1ea812-7aa6-4bf5-be38-8c79481b5297",
+      "name": "interviewer"
+    },
+    {
+      "fieldId": "fld-33619851-ad56-4bca-b676-3ab32ccfc94c",
+      "name": "interviewees"
+    },
+    {
+      "fieldId": "fld-be61671f-4b97-4953-8ef8-fb5f1ee19c87",
+      "name": "intervieweeTitles"
+    },
+    {
+      "fieldId": "fld-4a74cdb1-0ada-4bd7-9ba6-322bc0c6ca44",
+      "name": "interviewFormat",
+      "tightenings": {
+        "enum": [
+          "studio",
+          "remote",
+          "live_location",
+          "phone",
+          "panel",
+          "press_conference"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
+      "name": "sentiment",
+      "tightenings": {
+        "enum": [
+          "positive",
+          "neutral",
+          "negative",
+          "mixed"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-6b987a22-f3f0-4a97-81ae-63284dfdddd1",
+      "name": "topicCategory",
+      "tightenings": {
+        "enum": [
+          "politics",
+          "economy_business_finance",
+          "conflict_war_peace",
+          "crime_law_justice",
+          "disaster_accident",
+          "environment_climate",
+          "health",
+          "science_technology",
+          "society",
+          "labour",
+          "sport",
+          "arts_culture_entertainment",
+          "other"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-56a63974-ca5e-415d-a499-e925b9768264",
+      "name": "keywords"
+    },
+    {
+      "fieldId": "fld-64cb9561-688a-4249-b14e-bce66be89eee",
+      "name": "locationsReportedFrom"
+    },
+    {
+      "fieldId": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
+      "name": "keyQuote"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

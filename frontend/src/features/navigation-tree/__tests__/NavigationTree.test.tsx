@@ -1,0 +1,201 @@
+/**
+ * NavigationTree integration — rendering, lazy expansion, and refusal.
+ *
+ * Complements the policy tests: those prove the rules, these prove the wiring —
+ * that expanding an unloaded branch actually fetches, that a page boundary shows
+ * a "show more" affordance rather than silently truncating, and that the row's
+ * controls come from React Aria while the tree owns navigation.
+ *
+ * Arborist measures its own viewport, so the tree is given an explicit height;
+ * without one nothing virtualizes into view under jsdom.
+ */
+
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const apiMock = vi.hoisted(() => ({ get: vi.fn() }));
+
+vi.mock('@/shared/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/shared/api')>();
+  return { ...actual, api: { ...actual.api, get: apiMock.get } };
+});
+
+// The dialogs are exercised by their own tests; keep this focused on the tree.
+vi.mock('@/features/collections/components', () => ({
+  CollectionFormDialog: () => null,
+  DeleteCollectionDialog: () => null,
+}));
+
+vi.mock('../tree-commands', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../tree-commands')>();
+  return {
+    ...actual,
+    useTreeCommands: () => ({
+      canDrop: () => false, // refusal is asserted below
+      executeMove: vi.fn(),
+      rename: vi.fn(),
+      createChild: vi.fn(),
+      removeNode: vi.fn(),
+    }),
+  };
+});
+
+import { NavigationTree } from '../NavigationTree';
+import { useTreeStore } from '../tree-store';
+
+const collection = (id: string, over: Record<string, unknown> = {}) => ({
+  collectionId: id,
+  name: id,
+  assetCount: 0,
+  subCollectionCount: 0,
+  isShared: false,
+  isFavorite: false,
+  permissions: { canEdit: true, canDelete: true, canShare: true },
+  ...over,
+});
+
+beforeEach(() => {
+  useTreeStore.getState().reset();
+  apiMock.get.mockReset();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('NavigationTree', () => {
+  it('loads and renders the root level', async () => {
+    apiMock.get.mockResolvedValue({
+      data: { items: [collection('Alpha'), collection('Beta')], nextCursor: null },
+    });
+
+    render(<NavigationTree height={400} />);
+
+    expect(await screen.findByTestId('navigation-tree')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(2));
+    // rootOnly is what keeps this from fetching the whole hierarchy.
+    expect(String(apiMock.get.mock.calls[0][0])).toContain('rootOnly=true');
+  });
+
+  it('shows an empty state rather than an endless spinner when there is nothing', async () => {
+    apiMock.get.mockResolvedValue({ data: { items: [], nextCursor: null } });
+    render(<NavigationTree height={400} />);
+    expect(await screen.findByTestId('tree-empty')).toBeInTheDocument();
+  });
+
+  it('fetches children only when a branch is expanded', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url.includes('rootOnly')) {
+        return Promise.resolve({
+          data: { items: [collection('Parent', { subCollectionCount: 2 })], nextCursor: null },
+        });
+      }
+      return Promise.resolve({
+        data: { items: [collection('Child')], nextCursor: null },
+      });
+    });
+
+    const user = userEvent.setup();
+    render(<NavigationTree height={400} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
+
+    // Nothing beyond the root request until the user asks for it.
+    expect(apiMock.get.mock.calls.filter((c) => String(c[0]).includes('children')).length).toBe(0);
+
+    await user.click(screen.getByTestId('tree-expander'));
+
+    await waitFor(() =>
+      expect(apiMock.get.mock.calls.filter((c) => String(c[0]).includes('/children')).length).toBe(
+        1
+      )
+    );
+    expect(await screen.findByText('Child')).toBeInTheDocument();
+  });
+
+  it('offers a show-more row when a branch has further pages', async () => {
+    apiMock.get.mockImplementation((url: string) =>
+      url.includes('rootOnly')
+        ? Promise.resolve({
+            data: { items: [collection('Parent', { subCollectionCount: 5 })], nextCursor: null },
+          })
+        : Promise.resolve({ data: { items: [collection('Child')], nextCursor: 'next-page' } })
+    );
+
+    const user = userEvent.setup();
+    render(<NavigationTree height={400} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
+    await user.click(screen.getByTestId('tree-expander'));
+
+    // Paging is visible in the tree instead of hidden behind a scroll heuristic.
+    expect(await screen.findByTestId('tree-load-more')).toBeInTheDocument();
+  });
+
+  it('exposes per-row actions with an accessible name', async () => {
+    apiMock.get.mockResolvedValue({ data: { items: [collection('Alpha')], nextCursor: null } });
+    render(<NavigationTree height={400} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
+    expect(screen.getByRole('button', { name: /Actions for Alpha/i })).toBeInTheDocument();
+  });
+
+  it('selects a row through the callback rather than navigating itself', async () => {
+    apiMock.get.mockResolvedValue({ data: { items: [collection('Alpha')], nextCursor: null } });
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<NavigationTree height={400} onSelect={onSelect} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
+
+    await user.click(screen.getByTestId('tree-row-label'));
+    expect(onSelect).toHaveBeenCalledWith('Alpha');
+  });
+});
+
+describe('fillHeight measurement', () => {
+  /**
+   * The tree renders nothing at height 0, so whether the measurement ATTACHES is the
+   * difference between a working sidebar and an empty panel with a header — no error, no
+   * spinner, no rows. It shipped that way through a full round of layout verification
+   * because the checks waited for the panel and the panel was there.
+   *
+   * The cause: the component early-returns a spinner while the hierarchy loads, so the
+   * element to measure does not exist on the first render. A `useRef` read inside a layout
+   * effect keyed only on `[fillHeight]` is null at that moment and never retried. The fix
+   * is a callback ref held in state, which re-runs the effect when the node arrives.
+   *
+   * jsdom reports every `clientHeight` as 0, so a real height has to be faked or this
+   * cannot be observed at all.
+   */
+  let restore: (() => void) | null = null;
+
+  beforeEach(() => {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 600,
+    });
+    restore = () => {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'clientHeight', original);
+    };
+  });
+
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  it('measures after the loading state resolves, not only on first render', async () => {
+    // Resolve on a later tick so the FIRST render is the spinner — the state in which the
+    // element being measured does not exist yet.
+    apiMock.get.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ data: { items: [collection('Alpha')], nextCursor: null } }), 0)
+        )
+    );
+
+    render(<NavigationTree fillHeight />);
+
+    // Rows appear only if the measured height became non-zero after the wrapper mounted.
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+  });
+});

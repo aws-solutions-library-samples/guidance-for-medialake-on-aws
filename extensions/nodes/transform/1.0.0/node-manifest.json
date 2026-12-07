@@ -1,0 +1,86 @@
+{
+  "node_id": "transform",
+  "version": "1.0.0",
+  "title": "Transform",
+  "description": "Builds a new payload from upstream outputs with one JSONata expression: rename, reshape, default, format, calculate, filter and map.",
+  "category": "data_transformation",
+  "icon": "code",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 0,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 30
+  },
+  "tags": [
+    "jsonata",
+    "transform",
+    "mapping",
+    "data",
+    "utility"
+  ],
+  "parameters": [
+    {
+      "name": "expression",
+      "type": "textarea",
+      "label": "Expression",
+      "description": "A JSONata expression. Its root is the primary input; $inputs holds every connected step's output by alias ($inputs.tmdb.title). $now, $millis, $random and $eval are refused.",
+      "required": true,
+      "placeholder": "{\"title\": name, \"year\": $number(release_year)}",
+      "face": true
+    },
+    {
+      "name": "allowEmpty",
+      "type": "boolean",
+      "label": "Allow empty result",
+      "description": "Pass an empty result (null) downstream instead of failing the step. Off by default, so a misspelled field name fails here rather than further on.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The expression's root. Connect more steps to read them as $inputs.<alias>."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Result",
+        "description": "result: the value the expression returned. Reference it as {{nodes.<alias>.output.result}}.",
+        "output_schema": [
+          {
+            "path": "result",
+            "type": "any",
+            "description": "The value the expression returned: an object, list, string, number or boolean."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Where the run goes when the expression fails at run time (a $error() call, a type error, or an empty result without Allow empty result). Wire it to handle the failure; with the step's If this step fails set to Continue, the run then goes on.",
+        "required": false
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

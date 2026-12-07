@@ -1,0 +1,148 @@
+version: 0.2
+
+# CodeBuild buildspec: Pipeline Trigger Lambda Build
+#
+# Builds the shared pipeline trigger Lambda handler into a content-addressed
+# ZIP, uploads to S3, and writes SSM parameters:
+#
+#   /{SSM_PREFIX}/pipeline-trigger/v1.0.0/artifact-s3-key
+#   /{SSM_PREFIX}/pipeline-trigger/v1.0.0/artifact-hash
+#   /{SSM_PREFIX}/pipeline-trigger/v1.0.0/built-at
+#   /{SSM_PREFIX}/pipeline-trigger/v1.0.0/source-hash
+#
+# This artifact is deployed per-pipeline at pipeline creation time by the
+# Deploy Worker Lambda (not by CDK). Every pipeline's trigger Lambda uses
+# the same code but different environment variables.
+#
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - echo "=== Pipeline Trigger Lambda Build ==="
+      - python --version
+      - pip install --upgrade pip
+
+  pre_build:
+    commands:
+      - echo "Artifact bucket $ARTIFACT_BUCKET"
+      - echo "SSM prefix $SSM_PREFIX"
+      - echo "Region $AWS_REGION"
+      - BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+      - echo "Build date $BUILD_DATE"
+      - SOURCE_PATH="backend/src/pipelines/workers/trigger"
+      - VERSION="v1.0.0"
+      - |
+        if [ ! -d "$SOURCE_PATH" ]; then
+          echo "ERROR: source directory not found: $SOURCE_PATH"
+          exit 1
+        fi
+
+  build:
+    commands:
+      - |
+        set -e
+        SOURCE_PATH="backend/src/pipelines/workers/trigger"
+        # The compound trigger (asset-conditions-trigger) imports two pipelines-domain
+        # modules that the shared_utilities layer does not carry. Both are
+        # self-contained (stdlib + boto3), so they ride in the zip under the same
+        # package paths the handler imports — and in the change hash, so an edit to
+        # either rebuilds the artifact.
+        TRIGGER_DOMAIN_FILES="backend/src/pipelines/domain/trigger_conditions.py backend/src/pipelines/domain/event_params.py backend/src/pipelines/domain/state_keys.py backend/src/pipelines/domain/state_group.py backend/src/pipelines/domain/single_flight.py backend/src/pipelines/infra/trigger_state_repository.py"
+        VERSION="v1.0.0"
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+        echo "============================================"
+        echo "Building pipeline-trigger @ $VERSION"
+        echo "Source path: $SOURCE_PATH"
+        echo "============================================"
+
+        # --- Change detection via SSM-stored source hash ------------------
+        SOURCE_HASH=$(python "$CODEBUILD_SRC_DIR/layers/build_config/detect_pipeline_node_change.py" \
+          --source-path "$SOURCE_PATH" \
+          --extra-path backend/src/pipelines/domain/trigger_conditions.py \
+          --extra-path backend/src/pipelines/domain/event_params.py \
+          --extra-path backend/src/pipelines/domain/state_keys.py \
+          --extra-path backend/src/pipelines/domain/state_group.py \
+          --extra-path backend/src/pipelines/domain/single_flight.py \
+          --extra-path backend/src/pipelines/infra/trigger_state_repository.py)
+        STORED_SOURCE_HASH_PARAM="$SSM_PREFIX/pipeline-trigger/$VERSION/source-hash"
+        STORED_SOURCE_HASH=$(aws ssm get-parameter --name "$STORED_SOURCE_HASH_PARAM" \
+          --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+
+        # Same asymmetry the node buildspecs guard against: the stored hash lives
+        # in SSM, which survives `cdk destroy`, while the artifact lives in the
+        # pipeline-data bucket, which does not. Skipping on hash alone left
+        # `artifact-s3-key` pointing at a handler.zip that no longer existed, and
+        # every pipeline deploy then failed at CreateFunction with an S3
+        # AccessDenied on the trigger artifact.
+        STORED_S3_KEY=$(aws ssm get-parameter \
+          --name "$SSM_PREFIX/pipeline-trigger/$VERSION/artifact-s3-key" \
+          --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+        ARTIFACT_PRESENT="no"
+        if [ -n "$STORED_S3_KEY" ] && aws s3api head-object \
+            --bucket "$ARTIFACT_BUCKET" --key "$STORED_S3_KEY" \
+            --region "$AWS_REGION" >/dev/null 2>&1; then
+          ARTIFACT_PRESENT="yes"
+        fi
+
+        if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ -n "$STORED_SOURCE_HASH" ] \
+           && [ "$ARTIFACT_PRESENT" = "yes" ]; then
+          echo "Source unchanged (hash $SOURCE_HASH) and artifact present — skipping rebuild"
+          echo "Built 0, skipped 1"
+          exit 0
+        fi
+        if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ "$ARTIFACT_PRESENT" = "no" ]; then
+          echo "Source unchanged but artifact MISSING at s3://$ARTIFACT_BUCKET/${STORED_S3_KEY:-<unset>} — rebuilding"
+        else
+          echo "Source changed or first build (hash $SOURCE_HASH)"
+        fi
+
+        BUILD_WORK_DIR="$CODEBUILD_SRC_DIR/build-pipeline-trigger"
+        rm -rf "$BUILD_WORK_DIR"
+        mkdir -p "$BUILD_WORK_DIR"
+
+        # --- Python build ---
+        echo "--- Python build ---"
+        cp -r "$SOURCE_PATH"/. "$BUILD_WORK_DIR"/
+        # No requirements.txt expected — trigger uses shared_utilities layer
+        mkdir -p "$BUILD_WORK_DIR/domain" "$BUILD_WORK_DIR/infra"
+        cp backend/src/pipelines/domain/trigger_conditions.py "$BUILD_WORK_DIR/domain/"
+        cp backend/src/pipelines/domain/event_params.py "$BUILD_WORK_DIR/domain/"
+        cp backend/src/pipelines/domain/state_keys.py "$BUILD_WORK_DIR/domain/"
+        cp backend/src/pipelines/domain/state_group.py "$BUILD_WORK_DIR/domain/"
+        cp backend/src/pipelines/domain/single_flight.py "$BUILD_WORK_DIR/domain/"
+        cp backend/src/pipelines/infra/trigger_state_repository.py "$BUILD_WORK_DIR/infra/"
+
+        # --- Zip and content-address ------------------------------------
+        ZIP_PATH="$CODEBUILD_SRC_DIR/pipeline-trigger.zip"
+        cd "$BUILD_WORK_DIR"
+        zip -r "$ZIP_PATH" . -q -x '__pycache__/*' '*.pyc' '__init__.py'
+        cd "$CODEBUILD_SRC_DIR"
+        SHA256=$(sha256sum "$ZIP_PATH" | cut -d' ' -f1)
+        SHA12="${SHA256:0:12}"
+        S3_KEY="pipeline-trigger/$VERSION/$SHA12/handler.zip"
+        echo "ZIP size: $(du -h "$ZIP_PATH" | cut -f1)"
+        echo "SHA256:   $SHA256"
+        echo "S3 key:   $S3_KEY"
+
+        aws s3 cp "$ZIP_PATH" "s3://$ARTIFACT_BUCKET/$S3_KEY" --region "$AWS_REGION"
+
+        # --- SSM parameter writes ---------------------------------------
+        SSM_BASE="$SSM_PREFIX/pipeline-trigger/$VERSION"
+        aws ssm put-parameter --name "$SSM_BASE/artifact-s3-key" \
+          --value "$S3_KEY" --type String --overwrite --region "$AWS_REGION"
+        aws ssm put-parameter --name "$SSM_BASE/artifact-hash" \
+          --value "sha256:$SHA256" --type String --overwrite --region "$AWS_REGION"
+        aws ssm put-parameter --name "$SSM_BASE/built-at" \
+          --value "$BUILD_DATE" --type String --overwrite --region "$AWS_REGION"
+        aws ssm put-parameter --name "$SSM_BASE/source-hash" \
+          --value "$SOURCE_HASH" --type String --overwrite --region "$AWS_REGION"
+
+        rm -rf "$BUILD_WORK_DIR" "$ZIP_PATH"
+        echo "=== Built pipeline-trigger@$VERSION ==="
+
+  post_build:
+    commands:
+      - echo "=== Pipeline trigger build completed ==="

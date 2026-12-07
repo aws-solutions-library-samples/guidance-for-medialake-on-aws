@@ -1,0 +1,192 @@
+{
+  "node_id": "stitch-diarized-windows",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Stitch Diarized Windows",
+  "description": "Collects every MOSS window after a map-items fan-out, de-duplicates overlapping seams, links speaker labels across windows by overlap co-occurrence, and writes one asset-wide transcript.",
+  "icon": "layers",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "execution",
+  "tags": [
+    "diarization",
+    "transcription",
+    "speaker",
+    "stitch",
+    "windows",
+    "moss"
+  ],
+  "parameters": [
+    {
+      "name": "overlapSeconds",
+      "type": "number",
+      "label": "Overlap seconds",
+      "description": "The overlap between adjacent windows, in seconds. The seam cut is the next window's start plus half this. Must match the plan-time-windows overlap used for the fan-out.",
+      "default": 120,
+      "min": 0.0,
+      "placeholder": "120"
+    },
+    {
+      "name": "minLinkSeconds",
+      "type": "number",
+      "label": "Min link seconds",
+      "description": "A pair of local speakers is linked across a seam only if they co-occur for at least this many seconds in the overlap. Guards against a chance one-word overlap binding two different people.",
+      "default": 3,
+      "min": 0.0,
+      "placeholder": "3"
+    },
+    {
+      "name": "minLinkFraction",
+      "type": "number",
+      "label": "Min link fraction",
+      "description": "A linked pair must also co-occur for at least this fraction of EACH side's overlap speech. Both the seconds floor and this fraction must hold.",
+      "default": 0.5,
+      "min": 0.0,
+      "max": 1.0,
+      "placeholder": "0.5"
+    },
+    {
+      "name": "voiceprintSegmentsPerSpeaker",
+      "type": "number",
+      "label": "Voiceprint segments per speaker",
+      "description": "When any speaker is unlinked, emit up to this many of the longest eligible segments for every (window, native) speaker as voiceprint_utterances, so the voiceprint pass can resolve them.",
+      "default": 5,
+      "integer": true,
+      "min": 1.0,
+      "placeholder": "5"
+    },
+    {
+      "name": "voiceprintMinSegmentSeconds",
+      "type": "number",
+      "label": "Voiceprint min segment seconds",
+      "description": "A segment shorter than this is never offered as a voiceprint utterance — too little clean audio to characterise a voice.",
+      "default": 1.5,
+      "min": 0.0,
+      "placeholder": "1.5"
+    },
+    {
+      "name": "failOnIncompleteWindow",
+      "type": "boolean",
+      "label": "Fail on incomplete window",
+      "description": "When true a window whose job failed or whose document fails validation fails the node. When false (default) that window is recorded as a warning and the stitched document is marked incomplete (window_failed).",
+      "default": false
+    },
+    {
+      "name": "languageFallback",
+      "type": "text",
+      "label": "Language fallback",
+      "description": "The language tag used when no window reported one.",
+      "default": "en",
+      "placeholder": "en"
+    },
+    {
+      "name": "representationId",
+      "type": "text",
+      "label": "Representation id",
+      "description": "Optional id of the 16 kHz mono representation the windows were decoded from, recorded on the stitched document's timeline rendition.",
+      "nullable": true,
+      "input_mode": "either"
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "map_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Map result",
+        "description": "map-items' output (reduce strategy 'manifest') from a fan-out whose processor was transcribe-window-submit: manifest_uri and per-chunk outputs carrying job_id, index, start and end."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Stitched transcript",
+        "description": "The asset-wide stitched document URI, its status and speaker scope, the sentence list build-diarization-output reads, and the voiceprint utterances the optional voiceprint pass resolves.",
+        "output_schema": [
+          {
+            "path": "transcript_uri",
+            "type": "string",
+            "description": "s3:// URI of the stitched speech-transcript.v1 document."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "complete, incomplete or failed."
+          },
+          {
+            "path": "incomplete_reason",
+            "type": "string",
+            "description": "Why status is not complete, or null."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Reported language, or the fallback."
+          },
+          {
+            "path": "audio_duration_sec",
+            "type": "number",
+            "description": "Analysed audio duration on the asset timeline."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Windows stitched."
+          },
+          {
+            "path": "speaker_count",
+            "type": "number",
+            "description": "Distinct asset-global speakers."
+          },
+          {
+            "path": "speaker_scope",
+            "type": "string",
+            "description": "asset when every speaker is linked, window_partial otherwise."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "id/text/start/end/confidence/speaker_id rows for build-diarization-output."
+          },
+          {
+            "path": "sentences[].speaker_id",
+            "type": "string",
+            "description": "SPEAKER_xx or '' for an unattributed sentence."
+          },
+          {
+            "path": "voiceprint_utterances",
+            "type": "array",
+            "description": "Longest eligible segments per (window, native) speaker when any speaker is unlinked; [] otherwise."
+          },
+          {
+            "path": "seams",
+            "type": "array",
+            "description": "One entry per adjacent-window seam with dropped/single-sided/duplicate reporting."
+          },
+          {
+            "path": "warnings",
+            "type": "array",
+            "description": "Unlinked-speaker and failed-window warnings."
+          }
+        ]
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

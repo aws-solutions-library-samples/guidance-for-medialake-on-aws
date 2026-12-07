@@ -1,0 +1,90 @@
+# Standalone resource: RED RAW Video Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: red-raw-video-pipeline
+  name: RED RAW Video Pipeline
+  kind: pipeline
+  description: >
+    Ingests RED .R3D camera originals and decodes them with REDline on the AWS Batch GPU tier into a ProRes mezzanine, then produces the standard proxy, frames, scrub track, poster and audio proxy.
+  category: video
+  tags: [video, red, r3d, redcode, raw, camera-original, prores, mezzanine, redline, proxy, frames, webvtt, scrub, mediaconvert, mediainfo, ingest, audio-proxy, fargate, bring-your-own]
+spec:
+  # Shares the default video pipeline's graph after the RED-specific mezzanine step.
+  # Deliberately NO `hydration: auto`. Every other default ingest pipeline is
+  # hydrated into every tenant at deploy; this one depends on a licence-gated
+  # binary the deployment has to stage first, so it is a catalog import.
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/red-raw-video-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "RED-RAW-Video-Pipeline" when omitted.
+      default: RED-RAW-Video-Pipeline
+    # The mezzanine spec. Measured on REDline 65.0.22, CPU-only, 8 vCPU (the
+    # Fargate tier the node runs on): decode throughput is dominated by the
+    # decode resolution, not the ProRes profile —
+    #   6K KOMODO-X (5760x3240):  full 0.24 fps | half 0.75 fps | quarter 7.3 fps
+    #   8K V-RAPTOR XE (8192x4320):            | half 0.42 fps | quarter 4.9 fps
+    # so a 10-minute 24 fps clip (14,400 frames) is ~5-9 h at half and ~35-50 min
+    # at quarter. `half` is the quality default (a 4K mezzanine from 8K); choose
+    # `quarter` (2K from 8K, 1440p from 6K — still above the 1080p proxy) when
+    # turnaround matters more than a 4K master. Phase 2 (GPU) removes the trade.
+    - name: prores_profile
+      type: string
+      required: false
+      default: prores_422_hq
+      enum:
+        - prores_422_proxy
+        - prores_422_lt
+        - prores_422
+        - prores_422_hq
+        - prores_4444
+        - prores_4444_xq
+      description: >-
+        Apple ProRes flavour REDline encodes the mezzanine in (REDline --PRcodec).
+        422 HQ is the conventional mezzanine; 4444/4444 XQ keep more of the RAW
+        latitude at roughly twice the size; Proxy/LT trade quality for size.
+    - name: decode_resolution
+      type: string
+      required: false
+      default: half
+      enum:
+        - full
+        - half
+        - quarter
+        - eighth
+      description: >-
+        REDCODE decode resolution (REDline --res) AND the mezzanine's frame size —
+        the node asks REDline for source × scale explicitly, because --res alone
+        decodes smaller and scales back up to the source size. half: 8K → 4K at
+        ~0.4 fps on the CPU tier; quarter: 8K → 2K at ~5 fps. See the header note.
+    - name: max_width
+      type: number
+      required: false
+      default: 0
+      validation:
+        minimum: 0
+        maximum: 8192
+      description: >-
+        Optional cap on the mezzanine's width in pixels (height follows the source
+        aspect). 0 = no cap; the decode resolution decides the size.
+    - name: apply_camera_look
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Render with the clip's saved look (camera metadata, plus the .RMD sidecar
+        when one sits beside the segments) via REDline --useMeta/--useRMD. Off
+        renders RED's default IPP2 output transform with no per-clip grading.
+  dependencies: []

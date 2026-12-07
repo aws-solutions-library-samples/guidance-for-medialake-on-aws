@@ -1,0 +1,28 @@
+# Standalone resource: Hierarchy Archetype Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: entity-view-archetype-hierarchy
+  name: Hierarchy Archetype Entity View
+  kind: entity-view
+  description: >-
+    The `hierarchy` archetype composition: breadcrumb header, hierarchy cards, sequence strip, metadata, asset gallery.
+  category: entity-view
+  tags: [entity-view, archetype, hierarchy]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/entity-view-archetype-hierarchy/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: entity_type_id
+      type: string
+      required: true
+      description: The entity type this archetype is bound to on import.
+      substitute_into: body
+  dependencies: []

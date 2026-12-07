@@ -1,0 +1,230 @@
+{
+  "description": "Every message kind on a connector's hooks queue, one example per store event type. Each carries an x_ field to lock in open content.",
+  "examples": [
+    {
+      "name": "segments_added",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "segments_deleted",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_deleted",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1729990000:0_1729990002:0)"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "flows_created",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/created",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": "11111111-1111-4111-8111-111111111111",
+          "timerange": null
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "flows_updated",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/updated",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": "11111111-1111-4111-8111-111111111111",
+          "timerange": null
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "flows_deleted",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/deleted",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": null
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "sources_created",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "sources/created",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": null,
+          "sourceId": "11111111-1111-4111-8111-111111111111",
+          "timerange": null
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "sources_updated",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "sources/updated",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": null,
+          "sourceId": "11111111-1111-4111-8111-111111111111",
+          "timerange": null
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "sources_deleted",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "sources/deleted",
+          "sourceId": "11111111-1111-4111-8111-111111111111"
+        },
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "sweep",
+      "message": {
+        "v": 1,
+        "kind": "sweep",
+        "sourceRef": "example-news-live",
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "check",
+      "message": {
+        "v": 1,
+        "kind": "check",
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "rotate",
+      "message": {
+        "v": 1,
+        "kind": "rotate",
+        "requestId": "5d1f0c2e-8a5b-4c69-9d0f-0e9a8f1b2c3d",
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "pause",
+      "message": {
+        "v": 1,
+        "kind": "pause",
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    },
+    {
+      "name": "resume",
+      "message": {
+        "v": 1,
+        "kind": "resume",
+        "x_future_field": {
+          "nested": true
+        }
+      }
+    }
+  ]
+}

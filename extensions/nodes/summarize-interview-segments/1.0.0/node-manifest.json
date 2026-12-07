@@ -1,0 +1,316 @@
+{
+  "node_id": "summarize-interview-segments",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Summarize Interview Segments",
+  "description": "Writes a prose description of each interview a whole-asset partition found, and one sentence on each named participant, so the interview and its people are created with real descriptions.",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 512,
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "lineage": {
+    "outputPolicy": "append"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Partition",
+        "description": "The partition with its items (normally Merge On-Screen Names' analysis): each item has kind, start_time, end_time, subject, boundary_reason, participants, topics and locations.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Described Partition",
+        "description": "The input document, unchanged except for the interview items and a summaries count.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The input items. Each interview item gains description (the accepted summary, else its boundary_reason), summary_status (summarized or skipped) and, when skipped, summary_reason (disabled, transcript_unavailable, model_error or summary_rejected). Each of its participants gains description: the accepted sentence about them, else their stated role and affiliation, else nothing."
+          },
+          {
+            "path": "summaries",
+            "type": "object",
+            "description": "This run's counts: requested, summarized and skipped."
+          },
+          {
+            "path": "topics",
+            "type": "array",
+            "description": "The input's topics, passed through unchanged. Collect Entities and Materialize Entity Graph read them from here."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "enabled",
+      "type": "boolean",
+      "label": "Summarize Interviews",
+      "description": "Off: no model call; every interview keeps its boundary_reason as its description and is marked skipped with reason disabled.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Transcript",
+      "description": "The whole asset's cues as JSON ({start_time, end_time, speaker_id, text}, hh:mm:ss.sss from the asset's start), normally Load Output's transcript. An interview with no cue in it is skipped with reason transcript_unavailable.",
+      "default": "",
+      "placeholder": "{{nodes.load_output.output.transcript}}",
+      "face": true
+    },
+    {
+      "name": "listPath",
+      "type": "text",
+      "label": "Items Key",
+      "description": "The top-level key of the input that holds the items.",
+      "default": "items",
+      "face": false
+    },
+    {
+      "name": "onlyWhen",
+      "type": "json",
+      "label": "Only When",
+      "description": "Which items are interviews: {path, equals}. Blank summarizes every item.",
+      "default": {
+        "path": "kind",
+        "equals": [
+          "interview"
+        ]
+      },
+      "face": false
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The summary prompt, normally Interview Summary (Live) (interview-summary-live-prompt): one interview's cues in, a description and one sentence per named participant out.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "latest"
+      },
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ],
+        "filledSlots": [
+          "transcript",
+          "participants",
+          "organizations",
+          "topics",
+          "locations",
+          "subject",
+          "start_time",
+          "end_time"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "The model the summary calls.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+      },
+      "face": false,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Passed as input.maxTokens. It bounds reasoning and the answer together; 0 lets the provider decide.",
+      "default": 16000,
+      "integer": true,
+      "min": 0,
+      "max": 1000000,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "The first attempt's reasoning effort, sent as input.reasoning.effort; None sends no reasoning setting.",
+      "default": "medium",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "retryReasoningEffort",
+      "type": "select",
+      "label": "Retry Reasoning Effort",
+      "description": "The reasoning effort a rejected answer is asked again with. Only a rejected answer pays for it.",
+      "default": "high",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "maxRetries",
+      "type": "number",
+      "label": "Maximum Retries",
+      "description": "How many times a rejected answer is asked again before the interview is skipped with reason summary_rejected.",
+      "default": 1,
+      "integer": true,
+      "min": 0,
+      "max": 2,
+      "face": false
+    },
+    {
+      "name": "maxTranscriptChars",
+      "type": "number",
+      "label": "Max Transcript Characters",
+      "description": "The most transcript JSON sent per interview. Past it the middle of the interview is cut and a marker cue says how many cues are left out.",
+      "default": 120000,
+      "integer": true,
+      "min": 1000,
+      "max": 1000000,
+      "face": false
+    },
+    {
+      "name": "budgetSeconds",
+      "type": "number",
+      "label": "Time Budget (seconds)",
+      "description": "Wall-clock time for every summary job and retry together. A job still running when it ends is skipped with reason model_error.",
+      "default": 600,
+      "min": 10,
+      "max": 780,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "description",
+    "interview",
+    "summary",
+    "vod",
+    "persons"
+  ]
+}

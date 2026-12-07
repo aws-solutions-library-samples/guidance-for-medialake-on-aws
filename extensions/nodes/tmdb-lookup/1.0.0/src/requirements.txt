@@ -1,0 +1,4 @@
+# Runtime dependencies for the tmdb-lookup node handler (1.1.1).
+# None: the node_middleware layer (/opt/python/) provides ctx.credentials and
+# ctx.external_http, which replace 1.0.0's own boto3 Secrets Manager read and
+# urllib calls.

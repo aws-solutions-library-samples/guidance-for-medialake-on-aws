@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/block-deprecated.schema.json",
+  "title": "BlockDeprecated",
+  "description": "A block LINEAGE moved `active -> deprecated` (PATCH /v1/schemas/blocks/{blockId}). No new majors may be drafted on it (SCHEMA-064); every existing major keeps its own lifecycle, so nothing stops resolving when this fires. A governance signal, not a removal. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BlockDeprecated"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "block_id",
+        "namespace"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "$ref": "common.defs.schema.json#/$defs/blockNamespace"
+        }
+      }
+    }
+  }
+}

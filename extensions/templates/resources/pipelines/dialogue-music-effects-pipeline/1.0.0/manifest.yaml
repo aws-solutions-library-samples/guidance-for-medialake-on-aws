@@ -1,0 +1,58 @@
+# Standalone resource: Dialogue, Music and Effects Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: dialogue-music-effects-pipeline
+  name: Dialogue, Music and Effects Pipeline
+  kind: pipeline
+  description: >-
+    Separates an asset's analysis WAV into dialogue, music-and-effects and effects stems for
+    dubbing and localization prep (AudioShake by default) and registers each stem.
+  category: audio
+  tags: [audio, dubbing, localization, dme, dialogue, music-and-effects, separation, stems,
+         audioshake, models, async, task-token, on-demand]
+spec:
+  # NOT auto-hydrated, and the reason is the rule the marker gates: hydration
+  # instantiates content with nobody present, and this pipeline's default separation
+  # model is AudioShake's, which needs the AudioShake provider onboarded with its API
+  # key — something a deploy does not supply. On a deployment without it the
+  # separation submit fails to resolve its model, so an auto-hydrated copy would be a
+  # broken pipeline in every environment that has not opted in. Same rule, and the
+  # same marker, as audio-intelligence-pipeline, whose chain this is.
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/dialogue-music-effects-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Dialogue-Music-Effects-Pipeline" when omitted.
+      default: Dialogue-Music-Effects-Pipeline
+    - name: separation_model
+      type: string
+      required: false
+      default: audioshake/dialogue
+      description: >-
+        The separation model, as providerId/providerModelId or an alias id. The default,
+        audioshake/dialogue, runs the separation on AudioShake: it needs the AudioShake
+        provider onboarded with its API key, and AudioShake bills credits per minute of
+        audio for each stem requested.
+    - name: separation_stems
+      type: string
+      required: false
+      default: dme
+      description: >-
+        Which stems to separate. dme (the default) asks for dialogue, music_fx (music and
+        effects without the dialogue) and effects; a comma-separated list of stem ids such
+        as dialogue,music_fx asks for fewer, and on AudioShake every stem is billed.

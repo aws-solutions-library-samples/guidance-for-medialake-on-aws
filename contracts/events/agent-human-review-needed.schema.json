@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/agent-human-review-needed.schema.json",
+  "title": "AgentHumanReviewNeeded",
+  "description": "A run asked for a human review. Consumed by the reviews domain; field names are the ones _command_from_agent_event reads (backend/src/reviews/workers/reviews_events/handler.py). agent_execution_id carries the run id, because the consumer never reads run_id. queue_id names the queue (default: the review type's, then General); assignees are optional, and without them the review waits in its queue. Source media-lake.agents; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AgentHumanReviewNeeded"
+    },
+    "source": {
+      "const": "media-lake.agents"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "correlation_id",
+        "performed_by",
+        "schema_version",
+        "occurred_at",
+        "asset_ids",
+        "type_id",
+        "agent_id",
+        "agent_execution_id",
+        "run_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "description": "The run or resource tenant; SYSTEM when there is none."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "causation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "The acting user, or pipeline:{pipelineId} for task runs; never overwritten by the service principal (CQ-08)."
+        },
+        "acting_service": {
+          "type": "string",
+          "description": "The service principal that executed it, when different."
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "asset_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "type_id": {
+          "type": "string"
+        },
+        "assignees": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "agent_execution_id": {
+          "type": "string",
+          "description": "The run id, under the key the consumer reads."
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "on_behalf_of": {
+          "type": "string"
+        },
+        "agent_context": {
+          "type": "string"
+        },
+        "queue_id": {
+          "type": "string",
+          "description": "Queue the review goes to; optional."
+        }
+      }
+    }
+  }
+}

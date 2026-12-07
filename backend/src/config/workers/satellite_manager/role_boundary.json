@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RedriveLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:*:{{Account}}:log-group:/aws/lambda/{{Stem}}-satellite-redrive-*",
+        "arn:aws:logs:*:{{Account}}:log-group:/aws/lambda/{{Stem}}-satellite-redrive-*:*"
+      ]
+    },
+    {
+      "Sid": "RedriveForwardingDlq",
+      "Effect": "Allow",
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": ["arn:aws:sqs:*:{{Account}}:{{Stem}}-satellite-fwd-dlq-*"]
+    },
+    {
+      "Sid": "PrimaryBusPublish",
+      "Effect": "Allow",
+      "Action": ["events:PutEvents"],
+      "Resource": ["arn:aws:events:{{PrimaryRegion}}:{{Account}}:event-bus/{{EventBusName}}"]
+    }
+  ]
+}

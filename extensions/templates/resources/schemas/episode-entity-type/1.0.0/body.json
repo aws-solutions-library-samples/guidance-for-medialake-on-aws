@@ -1,0 +1,60 @@
+{
+  "namespace": "entity.episode",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Episode",
+  "description": "Episode entity type — the unit of episodic production.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-60fb8a02-8551-4f00-beb7-30a3de25d93e",
+      "name": "episodeNumber"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-36474824-41bb-4e49-8a23-8857fe3a22da",
+      "name": "airDate"
+    },
+    {
+      "fieldId": "fld-93b0451f-e342-4458-b3cb-bb9f8a74ec03",
+      "name": "runtimeMinutes"
+    },
+    {
+      "fieldId": "fld-cb042dde-96df-41da-bf17-db85fd63055a",
+      "name": "productionCode"
+    }
+  ],
+  "presentation": {
+    "icon": "film",
+    "color": "violet",
+    "pluralDisplayName": "Episodes",
+    "titleField": "name",
+    "subtitleField": "episodeNumber",
+    "listColumns": [
+      "name",
+      "episodeNumber",
+      "airDate",
+      "runtimeMinutes"
+    ],
+    "facetOrder": [
+      "airDate",
+      "episodeNumber",
+      "runtimeMinutes"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

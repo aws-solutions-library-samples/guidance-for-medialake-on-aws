@@ -1,0 +1,36 @@
+{
+  "namespace": "relationship.shot-at",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Shot At",
+  "description": "Production contract — the source was shot at the target location. Reverse is what was shot here.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-fe8ee26f-43a1-4430-bd63-83d5c0e9babe",
+      "name": "startDate"
+    },
+    {
+      "fieldId": "fld-0ba67433-147b-4a40-b837-b70de2d89911",
+      "name": "endDate"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset",
+      "person",
+      "episode",
+      "event"
+    ],
+    "targetTypes": [
+      "location"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Shot Here",
+    "allowCircular": false,
+    "hierarchy": false
+  }
+}

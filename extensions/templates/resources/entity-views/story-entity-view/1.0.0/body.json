@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "story",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "analysisStatus",
+      "startAt"
+    ],
+    "badgeBindings": [
+      "analysisStatus"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "mediaSize": "feature",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "summary",
+      "component": "field-group",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "bindings": {
+        "fields": [
+          "summary"
+        ]
+      }
+    },
+    {
+      "id": "parts",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-story",
+        "renderer": "parts",
+        "counterpartTypes": [
+          "interview",
+          "monologue"
+        ],
+        "targetFields": [
+          "name",
+          "description"
+        ],
+        "pageSize": 50,
+        "previewSize": 50
+      }
+    },
+    {
+      "id": "key-people",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "person"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "key-organizations",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "organization"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "topics",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "chips",
+        "counterpartTypes": [
+          "topic"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "places",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "chips",
+        "counterpartTypes": [
+          "location"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "proposals",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "possibly-same-story",
+        "renderer": "proposals",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name",
+          "analysisStatus"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "entities",
+      "component": "entity-graph",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "headerAction": true
+    }
+  },
+  "actions": []
+}

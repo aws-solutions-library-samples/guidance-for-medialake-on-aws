@@ -1,0 +1,28 @@
+{
+    "name": "@medialake/shared-node",
+    "private": true,
+    "scripts": {
+        "test": "pnpm -r run test",
+        "lint": "pnpm -r run lint",
+        "typecheck": "pnpm -r run typecheck"
+    },
+    "engines": {
+        "node": ">=24.0.0"
+    },
+    "packageManager": "pnpm@10.0.0",
+    "devDependencies": {
+        "eslint": "9.39.2",
+        "typescript-eslint": "8.48.1"
+    },
+    "pnpm": {
+        "overrides": {
+            "fast-xml-parser@5": "^5.7.0",
+            "fast-xml-builder@1": "^1.1.7",
+            "nanoid@3": "^3.3.18",
+            "brace-expansion@1": "^1.1.21",
+            "brace-expansion@2": "^2.1.7",
+            "js-yaml@4": "^4.3.2",
+            "ws@8": "^8.21.0"
+        }
+    }
+}

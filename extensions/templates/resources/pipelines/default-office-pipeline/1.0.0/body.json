@@ -1,0 +1,162 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest (Office)",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "document"
+        ],
+        "asset_sub_types": [
+          "msword",
+          "vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "vnd.ms-excel",
+          "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "vnd.ms-powerpoint",
+          "vnd.openxmlformats-officedocument.presentationml.presentation"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_to_pdf",
+      "nodeType": "office-to-pdf",
+      "alias": "office_to_pdf",
+      "label": "Office to PDF",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy",
+      "nodeType": "document-proxy",
+      "alias": "document_proxy",
+      "label": "Document Proxy",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 120
+      },
+      "configuration": {
+        "preview_max_dimension": 2048,
+        "thumbnail_dimension": 512,
+        "render_dpi": 144,
+        "output_quality": 82
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "preview-2048-thumb-512",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_register_pdf",
+      "nodeType": "representation-register",
+      "alias": "register_pdf",
+      "label": "Register PDF Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 320
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.office_to_pdf.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.office_to_pdf.output.pdf.technical}}",
+        "outputComponents": "{{nodes.office_to_pdf.output.pdf.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_thumb",
+      "nodeType": "representation-register",
+      "alias": "register_thumbnail",
+      "label": "Register Thumbnail",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 120
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.document_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.document_proxy.output.thumbnail.technical}}",
+        "outputComponents": "{{nodes.document_proxy.output.thumbnail.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_to_pdf",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_to_pdf",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_to_pdf_proxy",
+      "source": "n_to_pdf",
+      "sourceHandle": "pdf",
+      "target": "n_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_to_pdf_register_pdf",
+      "source": "n_to_pdf",
+      "sourceHandle": "pdf",
+      "target": "n_register_pdf",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_thumb",
+      "source": "n_proxy",
+      "sourceHandle": "thumbnail",
+      "target": "n_register_thumb",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

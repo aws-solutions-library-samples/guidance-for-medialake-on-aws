@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-source-renditions-changed.schema.json",
+  "title": "AssetSourceRenditionsChanged",
+  "description": "Emitted by the Asset Service when a watched source's renditions snapshot changed (PUT /assets/{id}/source-renditions, backend/src/assets/api/routes/manage_source_renditions.py), or when a derived asset's own store Source was attached as its one rendition (the derived-source attach publishes only this event, so no representation trigger starts a pipeline). Never emitted for a snapshot that changed nothing. added, updated, removed, restored and purged name representation ids (at most 32 each); no provider facts ride on the event. provider is the empty string for an attach, and observed_at is then the attach time. revision and representation_count are the values after the write. retired_representation_id names the intake representation the first snapshot retired, else null. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AssetSourceRenditionsChanged"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "asset_id",
+        "tenant_id",
+        "connector_id",
+        "source_ref",
+        "timestamp",
+        "revision",
+        "observed_at"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "connector_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The connector that wrote the snapshot, or whose derived asset was attached."
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source the asset's identity location names."
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^([a-z][a-z0-9-]{0,31})?$",
+          "description": "The registered provider of the snapshot (tams); the empty string for an attach."
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The snapshot's observation time; the attach time for an attach."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The asset's source_renditions revision after the write."
+        },
+        "representation_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many rendition representations the asset holds after the write, removed ones included."
+        },
+        "added": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^rep-[A-Za-z0-9-]{1,64}$"
+          },
+          "description": "Renditions the write created."
+        },
+        "updated": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^rep-[A-Za-z0-9-]{1,64}$"
+          },
+          "description": "Renditions whose rows changed, including one whose component was dropped."
+        },
+        "removed": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^rep-[A-Za-z0-9-]{1,64}$"
+          },
+          "description": "Renditions the provider stopped reporting (soft-removed, kept for the asset trash hold)."
+        },
+        "restored": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^rep-[A-Za-z0-9-]{1,64}$"
+          },
+          "description": "Removed renditions the provider reports again."
+        },
+        "purged": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^rep-[A-Za-z0-9-]{1,64}$"
+          },
+          "description": "Removed renditions deleted after the asset trash hold."
+        },
+        "playing_external_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The playing rendition's provider id after the write."
+        },
+        "previous_playing_external_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The playing rendition's provider id before the write."
+        },
+        "identity_representation_id": {
+          "type": "string",
+          "description": "The rendition that holds the asset's identity location."
+        },
+        "retired_representation_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The intake representation the first snapshot retired; null otherwise."
+        },
+        "suppress_triggers": {
+          "type": "boolean",
+          "description": "True when the derived-source attach rides a registration that opted out of pipeline triggers (every derived-asset registration does). Pipeline trigger workers acknowledge the event without starting an execution; every other consumer must ignore it. Absent means false."
+        }
+      }
+    }
+  }
+}

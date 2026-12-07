@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. The episodic content model: Series, Season, Episode and Event types, a
+  hierarchy contract and a sequence contract, and a first-class Entity Page for each type —
+  headlined by the Episode page.

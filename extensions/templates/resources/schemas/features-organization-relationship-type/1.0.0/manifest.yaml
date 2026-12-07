@@ -1,0 +1,65 @@
+# Standalone resource: Organizations (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+#
+# 1.0.0 — NEW content: the interview -> organization edge the news-persona graph
+#   never had.
+#
+#   WHY IT EXISTS. Until this type, an organization was reachable from an interview
+#   only through a participant (`interview -> has-participant -> person ->
+#   affiliated-with -> organization`), two hops that no one-hop section on the
+#   interview page can walk. So the Interview Entity Page's "Organizations" section
+#   had nothing to bind: the relationship vocabulary described who spoke and whom
+#   they spoke for, but never said that the INTERVIEW features that organization.
+#
+#   WHY NOT `mentions`. `mentions` means "named in the content WITHOUT being its
+#   subject". An organization a participant speaks for is on camera through its
+#   representative — it is a party to the conversation, not something the conversation
+#   talked about. Filing it as a mention would erase the distinction the ontology
+#   exists to make, which is the same reason `mentions` was refused as the carrier for
+#   an on-screen participant (see has-participant-relationship-type).
+#
+#   WHY NOT WIDEN `affiliated-with`. That contract is person -> organization and
+#   carries `startDate` / `endDate` for the tenure of an affiliation. An interview has
+#   no tenure; adding `interview` to its sourceTypes would make half its fields
+#   meaningless on half its edges.
+#
+#   `role` is reused from the platform catalog (the free-text role `affiliated-with`
+#   also carries, NOT the closed `reviewRole` enum) so the pipeline can carry the
+#   on-screen title ("US SECRETARY OF STATE") onto the edge when a participant's
+#   affiliation is the organization being featured.
+#
+#   `metadata.name` is the label the UI renders — the import engine injects it over
+#   the body's `displayName`. A plural noun, because the asset's Entities panel and the
+#   interview page both use the label as the heading over a list of rows.
+#
+# NOT auto-deployed: `spec.hydration.auto` is deliberately absent and this id is
+# not pinned in TemplatesService.HYDRATED_PIPELINE_TEMPLATES.
+#
+# `relationship.sourceTypes` / `targetTypes` hold entity-type ids, which are the
+# entity schema's `name`. Endpoints naming a type that is not imported simply never
+# match in the link dialogs; they are not a publish error, so a tenant can adopt the
+# vocabulary incrementally.
+#
+# A `presentation` block is rejected on this route (SCHEMA-026) — relationship
+# types have no list rendering of their own.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: features-organization-relationship-type
+  # This is the user-visible label — injected over the body's `displayName` at import.
+  name: Organizations
+  kind: schema
+  description: >-
+    An interview or story features an organization — one a participant speaks for, or one the conversation is with.
+  category: ontology
+  tags: [relationship, ontology, interview, organization]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/features-organization-relationship-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

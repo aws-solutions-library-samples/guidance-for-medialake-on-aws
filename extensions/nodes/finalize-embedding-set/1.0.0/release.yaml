@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes an EmbeddingSet's single readiness transition (Playback spec section
+  7.1) after a Map/Reduce embedding run.

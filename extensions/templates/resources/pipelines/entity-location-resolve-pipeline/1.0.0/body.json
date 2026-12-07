@@ -1,0 +1,84 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "location_entity_created",
+      "label": "Location Entity Created",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.entities",
+        "event_types": [
+          "EntityCreated"
+        ],
+        "detail_filter": {
+          "entity_type": [
+            "location"
+          ]
+        },
+        "accepts_subjects": [
+          {
+            "kind": "entity",
+            "types": [
+              "location"
+            ]
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_resolve_location",
+      "nodeType": "resolve-entity-location",
+      "alias": "resolve_location",
+      "label": "Resolve Location",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "minConfidence": 0.85,
+        "minMargin": 0,
+        "allowedPlaceTypes": [
+          "Country",
+          "Region",
+          "SubRegion",
+          "Locality",
+          "District",
+          "PointOfInterest",
+          "PointAddress"
+        ],
+        "requireNameAgreement": true,
+        "skipIfResolved": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_resolve",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_location",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 300,
+    "maxConcurrentExecutions": 20
+  },
+  "variables": null
+}

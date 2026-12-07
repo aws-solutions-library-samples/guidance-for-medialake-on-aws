@@ -1,0 +1,18 @@
+# Templates their owner no longer uses or maintains.
+#
+# They stay in the repository, with their tests, but deployments never offer them:
+# PlatformTemplateSeeder skips every version of every entry below when it bundles the
+# catalog at synth, so the seeder never publishes them and nothing can hydrate them.
+# A deployment that published one before keeps it (the seeder never deletes), and an
+# installation of one keeps working.
+#
+# `resources` is exactly the set of resources that ONLY these packages carry, in any
+# version. A resource another package still ships stays published, because that
+# package could not publish without it. backend/tests/templates/test_unmaintained_templates.py
+# computes the set and fails when this list drifts from it, when anything else depends on
+# an entry, or when a README loses its notice.
+#
+# To revive an entry, delete it here and its READMEs' notice, on purpose.
+
+packages: {}
+resources: {}

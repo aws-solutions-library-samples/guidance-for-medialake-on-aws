@@ -1,0 +1,65 @@
+# Gitleaks configuration for Media Lake
+# https://github.com/gitleaks/gitleaks
+
+title = "Media Lake Gitleaks Config"
+
+# Extend the default ruleset (AWS keys, private keys, generic api keys, ...).
+[extend]
+useDefault = true
+
+[allowlist]
+  paths = [
+    '''package-lock\.json''',
+    '''pnpm-lock\.yaml''',
+    # NOTE: .kiro/ (including .kiro/debug/) is fully scanned. Debug logs are
+    # kept out of the repo by .gitignore; a force-added log must still be
+    # caught here rather than bypass scanning via an allowlist.
+    '''cdk\.out/''',
+    '''node_modules/''',
+    '''\.hypothesis/''',
+    # Build output (gitignored, never committed) — same class as cdk.out
+    '''frontend/dist/''',
+    # Fingerprints of reviewed findings only; it holds no secret of its own.
+    '''^\.gitleaksignore$''',
+  ]
+  # Known test fixtures: the webhook signing secret the send-webhook node's tests sign
+  # with (a fake, shipped in 1.0.0 and copied unchanged into each patch release).
+  regexes = [
+    '''whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw''',
+    # Schema catalog record ids (`fld-`, `blk-`, `prf-`, `mnt-`, `axs-` + a UUID). They are
+    # opaque identifiers minted for the catalog, not credentials, and the generic-api-key rule
+    # matches them as the value of a `"<name>Key"`-style mapping entry (`"keyArt": "fld-..."`).
+    '''^(?:fld|blk|prf|mnt|axs)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''',
+  ]
+
+# Custom rule: committed password literals. Catches the `PASSWORD='TestPass123!'`
+# class that shipped seven real Cognito passwords in scripts, e2e fixtures, and
+# docs — none of which the default rules detect. RE2 (no lookaheads): the value
+# is any contiguous non-quote/non-whitespace run containing at least one digit,
+# with no minimum length or charset restriction — short or punctuation-heavy
+# passwords (ab1, ab,1?) cannot slip past a narrow class. Known fakes are
+# allowlisted below rather than excluded by the pattern.
+[[rules]]
+  id = "medialake-committed-password"
+  description = "Hardcoded password literal (use env vars / SSM SecureString instead)"
+  regex = '''(?i)(?:password|passwd|pwd)['"]?\s*[:=,]\s*['"][^'"\s]*[0-9][^'"\s]*['"]'''
+  keywords = ["password", "passwd", "pwd"]
+
+  [rules.allowlist]
+    regexes = [
+      # Known-fake fixtures / documentation placeholders
+      '''TempPass1!''',                    # moto-mocked pool fixtures (backend/tests/teams)
+      '''MyPass123!?''',                   # shell-guideline doc example
+      '''SecurePass123''',                 # skill-doc example
+      '''secure-password-123''',           # sample request payload in docs
+      '''hunter2''',                       # canonical joke password (redaction-test fixture)
+      '''(?i)example|placeholder|change[-_ ]?me|your[-_]''',
+    ]
+    paths = [
+      # Vendored skill/reference content (educational examples)
+      '''\.agents/skills/''',
+      '''\.claude/skills/''',
+      '''\.kiro/skills/''',
+      # i18n label catalogs ("PASSWORD": "Password")
+      '''frontend/src/i18n/locales/''',
+    ]

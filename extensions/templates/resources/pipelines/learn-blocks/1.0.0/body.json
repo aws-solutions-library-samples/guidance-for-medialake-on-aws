@@ -1,0 +1,193 @@
+{
+  "name": "Learn-Blocks",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Run on an audio or video asset",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_presign",
+      "nodeType": "presign-url",
+      "alias": "presign",
+      "label": "Resolve Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 360,
+        "y": 220
+      },
+      "configuration": {
+        "purpose": "proxy/audio",
+        "fallbackPurposes": [
+          "proxy/viewing"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 900,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "transcribe-submit",
+      "alias": "submit",
+      "label": "Start Transcription",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 720,
+        "y": 220
+      },
+      "configuration": {
+        "model": "aws-transcribe/batch",
+        "audioS3Uri": "{{nodes.presign.output.uri}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "language": "en-US",
+        "translate": false,
+        "diarize": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait",
+      "label": "Await Transcription",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1080,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 21600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_transcribe",
+      "nodeType": "transcribe-collect",
+      "alias": "transcribe",
+      "label": "Read Transcript",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1440,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "failOnEmpty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_transcript",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_transcript",
+      "label": "Write Transcript Segments",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_block",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_presign",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_presign_n_submit",
+      "source": "n_presign",
+      "sourceHandle": "presigned",
+      "target": "n_submit",
+      "targetHandle": "source",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_submit_n_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_wait_n_transcribe",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_transcribe",
+      "targetHandle": "completion",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_transcribe_n_write_transcript",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_write_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  }
+}

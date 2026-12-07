@@ -1,0 +1,74 @@
+{
+ "source": {
+  "note": "Items 1 and 9 of the example programme in merge-onscreen-names/1.0.0/tests/fixtures/sample_evening_evening.json as merge-onscreen-names writes them, participant fields trimmed to names, roles, affiliations and the card fields. No search result, URL or classifier text: the tests write their fake answers by hand."
+ },
+ "items": [
+  {
+   "item_index": 1,
+   "kind": "interview",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Tom Bertrand",
+     "role": null,
+     "affiliation": null,
+     "name_on_screen_verified": true
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "Hailey Reinz",
+     "role": null,
+     "affiliation": "Northwind",
+     "name_on_screen_verified": true
+    },
+    {
+     "speaker_id": "SPEAKER_02",
+     "name": "Scarlet Fen",
+     "role": "reporter",
+     "affiliation": "Northwind",
+     "on_screen_organization": "NORTHWIND NEWS",
+     "name_on_screen_verified": true
+    }
+   ]
+  },
+  {
+   "item_index": 9,
+   "kind": "interview",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_04",
+     "name": "Sandra Whitlock",
+     "role": "Republican Market Square Partnership CEO",
+     "affiliation": "Republican Market Square Partnership",
+     "affiliation_source": "lower_third",
+     "on_screen_organization": "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+     "name_on_screen_verified": true
+    },
+    {
+     "speaker_id": "SPEAKER_11",
+     "name": "Karin Dahlin",
+     "role": "partner",
+     "affiliation": "Dokk Solutions",
+     "affiliation_as_spoken": "Dock Solutions",
+     "affiliation_source": "lower_third",
+     "on_screen_organization": "DOKK SOLUTIONS",
+     "name_on_screen_verified": true
+    },
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Tom Bertrand",
+     "role": null,
+     "affiliation": null,
+     "name_on_screen_verified": true
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "Hailey Reinz",
+     "role": null,
+     "affiliation": null,
+     "name_on_screen_verified": true
+    }
+   ]
+  }
+ ]
+}

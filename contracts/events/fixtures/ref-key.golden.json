@@ -1,0 +1,549 @@
+{
+  "$comment": "Golden vectors for the canonical reference key. Every `ref` MUST validate against common.defs.schema.json#/$defs/ref and `ref_key(ref)` MUST equal `key` byte-for-byte in Python (shared_utilities.refs) and TypeScript (frontend/src/shared/types/ref.ts). Times are exact rationals converted to integer microseconds with round-half-to-even; regions are integer millionths of the content rect. `invalid` entries MUST be rejected by both the JSON Schema and the typed parsers. A JSON number is read as its EXACT decimal (29.97 is 2997/100, not 30000/1001); a producer that means 30000/1001 must write value/rate as integers (e.g. value 30030, rate 30000) \u2014 the two NTSC vectors below differ for exactly this reason.",
+  "valid": [
+    {
+      "name": "asset",
+      "ref": {
+        "kind": "asset",
+        "assetId": "ast_01HZX"
+      },
+      "key": "ASSET#ast_01HZX"
+    },
+    {
+      "name": "entity",
+      "ref": {
+        "kind": "entity",
+        "entityId": "ent_robert"
+      },
+      "key": "ENTITY#ent_robert"
+    },
+    {
+      "name": "time_range millisecond rate",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_a",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1200,
+              "rate": 1000
+            },
+            "duration": {
+              "value": 4500,
+              "rate": 1000
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_a#T#0000000001200000#0000000005700000"
+    },
+    {
+      "name": "time_range seconds rate (same instant as the millisecond vector)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_a",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1.2,
+              "rate": 1
+            },
+            "duration": {
+              "value": 4.5,
+              "rate": 1
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_a#T#0000000001200000#0000000005700000",
+      "aliasOf": "time_range millisecond rate"
+    },
+    {
+      "name": "time_range NTSC 29.97 fps frame 1001 for 30 frames (exact rational, not float)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_ntsc",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1001,
+              "rate": 29.97
+            },
+            "duration": {
+              "value": 30,
+              "rate": 29.97
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_ntsc#T#0000000033400067#0000000034401068"
+    },
+    {
+      "name": "time_range rate 29.97002997002997 is a DIFFERENT rational from 29.97 (decimal reading, not 30000/1001)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_ntsc",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1001,
+              "rate": 29.97002997002997
+            },
+            "duration": {
+              "value": 30,
+              "rate": 29.97002997002997
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_ntsc#T#0000000033400033#0000000034401033"
+    },
+    {
+      "name": "time_range true 30000/1001 fps using integer value/rate (1001 frames, 30 frames)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_ntsc",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1002001,
+              "rate": 30000
+            },
+            "duration": {
+              "value": 30030,
+              "rate": 30000
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_ntsc#T#0000000033400033#0000000034401033",
+      "aliasOf": "time_range rate 29.97002997002997 is a DIFFERENT rational from 29.97 (decimal reading, not 30000/1001)"
+    },
+    {
+      "name": "time_point half-microsecond rounds to even (0.0000025 s -> 2 us)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_half",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 25,
+            "rate": 10000000
+          }
+        }
+      },
+      "key": "ASEG#ast_half#P#0000000000000002"
+    },
+    {
+      "name": "time_point half-microsecond rounds to even (0.0000035 s -> 4 us)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_half",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 35,
+            "rate": 10000000
+          }
+        }
+      },
+      "key": "ASEG#ast_half#P#0000000000000004"
+    },
+    {
+      "name": "time_point at zero",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_z",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 0,
+            "rate": 24
+          }
+        }
+      },
+      "key": "ASEG#ast_z#P#0000000000000000"
+    },
+    {
+      "name": "time_range at 24 fps, frames 48 to 72",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_24",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 48,
+              "rate": 24
+            },
+            "duration": {
+              "value": 24,
+              "rate": 24
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_24#T#0000000002000000#0000000003000000"
+    },
+    {
+      "name": "time_range long asset (10 hours)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_long",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 35999,
+              "rate": 1
+            },
+            "duration": {
+              "value": 1,
+              "rate": 1
+            }
+          }
+        }
+      },
+      "key": "ASEG#ast_long#T#0000035999000000#0000036000000000"
+    },
+    {
+      "name": "page_range",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_pdf",
+        "extent": {
+          "kind": "page_range",
+          "pageStart": 3,
+          "pageEnd": 4
+        }
+      },
+      "key": "ASEG#ast_pdf#G#000003#000004"
+    },
+    {
+      "name": "page_range single page",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_pdf",
+        "extent": {
+          "kind": "page_range",
+          "pageStart": 12,
+          "pageEnd": 12
+        }
+      },
+      "key": "ASEG#ast_pdf#G#000012#000012"
+    },
+    {
+      "name": "region on a still (no frameTime)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_img",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0.1,
+            "y": 0.2,
+            "width": 0.3,
+            "height": 0.25
+          }
+        }
+      },
+      "key": "ASEG#ast_img#R#0100000#0200000#0300000#0250000#-"
+    },
+    {
+      "name": "region on a frame (frameTime present)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_vid",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0.1,
+            "y": 0.2,
+            "width": 0.3,
+            "height": 0.25
+          },
+          "frameTime": {
+            "value": 8,
+            "rate": 1
+          }
+        }
+      },
+      "key": "ASEG#ast_vid#R#0100000#0200000#0300000#0250000#0000000008000000"
+    },
+    {
+      "name": "region with binary-float coordinates (shortest decimal is read; .5 millionths round half to even)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_f",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0.30000000000000004,
+            "y": 0.1234567,
+            "width": 0.6999995,
+            "height": 5e-07
+          }
+        }
+      },
+      "key": "ASEG#ast_f#R#0300000#0123457#0700000#0000000#-"
+    },
+    {
+      "name": "region full frame",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "ast_full",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 1
+          }
+        }
+      },
+      "key": "ASEG#ast_full#R#0000000#0000000#1000000#1000000#-"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown kind",
+      "ref": {
+        "kind": "span",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 0,
+            "rate": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "asset with extent",
+      "ref": {
+        "kind": "asset",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 0,
+            "rate": 1
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "asset_segment without extent",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a"
+      }
+    },
+    {
+      "name": "asset_segment with namespace (provenance is not identity)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "namespace": "audio.transcript",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 0,
+            "rate": 1
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "empty assetId",
+      "ref": {
+        "kind": "asset",
+        "assetId": ""
+      }
+    },
+    {
+      "name": "zero-length time_range",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1,
+              "rate": 1
+            },
+            "duration": {
+              "value": 0,
+              "rate": 1
+            }
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "negative duration",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_range",
+          "timeRange": {
+            "start_time": {
+              "value": 1,
+              "rate": 1
+            },
+            "duration": {
+              "value": -1,
+              "rate": 1
+            }
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "negative start",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": -1,
+            "rate": 1
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "zero rate",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_point",
+          "time": {
+            "value": 1,
+            "rate": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "page_end before page_start",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "page_range",
+          "pageStart": 4,
+          "pageEnd": 3
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "page zero",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "page_range",
+          "pageStart": 0,
+          "pageEnd": 1
+        }
+      }
+    },
+    {
+      "name": "region exceeding the content rect",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0.5,
+            "y": 0,
+            "width": 0.6,
+            "height": 0.5
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "region zero width",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0.5,
+            "y": 0,
+            "width": 0,
+            "height": 0.5
+          }
+        }
+      }
+    },
+    {
+      "name": "frameTime on a time_range (only region carries it)",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "time_range",
+          "frameTime": {
+            "value": 1,
+            "rate": 1
+          },
+          "timeRange": {
+            "start_time": {
+              "value": 1,
+              "rate": 1
+            },
+            "duration": {
+              "value": 1,
+              "rate": 1
+            }
+          }
+        }
+      },
+      "schemaAccepts": true
+    },
+    {
+      "name": "negative region frameTime",
+      "ref": {
+        "kind": "asset_segment",
+        "assetId": "a",
+        "extent": {
+          "kind": "region",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 0.5,
+            "height": 0.5
+          },
+          "frameTime": {
+            "value": -1,
+            "rate": 1
+          }
+        }
+      },
+      "schemaAccepts": true
+    }
+  ]
+}

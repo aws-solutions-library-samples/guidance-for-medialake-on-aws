@@ -1,0 +1,404 @@
+{
+  "description": "Baseline document mappings of the entities content index: entity documents, and the relationship documents of every edge (asset-sourced links included, told apart by source_type). Edge metadata rides in _source only, as the unindexed edge_metadata object, never under the shared metadata root.",
+  "family": "entities",
+  "kinds": {
+    "entity": {
+      "mappings": {
+        "dynamic": false,
+        "dynamic_templates": [
+          {
+            "strings_as_keyword": {
+              "mapping": {
+                "type": "keyword"
+              },
+              "match_mapping_type": "string"
+            }
+          }
+        ],
+        "properties": {
+          "access": {
+            "properties": {
+              "classification": {
+                "type": "keyword"
+              },
+              "collection_ids": {
+                "type": "keyword"
+              },
+              "policy_version": {
+                "type": "integer"
+              },
+              "project_ids": {
+                "type": "keyword"
+              },
+              "space_ids": {
+                "type": "keyword"
+              }
+            },
+            "type": "object"
+          },
+          "aliases": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "analysis_status": {
+            "type": "keyword"
+          },
+          "asset_count": {
+            "type": "long"
+          },
+          "confidence": {
+            "type": "float"
+          },
+          "created_at": {
+            "type": "date"
+          },
+          "created_by": {
+            "type": "keyword"
+          },
+          "deleted_at": {
+            "type": "date"
+          },
+          "doc_id": {
+            "type": "keyword"
+          },
+          "document_kind": {
+            "type": "keyword"
+          },
+          "entity_id": {
+            "type": "keyword"
+          },
+          "entity_type_id": {
+            "type": "keyword"
+          },
+          "extension_text": {
+            "type": "text"
+          },
+          "external_id_values": {
+            "analyzer": "standard",
+            "fields": {
+              "keyword": {
+                "ignore_above": 512,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "external_ids": {
+            "type": "flat_object"
+          },
+          "identity_kind": {
+            "type": "keyword"
+          },
+          "indexed_at": {
+            "type": "date"
+          },
+          "lifecycle_state": {
+            "type": "keyword"
+          },
+          "merged_into": {
+            "type": "keyword"
+          },
+          "metadata": {
+            "dynamic": false,
+            "properties": {},
+            "type": "object"
+          },
+          "metadata_fields": {
+            "properties": {
+              "b": {
+                "type": "boolean"
+              },
+              "k": {
+                "type": "keyword"
+              },
+              "l": {
+                "ignore_above": 256,
+                "type": "keyword"
+              },
+              "n": {
+                "type": "double"
+              },
+              "s": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "nested"
+          },
+          "name": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "name_sort": {
+            "ignore_above": 256,
+            "type": "keyword"
+          },
+          "origin": {
+            "type": "keyword"
+          },
+          "provenance": {
+            "properties": {
+              "actor": {
+                "type": "keyword"
+              },
+              "agent_id": {
+                "type": "keyword"
+              },
+              "agent_invocation_id": {
+                "type": "keyword"
+              },
+              "agent_name": {
+                "type": "keyword"
+              },
+              "created_at": {
+                "type": "date"
+              },
+              "created_by": {
+                "type": "keyword"
+              },
+              "created_by_type": {
+                "type": "keyword"
+              },
+              "execution_id": {
+                "type": "keyword"
+              },
+              "inline_prompt_ids": {
+                "type": "keyword"
+              },
+              "invocation_ids": {
+                "type": "keyword"
+              },
+              "model_ids": {
+                "type": "keyword"
+              },
+              "model_names": {
+                "type": "keyword"
+              },
+              "node": {
+                "type": "keyword"
+              },
+              "origin": {
+                "type": "keyword"
+              },
+              "pipeline_id": {
+                "type": "keyword"
+              },
+              "pipeline_name": {
+                "type": "keyword"
+              },
+              "produced_by": {
+                "enabled": false,
+                "type": "object"
+              },
+              "producer_label": {
+                "type": "keyword"
+              },
+              "prompt_ids": {
+                "type": "keyword"
+              },
+              "prompt_names": {
+                "type": "keyword"
+              },
+              "provider_ids": {
+                "type": "keyword"
+              },
+              "run_id": {
+                "type": "keyword"
+              },
+              "written_at": {
+                "type": "date"
+              }
+            },
+            "type": "object"
+          },
+          "purge_at": {
+            "type": "date"
+          },
+          "related_edges": {
+            "type": "keyword"
+          },
+          "related_entity_names": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "relationship_count": {
+            "type": "long"
+          },
+          "relationship_types": {
+            "type": "keyword"
+          },
+          "search_text": {
+            "type": "text"
+          },
+          "status": {
+            "type": "keyword"
+          },
+          "tenant_id": {
+            "type": "keyword"
+          },
+          "updated_at": {
+            "type": "date"
+          },
+          "verification_state": {
+            "type": "keyword"
+          }
+        }
+      },
+      "settings": {
+        "analysis": {
+          "analyzer": {
+            "default": {
+              "char_filter": [
+                "initials"
+              ],
+              "filter": [
+                "lowercase"
+              ],
+              "tokenizer": "standard",
+              "type": "custom"
+            }
+          },
+          "char_filter": {
+            "initials": {
+              "pattern": "(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){0,8}\\p{L})\\.(?=\\p{L}\\.)|(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){1,8}\\p{L})\\.",
+              "replacement": "",
+              "type": "pattern_replace"
+            }
+          }
+        },
+        "index.mapping.total_fields.limit": 2000,
+        "index.refresh_interval": "1s",
+        "number_of_replicas": 1,
+        "number_of_shards": 1
+      }
+    },
+    "relationship": {
+      "mappings": {
+        "dynamic": false,
+        "properties": {
+          "created_at": {
+            "type": "date"
+          },
+          "created_by": {
+            "type": "keyword"
+          },
+          "document_kind": {
+            "type": "keyword"
+          },
+          "edge_metadata": {
+            "enabled": false,
+            "type": "object"
+          },
+          "predicates": {
+            "type": "flat_object"
+          },
+          "projected_at": {
+            "type": "date"
+          },
+          "relationship_id": {
+            "type": "keyword"
+          },
+          "relationship_type": {
+            "type": "keyword"
+          },
+          "source_display": {
+            "properties": {
+              "status": {
+                "type": "keyword"
+              },
+              "subtitle": {
+                "type": "text"
+              },
+              "thumbnail": {
+                "index": false,
+                "type": "keyword"
+              },
+              "title": {
+                "fields": {
+                  "keyword": {
+                    "ignore_above": 256,
+                    "type": "keyword"
+                  }
+                },
+                "type": "text"
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "keyword"
+              }
+            },
+            "type": "object"
+          },
+          "source_id": {
+            "type": "keyword"
+          },
+          "source_search_text": {
+            "type": "text"
+          },
+          "source_type": {
+            "type": "keyword"
+          },
+          "target_display": {
+            "properties": {
+              "status": {
+                "type": "keyword"
+              },
+              "subtitle": {
+                "type": "text"
+              },
+              "thumbnail": {
+                "index": false,
+                "type": "keyword"
+              },
+              "title": {
+                "fields": {
+                  "keyword": {
+                    "ignore_above": 256,
+                    "type": "keyword"
+                  }
+                },
+                "type": "text"
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "keyword"
+              }
+            },
+            "type": "object"
+          },
+          "target_id": {
+            "type": "keyword"
+          },
+          "target_type": {
+            "type": "keyword"
+          },
+          "tenant_id": {
+            "type": "keyword"
+          }
+        }
+      }
+    }
+  }
+}

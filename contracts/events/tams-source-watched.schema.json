@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-source-watched.schema.json",
+  "title": "TamsSourceWatched",
+  "description": "The connector registered a watched source's asset (a watch). The TAMS Webhook Pipeline writes the asset's first renditions snapshot on it. Shares the envelope of tams-event-envelope.schema.json (asset_id, event_group_id and deduplication_id required). Delivery is at-least-once; consumers are idempotent. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsSourceWatched"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "tams-event-envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "tams_event_type": {
+              "const": null
+            }
+          }
+        }
+      ],
+      "properties": {}
+    }
+  }
+}

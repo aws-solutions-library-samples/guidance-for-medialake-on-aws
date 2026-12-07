@@ -1,0 +1,22 @@
+{
+  "detail-type": "AssetStorageClassChanged",
+  "source": "media-lake.connectors",
+  "detail": {
+    "connectorId": "conn-01J8Z4",
+    "tenantId": "t-acme",
+    "storageLocation": {
+      "rootId": "conn-01J8Z4",
+      "key": "masters/clip.mxf",
+      "provider": "s3",
+      "uri": "s3://customer-live-channel/masters/clip.mxf",
+      "locator": {
+        "bucket": "customer-live-channel",
+        "key": "masters/clip.mxf",
+        "region": "us-east-1"
+      }
+    },
+    "transitionSource": "lifecycle",
+    "eventTime": "2026-11-26T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

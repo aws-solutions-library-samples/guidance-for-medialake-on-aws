@@ -1,0 +1,196 @@
+# Standalone resource: News Interview Lower-Third Live Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-interview-lower-third-live-pipeline
+  name: News Interview Lower-Third Live Pipeline
+  kind: pipeline
+  description: >-
+    Once per completed live hour: waits for the hour's transcript lane, then extracts its
+    interviews, people, organizations and topics, reading name cards from the hour's filmstrip.
+  category: live
+  tags:
+    [live, live-source, derived-asset, news, persona, interview, lower-third, name-card, knowledge-graph, entities, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-interview-lower-third-live-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: live_lower_third_pipeline_name
+      # Sent verbatim as the pipeline's name; `POST /pipelines` accepts only
+      # `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`, so it must stay hyphenated. Not the VoD consumer's
+      # `lower_third_pipeline_name`: variables are package-scoped at import.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: News-Interview-Lower-Third-Live
+      description: Display name for the instantiated pipeline.
+    - name: lower_third_interview_lane
+      type: string
+      required: false
+      default: editorial.interviews
+      description: >-
+        Lane the interviews are written to. editorial.interviews writes the shared lane
+        (compare producers there as versions); editorial.interviews.lowerthirds writes this
+        method's own lane (compare lanes side by side). Any lane of the same shape works.
+    - name: lower_third_publish_mode
+      type: string
+      required: false
+      default: publish
+      enum:
+        - publish
+        - propose
+      description: >-
+        publish lets the lane's write mode decide; propose holds every version for review
+        beside other producers' proposals, to compare and promote.
+    - name: lower_third_producer_label
+      type: string
+      required: false
+      default: Lower thirds + Claude
+      description: How this pipeline is named on the lane versions it writes.
+    # The provider model id only; the body assembles the reference object around it
+    # (a string variable cannot carry a model reference, see
+    # episodic-scene-extraction-pipeline). One id drives all four model calls.
+    - name: lower_third_model_id
+      type: string
+      required: false
+      default: anthropic.claude-sonnet-5-5
+      description: >-
+        Bedrock provider model id, as the Models Service catalog holds it, for the
+        transcript partition and both lower-third readers. The model must accept image
+        input. Claude Sonnet 5.5 thinks by default, so the partition nodes set a low
+        reasoning effort, send no temperature and allow 40000 output tokens for thinking
+        plus the answer. A model that rejects a reasoning setting needs those settings
+        changed on n_analyze_text, n_analyze_collect and n_partition_guard too.
+    - name: live_hour_max_wait_seconds
+      type: number
+      required: false
+      default: 600
+      validation:
+        minimum: 0
+        maximum: 840
+      description: >-
+        Longest wait, after the hour completes, for its audio.transcript lane to cover the
+        hour's end. The run goes on the moment the lane is ready; at the limit it goes on
+        with the lane as it is. 840 is the readiness step's 900 s Lambda ceiling less margin.
+    - name: live_hour_max_concurrent_executions
+      type: number
+      required: false
+      default: 12
+      validation:
+        minimum: 1
+        maximum: 100
+      description: >-
+        Hour runs in flight at once, the transcript wait included. Every source closes its
+        hour at the same instant, so this supports about maxConcurrentExecutions x 3600 /
+        (wait seconds + analysis seconds) sources; past that, hours queue and are eventually
+        dead-lettered.
+    - name: live_lower_third_frame_selection
+      type: string
+      required: false
+      default: nearest_turn
+      enum:
+        - nearest_turn
+        - every
+        - every_nth
+        - every_seconds
+      description: >-
+        Which captured frames are read for name cards. nearest_turn takes, for each speaker
+        turn, the frames nearest 3, 7 and 12 s into it (the VoD offsets); every reads every
+        captured frame; every_nth every Nth; every_seconds the first frame at or after every T
+        seconds.
+    - name: live_lower_third_every_n
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 100
+      description: N for live_lower_third_frame_selection every_nth.
+    - name: live_lower_third_every_seconds
+      type: number
+      required: false
+      default: 10
+      validation:
+        minimum: 1
+        maximum: 600
+      description: T, in seconds, for live_lower_third_frame_selection every_seconds.
+    - name: live_lower_third_max_frames
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 1
+        maximum: 400
+      description: >-
+        Most frames read per hour, sampled evenly over the hour when there are more targets.
+        400 is the frame fan-out's iteration limit.
+    - name: min_sentences
+      type: number
+      required: false
+      default: 10
+      validation:
+        minimum: 1
+        maximum: 1000
+      description: >-
+        Fewest transcript sentences an hour needs to be analysed. A quieter hour ends without
+        error and writes no interview lane.
+    - name: live_partition_retry_enabled
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Re-run the transcript partition when the model's answer is a placeholder (no usable
+        segments, a time that does not parse, an end not after its start, or less than half
+        the transcript covered). Off, or once live_partition_max_retries is used up, such an
+        answer fails the run instead of writing no interviews.
+    - name: live_partition_max_retries
+      type: number
+      required: false
+      default: 2
+      validation:
+        minimum: 0
+        maximum: 3
+      description: >-
+        How many times partition_guard re-runs a placeholder partition before the run fails.
+        Each retry is one more model call, polled inside the step's 900 s limit.
+    - name: live_partition_retry_reasoning_effort
+      type: string
+      required: false
+      default: high
+      enum:
+        - same
+        - none
+        - low
+        - medium
+        - high
+      description: >-
+        The reasoning effort of partition_guard's retries; the first call keeps the
+        partition steps' low. A placeholder is the model choosing not to plan at low, and an
+        identical retry has the same odds; at high it plans (about 15k more output tokens,
+        about $0.17 and 2 minutes, paid only when the first answer was a placeholder).
+        same retries at low, as 1.1.0 did.
+  dependencies:
+    - type: references
+      target: interview-segment-schema-lowerthirds
+    - type: references
+      target: dialogue-interview-extraction-prompt
+      ref: prompt.dialogue.extraction
+    - type: references
+      target: lower-third-extraction-live-prompt
+      ref: prompt.lower_third.extraction_live
+    - type: references
+      target: interview-entity-type
+    - type: references
+      target: topic-entity-type
+    - type: references
+      target: organization-entity-type
+    - type: references
+      target: features-organization-relationship-type
+    - type: depends_on
+      target: live-source-filmstrip-pipeline

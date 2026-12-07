@@ -1,0 +1,50 @@
+# Standalone resource: Sports Review Main Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: sports-review-main-pipeline
+  name: Sports Review Main Pipeline
+  kind: pipeline
+  description: >-
+    Runs the review prompt over a chosen asset and writes the structured review
+    back onto it, into the namespace the review schema governs.
+  category: review-suite
+  tags: [review, pipeline, sports, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/sports-review-main-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: model_id
+      type: string
+      required: false
+      # Claude Sonnet 4.6. A default rather than a required variable so the package still
+      # imports unattended (deploy-time hydration cannot answer a prompt), and the same id
+      # the sibling agent defaults to so one package does not straddle two models.
+      default: anthropic.claude-sonnet-4-6
+      description: >-
+        Foundation model the review node invokes. Substituted into the node's
+        `model.providerModelId` at import, because which models an account may call is a
+        property of the tenant and not of the template.
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      #
+      # Hyphenated, not spaced: this value is sent verbatim as the pipeline's name
+      # and PIPE_004 accepts only `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Sports-Review
+      description: Display name for the instantiated pipeline.
+  dependencies:
+    - type: references
+      target: review-system-prompt
+      ref: prompt.review.system
+    - type: references
+      target: review-output-schema
+      ref: schema.review.output

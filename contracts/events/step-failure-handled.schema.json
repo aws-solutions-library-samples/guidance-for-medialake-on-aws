@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/step-failure-handled.schema.json",
+  "title": "StepFailureHandled",
+  "description": "Published by a pipeline's own state machine when a step failed and the pipeline tolerated it: a failure output in continue mode ran its handler steps, or a join policy (all_done, one_success) let the run continue without the step. The run itself ends SUCCEEDED, so ExecutionFailed and the step dead-letter queue never see these failures; this event is their record. Best effort: a failed publish is retried and then dropped, never failing the run. Producer: backend/src/pipelines/infra/sfn_generator.py (_add_handled_failure). Consumer: backend/src/pipelines/workers/step_failure_handled (stamps failure_handled on the step row for the run view). Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "StepFailureHandled" },
+    "source": { "const": "media-lake.pipelines" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "pipeline_id",
+        "execution_id",
+        "step",
+        "node_instance_id",
+        "node_id",
+        "handling",
+        "error",
+        "occurred_at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "pipeline_id": { "type": "string", "minLength": 1 },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Step Functions execution name, which is the Media Lake execution id."
+        },
+        "execution_arn": { "type": "string" },
+        "correlation_id": { "type": "string" },
+        "step": { "type": "string", "minLength": 1, "description": "The failed step's alias." },
+        "node_instance_id": { "type": "string", "minLength": 1 },
+        "node_id": { "type": "string", "minLength": 1, "description": "The failed step's node type." },
+        "handling": {
+          "enum": ["failure_output", "join_tolerated"],
+          "description": "failure_output: the step's failure output ran, then the run continued. join_tolerated: a step it feeds runs even when it fails."
+        },
+        "error": {
+          "type": "string",
+          "description": "The Step Functions error name (NodePermanentError, States.Timeout, ...)."
+        },
+        "cause": { "type": "string", "description": "The error's cause text, as Step Functions caught it." },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the handling state was entered."
+        }
+      }
+    }
+  }
+}

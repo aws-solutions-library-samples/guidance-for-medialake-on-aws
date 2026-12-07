@@ -1,0 +1,147 @@
+{
+  "node_id": "resolve-entity-location",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Resolve Entity Location",
+  "description": "Looks up a location entity's name or address, and attaches the coordinates and address automatically when the provider's match is confident enough.",
+  "icon": "map-pin",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Entity",
+        "description": "The triggering event or upstream output. An entity event supplies entity_id directly; otherwise set entityId or entityIdSourcePath."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "location_resolved",
+        "kinds": [
+          "any"
+        ],
+        "label": "Resolved",
+        "description": "Carries entity_id, resolved (true/false), reason, confidence and \u2014 when unresolved \u2014 the candidates that were rejected."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entityId",
+      "type": "text",
+      "label": "Entity ID",
+      "description": "Resolve a specific entity. Leave empty when triggered by an entity event, which carries the id.",
+      "face": false
+    },
+    {
+      "name": "entityIdSourcePath",
+      "type": "text",
+      "label": "Entity ID Source Path",
+      "description": "Dot path to the entity id in the upstream payload (e.g. detail.entity_id).",
+      "face": false
+    },
+    {
+      "name": "querySourcePath",
+      "type": "text",
+      "label": "Lookup Text Source Path",
+      "description": "Dot path on the ENTITY to the text to look up. Defaults to an existing address, then the entity's name.",
+      "face": false
+    },
+    {
+      "name": "minConfidence",
+      "type": "number",
+      "label": "Minimum Confidence",
+      "description": "The provider's match score (0-1) a candidate must reach before it is written without a human. Good matches score 1.0; a fuzzy near-miss scores around 0.4.",
+      "default": 0.85,
+      "face": true,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "minMargin",
+      "type": "number",
+      "label": "Minimum Margin",
+      "description": "Optional distinctness gate, off by default. How far clear of the runner-up the best candidate must be; two candidates the provider cannot separate are then treated as ambiguous and discarded. Leave at 0 to apply the best-scoring candidate on a tie (many landmarks return several 1.0 matches).",
+      "default": 0,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "allowedPlaceTypes",
+      "type": "multiselect",
+      "label": "Allowed Place Types",
+      "description": "Restrict what grain of match may be written. Leave empty to allow any. Use this to refuse a country-level answer to a venue query.",
+      "options": [
+        {
+          "value": "Country",
+          "label": "Country"
+        },
+        {
+          "value": "Region",
+          "label": "Region"
+        },
+        {
+          "value": "SubRegion",
+          "label": "Sub-region"
+        },
+        {
+          "value": "Locality",
+          "label": "Locality (city)"
+        },
+        {
+          "value": "District",
+          "label": "District"
+        },
+        {
+          "value": "PostalCode",
+          "label": "Postal code"
+        },
+        {
+          "value": "Street",
+          "label": "Street"
+        },
+        {
+          "value": "PointOfInterest",
+          "label": "Point of interest"
+        },
+        {
+          "value": "PointAddress",
+          "label": "Point address"
+        }
+      ],
+      "options_strict": false,
+      "face": false
+    },
+    {
+      "name": "requireNameAgreement",
+      "type": "boolean",
+      "label": "Require Name Agreement",
+      "description": "Refuse a match whose own label shares no distinctive word with what was looked up. The provider scores how well a record matches the query string, not whether it is the place you named: \"Tokyo Tower\" returns a street 8 km away at 0.99. Translations still pass (\"Eiffel Tower\" matches \"La Tour Eiffel\"). Turn off only if your names deliberately differ from the addresses they resolve to.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "skipIfResolved",
+      "type": "boolean",
+      "label": "Skip If Already Located",
+      "description": "Leave an entity alone when it already has a coordinate. Keeps an at-least-once trigger idempotent and stops a replay overwriting a human's correction.",
+      "default": true,
+      "face": false
+    }
+  ]
+}

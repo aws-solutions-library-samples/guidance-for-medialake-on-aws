@@ -1,0 +1,102 @@
+{
+  "node_id": "structure-analyze-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Analyze Song Structure (submit)",
+  "icon": "waveform",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "description": "Submits a song-structure analysis job to the Models Service asynchronously and emits a job handle for Wait For Async Job (audio-intelligence B4).",
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Separation Result",
+        "description": "Output of Collect Stems \u2014 the analysis master's URI, the regions separation used, and stems_manifest_uri for reuse. Also accepts Audio Normalize output directly, in which case structure separates for itself."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Models Service job reference ({event_source, job_id}) for Wait For Async Job. Null when the node self-skipped."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job could not be submitted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "text",
+      "label": "Structure Model",
+      "description": "Models Service alias for the structure capability.",
+      "default": "audio-structure-default",
+      "face": false
+    },
+    {
+      "name": "stemsManifestUri",
+      "type": "text",
+      "label": "Stems Manifest URI",
+      "description": "Separation result manifest to reuse stems from. Leave blank to take it from the upstream Collect Stems output.",
+      "default": "",
+      "placeholder": "s3://bucket/audio-models/.../result.json",
+      "face": false
+    },
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio URI",
+      "description": "Optional explicit s3:// URI of the analysis master.",
+      "default": "",
+      "placeholder": "s3://bucket/path/normalized.wav",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the analysis belongs to.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "requireMusic",
+      "type": "boolean",
+      "label": "Only When Music Detected",
+      "description": "Skip this node when the upstream detector reports no music.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    }
+  ]
+}

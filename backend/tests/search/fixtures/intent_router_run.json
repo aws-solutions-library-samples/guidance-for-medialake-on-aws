@@ -1,0 +1,113 @@
+{
+  "version": 2,
+  "k": 5,
+  "notes": "EXAMPLE run spec — SYNTHETIC data, not a measurement of Media Lake.\nIts purpose is to make `scripts/eval_intent_router.py` runnable and to pin the\nspec format. The judgments on two queries are invented, so the nDCG figures it\nprints describe this fixture and nothing else. Replace `channels` with result sets\nrecorded from a real deployment, and `judgments` with real relevance grades, before\ntreating any output as evidence about the router.",
+  "queries": [
+    {
+      "query": "a wide shot of a red sports car",
+      "profileWeights": { "visual-vec": 1.0, "asset-lex": 1.0 },
+      "routerModalityWeights": {
+        "visual": 0.7,
+        "audio": 0.1,
+        "transcription": 0.1,
+        "metadata": 0.1
+      },
+      "routerReasoning": "describes what is visible in the frame",
+      "channels": [
+        {
+          "channelId": "visual-vec",
+          "kind": "vector",
+          "projection": "asset",
+          "representationIds": ["visual"],
+          "hits": ["car-hero", "car-side", "truck-red", "bike-red"]
+        },
+        {
+          "channelId": "asset-lex",
+          "kind": "lexical",
+          "projection": "asset",
+          "hits": ["invoice-red-car", "car-hero", "memo-sports", "spec-sheet"]
+        }
+      ],
+      "judgments": { "car-hero": 3, "car-side": 2, "truck-red": 1 }
+    },
+    {
+      "query": "the clip where she says we are going public in March",
+      "profileWeights": { "visual-vec": 1.0, "segment-lex": 1.0 },
+      "routerModalityWeights": {
+        "visual": 0.05,
+        "audio": 0.05,
+        "transcription": 0.85,
+        "metadata": 0.05
+      },
+      "routerReasoning": "quotes spoken words, so the transcript is the signal",
+      "channels": [
+        {
+          "channelId": "visual-vec",
+          "kind": "vector",
+          "projection": "asset",
+          "representationIds": ["visual"],
+          "hits": ["boardroom-b-roll", "podium-wide", "logo-sting"]
+        },
+        {
+          "channelId": "segment-lex",
+          "kind": "lexical",
+          "projection": "segment",
+          "hits": ["earnings-call-0412", "boardroom-b-roll", "allhands-0330"]
+        }
+      ],
+      "judgments": { "earnings-call-0412": 3, "allhands-0330": 1 }
+    },
+    {
+      "query": "assets ingested last Tuesday by the news desk",
+      "profileWeights": { "visual-vec": 1.0, "asset-lex": 1.0 },
+      "routerModalityWeights": {
+        "visual": 0.05,
+        "audio": 0.05,
+        "transcription": 0.05,
+        "metadata": 0.85
+      },
+      "routerReasoning": "a filter over ingest metadata, not content",
+      "channels": [
+        {
+          "channelId": "visual-vec",
+          "kind": "vector",
+          "projection": "asset",
+          "representationIds": ["visual"],
+          "hits": ["stock-sunset", "stock-crowd"]
+        },
+        {
+          "channelId": "asset-lex",
+          "kind": "lexical",
+          "projection": "asset",
+          "hits": ["newsdesk-0415-a", "newsdesk-0415-b", "stock-sunset"]
+        }
+      ]
+    },
+    {
+      "query": "consensus query every channel agrees on",
+      "profileWeights": { "visual-vec": 1.0, "asset-lex": 1.0 },
+      "routerModalityWeights": {
+        "visual": 0.85,
+        "audio": 0.05,
+        "transcription": 0.05,
+        "metadata": 0.05
+      },
+      "routerReasoning": "included to demonstrate an INERT result: both channels return the same ranked list, so no reweighting can reorder it — see test_a_document_every_channel_retrieved_resists_reweighting",
+      "channels": [
+        {
+          "channelId": "visual-vec",
+          "kind": "vector",
+          "projection": "asset",
+          "representationIds": ["visual"],
+          "hits": ["same-1", "same-2", "same-3"]
+        },
+        {
+          "channelId": "asset-lex",
+          "kind": "lexical",
+          "projection": "asset",
+          "hits": ["same-1", "same-2", "same-3"]
+        }
+      ]
+    }
+  ]
+}

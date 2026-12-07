@@ -1,0 +1,229 @@
+{
+  "node_id": "transcribe-speech",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Collect Speech Transcription",
+  "icon": "mic",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "description": "Reads a finished speech transcription job and emits the transcript that Align Words and Split Sentences consume.",
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completed Job",
+        "description": "Output of Wait For Async Job, carrying the job handle for the submitted transcription."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Transcript",
+        "description": "Cues in asset time with the detected language and its confidence, ready for Align Words. Also carries counts of what was clamped, dropped and merged.",
+        "output_schema": [
+          {
+            "path": "text",
+            "type": "string",
+            "description": "The transcript text, cues joined in asset time."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Detected or requested language code; null when none."
+          },
+          {
+            "path": "language_confidence",
+            "type": "number",
+            "description": "Confidence of the detected language; null when the language was supplied or not reported."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Cues in asset time (label, confidence, language)."
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "Number of cues."
+          },
+          {
+            "path": "character_count",
+            "type": "number",
+            "description": "Length of text."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset transcribed."
+          },
+          {
+            "path": "model_id",
+            "type": "string",
+            "description": "The speech model that produced the transcript."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "Audio duration the transcript covers."
+          },
+          {
+            "path": "region_count",
+            "type": "number",
+            "description": "Speech regions decoded."
+          },
+          {
+            "path": "clamped_count",
+            "type": "number",
+            "description": "Cues clamped to the audio duration."
+          },
+          {
+            "path": "dropped_count",
+            "type": "number",
+            "description": "Cues dropped (empty or out of range)."
+          },
+          {
+            "path": "merged_count",
+            "type": "number",
+            "description": "Cues merged with a neighbour closer than the merge threshold."
+          },
+          {
+            "path": "folded_window_count",
+            "type": "number",
+            "description": "Window chunks folded in (windowed path; 0 otherwise)."
+          },
+          {
+            "path": "failed_window_count",
+            "type": "number",
+            "description": "Window chunks that failed and left a hole (windowed path; 0 otherwise)."
+          },
+          {
+            "path": "quality",
+            "type": "object",
+            "description": "The decoder's quality block; null when not reported. Includes wordTimingsEstimatedSegments and wordProbabilitiesUnavailableSegments when the ASR reports them."
+          },
+          {
+            "path": "asr_words_artifact",
+            "type": "object",
+            "description": "Reference to the ASR words in transcript order ({word, probability} or {word, unmeasured}); null when the model reported no words."
+          },
+          {
+            "path": "asr_word_count",
+            "type": "number",
+            "description": "Words in asr_words_artifact."
+          },
+          {
+            "path": "skipped",
+            "type": "boolean",
+            "description": "True when there was nothing to transcribe."
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Why the run was skipped; null otherwise."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "completed or skipped."
+          },
+          {
+            "path": "transcript_summary",
+            "type": "object",
+            "description": "Summary of the transcript for asset metadata (completed runs only)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job failed or its result could not be read."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the transcript belongs to.",
+      "default": ""
+    },
+    {
+      "name": "durationSeconds",
+      "type": "text",
+      "label": "Duration (s)",
+      "description": "Media duration used to clamp cue ends.",
+      "value_schema": {
+        "type": "number"
+      }
+    },
+    {
+      "name": "mergeGapThresholdSeconds",
+      "type": "text",
+      "label": "Cue Merge Gap (s)",
+      "description": "Cues closer than this become one. Default 0.2, matching Media2Cloud V6.",
+      "placeholder": "0.2",
+      "nullable": true,
+      "value_schema": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    {
+      "name": "maxMergedCueSeconds",
+      "type": "text",
+      "label": "Max Merged Cue (s)",
+      "description": "Ceiling on a merged cue, in seconds. Default 8. Without a bound the gap merge can run a whole passage into one cue, and word alignment cannot split what arrives as a single span \u2014 see d28965ab5.",
+      "placeholder": "8",
+      "nullable": true,
+      "value_schema": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty",
+      "default": false
+    },
+    {
+      "name": "regionCount",
+      "type": "number",
+      "label": "Region Count",
+      "description": "How many decode windows were submitted, for reporting only. Same reason as durationSeconds: the wait drops the submit node's data, which is why this was previously reported as 0 on every run. Normally a reference such as {{nodes.transcribe_submit.output.region_count}}.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired"
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  }
+}

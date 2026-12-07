@@ -1,0 +1,580 @@
+"""Ingress — turn one inbound HTTP request into at most one ``WebhookReceived``.
+
+Pure orchestration over ports; the Lambda handler wires AWS adapters in. The order of
+checks is deliberate:
+
+1. endpoint id shape, then lookup        → 404 unknown / revoked / expired
+2. platform + tenant enabled, status     → 503 (Retry-After when paused or inactive)
+3. body size                             → 413
+4. rate limits                           → 429 (before any secret is read)
+5. policy permitted, then verified       → 401
+6. mapping                               → 422
+7. dedupe claim                          → 202 with the ORIGINAL ids on a repeat
+8. claim-check body, publish             → 500 on publish failure (sender retries)
+9. 202 {deliveryId, executionId?}
+
+The tenant is taken from the endpoint record and nothing else.
+
+A ``connector`` endpoint (webhook-triggered ingest on a live TAMS source) branches after
+step 5 (the design notes): its tenant
+settings are not read (``enabled``, ``rate_per_*`` and the policy limits apply to
+user-configured endpoints, not to platform plumbing), its rate buckets are its own
+(``E#{endpoint}`` and ``TC#{tenant}``, never ``T#{tenant}``), its body cap is the record's,
+and once the store's key is verified it sends one hint to the connector's FIFO queue
+named in the record — no ledger claim, no S3 copy, no ``PutEvents`` — and answers ``202``
+only after ``SendMessage`` succeeded. Nothing is enqueued without a verified key.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from shared_utilities.webhooks.verifiers import (
+    InboundRequest,
+    SecretMaterial,
+    evaluate_policy,
+)
+
+from . import ids
+from .connector_notification import (
+    CONNECTOR_SECRET_REF,
+    NotificationInvalid,
+    build_hint,
+    build_message,
+    deduplication_id,
+)
+from .events import build_webhook_received
+from .mapping import MappingError, apply_mapping
+from .models import (
+    BodyRef,
+    Endpoint,
+    EndpointKind,
+    EndpointSecret,
+    EndpointStatus,
+    PlatformWebhookLimits,
+    TenantWebhookSettings,
+)
+from .policy_rules import PolicyNotPermitted, check_policy_permitted
+
+__all__ = [
+    "BodyStore",
+    "DeliveryLedger",
+    "EndpointStore",
+    "IngressResponse",
+    "IngressService",
+    "LedgerEntry",
+    "Publisher",
+    "QueueSender",
+    "RateLimiter",
+    "SecretReader",
+    "SettingsStore",
+]
+
+#: A claim older than this with no outcome is treated as abandoned (the Lambda that
+#: took it died between claim and publish) and the next attempt takes it over.
+CLAIM_TAKEOVER_SECONDS = 30
+RETRY_AFTER_SECONDS = 60
+
+
+# ---------------------------------------------------------------------------
+# Ports
+# ---------------------------------------------------------------------------
+
+
+class EndpointStore(Protocol):
+    def get(self, endpoint_id: str) -> Endpoint | None: ...
+
+
+class SettingsStore(Protocol):
+    def tenant(self, tenant_id: str) -> TenantWebhookSettings: ...
+
+
+class SecretReader(Protocol):
+    def material(self, secret: EndpointSecret, now: int) -> SecretMaterial: ...
+
+
+@dataclass
+class LedgerEntry:
+    delivery_id: str
+    status: str  # pending | accepted | failed
+    claimed_at: int
+    execution_id: str | None = None
+
+
+class DeliveryLedger(Protocol):
+    def claim(
+        self, *, tenant_id: str, endpoint_id: str, key: str, entry: LedgerEntry, ttl_at: int
+    ) -> LedgerEntry | None:
+        """Conditionally create ``entry``. Return ``None`` if created, else the existing one."""
+
+    def take_over(
+        self, *, tenant_id: str, endpoint_id: str, key: str, expected_claimed_at: int, now: int
+    ) -> bool:
+        """Re-claim an abandoned/failed entry. ``False`` if someone else took it first."""
+
+    def finish(
+        self, *, tenant_id: str, endpoint_id: str, key: str, status: str, detail: dict[str, Any]
+    ) -> None: ...
+
+    def record_rejection(
+        self, *, tenant_id: str, endpoint_id: str, code: str, status: int, now: int
+    ) -> None: ...
+
+
+class BodyStore(Protocol):
+    def put(
+        self,
+        *,
+        tenant_id: str,
+        endpoint_id: str,
+        delivery_id: str,
+        body: bytes,
+        content_type: str,
+        received: datetime,
+    ) -> BodyRef: ...
+
+
+class Publisher(Protocol):
+    def publish(self, detail: dict[str, Any]) -> None: ...
+
+
+class RateLimiter(Protocol):
+    def allow(self, *, key: str, limit_per_second: int, now: int) -> bool: ...
+
+
+class QueueSender(Protocol):
+    def send(self, *, queue_url: str, body: str, group_id: str, deduplication_id: str) -> None:
+        """``SendMessage`` to a FIFO queue. Raises on any failure."""
+
+
+# ---------------------------------------------------------------------------
+# Response
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class IngressResponse:
+    status: int
+    body: dict[str, Any]
+    headers: dict[str, str] = field(default_factory=dict)
+    #: Stable reason for logs/metrics; never more detailed than the body's ``error``.
+    code: str = "ok"
+    tenant_id: str | None = None
+    endpoint_id: str | None = None
+    #: Connector endpoints: the connector from the record (metrics dimension).
+    connector_id: str | None = None
+    #: Our own failure's class (an AWS error code), for the log line only.
+    error_detail: str | None = None
+
+    def to_api_gateway(self) -> dict[str, Any]:
+        return {
+            "statusCode": self.status,
+            "headers": {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+                **self.headers,
+            },
+            "body": json.dumps(self.body),
+        }
+
+
+def _error(
+    status: int, code: str, *, headers: dict[str, str] | None = None, **ctx
+) -> IngressResponse:
+    # The body names the class of failure only. 404 and every refusal before
+    # verification say nothing that distinguishes one endpoint from another.
+    public = {
+        404: "not_found",
+        401: "unauthorized",
+        413: "payload_too_large",
+        429: "rate_limited",
+        503: "unavailable",
+        422: "unprocessable",
+        500: "internal_error",
+    }[status]
+    return IngressResponse(
+        status=status, body={"error": public}, headers=headers or {}, code=code, **ctx
+    )
+
+
+def _aws_error_class(exc: Exception) -> str:
+    """``Type`` or ``Type:Code`` for the log line; never the error's message text."""
+    detail = type(exc).__name__
+    code = getattr(exc, "code", None)
+    if code is None:
+        code = (getattr(exc, "response", None) or {}).get("Error", {}).get("Code")
+    return f"{detail}:{code}" if code else detail
+
+
+# ---------------------------------------------------------------------------
+# Service
+# ---------------------------------------------------------------------------
+
+
+class IngressService:
+    def __init__(
+        self,
+        *,
+        endpoints: EndpointStore,
+        settings: SettingsStore,
+        secrets: SecretReader,
+        ledger: DeliveryLedger,
+        bodies: BodyStore,
+        publisher: Publisher,
+        rate_limiter: RateLimiter,
+        platform: PlatformWebhookLimits,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        verify: Callable[..., Any] = evaluate_policy,
+        queue_sender: QueueSender | None = None,
+    ) -> None:
+        self._endpoints = endpoints
+        self._settings = settings
+        self._secrets = secrets
+        self._ledger = ledger
+        self._bodies = bodies
+        self._publisher = publisher
+        self._rate = rate_limiter
+        self._platform = platform
+        self._clock = clock
+        self._verify = verify
+        self._queue = queue_sender
+
+    def handle(
+        self,
+        *,
+        endpoint_id: str,
+        headers: dict[str, str],
+        body: bytes,
+        source_ip: str,
+    ) -> IngressResponse:
+        received = self._clock()
+        now = int(received.timestamp())
+
+        if not ids.is_endpoint_id(endpoint_id):
+            return _error(404, "endpoint_id_malformed")
+        endpoint = self._endpoints.get(endpoint_id)
+        if endpoint is None or endpoint.status is EndpointStatus.REVOKED:
+            return _error(404, "endpoint_unknown")
+        if endpoint.expires_at is not None and endpoint.expires_at <= now:
+            return _error(404, "endpoint_expired")
+        connector = endpoint.kind is EndpointKind.CONNECTOR
+        ctx: dict[str, Any] = {"tenant_id": endpoint.tenant_id, "endpoint_id": endpoint.endpoint_id}
+        if connector:
+            ctx["connector_id"] = endpoint.target.connector_id
+
+        # A connector endpoint is platform plumbing the tenant administrator never
+        # configures: the tenant's ``enabled`` switch, rate overrides and policy limits
+        # are not read for it, so turning webhooks off for unrelated
+        # reasons cannot start a store-side error/repair loop.
+        tenant = None if connector else self._settings.tenant(endpoint.tenant_id)
+        if not self._platform.enabled or (tenant is not None and not tenant.enabled):
+            return _error(503, "webhooks_disabled", **ctx)
+        if endpoint.status in (EndpointStatus.INACTIVE, EndpointStatus.PAUSED):
+            return _error(
+                503,
+                f"endpoint_{endpoint.status.value}",
+                headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+                **ctx,
+            )
+        if endpoint.status is EndpointStatus.DISABLED:
+            return _error(503, "endpoint_disabled", **ctx)
+
+        # Before parsing the body or reading any secret.
+        if len(body) > self._body_cap(endpoint):
+            return self._reject(413, "body_too_large", endpoint, now)
+
+        if tenant is None:
+            buckets = (
+                (f"TC#{endpoint.tenant_id}", self._platform.connector_rate_per_tenant_rps),
+                (
+                    f"E#{endpoint.endpoint_id}",
+                    endpoint.rate_per_second or self._platform.connector_rate_per_endpoint_rps,
+                ),
+            )
+        else:
+            buckets = (
+                (
+                    f"T#{endpoint.tenant_id}",
+                    tenant.rate_per_tenant_rps or self._platform.default_rate_per_tenant_rps,
+                ),
+                (
+                    f"E#{endpoint.endpoint_id}",
+                    endpoint.rate_per_second
+                    or tenant.rate_per_endpoint_rps
+                    or self._platform.default_rate_per_endpoint_rps,
+                ),
+            )
+        for key, limit in buckets:
+            if not self._rate.allow(key=key, limit_per_second=limit, now=now):
+                return _error(429, "rate_limited", headers={"Retry-After": "1"}, **ctx)
+
+        # --- authenticate -----------------------------------------------------------
+        # A callback's and a connector's policy is system-assigned (the single-use URL,
+        # or the store's header key), so the tenant's limits on user-chosen policies do
+        # not apply.
+        if tenant is not None and endpoint.kind is not EndpointKind.CALLBACK:
+            try:
+                check_policy_permitted(endpoint.auth, self._platform, tenant)
+            except PolicyNotPermitted as exc:
+                return self._reject(401, exc.code, endpoint, now)
+
+        request = InboundRequest(
+            headers=headers, body=body, source_ip=source_ip, now=now, endpoint_id=endpoint_id
+        )
+
+        secret_errors: list[Exception] = []
+
+        def resolve(ref: str) -> SecretMaterial:
+            secret = endpoint.secret(ref)
+            if secret is None:
+                raise KeyError(ref)
+            try:
+                return self._secrets.material(secret, now)
+            except KeyError:
+                raise
+            except Exception as exc:
+                secret_errors.append(exc)
+                raise
+
+        verdict = self._verify(endpoint.auth, request, resolve)
+        if connector and secret_errors:
+            # ``evaluate_policy`` turns any verifier exception into a 401. For a
+            # connector the store marks its webhook ``error`` at once on a 401 but
+            # retries a 500, so a secret that could not be READ (AccessDenied, a
+            # throttle) is our failure: answer 500 and enqueue nothing. It is
+            # returned rather than raised so the handler still logs it and emits
+            # ``WebhookDeliveries{Outcome=failed}`` for the connector (a secret
+            # policy that denies the ingress role is detected that way).
+            return _error(
+                500,
+                "secret_unreadable",
+                error_detail=_aws_error_class(secret_errors[0]),
+                **ctx,
+            )
+        if not verdict.ok:
+            return self._reject(401, verdict.code, endpoint, now)
+        if connector:
+            return self._connector(endpoint, request, verdict, received, now, ctx)
+        assert tenant is not None
+
+        # --- map ----------------------------------------------------------------------
+        content_type = request.header("content-type") or "application/octet-stream"
+        try:
+            mapped = apply_mapping(endpoint.mapping, body, content_type)
+        except MappingError as exc:
+            return self._reject(422, exc.code, endpoint, now)
+
+        # --- dedupe -------------------------------------------------------------------
+        body_sha256 = hashlib.sha256(body).hexdigest()
+        # A single-use endpoint has exactly one delivery: every request collides on one
+        # key, so a retry gets the original answer and a second, different request is a
+        # duplicate rather than a second completion.
+        key = (
+            ids.SINGLE_USE_DEDUPE_KEY
+            if endpoint.single_use
+            else ids.dedupe_key(
+                idempotency_key=(request.header("idempotency-key") or "").strip() or None,
+                sender_delivery_id=verdict.delivery_id,
+                body_sha256=body_sha256,
+            )
+        )
+        execution_name = (
+            ids.execution_name(endpoint.target.pipeline_id, endpoint.endpoint_id, key)
+            if endpoint.kind is EndpointKind.TRIGGER and endpoint.target.pipeline_id
+            else None
+        )
+        entry = LedgerEntry(
+            delivery_id=ids.new_delivery_id(),
+            status="pending",
+            claimed_at=now,
+            execution_id=execution_name,
+        )
+        retention = tenant.delivery_retention_days or self._platform.delivery_retention_days
+        existing = self._ledger.claim(
+            tenant_id=endpoint.tenant_id,
+            endpoint_id=endpoint.endpoint_id,
+            key=key,
+            entry=entry,
+            ttl_at=now + retention * 86400,
+        )
+        if existing is not None:
+            in_flight = existing.status == "pending" and (
+                now - existing.claimed_at < CLAIM_TAKEOVER_SECONDS
+            )
+            if existing.status == "accepted" or in_flight:
+                return self._accepted(existing, ctx, code="duplicate")
+            # Abandoned or previously failed: retry under the ORIGINAL ids, so the
+            # caller and any started run agree on one delivery.
+            if not self._ledger.take_over(
+                tenant_id=endpoint.tenant_id,
+                endpoint_id=endpoint.endpoint_id,
+                key=key,
+                expected_claimed_at=existing.claimed_at,
+                now=now,
+            ):
+                return self._accepted(existing, ctx, code="duplicate")
+            entry = LedgerEntry(
+                delivery_id=existing.delivery_id,
+                status="pending",
+                claimed_at=now,
+                execution_id=existing.execution_id,
+            )
+
+        # --- claim-check + publish ------------------------------------------------------
+        try:
+            body_ref = self._bodies.put(
+                tenant_id=endpoint.tenant_id,
+                endpoint_id=endpoint.endpoint_id,
+                delivery_id=entry.delivery_id,
+                body=body,
+                content_type=content_type,
+                received=received,
+            )
+            detail = build_webhook_received(
+                endpoint=endpoint,
+                delivery_id=entry.delivery_id,
+                received_at=received.isoformat(),
+                mapped=mapped,
+                body=body_ref,
+                sender_delivery_id=verdict.delivery_id,
+                sender_principal=verdict.principal,
+                execution_name=entry.execution_id,
+            )
+            self._publisher.publish(detail)
+        except Exception:
+            self._ledger.finish(
+                tenant_id=endpoint.tenant_id,
+                endpoint_id=endpoint.endpoint_id,
+                key=key,
+                status="failed",
+                detail={"code": "publish_failed"},
+            )
+            return _error(500, "publish_failed", **ctx)
+
+        self._ledger.finish(
+            tenant_id=endpoint.tenant_id,
+            endpoint_id=endpoint.endpoint_id,
+            key=key,
+            status="accepted",
+            detail={
+                "execution_id": entry.execution_id,
+                "body_key": body_ref.key,
+                "body_bucket": body_ref.bucket,
+                "body_sha256": body_ref.sha256,
+                "verifiers": [r.verifier for r in verdict.results],
+                "sender_delivery_id": verdict.delivery_id,
+            },
+        )
+        return self._accepted(entry, ctx)
+
+    # -----------------------------------------------------------------------------------
+
+    def _body_cap(self, endpoint: Endpoint) -> int:
+        default = (
+            self._platform.connector_max_body_bytes
+            if endpoint.kind is EndpointKind.CONNECTOR
+            else self._platform.max_body_bytes
+        )
+        return min(endpoint.max_body_bytes or default, self._platform.max_body_bytes)
+
+    def _connector(
+        self,
+        endpoint: Endpoint,
+        request: InboundRequest,
+        verdict: Any,
+        received: datetime,
+        now: int,
+        ctx: dict[str, Any],
+    ) -> IngressResponse:
+        """A verified delivery on a connector endpoint → one hint on its FIFO queue."""
+        # Fail closed twice over: the policy passed, AND the store's header key itself
+        # was verified. A record whose policy no longer carries the key (it never
+        # should: only the connectors service writes one) enqueues nothing.
+        if not any(r.ok and r.verifier == "bearer" for r in getattr(verdict, "results", ()) or ()):
+            return self._reject(401, "key_not_verified", endpoint, now)
+        if endpoint.secret(CONNECTOR_SECRET_REF) is None:
+            return self._reject(401, "key_not_verified", endpoint, now)
+
+        content_type = request.header("content-type") or ""
+        try:
+            hint = build_hint(request.body, content_type)
+        except NotificationInvalid as exc:
+            return self._reject(422, exc.code, endpoint, now)
+
+        # Routing comes only from the trusted record: the queue URL and the message
+        # group. A record whose queue is not this connector's hooks queue is refused.
+        target = endpoint.target
+        if not (target.connector_id and target.queue_url and self._queue is not None) or (
+            not _is_hooks_queue_of(target.queue_url, target.connector_id)
+        ):
+            return _error(500, "connector_target_invalid", **ctx)
+
+        delivery_id = ids.new_delivery_id()
+        message = build_message(
+            endpoint=endpoint, delivery_id=delivery_id, received=received, hint=hint
+        )
+        try:
+            self._queue.send(
+                queue_url=target.queue_url,
+                body=json.dumps(message, separators=(",", ":")),
+                group_id=target.connector_id,
+                deduplication_id=deduplication_id(
+                    endpoint_id=endpoint.endpoint_id,
+                    hint=hint,
+                    body=request.body,
+                    received=received,
+                ),
+            )
+        except Exception as exc:
+            # Logged by type and AWS error code only (never the queue's answer text).
+            return _error(500, "enqueue_failed", error_detail=_aws_error_class(exc), **ctx)
+        return IngressResponse(
+            status=202,
+            body={"deliveryId": delivery_id, "status": "accepted"},
+            code="ok",
+            **ctx,
+        )
+
+    def _reject(self, status: int, code: str, endpoint: Endpoint, now: int) -> IngressResponse:
+        self._ledger.record_rejection(
+            tenant_id=endpoint.tenant_id,
+            endpoint_id=endpoint.endpoint_id,
+            code=code,
+            status=status,
+            now=now,
+        )
+        connector_id = (
+            endpoint.target.connector_id if endpoint.kind is EndpointKind.CONNECTOR else None
+        )
+        return _error(
+            status,
+            code,
+            tenant_id=endpoint.tenant_id,
+            endpoint_id=endpoint.endpoint_id,
+            connector_id=connector_id,
+        )
+
+    @staticmethod
+    def _accepted(entry: LedgerEntry, ctx: dict[str, Any], code: str = "ok") -> IngressResponse:
+        body: dict[str, Any] = {"deliveryId": entry.delivery_id, "status": "accepted"}
+        if entry.execution_id:
+            body["executionId"] = entry.execution_id
+        return IngressResponse(status=202, body=body, code=code, **ctx)
+
+
+def _is_hooks_queue_of(queue_url: str, connector_id: str) -> bool:
+    """``…/{prefix}-{env}-connector-{short}-hooks.fifo`` for this connector.
+
+    The create route validated the full URL against the deployment's prefix, account
+    and region; this re-check keeps a record that names another connector's queue from
+    routing anywhere (the IAM glob cannot tell one connector's queue from another's).
+    """
+    if not queue_url.startswith("https://sqs."):
+        return False
+    name = queue_url.rsplit("/", 1)[-1]
+    return name.endswith(f"-connector-{connector_id[:8]}-hooks.fifo")

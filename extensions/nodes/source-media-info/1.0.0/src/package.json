@@ -1,0 +1,27 @@
+{
+  "name": "@medialake/source-media-info",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "main": "handler.js",
+  "scripts": {
+    "postinstall": "node scripts/inline-wasm.mjs"
+  },
+  "dependencies": {
+    "@aws-crypto/sha256-js": "^5.2.0",
+    "@aws-sdk/client-dynamodb": "^3.670.0",
+    "@aws-sdk/client-eventbridge": "^3.670.0",
+    "@aws-sdk/client-eventbridgev2": "3.1151.0",
+    "@aws-sdk/client-s3": "^3.670.0",
+    "@aws-sdk/client-secrets-manager": "^3.670.0",
+    "@aws-sdk/credential-provider-node": "^3.670.0",
+    "@aws-sdk/lib-dynamodb": "^3.670.0",
+    "@smithy/protocol-http": "^4.1.0",
+    "@smithy/signature-v4": "^4.2.0",
+    "mediainfo.js": "^0.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.3"
+  }
+}

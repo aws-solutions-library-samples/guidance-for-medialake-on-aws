@@ -1,0 +1,105 @@
+{
+  "TITLE": "Téléversement",
+  "SUBTITLE": "Téléverser des fichiers vers votre bibliothèque",
+  "EMPTY": "Aucun fichier sélectionné",
+  "LOADING": "Préparation du téléversement...",
+  "DROPZONE": {
+    "TITLE": "Déposez les fichiers ici",
+    "SUBTITLE": "ou cliquez pour parcourir",
+    "DRAG_ACTIVE": "Déposez les fichiers pour téléverser",
+    "BROWSE": "Parcourir les fichiers",
+    "SUPPORTED": "Formats pris en charge : {{formats}}",
+    "MAX_SIZE": "Taille maximale du fichier : {{size}}",
+    "DROP_HERE": "Déposez les fichiers ici",
+    "DRAG_DROP": "Glissez-déposez les fichiers ici",
+    "OR_CLICK": "ou cliquez pour parcourir"
+  },
+  "FILE": {
+    "NAME": "Nom du fichier",
+    "SIZE": "Taille",
+    "TYPE": "Type",
+    "STATUS": "Statut",
+    "PROGRESS": "Progression",
+    "REMOVE": "Supprimer",
+    "RETRY": "Réessayer",
+    "CANCEL": "Annuler"
+  },
+  "STATUS": {
+    "PENDING": "En attente",
+    "UPLOADING": "En cours de téléversement",
+    "PROCESSING": "En cours de traitement",
+    "COMPLETE": "Terminé",
+    "FAILED": "Échoué",
+    "CANCELLED": "Annulé",
+    "PAUSED": "En pause"
+  },
+  "PROGRESS": {
+    "UPLOADING": "Téléversement de {{current}} sur {{total}} fichiers",
+    "PERCENT": "{{percent}}% terminé",
+    "SPEED": "{{speed}}/s",
+    "TIME_REMAINING": "{{time}} restant",
+    "PROCESSING": "Traitement des fichiers téléversés..."
+  },
+  "ACTIONS": {
+    "START": "Démarrer le téléversement",
+    "PAUSE": "Pause",
+    "RESUME": "Reprendre",
+    "CANCEL_ALL": "Tout annuler",
+    "RETRY_FAILED": "Réessayer les échecs",
+    "CLEAR_COMPLETED": "Effacer les terminés",
+    "ADD_MORE": "Ajouter d'autres fichiers"
+  },
+  "MODAL": {
+    "TITLE": "Téléverser des fichiers",
+    "CLOSE": "Fermer",
+    "MINIMIZE": "Minimiser",
+    "MAXIMIZED_TITLE": "Téléversement en cours",
+    "SUBTITLE": "Glissez-déposez des fichiers ou cliquez pour parcourir"
+  },
+  "DESTINATION": {
+    "WITH_KIND": "{{base}} ({{kind}})",
+    "KIND_ALIAS": "alias de dépôt",
+    "KIND_CONNECTOR": "connecteur",
+    "TITLE": "Destination du téléversement",
+    "ROOT": "Racine",
+    "COLLECTION": "Collection",
+    "FOLDER": "Dossier",
+    "SELECT": "Sélectionner la destination",
+    "CONNECTOR_FALLBACK": "Connecteur {{id}}",
+    "FAVORITES": "Favoris",
+    "LABEL": "Envoyer vers",
+    "NONE_AVAILABLE": "Aucune destination d’envoi disponible. Demandez à un administrateur l’accès à un connecteur ou à un alias d’envoi.",
+    "RECENT": "Récents",
+    "TARGETS": "Cibles d’envoi",
+    "WITH_FOLDER": "{{base}} — {{folder}}"
+  },
+  "METADATA": {
+    "TITLE": "Métadonnées",
+    "ADD_TAGS": "Ajouter des étiquettes",
+    "ADD_TO_COLLECTION": "Ajouter à une collection",
+    "APPLY_TO_ALL": "Appliquer à tous les fichiers"
+  },
+  "ERRORS": {
+    "FILE_TOO_LARGE": "Le fichier dépasse la taille maximale de {{maxSize}}",
+    "INVALID_TYPE": "Type de fichier non pris en charge",
+    "UPLOAD_FAILED": "Échec du téléversement : {{error}}",
+    "NETWORK": "Erreur réseau. Veuillez vérifier votre connexion.",
+    "QUOTA_EXCEEDED": "Quota de stockage dépassé",
+    "PERMISSION_DENIED": "Permission refusée"
+  },
+  "SUCCESS": {
+    "SINGLE": "Fichier téléversé avec succès",
+    "MULTIPLE": "{{count}} fichiers téléversés avec succès"
+  },
+  "COUNTS": {
+    "FILES_one": "{{count}} fichier",
+    "FILES_other": "{{count}} fichiers",
+    "SELECTED_one": "{{count}} fichier sélectionné",
+    "SELECTED_other": "{{count}} fichiers sélectionnés"
+  },
+  "TRAY": {
+    "COMPLETE": "{{count}} envoi(s) terminé(s)",
+    "UPLOADING": "Envoi de {{count}} fichier(s)… {{progress}} %",
+    "VIEW": "Afficher"
+  }
+}

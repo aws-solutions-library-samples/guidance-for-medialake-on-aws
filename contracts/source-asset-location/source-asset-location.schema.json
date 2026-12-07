@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/source-asset-location/source-asset-location.schema.json",
+  "title": "SourceAssetLocation",
+  "description": "The API/storage location of an asset that names a SOURCE in a connector's store rather than bytes in a bucket. Shared by every live-source connector's asset registration and by media delivery; nothing in it is specific to one connector type. The URI has two forms. source://{store}/{sourceRef} is the durable identity: store is a connector-chosen token naming the store the source lives in and sourceRef is the ref the connector's sources API and read route use. source://{store}/{sourceRef}/renditions/{rTok}[/{cTok}] names a component of one of the source's renditions; it is never an identity: registration (POST /assets) accepts only the source form, and no identity pointer is written for a rendition location. Its tokens are the tokens of locator.externalId and locator.componentExternalId (the external id itself when it matches the token rule, else x- and 32 hex of its SHA-256), which the asset side checks because JSON Schema cannot hash. The locator names the sourceRef and may carry opaque resolution hints the platform never interprets. Credentials, tokens and storage URLs must never be stored in the locator. Open-content: consumers must ignore future optional fields.",
+  "type": "object",
+  "required": [
+    "provider",
+    "uri",
+    "locator",
+    "storageStatus"
+  ],
+  "properties": {
+    "provider": {
+      "const": "source",
+      "description": "The kind of location (a source, not an object). Never a connector type."
+    },
+    "uri": {
+      "type": "string",
+      "anyOf": [
+        {
+          "pattern": "^source://[a-z0-9._~-]{1,128}/[a-z0-9._~-]{1,128}$"
+        },
+        {
+          "pattern": "^source://[a-z0-9._~-]{1,128}/[a-z0-9._~-]{1,128}/renditions/[a-z0-9._~-]{1,128}(/[a-z0-9._~-]{1,128})?$"
+        }
+      ],
+      "description": "source://{store}/{sourceRef} (an asset identity), or source://{store}/{sourceRef}/renditions/{rTok}[/{cTok}] (a rendition's component, never an identity). Every token is lower-case RFC 3986 unreserved characters, at most 128 each."
+    },
+    "locator": {
+      "type": "object",
+      "required": [
+        "sourceRef"
+      ],
+      "properties": {
+        "sourceRef": {
+          "type": "string",
+          "pattern": "^[a-z0-9._~-]{1,128}$",
+          "description": "The source the platform routes reads to; equals the uri's sourceRef."
+        },
+        "externalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "On a rendition location: the provider's id of the rendition, whose token is the uri's rTok."
+        },
+        "componentExternalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "On a two-token rendition location: the provider's id of the component, whose token is the uri's cTok."
+        }
+      },
+      "description": "Opaque to the platform beyond sourceRef: a connector adds the hints it needs to read the source (an API endpoint, a flow or track id). A hint is never identity and may change on re-registration. No key may name a secret, token, password or credential; no value may be a storage URL."
+    },
+    "storageStatus": {
+      "const": "available"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "uri": {
+            "pattern": "^source://[a-z0-9._~-]{1,128}/[a-z0-9._~-]{1,128}/renditions/"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      },
+      "then": {
+        "properties": {
+          "locator": {
+            "required": [
+              "sourceRef",
+              "externalId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "uri": {
+            "pattern": "^source://[a-z0-9._~-]{1,128}/[a-z0-9._~-]{1,128}/renditions/[a-z0-9._~-]{1,128}/[a-z0-9._~-]{1,128}$"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      },
+      "then": {
+        "properties": {
+          "locator": {
+            "required": [
+              "sourceRef",
+              "externalId",
+              "componentExternalId"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

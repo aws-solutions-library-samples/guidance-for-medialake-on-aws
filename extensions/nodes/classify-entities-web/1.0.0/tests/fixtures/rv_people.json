@@ -1,0 +1,43 @@
+{
+  "source": {
+    "note": "Hand-written example of the merge output for two speakers (Hailey Reinz on SPEAKER_00 and Kacie Brand on SPEAKER_06) and the R.T. Kessler mention as the analysis wrote it. Names and card fields only; no search result, URL or web field."
+  },
+  "items": [
+    {
+      "participants": [
+        {
+          "speaker_id": "SPEAKER_00",
+          "name": "Hailey Reinz",
+          "name_as_spoken": "Haylee Ryons",
+          "name_on_screen": "HAILEY REINZ",
+          "name_on_screen_origin": "own_turn",
+          "name_on_screen_verified": true,
+          "name_on_screen_match": "phonetic",
+          "name_source": "lower_third"
+        }
+      ],
+      "mentioned_people": [
+        {
+          "name": "R.T. Kessler",
+          "name_as_spoken": "R.T. Kessler",
+          "role": "Republican vice presidential nominee"
+        }
+      ]
+    },
+    {
+      "participants": [
+        {
+          "speaker_id": "SPEAKER_06",
+          "name": "Kacie Brand",
+          "name_as_spoken": "Kacie Brand",
+          "name_on_screen": "Sen. Kacie Brand",
+          "name_title": "Sen.",
+          "name_on_screen_origin": "own_turn",
+          "name_on_screen_verified": true,
+          "name_source": "lower_third"
+        }
+      ],
+      "mentioned_people": []
+    }
+  ]
+}

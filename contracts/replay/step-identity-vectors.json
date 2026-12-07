@@ -1,0 +1,492 @@
+{
+  "$comment": "Golden step-replay identities, generated from the Python implementation (medialake_node_core.replay). Both middlewares assert against this file: a byte divergence silently breaks every replay key, so a change here is a contract change. Regenerate with contracts/replay/scripts/generate_step_identity_vectors.py, never by hand.",
+  "version": 1,
+  "vectors": [
+    {
+      "name": "minimal",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "inputs": {
+        "asset_id": "asset-1",
+        "asset_checksum": "CRC64NVME:AbC123=="
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputChecksum": "CRC64NVME:AbC123==",
+        "declaredInputSetDigest": "sha256:0aa508d788b31836b110739683a3852ed3800355cb88a88444682ea91d07748e",
+        "stepReplayKey": "sha256:a1c80975c9d363503501a0a35de8a522bbd828d60480f9f33a96f5c6f9efd938"
+      }
+    },
+    {
+      "name": "checksum object + runtime + handler",
+      "config": {
+        "quality": 80,
+        "sizes": [
+          256,
+          512
+        ],
+        "mode": "fit"
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "runtime": "nodejs24.x",
+        "handler_identity": "index.handler"
+      },
+      "inputs": {
+        "asset_id": "asset-2",
+        "asset_checksum": {
+          "algorithm": "CRC64NVME",
+          "value": "ZZ9/+=="
+        }
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:136ac6fb6d7a83c9eb2f4af3bca7a0ed297ce98f30c6ee553131126b279d95cb",
+        "inputChecksum": "CRC64NVME:ZZ9/+==",
+        "declaredInputSetDigest": "sha256:c87df8012874e9d06d09945496be76d83a757e7cb3debd9e70c14a3214a3f842",
+        "stepReplayKey": "sha256:f86245fd22d31c203c9b7ebe8962438a613198fd466343327e3de329c69b2771"
+      }
+    },
+    {
+      "name": "ephemeral fields dropped",
+      "config": {
+        "x": 1,
+        "correlation_id": "c-1",
+        "nested": {
+          "request_id": "r",
+          "keep": true
+        },
+        "execution_prefix": "p/"
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "inputs": {
+        "asset_id": "asset-3",
+        "asset_checksum": "CRC64NVME:x"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:5ca54b3babb18dd35acaefff13a9acd9ff8fdacf559f999e80b22b21426d7bca",
+        "inputChecksum": "CRC64NVME:x",
+        "declaredInputSetDigest": "sha256:7f994f3d04f78287166d788dab2f957dc32cb0f0741be8eb5a6030e06247f12a",
+        "stepReplayKey": "sha256:4d165d0e4135d5326e5e5ac85973183a53b21d037553a64e73b8ef06d87b9372"
+      }
+    },
+    {
+      "name": "secret in reference form",
+      "config": {
+        "token": "sk-live-abc123XYZ",
+        "url": "https://h/?k=sk-live-abc123XYZ"
+      },
+      "secret_redactions": {
+        "sk-live-abc123XYZ": "secret://tmdb"
+      },
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "inputs": {
+        "asset_id": "asset-4",
+        "asset_checksum": "CRC64NVME:y"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:fe7fab9280cbd2b629420f0c6d88abaf2de9e3750b9383e5e59f8fa657b24154",
+        "inputChecksum": "CRC64NVME:y",
+        "declaredInputSetDigest": "sha256:b1e86844c1d4a849f109d87ac3c0faee895b9511b01cb5801544f359b2c0fbb6",
+        "stepReplayKey": "sha256:097326c9b01895bdcde692fbf85654fa28cdc321f68e8240d76c254e6f730808"
+      }
+    },
+    {
+      "name": "unicode, floats, nulls, key order",
+      "config": {
+        "zeta": 1.5e+16,
+        "alpha": 1e-07,
+        "émoji": "😀",
+        "b": null,
+        "list": [
+          null,
+          0.1,
+          -0.0,
+          true
+        ],
+        "A": "x"
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "inputs": {
+        "asset_id": "asset-5",
+        "asset_checksum": "CRC64NVME:z"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:cc9b0f47f4ac9c1b1475e7232c63774e4cd64d16dc3406e2e677ca9e30937480",
+        "inputChecksum": "CRC64NVME:z",
+        "declaredInputSetDigest": "sha256:98579960d7a7bed65e8b04c22a3424436b414e1ba833bb8faac8849fbad0ba29",
+        "stepReplayKey": "sha256:c3398862287bc5625b5a60b775b2925f5a543a556706c2162d45a6f36afc67d3"
+      }
+    },
+    {
+      "name": "not reusable: no allow_reuse",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "code_package_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "inputs": {
+        "asset_id": "a",
+        "asset_checksum": "CRC64NVME:q"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": null
+    },
+    {
+      "name": "not reusable: no checksum",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "inputs": {
+        "asset_id": "a"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": null
+    },
+    {
+      "name": "anchored on the resolved subject",
+      "config": {
+        "mode": "fixed",
+        "windowSeconds": 30
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "inputs": {
+        "schema": "trigger-output/2",
+        "assetId": "asset-6",
+        "execution_id": "dropped"
+      },
+      "subject": {
+        "asset_id": "asset-6",
+        "content_hash": "txAozkWpcmk="
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:4e795199187fe52e039f5a332d7af4e62552fc55ea77b5ef417bd54c793d6f8f",
+        "inputChecksum": "contentHash:txAozkWpcmk=",
+        "declaredInputSetDigest": "sha256:b799afba9d9023f225f581cf63d0b139e878e1ef6f0f02c4af34c797904b69dc",
+        "stepReplayKey": "sha256:e93172ac06cf5cbce363f012aa4a6aef49807021fecc5763163058e7385d3aa6"
+      }
+    },
+    {
+      "name": "fan-in: every source is part of the identity",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "inputs": {
+        "items": [
+          1,
+          2
+        ],
+        "request_id": "dropped"
+      },
+      "extra_inputs": {
+        "b_alias": {
+          "uri": "s3://b/k"
+        },
+        "a_alias": {
+          "n": 3
+        }
+      },
+      "subject": {
+        "asset_id": "asset-7",
+        "content_hash": "Q9=="
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputChecksum": "contentHash:Q9==",
+        "declaredInputSetDigest": "sha256:6e328f40c310ae12576e37ae727ba825b78d571dc50b132c1f44e343434777a1",
+        "stepReplayKey": "sha256:5b4ef6f035bb7fc78bbabbf5589228c7122800940a74764f10bf34cc87eef14f"
+      }
+    },
+    {
+      "name": "not reusable: subject without a content hash",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "inputs": {
+        "assetId": "asset-8"
+      },
+      "subject": {
+        "asset_id": "asset-8",
+        "content_hash": ""
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": null
+    },
+    {
+      "name": "plain asset subject refs do not change the key",
+      "config": {
+        "mode": "fixed",
+        "windowSeconds": 30
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "inputs": {
+        "schema": "trigger-output/2",
+        "assetId": "asset-6",
+        "execution_id": "dropped"
+      },
+      "subject": {
+        "asset_id": "asset-6",
+        "content_hash": "txAozkWpcmk="
+      },
+      "subject_inputs": [
+        {
+          "kind": "asset",
+          "assetId": "asset-6"
+        }
+      ],
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:4e795199187fe52e039f5a332d7af4e62552fc55ea77b5ef417bd54c793d6f8f",
+        "inputChecksum": "contentHash:txAozkWpcmk=",
+        "declaredInputSetDigest": "sha256:b799afba9d9023f225f581cf63d0b139e878e1ef6f0f02c4af34c797904b69dc",
+        "stepReplayKey": "sha256:e93172ac06cf5cbce363f012aa4a6aef49807021fecc5763163058e7385d3aa6"
+      }
+    },
+    {
+      "name": "segment subject: the extent is part of the identity (2s+3s)",
+      "config": {
+        "mode": "fixed",
+        "windowSeconds": 30
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "inputs": {
+        "schema": "trigger-output/2",
+        "assetId": "asset-6",
+        "execution_id": "dropped"
+      },
+      "subject": {
+        "asset_id": "asset-6",
+        "content_hash": "txAozkWpcmk="
+      },
+      "subject_inputs": [
+        {
+          "kind": "asset_segment",
+          "assetId": "asset-6",
+          "extent": {
+            "kind": "time_range",
+            "timeRange": {
+              "start_time": {
+                "value": 2,
+                "rate": 1
+              },
+              "duration": {
+                "value": 3,
+                "rate": 1
+              }
+            }
+          },
+          "provenance": [
+            {
+              "namespace": "transcript",
+              "version": 4,
+              "rowId": "row-7"
+            }
+          ]
+        }
+      ],
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:4e795199187fe52e039f5a332d7af4e62552fc55ea77b5ef417bd54c793d6f8f",
+        "inputChecksum": "contentHash:txAozkWpcmk=",
+        "declaredInputSetDigest": "sha256:1447dc5dab2a933b79e8d76e7b9fd1f988e3ab3a30230900842288e418a88a4f",
+        "stepReplayKey": "sha256:f3acfe8c87dfd7dea31b9bdf45ddbcb77180066f5986a1e8010bcdad2e89bbd4"
+      }
+    },
+    {
+      "name": "segment subject: the extent is part of the identity (10s+3s)",
+      "config": {
+        "mode": "fixed",
+        "windowSeconds": 30
+      },
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true,
+        "code_package_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "inputs": {
+        "schema": "trigger-output/2",
+        "assetId": "asset-6",
+        "execution_id": "dropped"
+      },
+      "subject": {
+        "asset_id": "asset-6",
+        "content_hash": "txAozkWpcmk="
+      },
+      "subject_inputs": [
+        {
+          "kind": "asset_segment",
+          "assetId": "asset-6",
+          "extent": {
+            "kind": "time_range",
+            "timeRange": {
+              "start_time": {
+                "value": 10,
+                "rate": 1
+              },
+              "duration": {
+                "value": 3,
+                "rate": 1
+              }
+            }
+          },
+          "provenance": [
+            {
+              "namespace": "transcript",
+              "version": 4,
+              "rowId": "row-7"
+            }
+          ]
+        }
+      ],
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": {
+        "resolvedConfigDigest": "sha256:4e795199187fe52e039f5a332d7af4e62552fc55ea77b5ef417bd54c793d6f8f",
+        "inputChecksum": "contentHash:txAozkWpcmk=",
+        "declaredInputSetDigest": "sha256:04ceb12e1eded879ae7c7c726832e94c9bda0338999e9ea8da304adc1aca281b",
+        "stepReplayKey": "sha256:e7f53073fb2f804e5bc46ebf302e180cc972501ced313e441b8c8fe87e8496ac"
+      }
+    },
+    {
+      "name": "not reusable: no code digest",
+      "config": {},
+      "secret_redactions": {},
+      "replay": {
+        "allow_reuse": true
+      },
+      "inputs": {
+        "asset_id": "a",
+        "asset_checksum": "CRC64NVME:q"
+      },
+      "ctx": {
+        "tenant_id": "tenant-a",
+        "instance_id": "n_thumb",
+        "node_id": "image-thumbnail",
+        "version": "2.1.0"
+      },
+      "environment": "dev",
+      "expected": null
+    }
+  ]
+}

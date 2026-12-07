@@ -1,220 +1,316 @@
-# CDK asset staging directory
-.cdk.staging
-cdk.out
-cdk.out*
-cdk_config.json
+# =============================================================================
+# Dependencies (recursive — matches at any depth)
+# =============================================================================
+**/node_modules/
+.pnp/
+.pnp.js
 
-# Generated git hooks (created by scripts/setup-dev.sh)
-.githooks/
-
-# Node.js
-node_modules/
-npm-debug.log
-yarn.lock
-yarn-debug.log
-yarn-error.log
-# Lockfiles are ignored by default, but the frontend's is committed on purpose (see the
-# negation below): CodeBuild caches medialake_user_interface/node_modules, and without a
-# lockfile `npm install` re-resolves package.json against that stale tree and fails
-# (ERESOLVE) after any dependency bump. A committed lockfile makes npm reify the tree to
-# the locked versions instead, and pins builds so an upstream release cannot change them
-# mid-flight.
-package-lock.json
-!medialake_user_interface/package-lock.json
-
-# TypeScript
-*.tsbuildinfo
-*.js.map
-
-# JavaScript
-*.min.js
-
-# React
+# =============================================================================
+# Build outputs
+# =============================================================================
+**/dist/
 build/
-dist/
+out/
+*.js.map
+*.d.ts.map
 
+# =============================================================================
+# AI
+# =============================================================================
+_bmad/
+# BMAD was removed from this repository (2026-10-06); its output tree must not come back.
+_bmad-output/
+
+
+# =============================================================================
+# CDK
+# =============================================================================
+**/cdk.out/
+cdk-*.out/
+cdk.out.*/
+cdk.context.json
+.cdk.staging/
+**/cdkout/
+medialake-deploy-mcp/cdkout/
+# Synth-generated pipeline-hydration bundle (rebuilt from extensions/templates
+# on every synth by PlatformTemplateSeeder — never hand-edited or committed).
+infra/custom_resources/seed_platform_templates/templates/
+infra/custom_resources/seed_platform_templates/hydration-manifest.json
+infra/custom_resources/seed_platform_templates/catalog/
+infra/custom_resources/seed_platform_templates/catalog-manifest.json
+# Scratch dir the seeder renames the generated artifacts above out of; a
+# sibling of the Lambda asset so CDK's asset staging never sees a temp file.
+infra/custom_resources/.seed_platform_templates.staging/
+
+# =============================================================================
 # Python
+# =============================================================================
+**/__pycache__/
+**/.ruff_cache/
+# Derived install manifests from `uv export -o pylock.toml` — uv.lock is the
+# source of truth; pylock.toml is regenerated per-machine by the dev-env sync.
+pylock.toml
+**/pylock.toml
 *.py[cod]
-*.pyo
-*.pyd
+*$py.class
+*.so
 .Python
 env/
 venv/
 .venv/
 ENV/
-env.bak/
-venv.bak/
-__pycache__
-.pytest_cache
-.hypothesis/
-*.egg-info
-.python-version
-.hypothesis/
+.eggs/
+*.egg-info/
+*.egg
+**/.pytest_cache/
+# Scratch dir for the extension-lint gate tests (backend/tests/guardrails).
+.pytest-extlint/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+**/.hypothesis/
+**/.mypy_cache/
 
-# Python CDK
-cdk.context.json
+# =============================================================================
+# Environment files
+# =============================================================================
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env.local
+# The visual harness's filled-in copy of visual.env.example (it can hold a password).
+frontend/visual/visual.env
+.env*.local
 
-# IDEs and editors
+# =============================================================================
+# IDE and Editor
+# =============================================================================
 .idea/
 .vscode/
 *.swp
 *.swo
+*~
+.project
+.classpath
+.settings/
 *.sublime-workspace
 *.sublime-project
-*.swp
-*.clinerules
-*.cursorrules
-*.cursorignore
-/docs/
-cline_docs/
-CLAUDE.md
-*.claude
-*.claude-ignore
-*.roomodes
-.kiro/
-.sonar/
-.scannerwork/
-.sonarlint/
 
-# Playwrght testing
-playwright-report/
-test-results/
-blob-report/
-playwright/.cache/
-
-# OS generated files
-.DS_Store
+# =============================================================================
+# OS files
+# =============================================================================
+**/.DS_Store
 .DS_Store?
 ._*
 .Spotlight-V100
 .Trashes
 ehthumbs.db
 Thumbs.db
+desktop.ini
 
-# Build outputs
-dist/
-build/
-out/
-aws-exports.json
-
-
+# =============================================================================
 # Logs
-logs
+# =============================================================================
+logs/
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Dependency directories
-jspm_packages/
-
-# Optional npm cache directory
-.npm
-
-# Optional eslint cache
-.eslintcache
-
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
-
-# dotenv environment variables file
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.envrc
-
-# Coverage directory used by tools like istanbul
+# =============================================================================
+# Testing
+# =============================================================================
 coverage/
-
-# Temporary files
-*.tmp
-*.temp
-
-# isort / pre-commit transient artifacts.
-# These are written+renamed in-place while formatting and can be picked up
-# mid-write by CDK SOURCE asset fingerprinting (TOCTOU -> ENOENT on *.isorted).
-# NOTE: .gitignore does NOT affect CDK fingerprinting; the real fix is to not
-# run isort/pre-commit concurrently with `cdk deploy`/`cdk synth`.
-*.isorted
-
-
-# zip fikes
-*.zip
-!medialake_constructs/shared_constructs/*.zip
-
-
-# lambda temp files
-**/package/
-
-## aws-exports.json
-aws-exports.json
-config.json
-config.json.bkp
-# Environment-specific config backups/variants must never be committed
-# (they embed account IDs, emails, VPC CIDRs, etc.)
-config.json.*
-*.bak
-config-saks.json
-*.jinja2-tmp
-
-dev-2.sh
-dev-3.sh
-aiPrompt.json
-
-
-# Playwright
-/playwright-report/
+.nyc_output/
+test-results/
+playwright-report/
+playwright/.cache/
 .playwright-cli/
-/blob-report/
-/playwright/.cache/
-
-# Stray Playwright snapshot files (saved to root by --filename flag)
-/t[0-9]*-*.yml
-/search-*.yml
-/after-*.yml
-/before-*.yml
-/page*.yml
-/sort-*.yml
-/col-*.yml
-/final-*.yml
-/deployed-*.yml
-/reload-*.yml
-/create-*.yml
-/edit-*.yml
-/collections-*.yml
-1scratch
-
-
-*.lp5
-
-# Visual-testing scratch artifacts (Playwright harness output, provisioning
-# scripts, screenshots, traces). Not part of the product; may contain
-# credentials/tokens — must never be committed.
-.vistest/
-medialake_user_interface/.vistest/
-medialake_user_interface/vistest-report/
-medialake_user_interface/vistest-results/
-medialake_user_interface/tests/vistest/
-medialake_user_interface/playwright.vistest.config.ts
-
-# Browser-driven QA (medialake-qa skill)
-# Run outputs (reports + screenshots) and isolated browser-session dirs.
-# .qa-sessions can hold browser auth/localStorage state — must never be committed.
-qa/
-.qa-sessions/
-
-
-# MediaLake QA run outputs (screenshots + reports) — not source
+.playwright-mcp/
+# Browser-QA run outputs (screenshots + reports); see qa/README.md
 qa/results/
 
-# CI native-layer build cache (moved here by .cicd/build_lambdas.py clean step).
-# Contains vendored native libs (pyvips/libvips, OpenEXR, numpy, etc.). Must NOT
-# be tracked: formatters (isort/black) reordering vendored package imports here
-# corrupted pyvips and broke image proxy/thumbnail at runtime. Always rebuilt by
-# the .cicd/build_*.sh scripts, so it is safe to ignore.
-.preserve_layers/
+# =============================================================================
+# Secrets and credentials
+# =============================================================================
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets.txt
+secrets.json
+credentials.json
+.secrets
+*.secret
+aws-credentials*
+.aws/
+aws-exports.json
+
+# =============================================================================
+# CDK per-environment deploy config (holds region + the initial admin user).
+# Each developer creates their own from infra/deploy-config.example.yaml.
+# The .example.yaml template stays tracked.
+# =============================================================================
+infra/deploy-config.yaml
+
+# =============================================================================
+# Front End
+# =============================================================================
+.tanstack/
+
+# =============================================================================
+# Temporary files
+# =============================================================================
+tmp/
+temp/*
+!temp/.gitkeep
+*.tmp
+*.temp
+*.bak
+*.backup
+
+# =============================================================================
+# Package manager locks (keep package-lock.json, ignore others if not used)
+# =============================================================================
+# yarn.lock
+# pnpm-lock.yaml
+
+# =============================================================================
+# Stale scaffold / temp directories
+# =============================================================================
+98cdde73-b45e-4c4e-9dce-468a4e6fb112/
+spec-review/
+spec-reviewV2/
+
+# =============================================================================
+# Test output files
+# =============================================================================
+*_test_output.txt
+
+# =============================================================================
+# Storybook
+# =============================================================================
+storybook-static/
+
+# =============================================================================
+# Misc
+# =============================================================================
+*.tgz
+.cache/
+.parcel-cache/
+.turbo/
+output.mp4
+
+# =============================================================================
+# Project-scan tool state (machine-generated; embeds absolute local paths)
+# =============================================================================
+docs/project-scan-report.json
+docs/project-parts.json
+
+# =============================================================================
+# Local session artifacts (not for version control)
+# =============================================================================
+.cline/
+config.json
+# QA screenshots dropped at repo root by browser-driven runs
+/20*-desktop-main.png
+/20*-e2e-*.png
+
+# Editor and AI-assistant settings are personal; they never ship with the repository.
+# Shared agent skills live in .agents/skills/.
+.kiro/
+.claude/
+.coderabbit.yaml
+
+# Kiro chat-session exports dropped at repo root
+/kiro-session-*.zip
+/sess_*/
+
+# Agent working outputs (review transcripts, workflow tickets, validation runs)
+/semantic-review/
+/artifacts/
+/results/
+
+# Screenshots/images generated by e2e scripts at run time
+scripts/e2e-*.png
+scripts/test-image.png
+
+# Local test/media assets (relocated out of version control)
+test_assets/
+# Chat-session screenshot dropped at repo root by browser-driven runs
+/assets in a chat session.png
+
+# Playwright e2e screenshot outputs (written by specs at run time)
+frontend/e2e/screenshots/
+extensions/agents/interface-agent/gateway/medialake-openapi.resolved.json
+
+# WDS agent session state — machine-local session context, not project content
+progress/
+.ml-token
+
+# Stage-3 validation scratch
+results/**/__pycache__/
+
+# Staged ONNX model artifacts (PersonaIdentity §11.2). The models/ DIRECTORY is
+# committed — see models/README.md — but the binaries are produced at release time by
+# scripts/publish_onnx_models.py and must never enter git history: an 88 MB blob is paid
+# for on every clone forever and cannot be removed afterwards.
+models/onnx/**/*.onnx
+models/onnx/**/provenance.json
+
+# Bring-your-own node build assets downloaded by the pipeline-node image build
+# (licence-restricted installers); never committed.
+.build-assets/
+
+# Graphify generated code-graph state and its ignore list; machine-local, never committed.
+.graphify*
+
+# Nested graphify state if a chunk run is interrupted before cleanup
+**/.graphify/
+
+# Derived at synth from release.yaml (extension-versioning-release-contract); never committed.
+extensions/**/release.json
+extensions/nodes/retired.json
+
+# OpenWiki in-flight run state (never commit)
+openwiki/.run.json
+
+# OpenWiki claims are the grounded-claims layer and must always be committed; broader rules
+# above (e.g. a bare `config.json`) must not swallow them.
+!openwiki/.claims/*.json
+
+# BEGIN AI-DLC:gitignore
+# AI-DLC: local working files
+aidlc/active-space
+aidlc/spaces/*/intents/active-intent
+aidlc/.aidlc-clone-id
+aidlc.settings.local.json
+aidlc/.aidlc-unit-scope.json
+aidlc/.aidlc-unit-parked
+aidlc/.aidlc-claim-generations.json
+aidlc/.aidlc-unit-participant
+aidlc/.aidlc-claim-registry.json
+aidlc/.aidlc-unit-releases/
+aidlc/.aidlc-unit-merges/
+aidlc/.aidlc-active-space-*.tmp
+aidlc/active-memory/
+aidlc/.aidlc-turn-counter
+aidlc/.aidlc-readonly-latch
+aidlc/.aidlc-sessions/
+aidlc/.aidlc-request-text/
+aidlc/spaces/*/intents/.aidlc-*
+**/aidlc/spaces/*/intents/**/.aidlc-engine/
+**/aidlc/spaces/*/intents/**/.aidlc-sensors/
+aidlc/spaces/*/knowledge/documentkb/.journal/
+aidlc/spaces/*/knowledge/.sources.local.json
+aidlc/spaces/*/intents/*/runtime-graph.json
+aidlc/spaces/*/intents/*/.aidlc-*
+aidlc/diagnostics/
+# END AI-DLC:gitignore

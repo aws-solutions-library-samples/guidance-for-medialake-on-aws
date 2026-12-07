@@ -1,0 +1,90 @@
+{
+  "namespace": "editorial.speakers",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Speakers",
+  "description": "Who is speaking over the timeline: one row per continuous turn of a named speaker, with their role, title and whether they are on camera.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
+      "name": "speaker"
+    },
+    {
+      "fieldId": "fld-f498678b-bb25-40e2-a128-e989c2cba708",
+      "name": "speakerRole",
+      "tightenings": {
+        "enum": [
+          "anchor",
+          "correspondent",
+          "interviewer",
+          "interviewee",
+          "analyst",
+          "panellist",
+          "newsmaker",
+          "voice_over",
+          "other"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-803c7fa4-83b6-44da-9297-67308073c5a9",
+      "name": "affiliation"
+    },
+    {
+      "fieldId": "fld-e77338f3-9c48-42b7-8737-d8ddf7928b0b",
+      "name": "presence",
+      "tightenings": {
+        "enum": [
+          "on_camera",
+          "remote_feed",
+          "voice_over",
+          "archive_clip"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-7faac00b-f442-4114-a577-c959aecbb5ef",
+      "name": "nameEvidence",
+      "tightenings": {
+        "enum": [
+          "lower_third",
+          "spoken_introduction",
+          "both",
+          "not_named"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-cfef497d-bbf0-4fa0-8aec-e0094c80727d",
+      "name": "othersOnScreen"
+    },
+    {
+      "fieldId": "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
+      "name": "sentiment",
+      "tightenings": {
+        "enum": [
+          "positive",
+          "neutral",
+          "negative",
+          "mixed"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
+      "name": "keyQuote"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

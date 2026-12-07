@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Text-model prompt logging a diarized news transcript as stories, interviews
+  and speaker turns, into the same lane fields as the Pegasus method, with every boundary on a
+  transcript cue.

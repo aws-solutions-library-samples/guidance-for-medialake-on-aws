@@ -1,0 +1,26 @@
+{
+    "preset_id": "transcript-to-segments",
+    "name": "Transcript → Timeline Segments",
+    "description": "Publishes a transcribe-audio step's cues as a new version of the 'audio.transcript' timeline namespace — the write that puts the words on the asset's player lanes and Segment Metadata tab. transcribe-audio is a pure producer: it emits write-ready {timeRange, payload} items as output.segments, and THIS step is the visible DAG node that writes them (AR-5). The whole batch lands as one version published by a single alias flip; validation is strict and all-or-nothing against the namespace's bound schema. skipIfEmpty is on because silence is a legitimate transcription outcome — a music bed emits zero cues and must not fail the run. Requires the upstream nodes to use the aliases 'manual_trigger' and 'transcribe'.",
+    "icon": "audio-lines",
+    "tags": [
+        "transcript",
+        "transcription",
+        "segments",
+        "timeline",
+        "audio",
+        "speech"
+    ],
+    "version": "1.0.0",
+    "node_version_range": ">=1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+    }
+}

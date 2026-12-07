@@ -1,0 +1,59 @@
+{
+  "node_id": "structure-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Collect Song Structure",
+  "icon": "waveform",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "description": "Reads a completed song-structure job after Wait For Async Job resumes the execution and emits three things (audio-intelligence B4): section_items, OTIO timeline segments ready for Update Asset\u2026",
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completed Job",
+        "description": "Resumed payload from Wait For Async Job, carrying the structure job's id."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "structure",
+        "kinds": [
+          "any"
+        ],
+        "label": "Structure",
+        "description": "section_items for the segments lane, the asset-grain structure summary, and beats_artifact_uri."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the structure belongs to. Leave blank to read it from the upstream output.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    }
+  ]
+}

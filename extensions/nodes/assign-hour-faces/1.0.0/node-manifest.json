@@ -1,0 +1,348 @@
+{
+  "node_id": "assign-hour-faces",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Assign Hour Faces",
+  "description": "Assigns a live hour's faces: who is on screen and which face is evidence for each hour speaker. Writes the appearances.people lane and seals the hour's faces at close.",
+  "icon": "users",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 1024,
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read"
+      },
+      {
+        "slot": "faces",
+        "access": "read_write",
+        "sensitive": true
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "assign: read-lower-thirds' frames output; appearances: the turns lane step (or the turns step's skip); seal: the validate step's report or the acknowledge step's close. Passed through.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Output",
+        "description": "Every step: the input data passed through, plus faces_assign (assign), the appearances rows and slice (appearances: step, route, reason, items, rows, slice_start_seconds, slice_end_seconds) or faces_seal (seal). No routing key.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "faces_assign",
+            "type": "object",
+            "description": "assign: what the step decided. The rest of the output is the inbound frames data, passed through unchanged."
+          },
+          {
+            "path": "faces_assign.status",
+            "type": "string",
+            "description": "done or skipped."
+          },
+          {
+            "path": "faces_assign.reason",
+            "type": "string",
+            "description": "Why it skipped (settings_unavailable, faces_off, no_faces, sealed) or a partial run's reason (retire_failed: the registry waits for the next run). null otherwise."
+          },
+          {
+            "path": "faces_assign.mode",
+            "type": "string",
+            "description": "The tenant's effective face mode."
+          },
+          {
+            "path": "faces_assign.registry",
+            "type": "boolean",
+            "description": "Whether the face-cluster registry was used this run (persistent, and retire did not fail)."
+          },
+          {
+            "path": "faces_assign.assignment_id",
+            "type": "string",
+            "description": "The hour's faces assignment id."
+          },
+          {
+            "path": "faces_assign.speaker_faces",
+            "type": "object",
+            "description": "{H: {faceId, globalFaceId, personId, basis, ratio, turns}}: the face that is evidence for each hour speaker under the co-occurrence rule (dominant in more than half of the speaker's counting turns and at least 2, at most 5 % of the other speakers' frames)."
+          },
+          {
+            "path": "faces_assign.face_people",
+            "type": "object",
+            "description": "{F: {globalFaceId, personId, nameSource, label, confidence, basis, number, celebrity, corroborated, degraded}}: who each hour face is, by the on-screen precedence. A celebrity vote never names."
+          },
+          {
+            "path": "faces_assign.card_pairs",
+            "type": "array",
+            "description": "{speaker, name, faceId, frames}: name cards paired with the single dominant face on at least 2 card frames."
+          },
+          {
+            "path": "faces_assign.cooccurrence",
+            "type": "object",
+            "description": "The rule's report per hour speaker (counting_turns, dominant_turns, other_share, candidates, reason), for validation."
+          },
+          {
+            "path": "faces_assign.cooccurrence_constants",
+            "type": "object",
+            "description": "The rule's constants."
+          },
+          {
+            "path": "faces_assign.degraded",
+            "type": "array",
+            "description": "Faces whose identify, registry, bind or proposal call failed this run (nothing written for them; retried next run)."
+          },
+          {
+            "path": "faces_assign.proposals",
+            "type": "array",
+            "description": "Review proposal ids raised this run."
+          },
+          {
+            "path": "faces_assign.calls",
+            "type": "object",
+            "description": "Calls made (entities calls by action, identify, recognize_celebrities, duration_ms)."
+          },
+          {
+            "path": "faces_seal",
+            "type": "object",
+            "description": "seal: the final resolve, the collection delete and the redaction."
+          },
+          {
+            "path": "faces_seal.status",
+            "type": "string",
+            "description": "done or skipped."
+          },
+          {
+            "path": "faces_seal.reason",
+            "type": "string",
+            "description": "no_faces or sealed when skipped; null otherwise."
+          },
+          {
+            "path": "faces_seal.resolved",
+            "type": "number",
+            "description": "Faces the final resolve answered for."
+          },
+          {
+            "path": "faces_seal.resolve_batches",
+            "type": "object",
+            "description": "1.0.3: the final resolve's requests, at most five resolving faces each: total, failed (logged, the others still resolve) and skipped (left when the 180 s budget ran out). Absent when nothing qualified."
+          },
+          {
+            "path": "faces_seal.collection_deleted",
+            "type": "boolean",
+            "description": "Whether the hour collection was deleted (and deregistered); false leaves it to the sweeper's hour rule."
+          },
+          {
+            "path": "faces_seal.calls",
+            "type": "object",
+            "description": "Entities calls by action."
+          },
+          {
+            "path": "step",
+            "type": "string",
+            "description": "appearances."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "appearances: write (items and a slice) or skip (no items and no slice; the lane step records a no-op with skipIfEmpty)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "changed, or why it skipped (no_faces, no_range, no_rows, no_change, shadow)."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The hour asset."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "update-asset-metadata items for appearances.people: timeRange plus label (only without personId), confidence, personId, nameSource, globalFaceId, hourFaceId, faceAssignmentId."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "Rows the hour's lane should hold now."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "Start of the rewritten range (the first row that differs)."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "End of the rewritten range."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "A configuration error or a pipeline state failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "step",
+      "type": "select",
+      "label": "Step",
+      "description": "assign, appearances or seal. One output for every step; the node is not outcome-routed.",
+      "default": "assign",
+      "face": true,
+      "options": [
+        {
+          "value": "assign",
+          "label": "Assign"
+        },
+        {
+          "value": "appearances",
+          "label": "Appearances"
+        },
+        {
+          "value": "seal",
+          "label": "Seal"
+        }
+      ]
+    },
+    {
+      "name": "hourAssetId",
+      "type": "text",
+      "label": "Hour Asset ID",
+      "description": "The derived hour asset.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "sourceAssetId",
+      "type": "text",
+      "label": "Source Asset ID",
+      "description": "The live source the hour was cut from (the registry's source asset).",
+      "default": ""
+    },
+    {
+      "name": "transcript",
+      "type": "json",
+      "label": "Transcript",
+      "description": "assign: the speakers step's tail cues relabelled to hour speakers; null on a run where the speaker steps did not run (the document's turns are used).",
+      "default": null,
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "speakerMap",
+      "type": "json",
+      "label": "Speaker Map",
+      "description": "assign: the speakers step's local -> hour speaker map (reported; the transcript is already relabelled).",
+      "default": null,
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "speakerMerges",
+      "type": "json",
+      "label": "Speaker Merges",
+      "description": "assign: hour speakers merged this run, {from, into}; applied to the stored turns.",
+      "default": null,
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "globalSpeakers",
+      "type": "json",
+      "label": "Global Speakers",
+      "description": "assign: {H: {globalSpeakerId, number, personId}}; a bound voice cluster binds the speaker's evidence face via voice.",
+      "default": null,
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "celebrityEvidence",
+      "type": "boolean",
+      "label": "Celebrity Evidence",
+      "description": "assign: run RecognizeCelebrities on uncarded faces as evidence only (also needs the deployment's celebrity flag).",
+      "default": true
+    },
+    {
+      "name": "policyRef",
+      "type": "text",
+      "label": "Policy",
+      "description": "The authorizing policy recorded on unattended face writes (faces/{policyRef}@v1).",
+      "default": "live-hour-interviews"
+    },
+    {
+      "name": "headMs",
+      "type": "number",
+      "label": "Head (ms)",
+      "description": "appearances: rows end at the transcript head (and never past the faces coverage).",
+      "default": null,
+      "nullable": true
+    },
+    {
+      "name": "closeHeadMs",
+      "type": "number",
+      "label": "Close Head (ms)",
+      "description": "appearances: the head on a close run.",
+      "default": null,
+      "nullable": true
+    },
+    {
+      "name": "shadow",
+      "type": "boolean",
+      "label": "Shadow",
+      "description": "appearances: write nothing (shadow mode).",
+      "default": false
+    },
+    {
+      "name": "intervalSeconds",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "The filmstrip's grid.",
+      "default": 2,
+      "min": 1.0,
+      "max": 10.0
+    }
+  ],
+  "tags": [
+    "face",
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "identity",
+    "appearances",
+    "speaker",
+    "cooccurrence"
+  ]
+}

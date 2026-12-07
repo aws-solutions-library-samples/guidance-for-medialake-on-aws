@@ -1,0 +1,3528 @@
+{
+ "source": {
+  "asset_id": "0000000000c7_0000000000c7",
+  "execution": "<execution-id>",
+  "note": "cues are load-output's transcript cues without their text, except the cue the tests quote and the 12 cues matching \\bthank (case-insensitive), which merge-onscreen-names 1.6.0's closing-thanks rule reads; frames are the name-card frames of n_read_lower_thirds. No web-search text."
+ },
+ "cues": [
+  {
+   "start_time": "00:00:02.126",
+   "end_time": "00:00:04.317",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:04.317",
+   "end_time": "00:00:08.109",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:08.109",
+   "end_time": "00:00:16.143",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:16.143",
+   "end_time": "00:00:34.171",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:34.171",
+   "end_time": "00:00:42.385",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:42.385",
+   "end_time": "00:00:44.246",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:01.358",
+   "end_time": "00:01:02.318",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:02.318",
+   "end_time": "00:01:03.939",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:03.939",
+   "end_time": "00:01:10.035",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:10.035",
+   "end_time": "00:01:12.137",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:12.137",
+   "end_time": "00:01:18.412",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:18.412",
+   "end_time": "00:01:22.005",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:22.005",
+   "end_time": "00:01:29.849",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:29.849",
+   "end_time": "00:01:39.993",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:39.993",
+   "end_time": "00:01:47.976",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:47.976",
+   "end_time": "00:01:53.898",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:53.898",
+   "end_time": "00:01:57.029",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:57.029",
+   "end_time": "00:02:00.180",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:00.180",
+   "end_time": "00:02:01.641",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:01.641",
+   "end_time": "00:02:09.804",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:09.804",
+   "end_time": "00:02:11.824",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:11.824",
+   "end_time": "00:02:15.846",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:15.846",
+   "end_time": "00:02:23.018",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:23.018",
+   "end_time": "00:02:26.278",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:26.278",
+   "end_time": "00:02:29.258",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:29.258",
+   "end_time": "00:02:31.199",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:31.199",
+   "end_time": "00:02:35.219",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:35.219",
+   "end_time": "00:02:40.040",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:40.040",
+   "end_time": "00:02:42.180",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:42.180",
+   "end_time": "00:02:47.581",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:47.581",
+   "end_time": "00:02:49.401",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:49.401",
+   "end_time": "00:02:50.211",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:50.211",
+   "end_time": "00:02:53.122",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:53.122",
+   "end_time": "00:02:54.791",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:02:57.424",
+   "end_time": "00:03:08.265",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:08.265",
+   "end_time": "00:03:20.409",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:20.409",
+   "end_time": "00:03:25.761",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:25.761",
+   "end_time": "00:03:28.152",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:28.152",
+   "end_time": "00:03:34.134",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:34.134",
+   "end_time": "00:03:49.969",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:49.969",
+   "end_time": "00:03:54.721",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:54.721",
+   "end_time": "00:04:00.463",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:00.463",
+   "end_time": "00:04:03.824",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:03.824",
+   "end_time": "00:04:12.657",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:12.657",
+   "end_time": "00:04:13.348",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:14.308",
+   "end_time": "00:04:14.978",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:14.978",
+   "end_time": "00:04:18.130",
+   "speaker_id": "SPEAKER_00",
+   "text": "Averill Tang in Singapore, we thank you for that update on Asia markets."
+  },
+  {
+   "start_time": "00:04:18.130",
+   "end_time": "00:04:22.521",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:22.521",
+   "end_time": "00:04:32.325",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:32.325",
+   "end_time": "00:04:37.767",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:37.767",
+   "end_time": "00:04:40.518",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:40.518",
+   "end_time": "00:04:45.400",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:45.400",
+   "end_time": "00:04:48.241",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:49.121",
+   "end_time": "00:04:53.613",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:53.613",
+   "end_time": "00:04:57.394",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:57.394",
+   "end_time": "00:04:57.965",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:04:57.965",
+   "end_time": "00:05:00.625",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:00.625",
+   "end_time": "00:05:06.378",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:06.378",
+   "end_time": "00:05:21.423",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:21.423",
+   "end_time": "00:05:32.777",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:32.777",
+   "end_time": "00:05:36.438",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:36.438",
+   "end_time": "00:05:40.340",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:40.340",
+   "end_time": "00:05:59.937",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:59.937",
+   "end_time": "00:06:10.831",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:06:10.831",
+   "end_time": "00:06:16.033",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:06:16.053",
+   "end_time": "00:06:18.264",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:18.264",
+   "end_time": "00:06:21.425",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:21.425",
+   "end_time": "00:06:25.276",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:25.276",
+   "end_time": "00:06:26.677",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:26.677",
+   "end_time": "00:06:29.598",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:29.598",
+   "end_time": "00:06:34.950",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:34.950",
+   "end_time": "00:06:36.290",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:36.290",
+   "end_time": "00:06:37.524",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:06:37.501",
+   "end_time": "00:06:39.362",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:06:39.465",
+   "end_time": "00:06:52.066",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:06:52.066",
+   "end_time": "00:06:53.707",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:06:56.768",
+   "end_time": "00:07:05.552",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:05.552",
+   "end_time": "00:07:08.733",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:08.913",
+   "end_time": "00:07:16.246",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:16.246",
+   "end_time": "00:07:23.709",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:23.709",
+   "end_time": "00:07:30.302",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:30.302",
+   "end_time": "00:07:31.662",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:31.662",
+   "end_time": "00:07:40.276",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:40.276",
+   "end_time": "00:07:41.276",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:41.276",
+   "end_time": "00:07:45.318",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:45.318",
+   "end_time": "00:07:50.740",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:50.740",
+   "end_time": "00:07:53.691",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:07:53.691",
+   "end_time": "00:08:00.034",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:00.034",
+   "end_time": "00:08:01.694",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:01.694",
+   "end_time": "00:08:05.946",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:05.946",
+   "end_time": "00:08:16.610",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:16.610",
+   "end_time": "00:08:23.372",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:23.372",
+   "end_time": "00:08:24.893",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:24.893",
+   "end_time": "00:08:32.726",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:32.806",
+   "end_time": "00:08:38.178",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:38.178",
+   "end_time": "00:08:47.891",
+   "speaker_id": "SPEAKER_00",
+   "text": "I'm sure I saw some people wearing the arm sling as a prop, a pro-Ashby kind of prop, but Northwind is pretty good, so we thank you for the analysis of that NUC convention."
+  },
+  {
+   "start_time": "00:08:47.891",
+   "end_time": "00:08:56.404",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:56.404",
+   "end_time": "00:08:57.125",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:57.125",
+   "end_time": "00:08:58.705",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:58.705",
+   "end_time": "00:09:00.076",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:09:00.076",
+   "end_time": "00:09:02.658",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:09:02.658",
+   "end_time": "00:09:10.055",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:09:10.055",
+   "end_time": "00:09:17.113",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:09:17.113",
+   "end_time": "00:09:20.368",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:09:22.714",
+   "end_time": "00:09:24.434",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:24.434",
+   "end_time": "00:09:25.955",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:25.955",
+   "end_time": "00:09:29.516",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:29.516",
+   "end_time": "00:09:35.719",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:35.719",
+   "end_time": "00:09:44.524",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:44.524",
+   "end_time": "00:09:47.335",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:47.335",
+   "end_time": "00:09:49.866",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:49.866",
+   "end_time": "00:09:59.841",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:09:59.841",
+   "end_time": "00:10:04.273",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:10:04.273",
+   "end_time": "00:10:07.023",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:10:07.023",
+   "end_time": "00:10:10.044",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:10:10.044",
+   "end_time": "00:10:14.035",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:10:14.035",
+   "end_time": "00:10:29.623",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:10:30.923",
+   "end_time": "00:10:35.158",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:35.158",
+   "end_time": "00:10:38.048",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:38.048",
+   "end_time": "00:10:38.938",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:38.938",
+   "end_time": "00:10:49.530",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:49.530",
+   "end_time": "00:11:01.232",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:01.232",
+   "end_time": "00:11:01.854",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:03.272",
+   "end_time": "00:11:11.439",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:11:12.469",
+   "end_time": "00:11:14.677",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:11:14.677",
+   "end_time": "00:11:21.649",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:11:23.758",
+   "end_time": "00:11:25.552",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:25.552",
+   "end_time": "00:11:32.205",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:32.205",
+   "end_time": "00:11:37.597",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:37.597",
+   "end_time": "00:11:45.021",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:11:47.316",
+   "end_time": "00:11:49.663",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:11:49.663",
+   "end_time": "00:11:53.865",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:11:53.865",
+   "end_time": "00:11:57.246",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:11:57.246",
+   "end_time": "00:11:58.907",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:11:58.907",
+   "end_time": "00:12:08.732",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:08.732",
+   "end_time": "00:12:13.164",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:13.164",
+   "end_time": "00:12:14.855",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:14.855",
+   "end_time": "00:12:16.305",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:16.305",
+   "end_time": "00:12:20.567",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:20.567",
+   "end_time": "00:12:22.098",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:22.098",
+   "end_time": "00:12:27.520",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:27.520",
+   "end_time": "00:12:35.539",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:12:37.058",
+   "end_time": "00:12:37.975",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:12:37.975",
+   "end_time": "00:12:38.765",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:12:38.765",
+   "end_time": "00:12:42.347",
+   "speaker_id": "SPEAKER_00",
+   "text": "Live executive editor, Mack Cadwell, we thank you for that analysis."
+  },
+  {
+   "start_time": "00:12:42.347",
+   "end_time": "00:12:44.338",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:12:44.338",
+   "end_time": "00:12:53.111",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:12:53.111",
+   "end_time": "00:12:58.403",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:12:58.403",
+   "end_time": "00:13:01.796",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:13:03.939",
+   "end_time": "00:13:10.788",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:10.788",
+   "end_time": "00:13:14.239",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:14.239",
+   "end_time": "00:13:18.561",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:18.561",
+   "end_time": "00:13:23.522",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:23.522",
+   "end_time": "00:13:24.873",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:24.873",
+   "end_time": "00:13:30.005",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:30.005",
+   "end_time": "00:13:41.520",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:43.545",
+   "end_time": "00:13:44.575",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:13:44.575",
+   "end_time": "00:13:53.117",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:13:53.117",
+   "end_time": "00:13:54.936",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:13:56.336",
+   "end_time": "00:13:57.728",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:13:57.728",
+   "end_time": "00:14:12.851",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:12.851",
+   "end_time": "00:14:23.333",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:23.333",
+   "end_time": "00:14:25.094",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:25.094",
+   "end_time": "00:14:28.674",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:28.674",
+   "end_time": "00:14:31.205",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:31.205",
+   "end_time": "00:14:36.009",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:14:37.393",
+   "end_time": "00:14:44.516",
+   "speaker_id": "SPEAKER_00",
+   "text": "All right, Northwind Tech reporter Arabella Grewlers, we thank you for that analysis of those Netflix results and what lies ahead."
+  },
+  {
+   "start_time": "00:14:44.516",
+   "end_time": "00:14:53.409",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:53.409",
+   "end_time": "00:14:56.020",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:56.020",
+   "end_time": "00:14:57.947",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:16.256",
+   "end_time": "00:15:18.169",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:18.169",
+   "end_time": "00:15:30.074",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:30.074",
+   "end_time": "00:15:35.936",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:35.936",
+   "end_time": "00:15:46.459",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:46.459",
+   "end_time": "00:15:54.911",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:54.911",
+   "end_time": "00:16:03.593",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:16:03.593",
+   "end_time": "00:16:13.276",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:16:13.276",
+   "end_time": "00:16:17.567",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:16:17.567",
+   "end_time": "00:16:19.116",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:16:20.668",
+   "end_time": "00:16:21.938",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:21.938",
+   "end_time": "00:16:35.264",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:35.264",
+   "end_time": "00:16:38.055",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:38.055",
+   "end_time": "00:16:43.748",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:43.748",
+   "end_time": "00:16:47.090",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:47.090",
+   "end_time": "00:17:05.558",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:05.558",
+   "end_time": "00:17:11.169",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:11.169",
+   "end_time": "00:17:24.082",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:24.082",
+   "end_time": "00:17:42.696",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:42.716",
+   "end_time": "00:17:43.136",
+   "speaker_id": "SPEAKER_00",
+   "text": "Thank you, Tezzie,"
+  },
+  {
+   "start_time": "00:17:44.436",
+   "end_time": "00:17:45.246",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:17:45.246",
+   "end_time": "00:17:48.837",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:17:48.837",
+   "end_time": "00:17:54.488",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:17:54.488",
+   "end_time": "00:18:00.499",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:00.499",
+   "end_time": "00:18:04.020",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:05.320",
+   "end_time": "00:18:10.292",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:10.292",
+   "end_time": "00:18:12.273",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:12.273",
+   "end_time": "00:18:16.114",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:16.114",
+   "end_time": "00:18:20.105",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:20.105",
+   "end_time": "00:18:32.970",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:32.970",
+   "end_time": "00:18:35.080",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:35.080",
+   "end_time": "00:18:39.662",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:39.662",
+   "end_time": "00:18:47.695",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:47.695",
+   "end_time": "00:18:55.257",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:55.257",
+   "end_time": "00:18:57.288",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:57.288",
+   "end_time": "00:19:03.060",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:19:03.060",
+   "end_time": "00:19:06.841",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:19:06.841",
+   "end_time": "00:19:09.242",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:19:09.242",
+   "end_time": "00:19:23.661",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:19:25.078",
+   "end_time": "00:19:26.108",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:26.108",
+   "end_time": "00:19:33.460",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:33.460",
+   "end_time": "00:19:38.162",
+   "speaker_id": "SPEAKER_00",
+   "text": "But Crossroads Gulf and Africa anchor, Tumana Dasetji, we thank you for the analysis."
+  },
+  {
+   "start_time": "00:19:38.162",
+   "end_time": "00:19:40.513",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:40.513",
+   "end_time": "00:19:44.454",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:44.454",
+   "end_time": "00:19:49.626",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:49.626",
+   "end_time": "00:19:51.176",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:51.196",
+   "end_time": "00:19:55.738",
+   "speaker_id": "SPEAKER_02",
+   "text": "Thank you."
+  },
+  {
+   "start_time": "00:20:06.169",
+   "end_time": "00:20:13.282",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:20:13.282",
+   "end_time": "00:20:25.676",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:20:29.152",
+   "end_time": "00:20:36.693",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:20:36.693",
+   "end_time": "00:20:45.248",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:20:45.248",
+   "end_time": "00:20:51.621",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:20:51.621",
+   "end_time": "00:20:57.383",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:20:57.383",
+   "end_time": "00:21:11.778",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:21:11.778",
+   "end_time": "00:21:14.679",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:21:15.119",
+   "end_time": "00:21:16.400",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:16.400",
+   "end_time": "00:21:23.482",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:23.482",
+   "end_time": "00:21:33.005",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:33.005",
+   "end_time": "00:21:36.777",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:36.777",
+   "end_time": "00:21:39.578",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:39.578",
+   "end_time": "00:21:46.990",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:46.990",
+   "end_time": "00:21:52.542",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:52.542",
+   "end_time": "00:21:57.785",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:57.785",
+   "end_time": "00:22:07.101",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:07.202",
+   "end_time": "00:22:10.304",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:22:10.304",
+   "end_time": "00:22:14.466",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:22:15.607",
+   "end_time": "00:22:17.188",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:17.188",
+   "end_time": "00:22:23.372",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:23.372",
+   "end_time": "00:22:27.323",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:27.323",
+   "end_time": "00:22:29.214",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:29.214",
+   "end_time": "00:22:31.455",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:31.455",
+   "end_time": "00:23:04.607",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:23:04.607",
+   "end_time": "00:23:17.891",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:23:17.891",
+   "end_time": "00:23:29.878",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:23:29.898",
+   "end_time": "00:23:30.488",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:23:30.488",
+   "end_time": "00:23:35.241",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:23:35.241",
+   "end_time": "00:23:53.306",
+   "speaker_id": "SPEAKER_00",
+   "text": "I'm a champion head of regional energy transitions at NRG we thank you for joining us as always coming up on the program more on Warren Ashby's first address since his rally stage collapse as Edmund Calloway faces mounting pressure to exit the presidential race that's coming up next this is Northwind"
+  },
+  {
+   "start_time": "00:24:19.541",
+   "end_time": "00:24:20.131",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:20.131",
+   "end_time": "00:24:20.702",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:20.762",
+   "end_time": "00:24:21.462",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:24:21.582",
+   "end_time": "00:24:25.054",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:25.054",
+   "end_time": "00:24:32.498",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:32.498",
+   "end_time": "00:24:38.691",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:38.691",
+   "end_time": "00:24:51.297",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:51.477",
+   "end_time": "00:24:51.858",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:24:52.078",
+   "end_time": "00:24:56.540",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:56.540",
+   "end_time": "00:24:58.791",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:24:58.791",
+   "end_time": "00:25:00.151",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:00.151",
+   "end_time": "00:25:01.782",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:01.782",
+   "end_time": "00:25:04.493",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:04.493",
+   "end_time": "00:25:07.964",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:07.964",
+   "end_time": "00:25:14.637",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:14.637",
+   "end_time": "00:25:25.920",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:25.920",
+   "end_time": "00:25:28.591",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:28.591",
+   "end_time": "00:25:34.243",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:34.243",
+   "end_time": "00:25:44.497",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:44.497",
+   "end_time": "00:26:00.352",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:00.352",
+   "end_time": "00:26:02.593",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:02.593",
+   "end_time": "00:26:08.045",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:08.045",
+   "end_time": "00:26:15.018",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:15.018",
+   "end_time": "00:26:19.539",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:19.539",
+   "end_time": "00:26:23.741",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:23.741",
+   "end_time": "00:26:28.213",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:28.213",
+   "end_time": "00:26:29.833",
+   "speaker_id": "SPEAKER_00",
+   "text": "But let's get back to our top story now."
+  },
+  {
+   "start_time": "00:26:29.833",
+   "end_time": "00:26:33.655",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:33.655",
+   "end_time": "00:26:42.718",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:42.718",
+   "end_time": "00:26:44.919",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:44.919",
+   "end_time": "00:26:45.539",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:26:45.959",
+   "end_time": "00:26:48.560",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:48.560",
+   "end_time": "00:26:58.100",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:58.100",
+   "end_time": "00:27:03.097",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:03.097",
+   "end_time": "00:27:08.702",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:08.702",
+   "end_time": "00:27:15.935",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:15.935",
+   "end_time": "00:27:30.280",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:30.280",
+   "end_time": "00:27:36.562",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:36.562",
+   "end_time": "00:27:45.346",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:45.346",
+   "end_time": "00:27:54.149",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:54.149",
+   "end_time": "00:27:58.380",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:27:58.400",
+   "end_time": "00:28:06.655",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:06.655",
+   "end_time": "00:28:09.327",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:09.327",
+   "end_time": "00:28:11.336",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:12.585",
+   "end_time": "00:28:19.854",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:28:19.854",
+   "end_time": "00:28:21.606",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:28:21.606",
+   "end_time": "00:28:24.307",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:28:24.307",
+   "end_time": "00:28:31.362",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:28:31.362",
+   "end_time": "00:28:35.197",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:28:37.644",
+   "end_time": "00:28:40.455",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:40.455",
+   "end_time": "00:28:41.405",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:41.845",
+   "end_time": "00:28:59.191",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:28:59.191",
+   "end_time": "00:29:10.055",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:10.055",
+   "end_time": "00:29:28.381",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:28.381",
+   "end_time": "00:29:31.182",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:31.242",
+   "end_time": "00:29:32.523",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:32.523",
+   "end_time": "00:29:34.153",
+   "speaker_id": "SPEAKER_00",
+   "text": "Northwind's Krini Mehra, we thank you."
+  },
+  {
+   "start_time": "00:29:34.153",
+   "end_time": "00:29:42.797",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:42.797",
+   "end_time": "00:29:44.188",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:44.188",
+   "end_time": "00:29:46.129",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:46.129",
+   "end_time": "00:29:51.392",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:51.392",
+   "end_time": "00:29:52.991",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:29:53.153",
+   "end_time": "00:29:56.034",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:29:57.142",
+   "end_time": "00:29:57.335",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:29:57.355",
+   "end_time": "00:30:01.547",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:30:01.547",
+   "end_time": "00:30:10.352",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:30:10.352",
+   "end_time": "00:30:17.075",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:30:17.075",
+   "end_time": "00:30:37.504",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:30:37.504",
+   "end_time": "00:30:44.612",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:30:45.996",
+   "end_time": "00:30:53.050",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:53.050",
+   "end_time": "00:30:55.564",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:57.606",
+   "end_time": "00:31:12.028",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:31:12.028",
+   "end_time": "00:31:18.901",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:31:18.901",
+   "end_time": "00:31:22.892",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:31:22.892",
+   "end_time": "00:31:38.227",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:31:38.227",
+   "end_time": "00:31:58.946",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:32:00.431",
+   "end_time": "00:32:03.277",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:32:03.277",
+   "end_time": "00:32:10.776",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:32:13.391",
+   "end_time": "00:32:21.864",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:32:21.864",
+   "end_time": "00:32:36.459",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:32:36.459",
+   "end_time": "00:32:46.852",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:32:46.852",
+   "end_time": "00:32:48.883",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:32:48.883",
+   "end_time": "00:33:02.438",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:33:02.438",
+   "end_time": "00:33:11.701",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:33:11.701",
+   "end_time": "00:33:20.333",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:33:20.333",
+   "end_time": "00:33:29.455",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:33:29.455",
+   "end_time": "00:33:44.128",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:33:45.562",
+   "end_time": "00:33:51.050",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:51.050",
+   "end_time": "00:33:59.434",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:34:01.982",
+   "end_time": "00:34:07.693",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:34:07.693",
+   "end_time": "00:34:15.195",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:34:15.195",
+   "end_time": "00:34:22.858",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:34:22.858",
+   "end_time": "00:34:41.689",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:34:42.718",
+   "end_time": "00:34:45.145",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:34:45.145",
+   "end_time": "00:34:52.487",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:34:52.487",
+   "end_time": "00:34:56.404",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:34:58.294",
+   "end_time": "00:35:07.776",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:35:07.776",
+   "end_time": "00:35:15.828",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:35:15.828",
+   "end_time": "00:35:17.909",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:35:17.909",
+   "end_time": "00:35:25.861",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:35:25.861",
+   "end_time": "00:35:30.795",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:35:32.331",
+   "end_time": "00:35:33.843",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:33.843",
+   "end_time": "00:35:40.175",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:40.175",
+   "end_time": "00:35:41.576",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:41.576",
+   "end_time": "00:35:42.576",
+   "speaker_id": "SPEAKER_00",
+   "text": "We thank you."
+  },
+  {
+   "start_time": "00:35:42.576",
+   "end_time": "00:35:50.548",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:50.548",
+   "end_time": "00:35:51.829",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:51.829",
+   "end_time": "00:35:53.829",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:53.829",
+   "end_time": "00:35:56.860",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:35:56.860",
+   "end_time": "00:36:00.940",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:00.940",
+   "end_time": "00:36:06.941",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:06.941",
+   "end_time": "00:36:09.621",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:09.621",
+   "end_time": "00:36:11.121",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:32.957",
+   "end_time": "00:36:34.984",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:34.984",
+   "end_time": "00:36:35.824",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:35.824",
+   "end_time": "00:36:41.835",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:41.835",
+   "end_time": "00:36:50.916",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:50.916",
+   "end_time": "00:36:54.017",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:56.312",
+   "end_time": "00:37:06.544",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:06.544",
+   "end_time": "00:37:22.200",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:22.240",
+   "end_time": "00:37:27.922",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:28.862",
+   "end_time": "00:37:36.165",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:36.165",
+   "end_time": "00:37:38.986",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:38.986",
+   "end_time": "00:37:46.939",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:46.939",
+   "end_time": "00:37:49.089",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:49.089",
+   "end_time": "00:37:54.221",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:54.221",
+   "end_time": "00:37:57.982",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:37:57.982",
+   "end_time": "00:38:06.494",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:38:06.494",
+   "end_time": "00:38:19.407",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:38:19.407",
+   "end_time": "00:38:22.813",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:38:22.678",
+   "end_time": "00:38:26.059",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:38:26.003",
+   "end_time": "00:38:28.319",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:28.319",
+   "end_time": "00:38:30.630",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:30.630",
+   "end_time": "00:38:34.861",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:34.861",
+   "end_time": "00:38:40.073",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:40.073",
+   "end_time": "00:38:49.137",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:49.137",
+   "end_time": "00:38:54.909",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:57.154",
+   "end_time": "00:39:05.224",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:05.224",
+   "end_time": "00:39:24.451",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:24.451",
+   "end_time": "00:39:29.742",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:29.742",
+   "end_time": "00:39:36.905",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:36.965",
+   "end_time": "00:39:43.407",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:39:43.427",
+   "end_time": "00:39:48.579",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:48.579",
+   "end_time": "00:39:50.149",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:39:50.149",
+   "end_time": "00:40:01.693",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:01.693",
+   "end_time": "00:40:06.044",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:06.044",
+   "end_time": "00:40:10.195",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:10.195",
+   "end_time": "00:40:11.025",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:11.025",
+   "end_time": "00:40:15.937",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:15.997",
+   "end_time": "00:40:20.418",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:40:21.958",
+   "end_time": "00:40:22.818",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:22.818",
+   "end_time": "00:40:23.809",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:23.809",
+   "end_time": "00:40:27.730",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:27.730",
+   "end_time": "00:40:35.484",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:40:35.322",
+   "end_time": "00:40:38.442",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:40:37.948",
+   "end_time": "00:40:47.105",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:40:47.105",
+   "end_time": "00:40:51.056",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:40:51.056",
+   "end_time": "00:40:54.096",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:40:54.096",
+   "end_time": "00:40:58.528",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:40:58.528",
+   "end_time": "00:41:00.668",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:00.668",
+   "end_time": "00:41:10.962",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:10.962",
+   "end_time": "00:41:15.904",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:15.904",
+   "end_time": "00:41:21.727",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:21.727",
+   "end_time": "00:41:25.958",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:25.958",
+   "end_time": "00:41:31.001",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:31.001",
+   "end_time": "00:41:39.934",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:39.934",
+   "end_time": "00:41:42.295",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:42.295",
+   "end_time": "00:41:49.358",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:49.358",
+   "end_time": "00:41:58.312",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:58.312",
+   "end_time": "00:42:05.535",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:05.535",
+   "end_time": "00:42:11.418",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:11.418",
+   "end_time": "00:42:14.979",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:14.979",
+   "end_time": "00:42:27.995",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:27.995",
+   "end_time": "00:42:34.398",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:34.398",
+   "end_time": "00:42:35.498",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:35.498",
+   "end_time": "00:42:42.821",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:42.821",
+   "end_time": "00:42:50.253",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:50.253",
+   "end_time": "00:42:53.645",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:42:53.645",
+   "end_time": "00:42:54.534",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:43:16.286",
+   "end_time": "00:43:25.945",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:43:25.945",
+   "end_time": "00:43:28.616",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:43:28.616",
+   "end_time": "00:43:36.149",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:43:36.649",
+   "end_time": "00:43:47.693",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:43:48.113",
+   "end_time": "00:43:53.175",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:43:53.415",
+   "end_time": "00:44:03.990",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:03.990",
+   "end_time": "00:44:10.192",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:10.192",
+   "end_time": "00:44:21.856",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:21.856",
+   "end_time": "00:44:26.927",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:26.927",
+   "end_time": "00:44:32.068",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:32.068",
+   "end_time": "00:44:35.399",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:35.399",
+   "end_time": "00:44:42.110",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:42.110",
+   "end_time": "00:44:46.517",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:44:48.154",
+   "end_time": "00:44:56.693",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:44:56.693",
+   "end_time": "00:45:00.075",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:00.075",
+   "end_time": "00:45:06.378",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:06.378",
+   "end_time": "00:45:10.280",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:10.280",
+   "end_time": "00:45:15.272",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:15.272",
+   "end_time": "00:45:22.936",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:22.936",
+   "end_time": "00:45:27.068",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:27.068",
+   "end_time": "00:45:28.218",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:28.218",
+   "end_time": "00:45:29.469",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:29.469",
+   "end_time": "00:45:35.032",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:35.032",
+   "end_time": "00:45:38.453",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:38.453",
+   "end_time": "00:45:41.844",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:41.844",
+   "end_time": "00:45:47.956",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:47.956",
+   "end_time": "00:45:53.678",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:53.678",
+   "end_time": "00:45:56.679",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:56.679",
+   "end_time": "00:45:58.670",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:45:58.670",
+   "end_time": "00:46:05.822",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:05.822",
+   "end_time": "00:46:08.073",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:08.073",
+   "end_time": "00:46:21.968",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:21.968",
+   "end_time": "00:46:30.160",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:30.160",
+   "end_time": "00:46:35.432",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:35.432",
+   "end_time": "00:46:36.903",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:36.903",
+   "end_time": "00:46:37.973",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:37.973",
+   "end_time": "00:46:44.828",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:44.828",
+   "end_time": "00:46:46.930",
+   "speaker_id": "SPEAKER_00",
+   "text": "Thanks, you guessed it, to the weather."
+  },
+  {
+   "start_time": "00:46:46.930",
+   "end_time": "00:46:47.810",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:47.810",
+   "end_time": "00:46:48.261",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:48.261",
+   "end_time": "00:46:49.031",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:49.031",
+   "end_time": "00:46:51.493",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:51.493",
+   "end_time": "00:46:53.965",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:53.965",
+   "end_time": "00:46:59.360",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:46:59.360",
+   "end_time": "00:47:00.801",
+   "speaker_id": "SPEAKER_00",
+   "text": "So thanks for joining us."
+  },
+  {
+   "start_time": "00:47:00.801",
+   "end_time": "00:47:04.116",
+   "speaker_id": "SPEAKER_00"
+  }
+ ],
+ "frames": [
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 180.424,
+   "analysis": {
+    "nameCard": true,
+    "name": "AVRIL TANG",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "22,929.18",
+     "AVRIL TANG",
+     "MSCI AC ASIA PACIFIC",
+     "Northwind Sample Show",
+     "Europe",
+     "183.38",
+     "2.43",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 184.424,
+   "analysis": {
+    "nameCard": true,
+    "name": "AVRIL TANG",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "22,935.11",
+     "AVRIL TANG",
+     "MSCI AC ASIA PACIFIC",
+     "Northwind Sample Show Europe",
+     "183.38",
+     "2.43",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 189.424,
+   "analysis": {
+    "nameCard": true,
+    "name": "AVRIL TANG",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "22,928.65",
+     "AVRIL TANG",
+     "Northwind Sample Show",
+     "Europe",
+     "MSCI AC ASIA PACIFIC",
+     "183.37",
+     "2.44",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 296.121,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Europe",
+     "ELECTION 2001",
+     "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 301.121,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 402.465,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 406.465,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 411.465,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST PRESIDENTIAL CANDIDATE",
+     "ELECTION 2001",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 435.913,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY CALLS COLLAPSE 'TOO",
+     "PAINFUL TO TELL' AT NUC"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 440.913,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "ASHBY CALLS COLLAPSE 'TOO",
+     "PAINFUL TO TELL' AT NUC"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 565.714,
+   "analysis": {
+    "nameCard": true,
+    "name": "Mack Cadwell",
+    "role": null,
+    "organization": "WIND MKHR",
+    "verbatimText": [
+     "Mack Cadwell",
+     "WIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "FED PREPARES FOR SEPTEMBER CUT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 569.714,
+   "analysis": {
+    "nameCard": true,
+    "name": "Mack Cadwell",
+    "role": null,
+    "organization": "NORTHWIND MKHR",
+    "verbatimText": [
+     "Mack Cadwell",
+     "NORTHWIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "FED PREPARES FOR SEPTEMBER CUT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 574.714,
+   "analysis": {
+    "nameCard": true,
+    "name": "Mack Cadwell",
+    "role": null,
+    "organization": "NORTHWIND MKHR",
+    "verbatimText": [
+     "Mack Cadwell",
+     "NORTHWIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "FED PREPARES FOR SEPTEMBER CUT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 666.272,
+   "analysis": {
+    "nameCard": true,
+    "name": "Clarisse Valdermoor",
+    "role": "ECB PRESIDENT",
+    "organization": null,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 670.272,
+   "analysis": {
+    "nameCard": true,
+    "name": "Clarisse Valdermoor",
+    "role": "ECB PRESIDENT",
+    "organization": null,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 675.272,
+   "analysis": {
+    "nameCard": true,
+    "name": "Clarisse Valdermoor",
+    "role": "ECB PRESIDENT",
+    "organization": null,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 714.316,
+   "analysis": {
+    "nameCard": true,
+    "name": "Mack Cadwell",
+    "role": null,
+    "organization": "NORTHWIND MKHR",
+    "verbatimText": [
+     "Mack Cadwell",
+     "NORTHWIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "ECB OFFICIALS CONSIDER IF ONLY",
+     "ONE MORE CUT IS FEASIBLE IN 2001"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 719.316,
+   "analysis": {
+    "nameCard": true,
+    "name": "Mack Cadwell",
+    "role": null,
+    "organization": "NORTHWIND MKHR",
+    "verbatimText": [
+     "Mack Cadwell",
+     "NORTHWIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: DATA DEPENDENCY DOESN'T MEAN DATA-POINT DEPENDENCY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_05",
+   "time": 790.939,
+   "analysis": {
+    "nameCard": true,
+    "name": "ARABELLA GROULERS",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX ADDS 8M SUBSCRIBERS IN 2Q"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_05",
+   "time": 843.336,
+   "analysis": {
+    "nameCard": true,
+    "name": "ARABELLA GROULERS",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX FORECAST WORRIES INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_05",
+   "time": 848.336,
+   "analysis": {
+    "nameCard": true,
+    "name": "ARABELLA GROULERS",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX FORECAST WORRIES INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 987.668,
+   "analysis": {
+    "nameCard": true,
+    "name": "TOUMANNA DERCETCHE",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDORIA SAID TO WEIGH EU, DELMARIANS",
+     "CONTROLLING KERRAH CROSSING"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 992.668,
+   "analysis": {
+    "nameCard": true,
+    "name": "TOUMANNA DERCETCHE",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "MIDDLE EAST",
+     "CRISIS",
+     "VALDORIA SAID TO WEIGH EU, DELMARIANS",
+     "CONTROLLING KERRAH CROSSING"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 1092.32,
+   "analysis": {
+    "nameCard": true,
+    "name": "TOUMANNA DERCETCHE",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "MIDDLE EAST",
+     "CRISIS",
+     "NAVON VISITS WASHINGTON NEXT WEEK"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 1097.32,
+   "analysis": {
+    "nameCard": true,
+    "name": "TOUMANNA DERCETCHE",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NAVON VISITS WASHINGTON NEXT WEEK"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 1209.169,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY",
+     "DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 1213.169,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY",
+     "DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 1218.169,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Exclusive",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY",
+     "DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_00",
+   "time": 1236.152,
+   "analysis": {
+    "nameCard": true,
+    "name": "TESSA HOLDEN",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1282.119,
+   "analysis": {
+    "nameCard": true,
+    "name": "Ella Champlin",
+    "role": null,
+    "organization": "NORTHWINDNRG",
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Climate",
+     "UK ALLIANCE'S GREEN AMBITIONS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1338.607,
+   "analysis": {
+    "nameCard": true,
+    "name": "Ella Champlin",
+    "role": null,
+    "organization": "NORTHWINDNRG",
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Sample Show",
+     "Europe",
+     "HOW REALISTIC ARE UK",
+     "ALLIANCE'S GREEN POLICIES?"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1342.607,
+   "analysis": {
+    "nameCard": true,
+    "name": "Ella Champlin",
+    "role": null,
+    "organization": "NORTHWINDNRG",
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Sample Show",
+     "Europe",
+     "HOW REALISTIC ARE UK",
+     "ALLIANCE'S GREEN POLICIES?"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1461.172,
+   "analysis": {
+    "nameCard": true,
+    "name": "TESSA HOLDEN",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 1617.959,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION 2001",
+     "PRESIDENT CALLOWAY UNDER PRESSURE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 1695.585,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 1699.585,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "ELECTION",
+     "2001",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 1704.585,
+   "analysis": {
+    "nameCard": true,
+    "name": "Warren Ashby",
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "organization": null,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 1728.845,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "ASHBY GIVES LONGEST NOMINATION",
+     "ACCEPTANCE SPEECH IN MODERN ERA"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_01",
+   "time": 1733.845,
+   "analysis": {
+    "nameCard": true,
+    "name": "PRITI MEHRA",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY GIVES LONGEST NOMINATION",
+     "ACCEPTANCE SPEECH IN MODERN ERA"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1804.355,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY PLEDGES TO CURB INFLATION"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1809.355,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "ASHBY PLEDGES TO CURB INFLATION"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1864.606,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: ASHBY DROVE UNITY MESSAGE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1869.606,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "GARLAND: ASHBY DROVE UNITY MESSAGE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1940.391,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "GARLAND: ASHBY 2.0 BEING SHAPED"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1945.391,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: ASHBY 2.0 BEING SHAPED"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 2048.982,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION 2001",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 2053.982,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 2105.294,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION 2001",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 2110.294,
+   "analysis": {
+    "nameCard": true,
+    "name": "Melody Garland",
+    "role": "ASSOCIATE PROFESSOR",
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 2219.312,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: UK GROWTH PLAN HINGES ON",
+     "ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 2223.312,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Exclusive",
+     "REEDER: UK GROWTH PLAN HINGES ON",
+     "ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 2228.312,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: UK GROWTH PLAN HINGES ON",
+     "ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 2255.862,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "Exclusive",
+     "REEDER: WILL NOT ANNOUNCE TAX BREAKS",
+     "WITHOUT SAYING WHERE THE MONEY IS COMING FROM"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 2260.862,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rhona Reeder",
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "organization": null,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: WILL NOT ANNOUNCE TAX BREAKS",
+     "WITHOUT SAYING WHERE THE MONEY IS COMING FROM"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2340.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "Thomsen-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2344.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "Thomsen-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR",
+     "EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE",
+     "TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2349.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "Nils Thorne-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR",
+     "EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE",
+     "TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 2418.997,
+   "analysis": {
+    "nameCard": true,
+    "name": "Thomsen-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2424.958,
+   "analysis": {
+    "nameCard": true,
+    "name": "Thomsen-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2428.958,
+   "analysis": {
+    "nameCard": true,
+    "name": "Nils Thorne-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP",
+     "IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 2433.958,
+   "analysis": {
+    "nameCard": true,
+    "name": "Nils Thorne-Symonds",
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "organization": null,
+    "verbatimText": [
+     "Nils Thorne-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP",
+     "IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_00",
+   "time": 2691.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "TESSA HOLDEN",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_00",
+   "time": 2695.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "TESSA HOLDEN",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_00",
+   "time": 2700.154,
+   "analysis": {
+    "nameCard": true,
+    "name": "TESSA HOLDEN",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  }
+ ]
+}

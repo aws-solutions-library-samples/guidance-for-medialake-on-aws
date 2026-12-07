@@ -1,0 +1,1 @@
+"""Search infrastructure adapters (OpenSearch)."""

@@ -1,0 +1,74 @@
+{
+  "block_id": "async-split-sentences",
+  "version": "1.0.0",
+  "name": "Split sentences (async)",
+  "description": "Submit sentence splitting over aligned words, wait, and collect the sentences.",
+  "icon": "text-select",
+  "origin": "system",
+  "category": "content_analysis",
+  "tags": [
+    "async",
+    "sentences",
+    "transcript"
+  ],
+  "members": [
+    {
+      "member_id": "m1",
+      "node_type": "split-sentences-submit",
+      "version": "1.0.0",
+      "alias": "split_submit",
+      "label": "Submit Sentence Split",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "wordsPath": "words",
+        "wordsArtifact": "{{nodes.align.output.words_artifact}}"
+      }
+    },
+    {
+      "member_id": "m2",
+      "node_type": "wait-for-async-job",
+      "version": "1.0.0",
+      "alias": "wait_split",
+      "label": "Wait For Sentence Split",
+      "position": {
+        "x": 360.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "timeout_seconds": 1800,
+        "dry_run": false
+      }
+    },
+    {
+      "member_id": "m3",
+      "node_type": "split-sentences",
+      "version": "1.0.0",
+      "alias": "split_sentences",
+      "label": "Split Sentences",
+      "position": {
+        "x": 720.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "wordsArtifact": "{{nodes.align.output.words_artifact}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "m1",
+      "source_handle": "output",
+      "target": "m2",
+      "target_handle": "job_handle"
+    },
+    {
+      "source": "m2",
+      "source_handle": "completion_result",
+      "target": "m3",
+      "target_handle": "job"
+    }
+  ]
+}

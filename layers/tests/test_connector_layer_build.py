@@ -1,0 +1,131 @@
+"""layers/connector/build.sh fails loudly on a missing library.
+
+On AL2023 the old script asked dnf for libmediainfo, libzen and qpdf-libs, none of
+which exist there in a usable form, and its copy loops skipped every missing file in
+silence: the layer shipped lib/libmagic.so.1 only while the README described three
+more libraries. pymediainfo's and pikepdf's wheels bundle those libraries, so the
+script now relies on the wheels, checks they did bundle them, and fails when
+libmagic, the magic database or a bundled library is missing.
+
+The script runs for real against stub ``curl`` / ``dnf`` / ``yum`` / ``pip`` / ``zip``
+on PATH, with the library search paths pointed at a temporary directory.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+BUILD_SH = Path(__file__).resolve().parents[1] / "connector" / "build.sh"
+
+_STUBS = {
+    # The primary ffprobe host fails; the fallback serves a gzipped binary.
+    "curl": """#!/bin/bash
+out=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    http*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+case "$url" in *johnvansickle*) exit 22 ;; esac
+printf 'ffprobe' | gzip -c > "$out"
+""",
+    "dnf": "#!/bin/bash\nexit 1\n",
+    "yum": "#!/bin/bash\nexit 1\n",
+    # pip install <pkg> --target <dir> ...: lay down the package, and its bundled
+    # native library unless the test says the wheel lacks it.
+    "pip": """#!/bin/bash
+pkg="$2"; target=""
+while [ $# -gt 0 ]; do
+  case "$1" in --target) target="$2"; shift 2 ;; *) shift ;; esac
+done
+mkdir -p "$target"
+case "$pkg" in
+  python-magic) mkdir -p "$target/magic" ;;
+  pymediainfo)
+    mkdir -p "$target/pymediainfo"
+    [ -z "${STUB_NO_MEDIAINFO:-}" ] && touch "$target/pymediainfo/libmediainfo.so.0" ;;
+  pikepdf)
+    mkdir -p "$target/pikepdf" "$target/pikepdf.libs"
+    [ -z "${STUB_NO_QPDF:-}" ] && touch "$target/pikepdf.libs/libqpdf-dd2c140c.so.30.4.2" ;;
+esac
+exit 0
+""",
+    "zip": "#!/bin/bash\necho stub > /tmp/connector-layer.zip\n",
+}
+
+
+@pytest.fixture
+def build_env(tmp_path):
+    if shutil.which("gzip") is None or shutil.which("bash") is None:
+        pytest.skip("needs bash and gzip")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in _STUBS.items():
+        path = bin_dir / name
+        path.write_text(body)
+        path.chmod(0o755)
+    libs = tmp_path / "syslib"
+    libs.mkdir()
+    (libs / "libmagic.so.1").write_bytes(b"\x7fELF")
+    magic_db = tmp_path / "magic.mgc"
+    magic_db.write_bytes(b"magic")
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "OUTPUT_DIR": str(tmp_path / "out"),
+        "LIB_DIRS": str(libs),
+        "MAGIC_DB_PATHS": str(magic_db),
+        "ARCHITECTURE": "arm64",
+    }
+    return tmp_path, env, libs, magic_db
+
+
+def _run(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(BUILD_SH)], env=env, capture_output=True, text=True, timeout=120
+    )
+
+
+def test_the_layer_ships_libmagic_and_the_wheels_bundled_libraries(build_env):
+    tmp_path, env, _, _ = build_env
+    result = _run(env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = tmp_path / "out"
+    assert sorted(p.name for p in (out / "lib").iterdir()) == ["libmagic.so.1"]
+    assert (out / "share/misc/magic.mgc").is_file()
+    assert (out / "python/pymediainfo/libmediainfo.so.0").is_file()
+    assert list((out / "python/pikepdf.libs").glob("libqpdf*.so*"))
+
+
+def test_a_missing_libmagic_fails_the_build(build_env):
+    _, env, libs, _ = build_env
+    (libs / "libmagic.so.1").unlink()
+    result = _run(env)
+    assert result.returncode != 0
+    assert "libmagic.so.1 not found" in result.stdout
+
+
+def test_a_missing_magic_database_fails_the_build(build_env):
+    _, env, _, magic_db = build_env
+    magic_db.unlink()
+    result = _run(env)
+    assert result.returncode != 0
+    assert "magic.mgc not found" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("flag", "message"),
+    [("STUB_NO_MEDIAINFO", "did not bundle libmediainfo"), ("STUB_NO_QPDF", "did not bundle qpdf")],
+)
+def test_a_wheel_without_its_bundled_library_fails_the_build(build_env, flag, message):
+    _, env, _, _ = build_env
+    result = _run({**env, flag: "1"})
+    assert result.returncode != 0
+    assert message in result.stdout

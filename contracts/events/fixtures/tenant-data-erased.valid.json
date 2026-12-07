@@ -1,0 +1,14 @@
+{
+  "detail-type": "TenantDataErased",
+  "source": "media-lake.indexes",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "domain": "indexes",
+    "family": "assets",
+    "erased": ["assets_tnt_0123456789abcdef_r001"],
+    "erased_at": "2026-12-03T10:15:00Z",
+    "event_id": "evt-01J8Z4K2QY",
+    "timestamp": "2026-12-03T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

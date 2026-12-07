@@ -1,0 +1,285 @@
+{
+  "node_id": "content-routing-classify",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Content Routing Classify",
+  "description": "Labels a video's content type, programme form and production stage with Nova 2 Lite; first pass on 16 frames, second tier on 32-frame contact sheets plus audio.",
+  "icon": "sparkles",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "First pass: the evidence node's output. Second tier: the transcription output (segments, language); the evidence is read from the node named by 'evidenceNode'.",
+        "required": false
+      },
+      {
+        "name": "sheets",
+        "kinds": [
+          "data"
+        ],
+        "label": "Contact Sheets",
+        "description": "Second tier only: the contact-sheet node's output (its sheet_uris are read). Also reachable by alias via 'sheetNode'.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "decision",
+        "kinds": [
+          "data"
+        ],
+        "label": "Decision",
+        "description": "routed_to (accept | escalate | final), routing (the analysis.content-routing namespace value), facets with confidences, tier, schema_violations, usage.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The routed asset."
+          },
+          {
+            "path": "routed_to",
+            "type": "string",
+            "description": "accept (confident first pass), escalate (first pass unsure) or final (second tier).",
+            "example": "accept"
+          },
+          {
+            "path": "routing",
+            "type": "object",
+            "description": "The analysis.content-routing namespace value (sourcePath for update-asset-metadata)."
+          },
+          {
+            "path": "facets",
+            "type": "object",
+            "description": "{editorial_domain, program_form, production_stage}: {label, confidence}."
+          },
+          {
+            "path": "confidence",
+            "type": "number",
+            "description": "The lower of the content-type and programme-form confidences."
+          },
+          {
+            "path": "tier",
+            "type": "string",
+            "description": "first_pass or second_tier."
+          },
+          {
+            "path": "frames_used",
+            "type": "integer",
+            "description": "Frames the model saw."
+          },
+          {
+            "path": "schema_violations",
+            "type": "array",
+            "description": "Where the answer broke the prompt's output contract (a first pass with any is escalated)."
+          },
+          {
+            "path": "usage",
+            "type": "object",
+            "description": "Token usage reported by the Models Service."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when evidence is missing or the model call fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "Vision model that labels the video. The evaluated default is Amazon Nova 2 Lite.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "amazon.nova-2-lite-v1:0"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The routing prompt for this tier (content-routing-first-pass-prompt or content-routing-second-tier-prompt): rubric, decision rules, frame or sheet layout and the answer's shape. The node fills its slots; the Models Service compiles it via the Prompt Service.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "latest"
+      },
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "tier",
+      "type": "select",
+      "label": "Tier",
+      "description": "first_pass: up to 16 frames, routes to escalate when unsure. second_tier: the evidence node's 32 sheet frames on two contact sheets plus the audio transcript, final.",
+      "default": "first_pass",
+      "options": [
+        {
+          "value": "first_pass",
+          "label": "First pass"
+        },
+        {
+          "value": "second_tier",
+          "label": "Second tier"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "Nova 2 extended reasoning. Evaluated: low for the first pass (makes its confidence meaningful), medium for the second tier.",
+      "default": "low",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "escalationThreshold",
+      "type": "number",
+      "label": "Escalation Threshold",
+      "description": "First pass only: escalate when the content-type or programme-form confidence is below this (0.95 escalated ~39 % of the test corpus; 0.9 ~8 %).",
+      "default": 0.95,
+      "face": false
+    },
+    {
+      "name": "evidenceNode",
+      "type": "text",
+      "label": "Evidence Node Alias",
+      "description": "Alias of the content-routing-evidence node whose output to read when the upstream payload does not carry the evidence.",
+      "default": "routing_evidence",
+      "face": false
+    },
+    {
+      "name": "sheetNode",
+      "type": "text",
+      "label": "Contact-Sheet Node Alias",
+      "description": "Second tier only: alias of the contact-sheet node whose sheet_uris to use (default routing_contact_sheets). Ignored if the upstream payload already carries sheet_uris.",
+      "default": "routing_contact_sheets",
+      "face": false
+    }
+  ],
+  "tags": [
+    "bedrock",
+    "content-type",
+    "nova",
+    "prompt",
+    "routing",
+    "video",
+    "vision"
+  ]
+}

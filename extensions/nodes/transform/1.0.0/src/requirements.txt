@@ -1,0 +1,4 @@
+# JSONata evaluator. Pure Python (py3-none-any wheel), Apache-2.0, no dependencies.
+# Pinned exactly: a reused step's identity includes this package's code, and a
+# JSONata point release can change what an expression returns.
+jsonata-python==0.7.1

@@ -1,0 +1,83 @@
+{
+  "operation": "create_pipeline",
+  "pipeline": {
+    "name": "Describe Image",
+    "description": "Triggered from the Media Lake assistant. Sends an image asset to a vision model and writes the description back as asset metadata.",
+    "status": "draft",
+    "nodes": [
+      {
+        "id": "node_trigger",
+        "nodeId": "agent-trigger",
+        "version": "1.0.0",
+        "label": "Agent Trigger",
+        "config": {
+          "allowedTeams": [],
+          "allowedUsers": []
+        },
+        "position": {
+          "x": 100,
+          "y": 200
+        }
+      },
+      {
+        "id": "node_analyze",
+        "nodeId": "analyze-image",
+        "version": "1.1.0",
+        "label": "Analyze Image",
+        "config": {
+          "model": {
+            "kind": "providerModel",
+            "providerId": "bedrock",
+            "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+          },
+          "prompt": {
+            "promptId": "",
+            "alias": "production"
+          },
+          "assetId": "{{nodes.node_trigger.output.asset_id}}",
+          "slots": {},
+          "maxTokens": 1024,
+          "imageUri": "",
+          "imageSlot": "image_url"
+        },
+        "position": {
+          "x": 400,
+          "y": 200
+        }
+      },
+      {
+        "id": "node_write",
+        "nodeId": "update-asset-metadata",
+        "version": "2.0.0",
+        "label": "Save Description",
+        "config": {
+          "grain": "asset",
+          "assetId": "{{nodes.node_trigger.output.asset_id}}",
+          "sourcePath": "analysis",
+          "writeModeOverride": "direct",
+          "failOnInvalid": false
+        },
+        "position": {
+          "x": 700,
+          "y": 200
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "conn_1",
+        "sourceNodeId": "node_trigger",
+        "sourceHandle": "trigger",
+        "targetNodeId": "node_analyze",
+        "targetHandle": "image"
+      },
+      {
+        "id": "conn_2",
+        "sourceNodeId": "node_analyze",
+        "sourceHandle": "analysis",
+        "targetNodeId": "node_write",
+        "targetHandle": "upstream_result"
+      }
+    ]
+  }
+}

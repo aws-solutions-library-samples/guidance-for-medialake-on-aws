@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-fabric/run-interrupt.schema.json",
+  "title": "RunInterrupt",
+  "description": "One pause record, owned by RunService (Pause and resume). Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["interruptId", "runId", "kind", "message", "url", "approverRule", "expiresAt", "status"],
+  "properties": {
+    "interruptId": {
+      "type": "string",
+      "description": "The actionId for an approval and the attemptId for an authorization, unless relayed. For input and for every relayed interrupt, a new id the run's own runtime mints."
+    },
+    "runId": { "type": "string" },
+    "kind": { "$ref": "vocabulary.schema.json#/$defs/InterruptKind" },
+    "toolCallId": {
+      "type": ["string", "null"],
+      "description": "The pending tool.call part, when the pause came from a tool call."
+    },
+    "message": { "type": "string", "description": "Safe for display." },
+    "responseSchema": {
+      "type": ["object", "null"],
+      "description": "input kind only; flat primitive fields, never secrets (MCP form-mode rule)."
+    },
+    "url": {
+      "type": "string",
+      "description": "The Media Lake interrupt page, {uiBaseUrl}/interrupts/{interruptId}."
+    },
+    "approverRule": { "type": "string", "description": "Who may answer; see Pause and resume." },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "status": { "$ref": "vocabulary.schema.json#/$defs/InterruptStatus" },
+    "relayedFrom": {
+      "type": ["object", "null"],
+      "description": "Set on a parent's relayed interrupt, naming the immediate child's interrupt. Null otherwise.",
+      "required": ["runId", "interruptId"],
+      "properties": {
+        "runId": { "type": "string" },
+        "interruptId": { "type": "string" }
+      }
+    }
+  }
+}

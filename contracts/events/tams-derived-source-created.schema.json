@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-derived-source-created.schema.json",
+  "title": "TamsDerivedSourceCreated",
+  "description": "Emitted by the derived-source-write pipeline node (source media-lake.pipelines) when it first creates a derived asset's own store Source in the TAMS store: a metadata-only Source whose flows' segments reference the origin's existing media objects (no bytes copied). Informational: audit records it. It needs no order and carries no ordering or deduplication key. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsDerivedSourceCreated"
+    },
+    "source": {
+      "const": "media-lake.pipelines"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "connector_id",
+        "asset_id",
+        "source_asset_id",
+        "derived_source_id"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "connector_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The TAMS connector whose store holds the Source."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The derived asset."
+        },
+        "source_asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source asset it was derived from."
+        },
+        "derived_source_id": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/tamsId",
+          "description": "The derived asset's own store Source."
+        },
+        "flow_ids": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "$ref": "tams-event-envelope.schema.json#/$defs/tamsId"
+          },
+          "description": "The Flows created for it."
+        },
+        "origin_external_id": {
+          "type": "string",
+          "description": "The origin rendition it mirrors."
+        },
+        "store": {
+          "type": "string",
+          "pattern": "^[a-z0-9._~-]{1,128}$",
+          "examples": [
+            "store.example.test"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Audio ONNX serving for the native speech-diarization port (m2c-v6). The audio
+  counterpart to onnx-inference, which cannot serve these models: onnx-inference is generic over
+  models only because…

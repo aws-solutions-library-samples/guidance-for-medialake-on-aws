@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-activity/activity.schema.json",
+  "title": "EntityActivity",
+  "description": "One committed change to one entity, as returned by the Entity Service (write responses now; GET /entities/{id}/activity once the Activity index exists). Written in the same transaction as the change. Related objects are named by id only; names are resolved at read time against the caller's permissions. Open-content: consumers ignore unknown fields.",
+  "type": "object",
+  "required": [
+    "activityId",
+    "operationId",
+    "entityId",
+    "kind",
+    "role",
+    "occurredAt",
+    "actor"
+  ],
+  "properties": {
+    "activityId": {
+      "type": "string",
+      "pattern": "^[^#]+#[^#]+$",
+      "description": "{operationId}#{entityId}. Unique per operation per entity."
+    },
+    "operationId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^#]+$",
+      "description": "The committed operation. Shared by every entity row the operation wrote; the domain event id."
+    },
+    "entityId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "art.removed",
+        "art.set",
+        "entity.absorbed",
+        "entity.created",
+        "entity.merged",
+        "entity.primary_asset_changed",
+        "entity.restored",
+        "entity.trashed",
+        "entity.updated",
+        "evidence.attached",
+        "evidence.removed",
+        "face.attached",
+        "face.removed",
+        "match_exclusion.added",
+        "match_exclusion.removed",
+        "metadata.promoted",
+        "metadata.rolled_back",
+        "metadata.written",
+        "relationship.added",
+        "relationship.removed"
+      ]
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "mirror"
+      ],
+      "description": "primary: the row that carries the operation's domain event. mirror: another affected entity's copy."
+    },
+    "occurredAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z$",
+      "description": "Fixed-width UTC with microseconds, so string order is time order."
+    },
+    "actor": {
+      "type": "object",
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "user",
+            "api_key",
+            "service",
+            "system",
+            "pipeline",
+            "agent",
+            "connector"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "provenance": {
+      "type": "object",
+      "description": "The write's provenance stamp (contracts/events/provenance.defs.schema.json#/$defs/provenance)."
+    },
+    "coreVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fromVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "toVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "changedFields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Core field names that changed. Values are read from the two core version snapshots, never stored here."
+    },
+    "related": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "entity",
+              "asset"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "details": {
+      "type": "object",
+      "description": "Small kind-specific detail, at most 64 KB; larger values are replaced by {truncated, sha256, bytes}."
+    },
+    "namespace": {
+      "type": "string",
+      "description": "Metadata rows only: the namespace written."
+    },
+    "batchId": {
+      "type": "string"
+    },
+    "batchSequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "runId": {
+      "type": "string"
+    }
+  }
+}

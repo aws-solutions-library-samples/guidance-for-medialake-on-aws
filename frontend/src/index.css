@@ -1,0 +1,1575 @@
+@import 'tailwindcss';
+/* Enter/exit animation utilities (animate-in/animate-out, fade-*, zoom-*,
+   slide-in-from-*) consumed by the Dialog primitive and RAC overlays. */
+@import 'tw-animate-css';
+@config "../tailwind.config.ts";
+@source not "../src/routeTree.gen.ts";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* React Aria Components set data-entering / data-exiting during overlay
+   transitions. These variants make the `entering:` / `exiting:` modifiers
+   used across ui/primitives (Menu, Select, ComboBox) actually work. */
+@custom-variant entering (&[data-entering]);
+@custom-variant exiting (&[data-exiting]);
+
+/* Surface token defaults (aurora dark glass) — safe fallbacks so the app
+     renders correctly before ThemeContext's useEffect applies live values. */
+:root {
+  /* Core semantic colors — aurora dark values. Without these, the first
+     paint (before ThemeContext's useEffect + rAF applies live values)
+     renders body text/background with unset variables. */
+  --color-primary: #2563eb;
+  --color-secondary: #a78bfa;
+  --color-accent: #22d3ee;
+  --color-background: #0f172a;
+  --color-surface: #1e293b;
+  --color-border: #334155;
+  --color-text: #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-secondary-text: #a78bfa;
+  --color-text-tertiary: rgba(203, 213, 225, 0.75);
+  --color-surface-variant: rgba(255, 255, 255, 0.06);
+  --color-primary-glow: rgba(37, 99, 235, 0.4);
+
+  --surface-bg-rgb: 255 255 255;
+  --surface-bg-alpha: 0.12;
+  --surface-blur: 12px;
+  --surface-border-rgb: 255 255 255;
+  --surface-border-alpha: 0.25;
+  --surface-bg: rgba(255, 255, 255, 0.12);
+  --surface-border: rgba(255, 255, 255, 0.25);
+  --surface-bg-hover: rgba(255, 255, 255, 0.18);
+  --surface-border-hover: rgba(255, 255, 255, 0.35);
+  --surface-shadow: rgba(0, 0, 0, 0.25);
+  --surface-elevated-bg: rgba(255, 255, 255, 0.12);
+  --surface-elevated-blur: 16px;
+  --surface-elevated-border: rgba(255, 255, 255, 0.25);
+  --surface-elevated-shadow: rgba(0, 0, 0, 0.25);
+
+  /* Overlay tier — a floating panel that sits over ARBITRARY content: another
+     workflow node, an edge, a thumbnail. The glass tiers above borrow their
+     legibility from the page background, so over a node they stack two texts on
+     top of each other. This tier is the elevated tier's composite over the page
+     made EXPLICIT and opaque, so it holds whatever is behind it. resolveToCSS
+     re-derives it per theme/mode; these are only the pre-hydration fallbacks. */
+  --surface-overlay-bg: #1b1b2b;
+  --surface-overlay-border: rgba(255, 255, 255, 0.25);
+
+  /* Glassmorphism enhancement tokens — elevated blur/saturate fallbacks stay
+     within legibility ceilings (16px / 180%), matching resolveToCSS caps. */
+  --surface-saturate: 180%;
+  --surface-elevated-saturate: 180%;
+  --surface-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --surface-elevated-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075);
+  --surface-noise-opacity: 0.03;
+  --surface-bottom-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.06);
+
+  /* Typography tokens - defaults (aurora), overridden per theme by ThemeContext */
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+  --font-heading-weight: 700;
+  --font-body-weight: 400;
+  --font-heading-tracking: -0.025em;
+  --font-body-tracking: -0.01em;
+
+  /* Card tokens - for content cards (asset cards, collection cards) */
+  --card-background: rgba(30, 30, 45, 0.65);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-hover-background: rgba(40, 42, 58, 0.75);
+  --card-hover-border: rgba(255, 255, 255, 0.12);
+  --card-footer-background: rgba(0, 0, 0, 0.4);
+  --card-footer-border: rgba(255, 255, 255, 0.1);
+  --card-media-background: #1e293b;
+  --card-media-placeholder: #334155;
+  --card-media-icon: rgba(255, 255, 255, 0.15);
+  --card-badge-background: rgba(0, 0, 0, 0.7);
+  --card-badge-text: #ffffff;
+  --card-selected-ring: var(--color-primary);
+
+  /* Entity gradient tokens - aurora dark defaults, themed by resolveToCSS() */
+  --entity-person-gradient-from: #312e81;
+  --entity-person-gradient-to: #3730a3;
+  --entity-org-gradient-from: #14532d;
+  --entity-org-gradient-to: #166534;
+  --entity-location-gradient-from: #7f1d1d;
+  --entity-location-gradient-to: #991b1b;
+  --entity-interview-gradient-from: #78350f;
+  --entity-interview-gradient-to: #92400e;
+  --entity-default-gradient-from: #1e293b;
+  --entity-default-gradient-to: #334155;
+
+  /* Card extension tokens (status chips, progress, action bar, metadata) —
+     static dark fallbacks; overridden per theme × mode by resolveToCSS()'s
+     deriveCardExtensionTokens(). */
+  --card-status-restricted-bg: rgba(248, 113, 113, 0.2);
+  --card-status-restricted-text: #f87171;
+  --card-status-processing-bg: rgba(37, 99, 235, 0.2);
+  --card-status-processing-text: #60a5fa;
+  --card-status-failed-bg: rgba(248, 113, 113, 0.2);
+  --card-status-failed-text: #f87171;
+  --card-status-pending-bg: rgba(250, 204, 21, 0.2);
+  --card-status-pending-text: #facc15;
+  --card-progress-track: rgba(255, 255, 255, 0.1);
+  --card-progress-fill: #2563eb;
+  --card-actionbar-bg: rgba(15, 17, 23, 0.7);
+  --card-actionbar-border: rgba(255, 255, 255, 0.08);
+  --card-actionbar-icon: rgba(255, 255, 255, 0.65);
+  --card-actionbar-icon-active: #60a5fa;
+  --card-metadata-label: rgba(255, 255, 255, 0.55);
+  --card-metadata-value: rgba(255, 255, 255, 0.92);
+
+  /* Panel tokens - for sidebar panels, slide panels (opaque/near-opaque) */
+  --panel-background: rgba(15, 17, 23, 0.97);
+  --panel-border: rgba(255, 255, 255, 0.08);
+  --panel-header-background: rgba(15, 17, 23, 0.98);
+  --panel-header-border: rgba(255, 255, 255, 0.06);
+  --panel-section-background: rgba(26, 29, 39, 0.9);
+  --panel-section-border: rgba(255, 255, 255, 0.06);
+  --panel-input-background: rgba(26, 29, 39, 0.95);
+  --panel-input-border: rgba(255, 255, 255, 0.08);
+
+  /* Overlay tokens - for modal backdrops, media overlays, badges on images */
+  --overlay-backdrop: rgba(0, 0, 0, 0.5);
+  --overlay-heavy: rgba(0, 0, 0, 0.4);
+  --overlay-medium: rgba(0, 0, 0, 0.3);
+  --overlay-light: rgba(0, 0, 0, 0.2);
+  --overlay-text: #ffffff;
+  --overlay-border: rgba(255, 255, 255, 0.2);
+
+  /* Text on filled backgrounds (primary buttons, active toggles).
+     Static fallback only — ThemeContext overrides this with a
+     luminance-computed value (white on dark fills, near-black on light
+     fills like Minimal/Clouds dark pastel primaries). */
+  --color-text-on-primary: #ffffff;
+
+  /* Derived interaction tokens — safe fallbacks (aurora primary #2563eb).
+     Overridden per-theme by ThemeContext via resolveToCSS(). */
+  --color-primary-hover: #1d4ed8;
+  --color-primary-active: #1e40af;
+  --color-primary-subtle: rgba(37, 99, 235, 0.16);
+  --color-primary-subtle-hover: rgba(37, 99, 235, 0.22);
+  --color-primary-text: #60a5fa;
+  --color-danger-hover: #dc2626;
+  --color-text-on-danger: #ffffff;
+
+  /* Input "well" tokens — form fields render as recessed solid surfaces (not
+     glass) so they stay high-contrast when nested inside glass panels/modals.
+     Dark default; .light overrides below. */
+  --input-bg: rgb(0 0 0 / 0.22);
+  --input-border: rgb(255 255 255 / 0.18);
+  --input-border-focus: var(--color-primary);
+  --input-inner-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+
+  /* Level-2 "raised" surface tokens — an opaque object resting ON the glass.
+     Edge-light (inset top highlight) + drop shadow for elevation, no blur.
+     Use for cards/sub-sections nested inside a glass panel/modal. */
+  --surface-raised-bg: rgb(38 41 56 / 0.92);
+  --surface-raised-border: rgb(255 255 255 / 0.1);
+  --surface-raised-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.38);
+  --surface-raised-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 12px 32px rgb(0 0 0 / 0.5);
+
+  /* Status semantic colors — general-purpose danger/success/warning */
+  --color-danger: #f87171;
+  --color-success: #4ade80;
+  --color-warning: #facc15;
+
+  /* ── Status tiers (5, closed) ───────────────────────────────────────────
+     Every job state and every resource status resolves to exactly one of
+     these. There is deliberately no sixth colour: a new colour is how a
+     status comes to read better than it actually is.
+
+     Two inks per tier, and the split is load-bearing rather than cosmetic:
+
+       --tier-*-raw  glyphs and borders. Redundant with the text label, so it
+                     may carry the vivid hue.
+       --tier-*-ink  the LABEL. Derived and darkened because the raw success,
+                     warning and danger hues measure 4.38, 4.17 and 4.05
+                     against their own 10-12% tinted fills at pill size —
+                     all three fail the 4.5:1 text target. Using the raw hue
+                     for label text is the specific bug this pair prevents.
+
+     Dark mode takes brighter ink values below (against a dark fill the
+     contrast direction inverts), at the same tint alphas. */
+  --tier-success-raw: #4ade80;
+  --tier-success-ink: #6ee7a0;
+  --tier-moving-raw: #60a5fa;
+  --tier-moving-ink: #93c5fd;
+  --tier-neutral-raw: #94a3b8;
+  --tier-neutral-ink: #cbd5e1;
+  --tier-warning-raw: #facc15;
+  --tier-warning-ink: #fde047;
+  --tier-danger-raw: #f87171;
+  --tier-danger-ink: #fca5a5;
+
+  /* Tint recipe alphas — one definition, so a pill and a banner cannot drift
+     into using different washes for the same tier. */
+  --tier-fill-alpha: 0.11;
+  --tier-border-alpha: 0.22;
+  --tier-banner-fill-alpha: 0.075;
+  --tier-banner-border-alpha: 0.27;
+
+  /* Node settings panel, mode-specific but NOT preset-derived: Changed stays one
+     fixed teal under every colour schema (a schema accent would make it purple or
+     red), and the box shadow is a raised-box recipe the panel shadow profile does
+     not cover. The preset-derived field tokens come from resolveToCSS. */
+  --changed-ink: #22d3ee;
+  --changed-fill: rgb(34 211 238 / 0.11);
+  --field-box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35);
+
+  /* ── Per-entity-type identity hues (mode-INVARIANT) ─────────────────────
+     Entity-type identity DATA, not theme tokens: the hue IS the identity, so
+     the same episode indigo renders on the page chip, the entity card and the
+     graph node in every theme and BOTH color modes. There is deliberately no
+     `:root.light` counterpart below — declaring them once here is what makes
+     mode-invariance a structural fact instead of a convention, and it is also
+     why they never pass through resolveToCSS / THEME_TOKEN_FIELDS.
+
+     These are the RAW hues (the contract). What actually gets painted for an
+     icon or a ring is the derived INK — `identityInk()` in
+     config/identity-hues.ts clamps the raw hue in OKLCH until it clears 3:1
+     against the surface behind it, the same raw/ink split the status tiers
+     above use. Every seed here measures under 3:1 on a light theme's glass, so
+     painting the raw value directly is the bug that split prevents.
+
+     `--identity-asset` is a KIND, not an entity type: assets are never
+     re-coloured per type, so the entity/asset distinction survives. */
+  --identity-episode: #818cf8;
+  --identity-season: #e879f9;
+  --identity-series: #c084fc;
+  --identity-person: #5eead4;
+  --identity-location: #6ee7b7;
+  --identity-event: #fda4af;
+  --identity-topic: #38bdf8;
+  --identity-story: #fb923c;
+  --identity-asset: #60a5fa;
+
+  /* The INK half of the pair, and the half a component actually paints:
+     `text-identity-*` / `ring-identity-*` resolve THESE. Unlike the raw hues
+     above, the inks ARE theme-derived — resolveToCSS' deriveIdentityInkTokens()
+     clamps each raw hue to 3:1 non-text against the resolved surface tier, so
+     the values here are FIRST-PAINT FALLBACKS only (aurora, the same theme the
+     rest of this block falls back to). Dark values equal the raw hues because
+     dark mode never clamps; `:root.light` carries the light-clamped values. */
+  --identity-episode-ink: #818cf8;
+  --identity-season-ink: #e879f9;
+  --identity-series-ink: #c084fc;
+  --identity-person-ink: #5eead4;
+  --identity-location-ink: #6ee7b7;
+  --identity-event-ink: #fda4af;
+  --identity-topic-ink: #38bdf8;
+  --identity-story-ink: #fb923c;
+  --identity-asset-ink: #60a5fa;
+
+  /* ── Entity-view feature tokens (`--ev-*`) ──────────────────────────────
+     Unlike the `--tier-*` pairs above, these ARE theme-derived: resolveToCSS'
+     deriveFeatureTokens() clamps each one per role against the surface it sits
+     on (3:1 non-text for the selection ring / marker ground / pin ring, 4.5:1
+     text for the graph labels and the two chip inks). The values here are the
+     DESIGN spine's dark reference seeds serving as FIRST-PAINT FALLBACKS only —
+     live values arrive with the theme; `:root.light` carries the light seeds. */
+  --ev-selection: #5b8dfd;
+  --ev-graph-node-label: #e2e8f0;
+  --ev-graph-edge-label: #94a3b8;
+  --ev-graph-edge: rgba(255, 255, 255, 0.22);
+  --ev-graph-edge-anchored: rgba(167, 139, 250, 0.6);
+  --ev-graph-chip-border: rgba(255, 255, 255, 0.35);
+  --ev-marker-ground: #0f1524;
+  --ev-pin-ring: #dbeafe;
+  --ev-flag-superseded: #fdba74;
+  --ev-flag-superseded-bg: rgba(253, 186, 116, 0.16);
+  --ev-accent-positive: #6ee7b7;
+  --ev-accent-positive-bg: rgba(16, 185, 129, 0.16);
+  /* Micro-safe muted text. `--color-text-tertiary` fails AA over the surface
+     tier in 16 of 28 theme × mode combos, so anything at micro-1/2/3 binds
+     here instead. Not usable interchangeably: this one is opaque and clamped. */
+  --ev-micro-muted: #9ca6b3;
+
+  /* Code/monospace chip color — semantic alias of the info-toned data-table
+     text token (same aliasing pattern as the --diff-* tokens below). */
+  --color-code: var(--dt-status-info-text);
+
+  /* Shadow tokens */
+  --shadow-glass-sm: 0 4px 16px rgba(0, 0, 0, 0.25);
+  --shadow-glass-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-glass-lg: 0 8px 32px rgba(0, 0, 0, 0.25);
+  --shadow-glass-xl: 0 20px 40px rgba(0, 0, 0, 0.3);
+
+  /* Drag/resize interaction tokens */
+  --drag-placeholder-bg: rgba(59, 130, 246, 0.2);
+  --drag-placeholder-border: rgba(59, 130, 246, 0.5);
+  --drag-handle-color: rgba(255, 255, 255, 0.3);
+  --drag-handle-hover-color: rgba(59, 130, 246, 0.6);
+
+  /* Layering scale — names for the stacking order, so a floating panel states
+     which layer it belongs to instead of guessing a number and losing to
+     whatever guessed higher.
+
+     `chrome` is furniture that must clear the content it sits on but stay under
+     anything floating: the canvas header, panel toggles. `floating` is a
+     transient panel anchored to something — tooltip, menu, popover, port card,
+     edge card. It is the app's existing z-50 tier (Dialog/Tooltip/Menu), named
+     rather than repeated, and it has to clear the fixed positive-z app chrome
+     (TopBar z-[15]).
+
+     On the workflow canvas, anything at the floating tier must also be PORTALLED
+     out of the React Flow viewport — see `utils/overlayAnchor.ts`. A z-index
+     alone cannot lift a card out of a node's stacking context. */
+  --z-chrome: 10;
+  --z-floating: 50;
+
+  /* Workflow Canvas Tokens */
+  --wf-node-bg: var(--surface-bg);
+  --wf-node-border: var(--surface-border);
+  --wf-node-border-selected: var(--color-primary);
+  --wf-node-shadow: var(--surface-shadow);
+  --wf-node-header-bg: rgba(139, 92, 246, 0.12);
+
+  --wf-text-primary: var(--color-text);
+  --wf-text-secondary: var(--color-text-secondary);
+  --wf-text-muted: var(--color-text-secondary);
+  --wf-text-label: var(--color-text-secondary);
+
+  --wf-input-bg: var(--surface-bg);
+  --wf-input-border: var(--surface-border);
+
+  --wf-edge-color: #6b7280;
+  --wf-edge-selected: var(--color-primary);
+  --wf-connection-line: var(--color-primary);
+
+  --wf-canvas-bg: var(--color-background);
+  --wf-grid-color: var(--color-border);
+
+  --wf-minimap-bg: var(--surface-bg);
+  --wf-minimap-mask: rgba(0, 0, 0, 0.1);
+
+  --wf-controls-bg: var(--surface-bg);
+  --wf-controls-border: var(--surface-border);
+  --wf-controls-icon: var(--color-text-secondary);
+
+  --wf-selection-bg: rgba(99, 102, 241, 0.08);
+  --wf-selection-border: var(--color-primary);
+
+  --wf-panel-bg: var(--surface-bg);
+  --wf-panel-border: var(--surface-border);
+  --wf-panel-hover: var(--surface-bg-hover);
+
+  --wf-divider: var(--color-border);
+
+  --wf-status-idle-border: var(--surface-border);
+  --wf-status-running-border: #3b82f6;
+  --wf-status-running-ring: rgba(59, 130, 246, 0.3);
+  --wf-status-running-bg: #3b82f6;
+  --wf-status-success-border: #22c55e;
+  --wf-status-success-ring: rgba(34, 197, 94, 0.3);
+  --wf-status-success-bg: #22c55e;
+  --wf-status-error-border: #ef4444;
+  --wf-status-error-ring: rgba(239, 68, 68, 0.3);
+  --wf-status-error-bg: #ef4444;
+
+  --wf-handle-border: var(--surface-border);
+
+  /* Data table safe defaults - ensures --dt-* variables are never empty */
+  --dt-row-selected-bg: rgba(96, 165, 250, 0.15);
+  --dt-row-selected-hover-bg: rgba(96, 165, 250, 0.22);
+  --dt-row-hover-bg: rgba(255, 255, 255, 0.05);
+  --dt-header-bg: rgba(30, 41, 59, 0.9);
+  --dt-group-bg: rgba(51, 65, 85, 0.6);
+  --dt-group-hover-bg: rgba(71, 85, 105, 0.7);
+  --dt-group-expanded-bg: rgba(96, 165, 250, 0.15);
+  --dt-sort-color: #60a5fa;
+  --dt-focus-ring: rgba(96, 165, 250, 0.5);
+  --dt-focus-ring-offset: rgba(15, 23, 42, 0.8);
+  --dt-resize-handle: rgba(96, 165, 250, 0.4);
+  --dt-resize-handle-active: #60a5fa;
+  --dt-border-subtle: rgba(255, 255, 255, 0.06);
+  --dt-border-medium: rgba(255, 255, 255, 0.1);
+  --dt-text-primary: #f1f5f9;
+  --dt-text-secondary: #cbd5e1;
+  --dt-text-muted: #64748b;
+  --dt-status-success-bg: rgba(34, 197, 94, 0.2);
+  --dt-status-success-text: #4ade80;
+  --dt-status-warning-bg: rgba(234, 179, 8, 0.2);
+  --dt-status-warning-text: #facc15;
+  --dt-status-error-bg: rgba(239, 68, 68, 0.2);
+  --dt-status-error-text: #f87171;
+  --dt-status-info-bg: rgba(96, 165, 250, 0.2);
+  --dt-status-info-text: #93c5fd;
+  --dt-status-neutral-bg: rgba(148, 163, 184, 0.2);
+  --dt-status-neutral-text: #cbd5e1;
+
+  /* ---------------------------------------------------------------------
+   * Diff tokens — shared Monaco diff (GitHub-PR style).
+   * Defined centrally as semantic aliases of existing status/surface/text
+   * tokens so the diff follows the active theme (light/dark/glass/solid +
+   * all presets) without bespoke per-theme values. Promote to per-theme
+   * presets (theme-types -> themes -> theme-resolver) only if a theme needs
+   * a custom diff palette.
+   * ------------------------------------------------------------------- */
+  --diff-bg: transparent;
+  --diff-fg: var(--color-text);
+  --diff-gutter-fg: var(--color-text-secondary);
+  --diff-border: var(--color-border);
+  --diff-added-line-bg: color-mix(in srgb, var(--dt-status-success-text) 14%, transparent);
+  --diff-added-glyph-bg: color-mix(in srgb, var(--dt-status-success-text) 32%, transparent);
+  --diff-removed-line-bg: color-mix(in srgb, var(--dt-status-error-text) 14%, transparent);
+  --diff-removed-glyph-bg: color-mix(in srgb, var(--dt-status-error-text) 32%, transparent);
+  --diff-selection-bg: color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-weight: var(--font-body-weight);
+    letter-spacing: var(--font-body-tracking);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Theme-aware heading typography */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    font-weight: var(--font-heading-weight);
+    letter-spacing: var(--font-heading-tracking);
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}
+
+@utility focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-primary));
+  outline-offset: 2px;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: rgb(255 255 255 / 0.05);
+    border-radius: 0.25rem;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.2);
+    border-radius: 0.25rem;
+
+    &:hover {
+      background-color: rgb(255 255 255 / 0.3);
+    }
+  }
+}
+
+/* Sidebar rail/lane scrollbar — the primary rail and the secondary lane are only
+   56–76px wide, so a stock scrollbar eats a meaningful slice of them. This is a
+   hairline bar with a transparent track and a thumb mixed from the live theme
+   tokens (`--color-text` at rest, `--color-primary` on thumb hover), so it stays
+   coordinated in every theme and both colour modes without a `.light` override. */
+@utility scrollbar-rail {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-text) 25%, transparent) transparent;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-text) 22%, transparent);
+    border-radius: 9999px;
+  }
+
+  /* Hovering anywhere in the scroller strengthens the thumb (affordance), and
+     hovering the thumb itself tints it with the theme accent. */
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-text) 38%, transparent);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 75%, transparent);
+  }
+}
+
+/* Widget content scrollbar — always visible horizontal, never auto-hide.
+   Renders a persistent track+thumb so users have an affordance that more content
+   exists to the right. Vertical overflow is hidden at the container level. */
+.widget-scrollbar-visible {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    height: 8px;
+    display: block;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: rgb(255 255 255 / 0.06);
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.2);
+    border-radius: 4px;
+    min-width: 40px;
+
+    &:hover {
+      background-color: rgb(255 255 255 / 0.35);
+    }
+  }
+}
+
+:root.light .widget-scrollbar-visible::-webkit-scrollbar-track {
+  background-color: rgb(0 0 0 / 0.04);
+}
+
+:root.light .widget-scrollbar-visible::-webkit-scrollbar-thumb {
+  background-color: rgb(0 0 0 / 0.15);
+
+  &:hover {
+    background-color: rgb(0 0 0 / 0.25);
+  }
+}
+
+/* Audio card scrubber — a thin, unobtrusive range input drawn over the
+   waveform. The track fill is set inline (progress gradient); this only styles
+   the thumb, which cannot be done with utilities. */
+.card-audio-scrubber {
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 9999px;
+    background-color: #fff;
+    box-shadow: 0 0 2px rgb(0 0 0 / 0.6);
+    cursor: pointer;
+  }
+
+  &::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: none;
+    border-radius: 9999px;
+    background-color: #fff;
+    box-shadow: 0 0 2px rgb(0 0 0 / 0.6);
+    cursor: pointer;
+  }
+
+  &:disabled::-webkit-slider-thumb {
+    display: none;
+  }
+
+  &:disabled::-moz-range-thumb {
+    visibility: hidden;
+  }
+}
+
+@utility surface-backdrop {
+  backdrop-filter: saturate(var(--surface-saturate)) blur(var(--surface-blur));
+}
+
+@utility surface-elevated-backdrop {
+  backdrop-filter: saturate(var(--surface-elevated-saturate)) blur(var(--surface-elevated-blur));
+}
+
+/* Overlay scrim blur — for media/backdrop overlays (badges on images, player
+   controls, modal-like scrims) that sit on top of arbitrary content. This is
+   semantically distinct from glass surfaces (surface-backdrop). */
+@utility overlay-blur {
+  backdrop-filter: blur(4px);
+}
+
+/* Skip rendering + layout for offscreen content (large grids/lists). The
+   intrinsic-size hint avoids scrollbar jumps before a card has been measured. */
+@utility content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+/*
+ * User-guide reading rhythm. The shared markdown body is tuned for dense chat and
+ * description panes; a chapter is read top to bottom, so it gets a longer measure,
+ * more air between sections, and headings that read as section breaks. Scoped by
+ * class so nothing else changes.
+ */
+@utility guide-body {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  & > p,
+  & > ul,
+  & > ol,
+  & > table,
+  & > pre,
+  & > blockquote {
+    margin-top: 0;
+    margin-bottom: 1.1rem;
+  }
+  & h2 {
+    margin-top: 2.75rem;
+    margin-bottom: 0.9rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  & h3 {
+    margin-top: 1.9rem;
+    margin-bottom: 0.6rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+  & h4 {
+    margin-top: 1.4rem;
+    margin-bottom: 0.4rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  & li {
+    margin-top: 0.3rem;
+    margin-bottom: 0.3rem;
+  }
+  & li > ul,
+  & li > ol {
+    margin-top: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+  & table {
+    display: block;
+    overflow-x: auto;
+    font-size: 0.95rem;
+  }
+  & th,
+  & td {
+    padding: 0.5rem 0.75rem;
+    vertical-align: top;
+  }
+  & thead th {
+    background: var(--color-surface-variant);
+  }
+  & blockquote {
+    margin-left: 0;
+    padding: 0.6rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--color-surface-variant);
+  }
+  & hr {
+    margin: 2rem 0;
+    border-color: var(--color-border);
+  }
+  & strong {
+    color: var(--color-text);
+  }
+}
+
+@utility surface-noise {
+  position: relative;
+  isolation: isolate;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 128px 128px;
+    opacity: var(--surface-noise-opacity);
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    z-index: 1;
+  }
+}
+
+/* Light-mode input wells: lighter fill + darker hairline border.
+ *
+ * Mode-conditional rules MUST be scoped to the document root (`:root.light`,
+ * not a bare `.light`). ThemeContext puts the mode class on <html>, but third
+ * party widgets put the same class names on their own wrappers — React Flow
+ * renders `<div class="react-flow light">` unless you pass `colorMode` — and a
+ * bare `.light` matched that div, re-declaring these light tokens for the whole
+ * canvas subtree. Lineage/workflow node cards then resolved
+ * --surface-raised-bg to near-white while text-* stayed the dark theme's light
+ * values: white cards, invisible text, on an otherwise dark page. */
+:root.light {
+  --input-bg: rgb(255 255 255 / 0.85);
+  --input-border: rgb(0 0 0 / 0.15);
+  --input-inner-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06);
+
+  /* Raised surface in light mode: near-white object, soft drop shadow. */
+  --surface-raised-bg: rgb(255 255 255 / 0.92);
+  --surface-raised-border: rgb(0 0 0 / 0.08);
+  --surface-raised-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 8px 24px rgb(0 0 0 / 0.1);
+  --surface-raised-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.8), 0 12px 32px rgb(0 0 0 / 0.16);
+
+  /* Overlay tier in light mode — opaque, like the dark default, because the
+     obligation is the same: carry its own legibility over any content. */
+  --surface-overlay-bg: #f8fafc;
+  --surface-overlay-border: rgb(0 0 0 / 0.12);
+
+  /* Light-mode status tiers. The RAW hues stay vivid for glyphs and borders;
+     the INKS darken hard because in light mode the label sits on a pale 11%
+     wash of its own hue, where a vivid hue cannot reach 4.5:1. The success
+     raw hue is the brighter green deliberately, so an 11% wash still reads
+     green rather than grey. Alphas are inherited unchanged from :root. */
+  --tier-success-raw: #22c55e;
+  --tier-success-ink: #15803d;
+  --tier-moving-raw: #3b82f6;
+  --tier-moving-ink: #1d4ed8;
+  --tier-neutral-raw: #64748b;
+  --tier-neutral-ink: #475569;
+  --tier-warning-raw: #eab308;
+  --tier-warning-ink: #a16207;
+  --tier-danger-raw: #ef4444;
+  --tier-danger-ink: #b91c1c;
+
+  /* Node settings panel: light-mode Changed teal and box shadow (see :root). */
+  --changed-ink: #155e75;
+  --changed-fill: rgb(8 145 178 / 0.11);
+  --field-box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.08);
+
+  /* Light-mode first-paint fallbacks for the entity-view feature tokens — the
+     DESIGN spine's `-light` seeds. Theme-derived at runtime (see the `:root`
+     group). The mode-invariant `--identity-*` RAW hues are deliberately NOT
+     repeated here: one declaration is the whole point. Their `-ink`
+     counterparts, which ARE theme-derived, do appear below. */
+  --ev-selection: #2563eb;
+  --ev-graph-node-label: #1e293b;
+  --ev-graph-edge-label: #64748b;
+  --ev-graph-edge: rgba(15, 23, 42, 0.22);
+  --ev-graph-edge-anchored: rgba(124, 58, 237, 0.6);
+  --ev-graph-chip-border: rgba(15, 23, 42, 0.35);
+  --ev-marker-ground: #f1f5f9;
+  --ev-pin-ring: #8c8c8c;
+  --ev-flag-superseded: #c2410c;
+  --ev-flag-superseded-bg: rgba(194, 65, 12, 0.13);
+  --ev-accent-positive: #047857;
+  --ev-accent-positive-bg: rgba(16, 185, 129, 0.13);
+  --ev-micro-muted: #687383;
+
+  /* Light-mode identity INK fallbacks — the raw hues clamped to 3:1 against a
+     light surface tier (aurora light, whose glass flattens to #ffffff). Every
+     one of the nine moves here, which is the whole reason the ink half exists:
+     painting the raw hue on a light theme's glass measures 1.10:1 – 2.98:1.
+     FALLBACKS ONLY — live values arrive per theme × mode × reduceEffects from
+     resolveToCSS' deriveIdentityInkTokens(). */
+  --identity-episode-ink: #7b86f1;
+  --identity-season-ink: #d466e5;
+  --identity-series-ink: #b377ee;
+  --identity-person-ink: #00a38f;
+  --identity-location-ink: #1ba67a;
+  --identity-event-ink: #cd7984;
+  --identity-topic-ink: #009dd6;
+  --identity-story-ink: #df7918;
+  --identity-asset-ink: #4d92e5;
+}
+
+:root.light .scrollbar-thin::-webkit-scrollbar-track {
+  background-color: rgb(0 0 0 / 0.05);
+}
+
+:root.light .scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: rgb(0 0 0 / 0.2);
+
+  &:hover {
+    background-color: rgb(0 0 0 / 0.3);
+  }
+}
+
+/* Glass morphism utilities */
+@utility glass-dark {
+  backdrop-filter: blur(12px);
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+@utility glass-light {
+  backdrop-filter: blur(12px);
+  background: rgb(255 255 255 / 0.7);
+  border-color: rgb(0 0 0 / 0.1);
+}
+
+@utility glass {
+  border-width: 1px;
+  backdrop-filter: blur(12px);
+}
+
+/* Root-scoped (see the :root.light note above): a bare `.dark`/`.light` here
+   also matched third-party wrappers that carry those class names. */
+:root.dark .glass {
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+:root.light .glass {
+  background: rgb(255 255 255 / 0.7);
+  border-color: rgb(0 0 0 / 0.1);
+}
+
+/* Custom animations */
+@keyframes aurora-shift {
+  0%,
+  100% {
+    opacity: 0.8;
+    filter: hue-rotate(0deg);
+  }
+
+  50% {
+    opacity: 0.6;
+    filter: hue-rotate(25deg);
+  }
+}
+
+/* Canvas node — selected state.
+ *
+ * A 2px ring drawn as a conic gradient that sweeps around the chassis: the node's
+ * category colour, then the theme's primary / secondary / accent, back to the
+ * category colour so the seam is invisible. `--wf-sel-angle` is a registered
+ * <angle> property so the sweep itself animates (a plain custom property would
+ * snap). Only the ring is painted: the two-layer mask with `exclude` knocks out
+ * the content box, so the node's translucent surface stays untouched underneath.
+ * The ring element is inset by the ring width and rounded to match, and it is
+ * pointer-events: none so the handles that protrude past the node edge remain
+ * grabbable through it. */
+@property --wf-sel-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes wf-selection-sweep {
+  to {
+    --wf-sel-angle: 360deg;
+  }
+}
+
+.wf-node-selection-ring {
+  --wf-sel-width: 2px;
+  position: absolute;
+  inset: calc(-1 * var(--wf-sel-width));
+  border-radius: calc(0.75rem + var(--wf-sel-width)); /* rounded-xl + ring */
+  padding: var(--wf-sel-width);
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--wf-sel-angle),
+    var(--wf-sel-accent) 0%,
+    var(--color-primary) 30%,
+    var(--color-secondary) 55%,
+    var(--color-accent) 78%,
+    var(--wf-sel-accent) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: wf-selection-sweep 4s linear infinite;
+}
+
+/* A handle attached to a SELECTED edge: a ring in the edge-selection colour so
+ * both ends of the highlighted edge are legible in a dense graph. */
+.react-flow__handle.wf-handle-lit {
+  box-shadow:
+    0 0 0 2px var(--wf-canvas-bg),
+    0 0 0 4px var(--wf-edge-selected);
+}
+
+/* A soft glow in the category colour under the ring, so a selected node lifts off
+ * the canvas without a second hard outline. */
+.wf-node-selected {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--wf-sel-accent) 60%, transparent),
+    0 0 18px color-mix(in srgb, var(--wf-sel-accent) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-node-selection-ring {
+    animation: none;
+  }
+}
+
+@keyframes rotate-gradient {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.15);
+  }
+
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes float-orb {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  25% {
+    transform: translate(75px, -40px) scale(1.08);
+  }
+
+  50% {
+    transform: translate(-40px, 75px) scale(0.92);
+  }
+
+  75% {
+    transform: translate(-75px, -75px) scale(1.04);
+  }
+}
+
+@keyframes sidebar-aurora {
+  0%,
+  100% {
+    transform: rotate(0deg) translate(0, 0);
+    opacity: 0.4;
+  }
+
+  33% {
+    transform: rotate(120deg) translate(-20px, 20px);
+    opacity: 0.55;
+  }
+
+  66% {
+    transform: rotate(240deg) translate(20px, -20px);
+    opacity: 0.45;
+  }
+}
+
+@keyframes pulse-badge {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(1.2);
+    opacity: 0.8;
+  }
+}
+
+@keyframes fadeInUp {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Indeterminate progress bar sweep — the 1/3-width fill slides across the
+   track. Referenced by ProgressBar via animate-[progress-indeterminate_...]. */
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes slideInLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInRight {
+  0% {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Neon theme animations */
+@keyframes neon-grid {
+  0% {
+    transform: translate(0, 0);
+  }
+
+  100% {
+    transform: translate(50px, 50px);
+  }
+}
+
+@keyframes neon-float-1 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+
+  33% {
+    transform: translate(30px, -30px) rotate(120deg);
+  }
+
+  66% {
+    transform: translate(-20px, 20px) rotate(240deg);
+  }
+}
+
+@keyframes neon-float-2 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+
+  50% {
+    transform: translate(-40px, -20px) rotate(180deg);
+  }
+}
+
+@keyframes neon-float-3 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(25px, -40px) scale(1.2);
+  }
+}
+
+/* Waves theme animations */
+@keyframes waves-motion {
+  0% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes waves-sphere-float {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(50px, -50px) scale(1.1);
+  }
+}
+
+@keyframes waves-sphere-pulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.3;
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.2);
+    opacity: 0.5;
+  }
+}
+
+@keyframes waves-sphere-drift-1 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0.2;
+  }
+
+  25% {
+    transform: translate(15px, -10px) rotate(90deg);
+    opacity: 0.3;
+  }
+
+  50% {
+    transform: translate(30px, -20px) rotate(180deg);
+    opacity: 0.4;
+  }
+
+  75% {
+    transform: translate(10px, -15px) rotate(270deg);
+    opacity: 0.25;
+  }
+}
+
+@keyframes waves-sphere-drift-2 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.15;
+  }
+
+  25% {
+    transform: translate(-10px, 15px) scale(1.1);
+    opacity: 0.25;
+  }
+
+  50% {
+    transform: translate(-25px, 35px) scale(1.3);
+    opacity: 0.35;
+  }
+
+  75% {
+    transform: translate(-15px, 20px) scale(1.15);
+    opacity: 0.2;
+  }
+}
+
+@keyframes waves-sphere-drift-3 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    opacity: 0.25;
+  }
+
+  20% {
+    transform: translate(10px, -15px) rotate(72deg) scale(0.9);
+    opacity: 0.35;
+  }
+
+  40% {
+    transform: translate(20px, -30px) rotate(144deg) scale(0.8);
+    opacity: 0.4;
+  }
+
+  60% {
+    transform: translate(-5px, 5px) rotate(216deg) scale(1.1);
+    opacity: 0.35;
+  }
+
+  80% {
+    transform: translate(-15px, 15px) rotate(288deg) scale(1.2);
+    opacity: 0.3;
+  }
+}
+
+/* Silk theme animations */
+@keyframes silk-ribbon-flow-1 {
+  0%,
+  100% {
+    transform: translateX(0) translateY(0) rotate(-5deg);
+  }
+
+  25% {
+    transform: translateX(5%) translateY(-20px) rotate(-3deg);
+  }
+
+  50% {
+    transform: translateX(-3%) translateY(20px) rotate(-6deg);
+  }
+
+  75% {
+    transform: translateX(3%) translateY(-10px) rotate(-4deg);
+  }
+}
+
+@keyframes silk-ribbon-flow-2 {
+  0%,
+  100% {
+    transform: translateX(0) translateY(0) rotate(3deg);
+  }
+
+  25% {
+    transform: translateX(5%) translateY(-20px) rotate(5deg);
+  }
+
+  50% {
+    transform: translateX(-3%) translateY(20px) rotate(2deg);
+  }
+
+  75% {
+    transform: translateX(3%) translateY(-10px) rotate(4deg);
+  }
+}
+
+@keyframes silk-ribbon-flow-3 {
+  0%,
+  100% {
+    transform: translateX(0) translateY(0) rotate(-2deg);
+  }
+
+  25% {
+    transform: translateX(5%) translateY(-20px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateX(-3%) translateY(20px) rotate(-3deg);
+  }
+
+  75% {
+    transform: translateX(3%) translateY(-10px) rotate(-1deg);
+  }
+}
+
+@keyframes silk-node-pulse-1 {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+
+  50% {
+    transform: scale(1.3);
+    opacity: 0.6;
+  }
+}
+
+@keyframes silk-node-pulse-2 {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+
+  50% {
+    transform: scale(1.4);
+    opacity: 0.65;
+  }
+}
+
+@keyframes silk-node-pulse-3 {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+
+  50% {
+    transform: scale(1.2);
+    opacity: 0.55;
+  }
+}
+
+@keyframes silk-node-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.2;
+  }
+
+  33% {
+    transform: translate(20px, -15px) scale(1.1);
+    opacity: 0.3;
+  }
+
+  66% {
+    transform: translate(-15px, 10px) scale(0.9);
+    opacity: 0.25;
+  }
+}
+
+/* Button variants */
+@utility btn-glass {
+  border-width: 1px;
+  border-radius: 0.75rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  transition-property: all;
+  transition-duration: 300ms;
+
+  &:hover {
+    transform: translateY(-0.125rem);
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+  }
+}
+
+:root.dark .btn-glass {
+  color: white;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+}
+
+:root.light .btn-glass {
+  color: rgb(31 41 55);
+
+  &:hover {
+    background: rgb(255 255 255 / 0.9);
+  }
+}
+
+/* Tooltip styles */
+.tooltip {
+  position: absolute;
+  left: 3rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background-color: rgb(0 0 0 / 0.8);
+  color: white;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition-property: opacity;
+  transition-duration: 300ms;
+}
+
+.tooltip-trigger:hover .tooltip {
+  opacity: 1;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Backdrop-filter fallback — browsers without support would otherwise render
+   6-15% alpha surfaces with no blur (unreadable over animated backgrounds).
+   Raise surface alpha to near-opaque and disable the grain. !important is
+   required: ThemeContext re-applies translucent values as inline styles on
+   :root after hydration, which would otherwise win the cascade and silently
+   undo this fallback (the sibling prefers-reduced-transparency and print
+   blocks already guard the same way). */
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --surface-bg-alpha: 0.95 !important;
+    --surface-bg: rgba(var(--surface-bg-rgb), 0.95) !important;
+    --surface-elevated-bg: rgba(var(--surface-bg-rgb), 0.97) !important;
+    --surface-noise-opacity: 0 !important;
+  }
+}
+
+/* Reduced transparency preference — treat like solid mode: opaque surfaces,
+   no blur, no grain. Mirrors the prefers-contrast and forced-colors
+   handling below. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-bg-alpha: 1 !important;
+    --surface-bg: rgba(var(--surface-bg-rgb), 1) !important;
+    --surface-elevated-bg: rgba(var(--surface-bg-rgb), 1) !important;
+    --surface-blur: 0px !important;
+    --surface-elevated-blur: 0px !important;
+    --surface-saturate: 100% !important;
+    --surface-elevated-saturate: 100% !important;
+    --surface-noise-opacity: 0 !important;
+  }
+
+  .surface-backdrop,
+  .surface-elevated-backdrop {
+    backdrop-filter: none !important;
+  }
+}
+
+/* Increased contrast preference — same solid treatment as reduced
+   transparency: translucent glass fills inherently lower text contrast,
+   so resolve fully opaque surfaces with no blur or grain. */
+@media (prefers-contrast: more) {
+  :root {
+    --surface-bg-alpha: 1 !important;
+    --surface-bg: rgba(var(--surface-bg-rgb), 1) !important;
+    --surface-elevated-bg: rgba(var(--surface-bg-rgb), 1) !important;
+    --surface-blur: 0px !important;
+    --surface-elevated-blur: 0px !important;
+    --surface-saturate: 100% !important;
+    --surface-elevated-saturate: 100% !important;
+    --surface-noise-opacity: 0 !important;
+  }
+
+  .surface-backdrop,
+  .surface-elevated-backdrop {
+    backdrop-filter: none !important;
+  }
+}
+
+/* Windows High Contrast Mode (forced-colors) — the UA strips authored
+   backgrounds and drives colors from the system palette; glass surfaces
+   would otherwise render as invisible, blurred, grainy rectangles. Remove
+   every glass effect and let forced system colors + borders carry the
+   structure. !important for the same inline-style reason as the blocks
+   above. */
+@media (forced-colors: active) {
+  :root {
+    --surface-blur: 0px !important;
+    --surface-elevated-blur: 0px !important;
+    --surface-saturate: 100% !important;
+    --surface-elevated-saturate: 100% !important;
+    --surface-noise-opacity: 0 !important;
+  }
+
+  .surface-backdrop,
+  .surface-elevated-backdrop,
+  .overlay-blur {
+    backdrop-filter: none !important;
+  }
+
+  .surface-noise::after {
+    display: none !important;
+  }
+
+  /* Hide decorative animated/gradient backdrops — they fight the forced
+     system palette and add no information. */
+  [data-theme-background],
+  [data-testid^='theme-background-'] {
+    display: none !important;
+  }
+}
+
+/* Print mode — strips all glassmorphism and forces light colors.
+   !important where competing with inline JS styles from applyThemeToDOM(). */
+@media print {
+  :root {
+    --color-background: #ffffff !important;
+    --color-surface: #ffffff !important;
+    --color-text: #000000 !important;
+    --color-text-secondary: #333333 !important;
+    --color-border: #cccccc !important;
+    --color-primary: #1a1a1a !important;
+    --surface-blur: 0px !important;
+    --surface-elevated-blur: 0px !important;
+    --surface-noise-opacity: 0 !important;
+    color-scheme: light;
+  }
+
+  * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Hide animated backgrounds and decorative effects */
+  [data-theme-background],
+  [data-testid^='theme-background-'],
+  .animated-background,
+  .theme-background {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+
+  body {
+    color: #000000 !important;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 12pt;
+    line-height: 1.5;
+  }
+
+  /* Hide sidebar navigation */
+  nav,
+  aside,
+  [data-sidebar],
+  [data-topbar],
+  .sidebar,
+  .left-menu-sidebar {
+    display: none !important;
+  }
+
+  a {
+    color: #000000;
+    text-decoration: underline;
+  }
+
+  /* Neutralise glassmorphism surfaces */
+  [data-surface],
+  .surface-backdrop,
+  .surface-elevated-backdrop {
+    background: #ffffff !important;
+    border: 1px solid #cccccc !important;
+  }
+
+  .surface-noise::after {
+    display: none !important;
+  }
+}
+
+/* Card grid entry animation — applied to virtual-grid cell wrappers
+   (never to CardRoot itself: its hover lift owns that element's transform).
+   Enter/exit utilities (animate-in/out, fade-*, zoom-*, slide-*) come from
+   tw-animate-css (imported at the top of this file). */
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Respect reduced-motion for the card entry animation (tw-animate-css
+   handles its own utilities). */
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-enter {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+  }
+}
+
+/* View transitions (the toast stack animates through document.startViewTransition).
+   While one runs, the browser lays a ::view-transition overlay over the page that
+   receives every pointer event, so a click on a toast's close button, or anywhere
+   else, is swallowed. Let pointer events pass through to the live page beneath.
+   https://github.com/w3c/csswg-drafts/issues/11596 */
+::view-transition {
+  pointer-events: none;
+}

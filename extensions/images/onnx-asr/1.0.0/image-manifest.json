@@ -1,0 +1,12 @@
+{
+  "image_id": "onnx-asr",
+  "version": "1.0.0",
+  "name": "ONNX ASR",
+  "description": "Whisper ONNX speech recognition on the pinned ONNX Runtime base (audio-intelligence B5). Derives from onnx-runtime-base rather than the Lambda base directly so the onnxruntime pin and the…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

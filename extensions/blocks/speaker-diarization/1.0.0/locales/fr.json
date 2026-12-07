@@ -1,0 +1,8 @@
+{
+  "name": "Diarisation des locuteurs",
+  "description": "Encode les voix, les regroupe en locuteurs et construit la sortie de diarisation : qui parle quand, prête pour les métadonnées ou un bandeau.",
+  "members.m1.label": "Collecter les empreintes vocales",
+  "members.m2.label": "Regrouper les locuteurs",
+  "members.m3.label": "Construire la sortie de diarisation",
+  "release.notes": "Version initiale. Encode les voix, les regroupe en locuteurs et construit la sortie de diarisation : qui parle quand, prête pour les métadonnées ou un bandeau."
+}

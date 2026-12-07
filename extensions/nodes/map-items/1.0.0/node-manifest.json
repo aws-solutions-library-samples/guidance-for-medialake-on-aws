@@ -1,0 +1,266 @@
+{
+ "node_id": "map-items",
+ "version": "1.0.0",
+ "runtime": "python3.13",
+ "build": {
+  "source_path": "src"
+ },
+ "category": "flow",
+ "title": "Map Items",
+ "description": "Chunk-first Map/Reduce over a collection (Inline mode).",
+ "icon": "layout-grid",
+ "execution_pattern": "lambda",
+ "compute": {
+  "type": "lambda",
+  "profile": "BACKGROUND",
+  "timeout_seconds": 300
+ },
+ "max_retries": 2,
+ "deterministic": true,
+ "map_compatible": false,
+ "write_scope": "item_isolated",
+ "connections": {
+  "inputs": [
+   {
+    "name": "input",
+    "kinds": [
+     "any"
+    ],
+    "label": "Items Source",
+    "description": "Upstream output holding the collection to map over (resolved via items_path)"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "output",
+    "kinds": [
+     "any"
+    ],
+    "label": "Reduce Output",
+    "description": "The finalize phase's reduce output: outcome, item/chunk counts, manifest reference, failed-chunk refs on partial success and, for Concatenate or Merge with at most 1,000 entries, results."
+   }
+  ]
+ },
+ "parameters": [
+  {
+   "name": "items_path",
+   "type": "text",
+   "label": "Items Path",
+   "description": "Dot path into the upstream output resolving to the item array (e.g. 'items' or 'analysis.segments')",
+   "required": true,
+   "placeholder": "items",
+   "face": true
+  },
+  {
+   "name": "processor",
+   "type": "group",
+   "label": "Processor",
+   "description": "The node run once per chunk. It must be Lambda-backed and declare a safe write scope; the deploy refuses anything else.",
+   "required": true,
+   "face": true,
+   "children": [
+    {
+     "name": "node_instance_id",
+     "type": "canvas_node_reference",
+     "label": "Processor Node",
+     "description": "Pick the node on this canvas that processes each chunk. It stays unconnected on purpose — the Map feeds it one chunk per iteration.",
+     "required": true,
+     "face": false
+    }
+   ]
+  },
+  {
+   "name": "chunking",
+   "type": "group",
+   "label": "Chunking",
+   "description": "How the resolved items are split into chunks.",
+   "required": true,
+   "face": true,
+   "children": [
+    {
+     "name": "strategy",
+     "type": "select",
+     "label": "Strategy",
+     "required": true,
+     "default": "size",
+     "options": [
+      {
+       "value": "size",
+       "label": "Fixed items per chunk"
+      },
+      {
+       "value": "count",
+       "label": "Fixed number of chunks"
+      }
+     ],
+     "face": false
+    },
+    {
+     "name": "chunk_size",
+     "type": "number",
+     "label": "Items Per Chunk",
+     "description": "Used when the strategy is items-per-chunk.",
+     "visible_when": {
+      "field": "strategy",
+      "equals": "size"
+     },
+     "integer": true,
+     "min": 1.0,
+     "face": false
+    },
+    {
+     "name": "chunk_count",
+     "type": "number",
+     "label": "Number Of Chunks",
+     "description": "Used when the strategy is a fixed chunk count.",
+     "visible_when": {
+      "field": "strategy",
+      "equals": "count"
+     },
+     "integer": true,
+     "min": 1.0,
+     "face": false
+    },
+    {
+     "name": "chunk_key_path",
+     "type": "text",
+     "label": "Chunk Key Path",
+     "description": "Optional dot path providing a display key from business data. Display only — chunk index and chunk id remain the canonical identity.",
+     "nullable": true,
+     "face": false
+    }
+   ]
+  },
+  {
+   "name": "max_concurrency",
+   "type": "slider",
+   "label": "Max Concurrency",
+   "description": "How many chunks run in parallel.",
+   "default": 5,
+   "face": true,
+   "integer": true,
+   "min": 1.0,
+   "max": 40.0
+  },
+  {
+   "name": "failure_policy",
+   "type": "group",
+   "label": "Failure Policy",
+   "description": "What happens when a chunk fails.",
+   "children": [
+    {
+     "name": "mode",
+     "type": "select",
+     "label": "Mode",
+     "default": "fail_fast",
+     "options": [
+      {
+       "value": "fail_fast",
+       "label": "Fail fast — stop on the first failed chunk"
+      },
+      {
+       "value": "tolerate",
+       "label": "Tolerate — allow a percentage to fail"
+      }
+     ],
+     "face": false
+    },
+    {
+     "name": "tolerate_percent",
+     "type": "number",
+     "label": "Tolerated Failures (%)",
+     "description": "Chunk-based: under the threshold the run succeeds as a partial success; over it, the run fails after the manifest is written.",
+     "visible_when": {
+      "field": "mode",
+      "equals": "tolerate"
+     },
+     "integer": true,
+     "min": 1.0,
+     "max": 100.0,
+     "face": false
+    }
+   ],
+   "face": false
+  },
+  {
+   "name": "reduce",
+   "type": "group",
+   "label": "Reduce",
+   "description": "How chunk outputs are combined. A manifest is always produced.",
+   "children": [
+    {
+     "name": "strategy",
+     "type": "select",
+     "label": "Strategy",
+     "default": "manifest",
+     "options": [
+      {
+       "value": "manifest",
+       "label": "Manifest only"
+      },
+      {
+       "value": "concat",
+       "label": "Concatenate outputs"
+      },
+      {
+       "value": "merge",
+       "label": "Merge objects"
+      },
+      {
+       "value": "stats",
+       "label": "Summary statistics"
+      }
+     ],
+     "face": false
+    }
+   ],
+   "face": false
+  },
+  {
+   "name": "max_iterations",
+   "type": "number",
+   "label": "Max Chunks",
+   "description": "Chunk cap. Above 1,000 the compiler validates the Step Functions history budget (absolute ceiling 5,000).",
+   "default": 1000,
+   "integer": true,
+   "min": 1.0,
+   "max": 5000.0,
+   "face": false
+  },
+  {
+   "name": "min_items",
+   "type": "number",
+   "label": "Minimum Items",
+   "description": "Optional backstop: fail when the resolved item count is below this.",
+   "nullable": true,
+   "integer": true,
+   "min": 1.0,
+   "face": false
+  },
+  {
+   "name": "initial_jitter_ms",
+   "type": "number",
+   "label": "Initial Jitter (ms)",
+   "description": "Start decorrelation. Not a global rate limiter.",
+   "default": 0,
+   "integer": true,
+   "min": 0.0,
+   "max": 10000.0,
+   "face": false
+  },
+  {
+   "name": "execution_mode",
+   "type": "select",
+   "label": "Execution Mode",
+   "description": "Phase 1 runs the Map inline inside this workflow. Distributed Map is a later phase and is rejected today.",
+   "default": "inline",
+   "options": [
+    {
+     "value": "inline",
+     "label": "Inline"
+    }
+   ],
+   "face": false
+  }
+ ]
+}

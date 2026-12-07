@@ -1,0 +1,4 @@
+imageio-ffmpeg==0.6.0
+# S3 GetPart (s3.get_part) first shipped in the public SDK in 1.44.15.
+boto3==1.44.15
+botocore==1.44.15

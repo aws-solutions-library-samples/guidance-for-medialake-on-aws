@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Extracts a uniform frame grid from a video at a SUB-SECOND interval using
+  ffmpeg, which the managed path cannot do: 'mediaconvert-submit.frame_interval_seconds' is an
+  integer with a minimum of 1, so…

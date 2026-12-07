@@ -1,0 +1,21 @@
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: content-routing-schema
+  name: Content Routing
+  kind: schema
+  description: >-
+    Asset-whole routing labels for a video: content type, programme form, production stage, confidences, tier and evidence.
+  category: video
+  tags: [routing, content-type, video, schema, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/content-routing-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

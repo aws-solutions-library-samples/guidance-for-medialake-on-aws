@@ -1,0 +1,240 @@
+{
+  "node_id": "find-match-entity",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Find & Match Entity",
+  "description": "Finds an existing entity by external id or name. Exact mode matches exactly; scored mode scores fuzzy candidates and decides link, review or create.",
+  "icon": "user-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry the lookup name / external id accessible via the sourcePath fields."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "data"
+        ],
+        "shape": "entity_match",
+        "label": "Match Result",
+        "description": "{matched, entity_id, matched_by, entity, query, entity_type_id}; scored mode adds decision (link|review|create), score, candidate_id, candidates[] and resolution {outcome, resolved}. Route with a conditional-branch on decision or matched. As a Map Items processor: results (one per chunk item) and counts.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError on search transport/authorization failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entityTypeId",
+      "type": "text",
+      "label": "Entity Type",
+      "description": "Constrain the search to one entity type id (e.g. 'person').",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "Exact: a match only on an equal external id, name or alias. Scored: every candidate gets a 0-1 score and the best decides link, review or create.",
+      "default": "exact",
+      "face": true,
+      "options": [
+        {
+          "value": "exact",
+          "label": "Exact"
+        },
+        {
+          "value": "scored",
+          "label": "Scored (fuzzy)"
+        }
+      ]
+    },
+    {
+      "name": "resolution",
+      "type": "select",
+      "label": "Resolution",
+      "description": "Scored mode. Auto: Corroborate for person types, Resolve otherwise. Under Corroborate a name match alone reaches review, never a link, unless a Corroborate With field agrees.",
+      "default": "auto",
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (by type)"
+        },
+        {
+          "value": "resolve",
+          "label": "Resolve"
+        },
+        {
+          "value": "corroborate",
+          "label": "Corroborate"
+        },
+        {
+          "value": "create",
+          "label": "Always create"
+        }
+      ]
+    },
+    {
+      "name": "linkThreshold",
+      "type": "number",
+      "label": "Link Threshold",
+      "description": "Scored mode. A best score at or above this links to the existing entity.",
+      "default": 0.92,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      }
+    },
+    {
+      "name": "reviewThreshold",
+      "type": "number",
+      "label": "Review Threshold",
+      "description": "Scored mode. A best score at or above this (and below Link Threshold) goes to review; below it, create.",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      }
+    },
+    {
+      "name": "corroborateWith",
+      "type": "array",
+      "label": "Corroborate With",
+      "description": "Scored mode. Fields compared with the candidate's (top level or metadata), for example affiliation or role. Agreement lets a person link; disagreement is reported as a conflict.",
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "name": "corroborateSourcePath",
+      "type": "text",
+      "label": "Corroborate Source Path",
+      "description": "Scored mode. Dot-path in the input (or chunk item) to the object holding the Corroborate With fields. Empty for the input itself.",
+      "default": "",
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      }
+    },
+    {
+      "name": "aliasesSourcePath",
+      "type": "text",
+      "label": "Aliases Source Path",
+      "description": "Scored mode. Dot-path to a list of other spellings, searched and scored as well as the name.",
+      "default": "",
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "scored"
+      }
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "label": "Name",
+      "description": "Static lookup name. Overridden by nameSourcePath when that resolves.",
+      "face": true
+    },
+    {
+      "name": "nameSourcePath",
+      "type": "text",
+      "label": "Name Source Path",
+      "description": "Dot-path into the input (or, in Map Items, each chunk item) whose string value is the lookup name (wins over static name).",
+      "face": false
+    },
+    {
+      "name": "externalIdKey",
+      "type": "text",
+      "label": "External ID Key",
+      "description": "External id system to match on (e.g. 'tmdb'). When set with a value, external-id equality takes precedence over name matching.",
+      "face": false
+    },
+    {
+      "name": "externalIdValue",
+      "type": "text",
+      "label": "External ID Value",
+      "description": "Static external id value. Overridden by externalIdValueSourcePath when that resolves.",
+      "face": false
+    },
+    {
+      "name": "externalIdValueSourcePath",
+      "type": "text",
+      "label": "External ID Value Source Path",
+      "description": "Dot-path into the input (or, in Map Items, each chunk item) whose string value is the external id to match.",
+      "face": false
+    },
+    {
+      "name": "pageSize",
+      "type": "number",
+      "label": "Candidate Page Size",
+      "description": "How many search candidates to verify (1-100).",
+      "default": 25,
+      "min": 1.0,
+      "max": 100.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "entity",
+    "find",
+    "match",
+    "dedupe",
+    "lookup",
+    "knowledge-graph",
+    "fuzzy",
+    "score"
+  ],
+  "write_scope": "read_only",
+  "map_compatible": true
+}

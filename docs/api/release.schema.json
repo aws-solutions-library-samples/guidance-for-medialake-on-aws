@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "ChangeKind": {
+      "description": "What kind of change a release is. Must agree with the semver delta (G9).",
+      "enum": [
+        "feature",
+        "fix",
+        "dependency-bump",
+        "breaking"
+      ],
+      "title": "ChangeKind",
+      "type": "string"
+    },
+    "DateSource": {
+      "description": "Where ``released_at`` came from.\n\n``authored`` is the only value new releases may carry. ``git-backfill`` marks\nthe one-time historical backfill (first-commit date of the version directory\non ``main``) so nobody trusts those dates more than they deserve.",
+      "enum": [
+        "authored",
+        "git-backfill"
+      ],
+      "title": "DateSource",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The contents of one ``release.yaml``.\n\nImmutable once published: corrections are made in a later version's notes,\nnever by editing history. Immutability is enforced downstream by the\nwrite-once conditions on the release rows; here the record is just parsed\nstrictly.",
+  "properties": {
+    "api_version": {
+      "const": "medialake.release/v1",
+      "default": "medialake.release/v1",
+      "title": "Api Version",
+      "type": "string"
+    },
+    "released_at": {
+      "format": "date",
+      "title": "Released At",
+      "type": "string"
+    },
+    "date_source": {
+      "$ref": "#/$defs/DateSource",
+      "default": "authored"
+    },
+    "change_kind": {
+      "$ref": "#/$defs/ChangeKind"
+    },
+    "breaking": {
+      "default": false,
+      "title": "Breaking",
+      "type": "boolean"
+    },
+    "supersedes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes"
+    },
+    "source_commit_sha": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Commit Sha"
+    },
+    "pin_reason": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "minLength": 10,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pin Reason"
+    },
+    "notes": {
+      "minLength": 1,
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "required": [
+    "released_at",
+    "change_kind",
+    "notes"
+  ],
+  "title": "ReleaseRecord",
+  "type": "object"
+}

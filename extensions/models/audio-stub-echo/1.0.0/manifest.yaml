@@ -1,0 +1,41 @@
+# Audio stub (SageMaker async). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: audio-stub-echo
+  version: 1.0.0
+  name: Audio stub (SageMaker async)
+  description: Echo stub for the audio.model-request.v1 contract on a CPU SageMaker async endpoint; proves
+    wiring, quotas and the result path without a model.
+  capability: audio
+  license: Apache-2.0
+  source:
+    type: first-party
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: sagemaker-async
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: sagemaker-serving-v1
+      architectures:
+      - amd64
+      config:
+        instance_types:
+        - ml.m5.large
+        provision_timeout_seconds: 1200
+        max_capacity: 1
+        scale_in_idle_minutes: 15
+        invocation_timeout_seconds: 900
+  images:
+  - contract: sagemaker-serving-v1
+    architecture: amd64
+    ref: extensions/images/audio-stub-serving/1.0.0
+  weights: []
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 7200
+  billing:
+    basis: instance_hour

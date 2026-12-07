@@ -1,0 +1,41 @@
+{
+    "models": [
+        {
+            "endpoint_id": "fal-ai/ace-step/audio-inpaint",
+            "metadata": {
+                "display_name": "ACE-Step Audio Inpaint",
+                "category": "audio-to-audio",
+                "status": "active",
+                "tags": ["audio", "music", "inpainting"]
+            }
+        },
+        {
+            "endpoint_id": "fal-ai/ace-step/audio-outpaint",
+            "metadata": {
+                "display_name": "ACE-Step Audio Outpaint",
+                "status": "active",
+                "tags": ["audio", "music"]
+            }
+        },
+        {
+            "endpoint_id": "example-org/mystery-endpoint",
+            "metadata": {
+                "display_name": "Mystery Endpoint",
+                "category": "something-new",
+                "status": "active",
+                "tags": []
+            }
+        },
+        {
+            "endpoint_id": "fal-ai/flux/dev",
+            "metadata": {
+                "display_name": "FLUX.1 [dev]",
+                "category": "text-to-image",
+                "status": "active",
+                "tags": ["image"]
+            }
+        }
+    ],
+    "next_cursor": null,
+    "has_more": false
+}

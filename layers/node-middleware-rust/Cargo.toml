@@ -1,0 +1,53 @@
+[package]
+name = "medialake-node-middleware"
+version = "0.1.0"
+edition = "2021"
+description = "MediaLake node middleware (Rust port) — the node contract for Rust pipeline nodes: context parsing, canonical-JSON replay keys, error taxonomy, S3 helpers, lineage/metering, and the Lambda + ECS entrypoints."
+license = "MIT-0"
+
+[lib]
+name = "medialake_node_middleware"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.10"
+hex = "0.4"
+
+# The ECS Fargate adapter pulls in the async runtime and AWS SDK.
+# Gated behind the `ecs` feature so a plain zip node that only needs
+# canonical-JSON / errors / context does not compile the SDK. The SDK links
+# aws-lc-rs (C crypto), which is exactly why Rust nodes build natively in
+# CodeBuild rather than via cargo-lambda's Zig cross-compile (see the).
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"], optional = true }
+aws-config = { version = "1", features = ["behavior-version-latest"], optional = true }
+aws-sdk-sfn = { version = "1", optional = true }
+aws-sdk-s3 = { version = "1", optional = true }
+aws-sdk-eventbridge = { version = "1", optional = true }
+# EventsV2 (Custom Event Bus). Used when EVENT_BUS_ARN names a V2 bus; same smithy
+# runtime as aws-sdk-eventbridge, so it adds the client crate only.
+aws-sdk-eventbridgev2 = { version = "1.9", optional = true }
+# Lambda-tier helper: converts a NodeError into a lambda_runtime Diagnostic
+# whose error_type is the taxonomy class name, so Step Functions Retry/Catch
+# ErrorEquals matches it. Optional so the core crate stays runtime-agnostic.
+lambda_runtime = { version = "0.13", optional = true }
+
+[features]
+default = []
+ecs = ["dep:tokio", "dep:aws-config", "dep:aws-sdk-sfn", "dep:aws-sdk-s3"]
+lambda = ["dep:lambda_runtime"]
+# The full node-handler decorator (S3 input/output/metadata/error I/O +
+# NodeRun lineage events to EventBridge). Lambda-tier; pulls in S3 +
+# EventBridge + the async runtime + the Diagnostic conversion.
+runtime = [
+    "dep:tokio",
+    "dep:aws-config",
+    "dep:aws-sdk-s3",
+    "dep:aws-sdk-eventbridge",
+    "dep:aws-sdk-eventbridgev2",
+    "dep:lambda_runtime",
+]
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }

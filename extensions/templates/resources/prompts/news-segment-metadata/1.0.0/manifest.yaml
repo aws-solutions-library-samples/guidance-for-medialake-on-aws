@@ -1,0 +1,31 @@
+# Standalone resource: News Segment Metadata (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The prompt the `twelvelabs-news-segment-metadata-pipeline` binds. It binds it by SLUG
+# (`"promptId": "news-segment-metadata"`), which the Prompts Service resolves alongside
+# ids, so the pipeline imports standalone without a package-level `{{ref:...}}`.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-segment-metadata
+  name: News Segment Metadata
+  kind: prompt
+  description: >-
+    TwelveLabs Pegasus video-segmentation prompt that splits a news programme into
+    stories and returns time-coded metadata for each.
+  category: video-analysis
+  tags: [video, pegasus, twelvelabs, segmentation, timecode, news, prompt, metadata]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/news-segment-metadata/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies:
+    # Publish builds the definition's fields from this block and fails closed without it.
+    - type: references
+      target: story-segment-schema

@@ -1,0 +1,14 @@
+{
+  "image_id": "vllm-serving",
+  "version": "1.0.0",
+  "name": "vLLM Serving",
+  "description": "Serves text-generation models imported from the Hugging Face Hub (vllm-async profile) with the vLLM DLC on a SageMaker async GPU endpoint, after verifying the staged bundle.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-gateway/delegation-request.schema.json",
+  "title": "DelegationRequest",
+  "description": "delegate_to_capability input for POST /agents/delegations. The parent run comes from X-ML-Run-Id, never a tool input. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["capability", "task", "inputs"],
+  "properties": {
+    "capability": { "type": "string" },
+    "task": { "type": "string" },
+    "inputs": { "type": "object" },
+    "requestedToolIds": { "type": "array", "items": { "type": "string" } },
+    "deadlineSeconds": { "type": "integer", "description": "Capped by the delegation worker limit." }
+  }
+}

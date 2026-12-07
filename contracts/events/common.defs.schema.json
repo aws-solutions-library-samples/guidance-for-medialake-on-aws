@@ -1,0 +1,573 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/common.defs.schema.json",
+  "title": "Media Lake event contract shared definitions",
+  "description": "Shared $defs referenced by every event schema in contracts/events/. Open-content policy: additionalProperties:false is forbidden across the contract library so consumers tolerate unknown fields (must-ignore semantics).",
+  "$defs": {
+    "tenantId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tenant identifier. Tenant isolation is absolute; every event detail carries the tenant."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 / ISO 8601 UTC timestamp."
+    },
+    "tamsTimestamp": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*):(0|[1-9][0-9]{0,8})$",
+      "description": "Absolute signed TAMS TAI timestamp in seconds:nanoseconds form."
+    },
+    "tamsResourceId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Lowercase UUID used by TAMS for Source and Flow identity."
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Opaque run identifier (pipeline run or node run). Join invariant: a scope-owner event's created_by_run_id and a representation's produced_by.nodeRunId always equal the node_run_id (nodeRunId) of the NodeRun that caused the write."
+    },
+    "manifestDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 digest over the canonical pipeline graph (nodes incl. stepDigest + edges + policy). Authoritative pipeline identity."
+    },
+    "pipelineIdentity": {
+      "type": "object",
+      "description": "Pipeline identity carried on events: {pipelineId, manifestDigest, pipelineVersion? | draftId?}. Exactly one of pipelineVersion or draftId MUST be set — a run executes either a published version or a draft, never both, never neither.",
+      "required": [
+        "pipelineId",
+        "manifestDigest"
+      ],
+      "properties": {
+        "pipelineId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable pipeline identifier."
+        },
+        "manifestDigest": {
+          "$ref": "#/$defs/manifestDigest"
+        },
+        "pipelineVersion": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Published pipeline version the run executed (informational human version; the digest is authoritative). Mutually exclusive with draftId."
+        },
+        "draftId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Draft identifier when the run executed an unpublished draft. Mutually exclusive with pipelineVersion."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "pipelineVersion"
+          ],
+          "not": {
+            "required": [
+              "draftId"
+            ]
+          }
+        },
+        {
+          "required": [
+            "draftId"
+          ],
+          "not": {
+            "required": [
+              "pipelineVersion"
+            ]
+          }
+        }
+      ]
+    },
+    "errorClass": {
+      "type": "string",
+      "description": "One of the six canonical node error classes defined in contracts/errors/error-classes.json. This enum is the single source of truth for error codes on the wire.",
+      "enum": [
+        "NodeThrottledError",
+        "NodeTransientError",
+        "NodePermanentError",
+        "NodeTimeoutError",
+        "NodeContractError",
+        "NodeCredentialError"
+      ]
+    },
+    "nodeError": {
+      "type": "object",
+      "description": "Structured node error carried on NodeRunCompleted when status=failed.",
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/errorClass"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable description. Must not contain secrets or PII."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "True when the SFN Retry block should re-run the node. Must agree with the class's retryable flag in contracts/errors/error-classes.json."
+        },
+        "detail": {
+          "type": "object",
+          "description": "Optional class-specific detail (e.g. retryAfterSeconds for NodeThrottledError, contractViolations for NodeContractError)."
+        }
+      }
+    },
+    "metadataScope": {
+      "type": "string",
+      "enum": [
+        "asset",
+        "entity",
+        "relationship",
+        "collection"
+      ],
+      "description": "Metadata scope owner kind."
+    },
+    "metadataGrain": {
+      "type": "string",
+      "enum": [
+        "whole",
+        "representation",
+        "segment"
+      ],
+      "description": "Grain the metadata namespace value attaches to. `observation` was REMOVED — `is_output_contract` replaces it and VALID_GRAINS already excluded it. SUPERSEDED for V2 by the split into blockPlane (intrinsic to a Block) + mountPosition (asset-plane mounts only); this def stays for the V1 instance-metadata events until their emitters move to the blockPlane/mountPosition split."
+    },
+    "metadataAlias": {
+      "type": "string",
+      "enum": [
+        "production",
+        "candidate"
+      ],
+      "description": "MetaVersion alias. Candidate values are never an authorization input."
+    },
+    "complianceStatus": {
+      "type": "string",
+      "description": "Schema-compliance status of the written MetaVersion.",
+      "enum": [
+        "compliant",
+        "non_compliant",
+        "unknown"
+      ]
+    },
+    "actor": {
+      "type": "object",
+      "description": "Who moved an alias (promote/rollback): a human or a workflow run.",
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "human",
+            "workflow"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_id": {
+          "$ref": "#/$defs/runId",
+          "description": "Present when type=workflow: the node run that moved the alias."
+        }
+      }
+    },
+    "producedBy": {
+      "type": "object",
+      "description": "Provenance of a representation. For kind=node_run, nodeRunId joins to NodeRunStarted/NodeRunCompleted.nodeRunId (created_by_run_id == node_run_id invariant); the Entity Service projects Representation -PRODUCED_BY-> NodeRun from it.",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "node_run",
+            "ingest_run",
+            "upload",
+            "external"
+          ]
+        },
+        "pipelineRunId": {
+          "$ref": "#/$defs/runId"
+        },
+        "nodeRunId": {
+          "$ref": "#/$defs/runId"
+        },
+        "nodeInstanceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_id": {
+          "$ref": "#/$defs/runId",
+          "description": "Ingest-run identifier when kind=ingest_run."
+        },
+        "connector_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pipeline": {
+          "$ref": "#/$defs/pipelineIdentity"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "node_run"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "kind",
+          "nodeRunId"
+        ]
+      }
+    },
+    "blockPlane": {
+      "type": "string",
+      "enum": [
+        "asset",
+        "segment"
+      ],
+      "description": "Intrinsic to a Block and immutable. Decides storage shape, index, whether a GranularityPolicy is required, and the emitted document_kind. A block is asset-plane XOR segment-plane."
+    },
+    "mountPosition": {
+      "type": "string",
+      "enum": [
+        "whole",
+        "representation"
+      ],
+      "description": "Asset-plane MOUNTS only. A segment-plane block has no position choice; spans sit on the asset timeline, shared across representations."
+    },
+    "blockNamespace": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A Block's IMMUTABLE wire identifier — the _block stamp, the grant vocabulary, storage keys and mapping paths are all built from it. There is no rename."
+    },
+    "blockMajor": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "A block MAJOR. Meaningful from 1; 0 is not pinnable. Majors coexist — a newer one does not retire an older one."
+    },
+    "contentHash": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Content hash. Keys the in-container, infinite-TTL compiled-artifact memo."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic revision. Consumers apply COMPARE-AND-SET and drop a value <= the one they hold, which is what makes an at-least-once, unordered consumer idempotent by construction rather than by assertion."
+    },
+    "tenantGeneration": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic per tenant id. A lifecycle worker refuses to act on a generation older than authoritative state, so a delayed or redelivered create cannot resurrect a deleted tenant's resources."
+    },
+    "rationalTime": {
+      "type": "object",
+      "description": "OpenTimelineIO RationalTime: an exact time as value/rate. The same shape the metadata plane injects on every segment row, so a lane row's range is a valid extent with no conversion. Canonicalised to integer microseconds (value * 1e6 / rate, round-half-to-even on the exact rational) for keys.",
+      "required": [
+        "value",
+        "rate"
+      ],
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "rate": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "timeRange": {
+      "type": "object",
+      "description": "OTIO TimeRange with POSITIVE duration. A zero-length range is not a range — express an instant as a timePoint.",
+      "required": [
+        "start_time",
+        "duration"
+      ],
+      "properties": {
+        "start_time": {
+          "$ref": "#/$defs/rationalTime"
+        },
+        "duration": {
+          "$ref": "#/$defs/rationalTime"
+        }
+      }
+    },
+    "regionBox": {
+      "type": "object",
+      "description": "Normalised 0-1 rectangle of the content rect (fractions, never pixels). Promoted from the review domain's RegionBox. Canonicalised to integer millionths for keys.",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "extent": {
+      "description": "WHERE on an asset. An asset segment is an asset plus one extent; it carries no namespace, block, row id or version — those are provenance. Discriminated on `kind`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "timeRange"
+          ],
+          "properties": {
+            "kind": {
+              "const": "time_range"
+            },
+            "timeRange": {
+              "$ref": "#/$defs/timeRange"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "time"
+          ],
+          "properties": {
+            "kind": {
+              "const": "time_point"
+            },
+            "time": {
+              "$ref": "#/$defs/rationalTime"
+            }
+          },
+          "description": "An instant. Resolves against lane rows by containment (row.start <= t < row.end)."
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "pageStart",
+            "pageEnd"
+          ],
+          "properties": {
+            "kind": {
+              "const": "page_range"
+            },
+            "pageStart": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pageEnd": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "description": "1-based inclusive page range; pageEnd >= pageStart (enforced by consumers, not expressible here)."
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "box"
+          ],
+          "properties": {
+            "kind": {
+              "const": "region"
+            },
+            "box": {
+              "$ref": "#/$defs/regionBox"
+            },
+            "frameTime": {
+              "$ref": "#/$defs/rationalTime",
+              "description": "For a region on a moving image: the instant the box belongs to. Absent for a still."
+            }
+          }
+        }
+      ]
+    },
+    "ref": {
+      "description": "A typed reference to the thing a surface acts on: an asset, an entity, or an asset segment (an asset plus an extent). Identity only — never a URI, a storage key, a payload, a namespace or a version. Discriminated on `kind`. Canonical key: see ref_key in shared_utilities.refs / frontend shared/types/ref.ts. Open-content like every contract (unknown keys are ignored by the schema); the typed parsers additionally REFUSE a namespace, block, version or row id on a ref, because provenance is not identity.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "assetId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "asset"
+            },
+            "assetId": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "entityId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "entity"
+            },
+            "entityId": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "assetId",
+            "extent"
+          ],
+          "properties": {
+            "kind": {
+              "const": "asset_segment"
+            },
+            "assetId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "extent": {
+              "$ref": "#/$defs/extent"
+            }
+          }
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "description": "One lane row an asset segment was lifted from. Informative, never identity: excluded from the canonical key and never used to resolve. A merged search moment carries several; a hand-drawn or semantic segment carries none.",
+      "required": [
+        "namespace",
+        "version",
+        "rowId"
+      ],
+      "properties": {
+        "namespace": {
+          "$ref": "#/$defs/blockNamespace"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "metadataSelection": {
+      "type": "object",
+      "description": "Which metadata a consumer wants to carry with a reference: which blocks (by namespace, a block's immutable identifier) and, when reproducibility matters, which versions. `include` defaults to \"all\". `versions` is omitted for things people curate and required for things machines execute.",
+      "properties": {
+        "include": {
+          "oneOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/blockNamespace"
+              },
+              "uniqueItems": true
+            }
+          ]
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "representation": {
+          "type": "object",
+          "description": "The source representation version the run was started for. A node resolving that representation reads exactly this version, and derivatives record it as their source version (their slot).",
+          "required": [
+            "representationId",
+            "versionId"
+          ],
+          "properties": {
+            "representationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "versionId": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "subjectInput": {
+      "type": "object",
+      "description": "A reference plus what travels beside it across a domain boundary (a pipeline subject, a bin item, a collection item, a review subject): identity, provenance and metadata selection are three separate fields.",
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ref"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provenance"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/metadataSelection"
+        }
+      }
+    }
+  }
+}

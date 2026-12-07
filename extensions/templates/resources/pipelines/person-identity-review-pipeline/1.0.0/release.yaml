@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Identifies the people in a video and asks a person to confirm each one: the
+  appearance chain runs first, then every clustered person is searched against the tenant's face
+  collection and a typed…

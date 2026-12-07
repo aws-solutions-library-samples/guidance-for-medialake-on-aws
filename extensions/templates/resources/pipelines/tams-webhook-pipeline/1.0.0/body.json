@@ -1,0 +1,200 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger_catalogue",
+      "nodeType": "connector-event-trigger",
+      "alias": "catalogue",
+      "label": "TAMS Catalogue Events",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "configuration": {
+        "event_types": [
+          "TamsFlowCreated",
+          "TamsFlowUpdated",
+          "TamsFlowDeleted",
+          "TamsSourceCreated",
+          "TamsSourceUpdated",
+          "TamsSourceDeleted",
+          "TamsSourceWatched",
+          "TamsRenditionsRefreshDue"
+        ],
+        "connectors": [],
+        "detail_filter": {
+          "provider": [
+            "tams"
+          ]
+        },
+        "ordered": true,
+        "supersede_waiting": true
+      },
+      "eventParams": {
+        "connector_id": "connector_id",
+        "connector_type": "connector_type",
+        "source_ref": "source_ref",
+        "asset_id": "asset_id",
+        "tams_event_type": "tams_event_type",
+        "observed_by": "observed_by",
+        "flow_id": "flow_id",
+        "available_from": "available_from",
+        "removed": "removed",
+        "report_interval": "report_interval"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_trigger_deleted",
+      "nodeType": "connector-event-trigger",
+      "alias": "segments_deleted",
+      "label": "TAMS Flow Segments Deleted (availability moved)",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "configuration": {
+        "event_types": [
+          "TamsFlowSegmentsDeleted"
+        ],
+        "connectors": [],
+        "detail_filter": {
+          "provider": [
+            "tams"
+          ],
+          "available_from_moved": [
+            true
+          ]
+        },
+        "ordered": true,
+        "supersede_waiting": true
+      },
+      "eventParams": {
+        "connector_id": "connector_id",
+        "connector_type": "connector_type",
+        "source_ref": "source_ref",
+        "asset_id": "asset_id",
+        "tams_event_type": "tams_event_type",
+        "observed_by": "observed_by",
+        "flow_id": "flow_id",
+        "available_from": "available_from",
+        "removed": "removed",
+        "report_interval": "report_interval"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_route",
+      "nodeType": "conditional-branch",
+      "alias": "route",
+      "label": "Which event?",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "branches": [
+          {
+            "id": "availability",
+            "label": "Availability moved",
+            "field": "origin.triggeredBy",
+            "operator": "eq",
+            "value": "media-lake.connectors/TamsFlowSegmentsDeleted",
+            "value_type": "string"
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_availability",
+      "nodeType": "live-source-availability",
+      "alias": "availability",
+      "label": "Available From",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 300
+      },
+      "configuration": {},
+      "retryPolicy": {
+        "max_attempts": 3,
+        "interval_seconds": 30,
+        "backoff_rate": 2.0
+      },
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_refresh",
+      "nodeType": "source-renditions-refresh",
+      "alias": "refresh",
+      "label": "Refresh Source Renditions",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 100
+      },
+      "configuration": {},
+      "retryPolicy": {
+        "max_attempts": 3,
+        "interval_seconds": 30,
+        "backoff_rate": 2.0
+      },
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_catalogue_route",
+      "source": "n_trigger_catalogue",
+      "sourceHandle": "trigger",
+      "target": "n_route",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_deleted_route",
+      "source": "n_trigger_deleted",
+      "sourceHandle": "trigger",
+      "target": "n_route",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_route_availability",
+      "source": "n_route",
+      "sourceHandle": "branch_availability",
+      "target": "n_availability",
+      "targetHandle": "trigger",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_route_refresh",
+      "source": "n_route",
+      "sourceHandle": "default",
+      "target": "n_refresh",
+      "targetHandle": "trigger",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  }
+}

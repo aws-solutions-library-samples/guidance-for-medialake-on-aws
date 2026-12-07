@@ -1,0 +1,20 @@
+/**
+ * Attribution reveal-on-hover for the header basemap.
+ *
+ * The COLLAPSED-by-default behaviour is owned by `MapTile`'s `onLoad` handler (it strips
+ * MapLibre's width-driven `maplibregl-compact-show` class and closes the control), so
+ * this file does NOT force the state — doing so with `!important` would also block the
+ * reader's own click on the "ⓘ" from expanding it. Attribution is a licensing
+ * requirement, so it is only collapsed, never removed: clicking the ⓘ (native toggle) or
+ * hovering the control reveals the full provider credits.
+ *
+ * Scoped to `.entity-map-gl` so no other MapLibre instance is affected.
+ */
+
+.entity-map-gl .maplibregl-ctrl-attrib.maplibregl-compact:hover .maplibregl-ctrl-attrib-inner {
+  display: block;
+}
+
+.entity-map-gl .maplibregl-ctrl-attrib.maplibregl-compact:hover {
+  padding: 2px 8px 2px 28px;
+}

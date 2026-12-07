@@ -1,0 +1,23 @@
+[project]
+name = "domain-agents"
+version = "1.0.0"
+description = "Agents domain layer — domain models, infra adapters, and dependencies"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+    # The Lambda managed runtime's boto3 lags PyPI. ToolRegistry's BYOS
+    # credential providers send apiKeySecretSource / apiKeySecretConfig and
+    # clientSecretSource / clientSecretConfig, which the runtime's botocore
+    # rejects client-side with ParamValidationError (live, Step 55). The SDK
+    # ships in this layer, as the domain-search layer does.
+    "boto3>=1.43.96",
+    # SKILL.md frontmatter is YAML (domain/skill_md.py).
+    "pyyaml>=6.0,<7",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/agents/domain", dst = "python/domain" },
+    { src = "backend/src/agents/infra", dst = "python/infra" },
+]

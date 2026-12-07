@@ -1,0 +1,68 @@
+# Native Binary Lambda Layer Build Specification
+#
+# Builds Lambda layers containing native binaries and Python packages
+# that cannot be installed via pip alone. Uses the layer-specific build.sh script.
+#
+# Environment Variables (set by CodeBuild project):
+#   LAYER_NAME        - Name of the layer (e.g., "connector")
+#   ARCHITECTURE      - Target architecture ("x86_64" or "arm64")
+#   ENVIRONMENT       - Deployment environment (dev, staging, prod)
+#   ARTIFACT_BUCKET   - S3 bucket for layer artifacts
+#   SSM_PATH_PREFIX   - SSM parameter path prefix
+#   LAYER_FULL_NAME   - Full Lambda layer name for publishing
+#   PYTHON_VERSION    - Python version (for compatibility metadata)
+
+version: 0.2
+
+env:
+  variables:
+    LAYER_NAME: ""
+    ARCHITECTURE: ""
+    ENVIRONMENT: ""
+    ARTIFACT_BUCKET: ""
+    SSM_PATH_PREFIX: ""
+    LAYER_FULL_NAME: ""
+    PYTHON_VERSION: "3.13"
+
+phases:
+  pre_build:
+    commands:
+      - echo "=== Native Layer Build Configuration ==="
+      - echo "Layer Name $LAYER_NAME | Arch $ARCHITECTURE | Env $ENVIRONMENT"
+
+  build:
+    commands:
+      - echo "=== Running layer build script ==="
+      - cd $CODEBUILD_SRC_DIR/$LAYER_NAME
+      - chmod +x build.sh
+      - ARCHITECTURE=$ARCHITECTURE PYTHON_VERSION=$PYTHON_VERSION ./build.sh
+      - echo "=== Validating layer size ==="
+      - LAYER_SIZE=$(stat -c%s /tmp/${LAYER_NAME}-layer.zip)
+      - LAYER_SIZE_MB=$((LAYER_SIZE / 1024 / 1024))
+      - echo "Layer ZIP size ${LAYER_SIZE_MB}MB ($LAYER_SIZE bytes)"
+      - MAX_SIZE=$((250 * 1024 * 1024))
+      - if [ $LAYER_SIZE -gt $MAX_SIZE ]; then echo "ERROR Layer exceeds 250MB"; exit 1; fi
+
+  post_build:
+    commands:
+      # CodeBuild runs post_build even when build failed (probed in a dev account,
+      # 2026-11-10: BUILD:FAILED then POST_BUILD:SUCCEEDED). Publish nothing then.
+      - |
+        if [ "$CODEBUILD_BUILD_SUCCEEDING" != "1" ]; then
+          echo "ERROR: the build phase failed; not publishing"
+          exit 1
+        fi
+      - echo "=== Publishing layer to Lambda ==="
+      - LAYER_SIZE=$(stat -c%s /tmp/${LAYER_NAME}-layer.zip)
+      - DIRECT_LIMIT=$((50 * 1024 * 1024))
+      - S3_KEY=layers/${LAYER_NAME}/${ARCHITECTURE}/layer-$(date +%Y%m%d%H%M%S).zip
+      - aws s3 cp /tmp/${LAYER_NAME}-layer.zip s3://${ARTIFACT_BUCKET}/${S3_KEY}
+      - echo "Uploaded to S3"
+      - LAYER_ARN=$(aws lambda publish-layer-version --layer-name "$LAYER_FULL_NAME" --content "S3Bucket=${ARTIFACT_BUCKET},S3Key=${S3_KEY}" --compatible-runtimes "python${PYTHON_VERSION}" --compatible-architectures "$ARCHITECTURE" --description "${LAYER_NAME} native layer" --query LayerVersionArn --output text)
+      - echo "Published layer ARN $LAYER_ARN"
+      - LAYER_VERSION=$(echo $LAYER_ARN | rev | cut -d ':' -f1 | rev)
+      - BUILD_TIMESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
+      - aws ssm put-parameter --name "${SSM_PATH_PREFIX}/arn" --value "$LAYER_ARN" --type String --overwrite
+      - aws ssm put-parameter --name "${SSM_PATH_PREFIX}/version" --value "$LAYER_VERSION" --type String --overwrite
+      - aws ssm put-parameter --name "${SSM_PATH_PREFIX}/built-at" --value "$BUILD_TIMESTAMP" --type String --overwrite
+      - echo "=== Build Complete === Layer ARN $LAYER_ARN Version $LAYER_VERSION"

@@ -1,0 +1,261 @@
+# Transcript News Segment Metadata 1.0.0 — prompt body (application/yaml).
+#
+# The TRANSCRIPT method for the news lanes: a text model reads a diarized transcript and
+# returns the same three timelines the Pegasus method returns from the video — stories,
+# the interviews inside them and each speaker's turns — into the same lanes' fields.
+#
+# timeSource: transcript_cues. The Prompt Service generates the part of the request that
+# must never be hand-written: the list of timelines, each one's coverage rule (stories
+# PARTITION the programme; interviews and speaker turns are SPARSE), the rule that every
+# boundary is copied from a cue time, and the JSON Schema the answer is held to. The
+# author writes only what each timeline is and how to fill each field.
+#
+# Schema-bound, like the Pegasus prompt: each definition names the lane block it fills and
+# guides a subset of its fields. Fields that need the picture (on-screen text, who is
+# visible, how a speaker appears) are simply not guided, so they are not asked for — a
+# transcript cannot see them, and a text model asked anyway would guess.
+slug: transcript-news-segment-metadata
+description: Segments a diarized news transcript with a text model into stories, the interviews inside
+  them and per-speaker turns, into the same lane fields as the Pegasus method, with every boundary on a
+  transcript cue.
+tags:
+- transcript
+- segmentation
+- news
+- interviews
+- speakers
+- timecode
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - timecoded_segments
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    cacheable: true
+    order: 0
+    templateBody: |-
+      You are a broadcast news editor logging a news programme for an archive. You are given a diarized transcript: an ordered list of cues, each with start_time, end_time, speaker_id and text. You have the transcript ONLY — no picture, no captions, no lower thirds — so what is said, and who says it, is your entire evidence.
+
+      speaker_id is an anonymous voice label from diarization (spk_0, spk_1, ...). It tells you when the voice changes and which cues share a voice; it does not tell you who the person is. A person's identity comes only from the words: they are introduced ("joining me now is ..."), addressed by name ("thank you, Senator"), or name themselves. Once a voice is named, the same speaker_id is the same person everywhere in the transcript.
+
+      Base every value on what is said in this transcript. Do not use outside knowledge to fill in a name, title or place that the transcript does not state.
+
+      Return STRICTLY valid JSON, with no commentary, preamble or code fence.
+  - segmentId: task
+    role: user
+    contentType: text
+    cacheable: false
+    order: 1
+    templateBody: |-
+      Log the following news programme transcript.
+
+      Transcript coverage: from {{chunk_start_time}} to {{chunk_end_time}}
+      Total programme duration: {{total_duration}}
+
+      Cues (start_time, end_time, speaker_id, text), in JSON:
+      {{transcript}}
+  - segmentId: timelines
+    role: user
+    contentType: output_contract
+    order: 2
+    cacheable: true
+    templateBody: Return these timelines.
+  slots:
+  - name: transcript
+    description: The cues as a JSON array of {start_time, end_time, speaker_id, text}.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: chunk_start_time
+    description: Start of the first cue.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: chunk_end_time
+    description: End of the last cue.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: total_duration
+    description: Media duration.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    timeSource: transcript_cues
+    enforcementMode: native_structured_output
+    onUnsupported: reject_destination
+    passCount: 1
+    segmentDefinitions:
+    - name: news_story
+      coverage: partition
+      prompt: One segment per news item. A new segment starts when the programme moves to a different
+        news item - the anchor introduces a new subject, or hands to a correspondent or guest about a
+        different matter. All coverage of one item stays in one segment - the anchor introduction, the
+        report, the live hand-off and any interview about it. Programme furniture is its own segment
+        (welcome and headlines, coming-up teasers, sign-off), as are commercial breaks and weather.
+      schemaBinding:
+        namespace: editorial.stories
+      fieldGuidance:
+        headline: A news-ticker headline for the story in at most 12 words, based on what the anchor says
+          the story is about.
+        summary: Two or three factual sentences stating what the story reports - who did what, where, and
+          why it matters - drawn from the narration and the answers.
+        storyType:
+          description: The format that fills most of this segment's running time, judged from who speaks
+            and how; when several formats appear, choose the one that runs longest.
+          values:
+            headline_story: the anchor alone reads the item, with no correspondent or guest speaking.
+            report: 'a pre-produced package: a correspondent narrates, with short sound bites from others.'
+            interview: a host questions a guest who answers.
+            live_shot: the anchor hands to a correspondent who speaks live from a location ("our correspondent
+              is live in ...", "here in ...").
+            analysis: discussion, explainer or commentary among presenters rather than new reporting.
+            weather: a forecast.
+            markets: financial markets, prices or indices as the main subject.
+            sports: sports news or results.
+            programme_frame: the programme's own welcome, headlines, coming-up teasers, bumpers or sign-off.
+            advertising: commercial breaks and sponsor messages.
+            other: anything that fits none of these.
+        sentiment:
+          description: The tone of the coverage, judged from the words used and the events described.
+          values:
+            positive: good news, success or relief.
+            negative: conflict, loss, danger, criticism or decline.
+            mixed: positive and negative elements carry similar weight.
+            neutral: factual reporting with no clear positive or negative framing.
+        topicCategory:
+          description: The main subject area of the story.
+          values: &topics
+            politics: government, elections, parties, policy.
+            economy_business_finance: companies, markets, trade, the economy.
+            conflict_war_peace: wars, military action, ceasefires, diplomacy about conflict.
+            crime_law_justice: crime, courts, police, legal cases.
+            disaster_accident: natural disasters, accidents, emergencies.
+            environment_climate: climate, weather events as a subject, nature.
+            health: medicine, disease, health policy.
+            science_technology: science, technology, AI, space.
+            society: social issues, education, migration, religion, human interest.
+            labour: unions, jobs, workers, strikes.
+            sport: sport.
+            arts_culture_entertainment: arts, media, celebrities.
+            other: anything that fits none of these.
+        people: Full names of people named in this story, as spoken. Return an empty list when no person
+          is named.
+        organizations: Companies, parties, government bodies, unions and other organizations the story is
+          about or that a speaker represents, as named. Return an empty list when none is named.
+        locationsReportedFrom: Places this story is reported from, as said - a correspondent's "here in ...",
+          or the anchor handing to someone "in ...". Return an empty list when nothing says so.
+        locationsMentioned: Places the story talks about without being reported from there. List each place
+          once, in either this field or locationsReportedFrom, never both. Return an empty list when none
+          is named.
+        keywords: Three to eight short topic keywords for the story, taken from what is said.
+        keyQuote: The single most newsworthy sentence spoken in the story, verbatim, from a guest or newsmaker
+          rather than the anchor when one speaks. Return "" when no one is quoted.
+        confidence: How certain the story boundaries and fields are, from 0 to 1. Use 0.9 or above when
+          an explicit anchor hand-off marks both boundaries and names the subject; 0.6 to 0.8 when a boundary
+          is inferred from a change of subject alone; below 0.5 when the subject or the boundaries are unclear.
+    - name: interview
+      coverage: sparse
+      prompt: Every interview - the spans where a host, anchor or correspondent questions one or more guests
+        who answer, in the studio, remotely, by phone or as a panel. An interview starts when the guest
+        is introduced or first addressed and ends when the host thanks them, hands off or the programme
+        moves on. A new segment starts when the guest or panel changes. Anchor reads, reports, discussion
+        among presenters and teasers are not interviews.
+      schemaBinding:
+        namespace: editorial.interviews
+      fieldGuidance:
+        headline: A short title for the interview in at most 12 words that names the guest and the subject.
+        summary: Two or three sentences on what the guest was asked and what they said.
+        interviewer: Full name of the person asking the questions, as spoken. Return "" when the interviewer
+          is not named.
+        interviewees: Full names of the guests who answer, as introduced or addressed. Return an empty list
+          when no guest is named.
+        intervieweeTitles: One entry per guest, in the same order as interviewees, formatted "Name - title,
+          organization" from the introduction. Use "Name - " when no title is given.
+        interviewFormat:
+          description: How the interview is conducted, judged from what is said.
+          values:
+            studio: the guest is introduced as being in the studio ("with me in the studio").
+            remote: the guest joins from elsewhere ("joining us from ...", "on the line from ...").
+            live_location: host or correspondent and guest are together on location.
+            phone: the guest is said to be on the phone.
+            panel: two or more guests answer together.
+            press_conference: several reporters question a newsmaker.
+        sentiment:
+          description: The tone of what the guest says.
+          values:
+            positive: supportive, optimistic or celebratory.
+            negative: critical, alarmed or hostile.
+            mixed: both carry similar weight.
+            neutral: factual or balanced.
+        topicCategory:
+          description: The main subject area discussed.
+          values: *topics
+        keywords: Three to six short keywords for what the interview covers.
+        locationsReportedFrom: Where the guest is speaking from, as said. Return an empty list when it is
+          not said.
+        keyQuote: The single most newsworthy sentence the guest says, verbatim.
+        confidence: How certain the interview boundaries and fields are, from 0 to 1. Use 0.9 or above when
+          the guest is introduced by name and thanked or handed off; 0.6 to 0.8 when a boundary is inferred;
+          below 0.5 when it is unclear whether this is an interview.
+    - name: speaker_turn
+      coverage: sparse
+      prompt: Every turn of each speaker. A turn is a run of consecutive cues with the same speaker_id; a
+        new segment starts each time speaker_id changes. Merge an interjection of under two seconds into
+        the surrounding turn. Leave out advertising.
+      schemaBinding:
+        namespace: editorial.speakers
+      fieldGuidance:
+        speaker: Full name of the speaker of this turn, as introduced, addressed or self-identified anywhere
+          in the transcript, and the same for every turn with the same speaker_id. When the voice is never
+          named, write "Unnamed " followed by its speaker_id, for example "Unnamed spk_3".
+        speakerRole:
+          description: The speaker's role in this turn.
+          values:
+            anchor: the programme's presenter.
+            correspondent: a reporter filing from a location or narrating a report.
+            interviewer: anyone questioning a guest in an interview.
+            interviewee: a guest answering questions.
+            analyst: a commentator, strategist or expert giving analysis.
+            panellist: one of several guests in a panel.
+            newsmaker: a person featured in a clip or speech, such as a politician at a rally.
+            voice_over: an unseen narrator of a report.
+            other: anything else.
+        affiliation: The speaker's title and organization as introduced, for example "President, NORTHWIND MUNICIPAL WORKERS UNION".
+          Return "" when none is given.
+        nameEvidence:
+          description: How the speaker's name is established in the transcript.
+          values:
+            lower_third: a name caption - never visible in a transcript, so never use this value here.
+            spoken_introduction: someone says their name, or they say it themselves.
+            both: a caption and a spoken name - never available from a transcript alone, so never use
+              this value here.
+            not_named: the name is never said.
+        sentiment:
+          description: The tone of what this speaker says in this turn.
+          values:
+            positive: supportive, optimistic or celebratory.
+            negative: critical, alarmed or hostile.
+            mixed: both carry similar weight.
+            neutral: factual or balanced.
+        keyQuote: The most substantive sentence the speaker says in this turn, verbatim. Return "" for a turn
+          under ten seconds.
+        confidence: How certain the speaker identity is, from 0 to 1. Use 0.9 or above when the speaker is
+          introduced or addressed by name within or next to this turn; 0.6 to 0.8 when the name is carried
+          over from another turn with the same speaker_id; below 0.5 when it is a guess.
+  invocationContext:
+    invocationMode: workflow_node
+    historyPolicy:
+      kind: none

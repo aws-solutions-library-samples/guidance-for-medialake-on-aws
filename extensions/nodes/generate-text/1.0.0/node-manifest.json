@@ -1,0 +1,165 @@
+{
+  "node_id": "generate-text",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_generation",
+  "title": "Generate Text",
+  "description": "Generates text (write, rewrite, draft, template) from a prompt or structured input by invoking a model via the Models Service with a prompt compiled by the Prompt Service.",
+  "icon": "sparkles",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 60
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "text",
+          "data"
+        ],
+        "label": "Input",
+        "description": "Upstream text or structured data used as prompt input"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "text",
+        "kinds": [
+          "text",
+          "data"
+        ],
+        "label": "Generated Text",
+        "description": "The generated text produced by the model"
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when generation fails"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "Model to generate the text. Pick an alias or an onboarded provider model; the Models Service resolves the reference and applies policy and cost tracking.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-sonnet-5-5"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "Prompt template that instructs the model. Referenced by its stable id (the picker shows the friendly name + alias); the Models Service compiles it via the Prompt Service.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "production"
+      },
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "slots",
+      "type": "prompt_slots",
+      "label": "Prompt Slots",
+      "description": "Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved.",
+      "default": {},
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "text",
+    "generation",
+    "write",
+    "draft",
+    "content"
+  ]
+}

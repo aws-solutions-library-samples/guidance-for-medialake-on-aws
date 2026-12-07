@@ -1,0 +1,13 @@
+{
+  "fields": [
+    {
+      "fieldId": "fld-transcript-text-0001",
+      "name": "text"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": true,
+    "policyVersion": 1,
+    "targetDurationMs": 20000
+  }
+}

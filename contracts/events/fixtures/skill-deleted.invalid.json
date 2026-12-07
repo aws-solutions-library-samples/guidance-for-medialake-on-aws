@@ -1,0 +1,13 @@
+{
+  "detail-type": "SkillDeleted",
+  "source": "media-lake.agents",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K2R1",
+    "correlation_id": "corr-7f3a",
+    "performed_by": "user-aria",
+    "schema_version": "2",
+    "occurred_at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

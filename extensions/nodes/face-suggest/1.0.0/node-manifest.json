@@ -1,0 +1,175 @@
+{
+  "node_id": "face-suggest",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Suggest",
+  "description": "Asks the Entity Service who each face cluster is. Match exclusions (keep-distinct decisions) are only added or lifted by reviewers and administrators; this node reads them and never writes them.",
+  "icon": "user-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "layers": [
+    "imaging-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "appearances",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_appearances",
+        "label": "Appearances",
+        "description": "face-name's output — the appearance artifact reference (for carrying the celebrity vote onto the candidate record) plus the cluster and frames artifact references and the asset id."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "candidates",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_candidates",
+        "label": "Candidates",
+        "description": "candidates is the reference to the candidate artifact — one record per cluster with ranked collection matches, each carrying its route (evidence | review | accept). identity_overlay is the reference to the sparse personId assignments. collection_id (comma-joined ids of the indexes the Entity Service searched) / collection_exists report what was searched; cluster_count, matched_count, review_count and accepted_count report the outcome. resolve_chunks is the fan-out plan for face-resolve — one descriptor per bounded group of clusters that could actually resolve, each naming its cluster ids and the candidate artifact; it is empty when nobody recurs and nothing matched, so the Map iterates nothing. review_chunks is the fan-out plan for identity-review — ONE cluster per descriptor, because a review asks a person about one identity and a task token is per invocation. Which clusters it names depends on review_mode: 'required' includes both the review band and unnamed recurring clusters, 'confidence' only the review band, and 'off' is always empty."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Falls back to the asset id on face-name's output.",
+      "face": true
+    },
+    {
+      "name": "reviewMode",
+      "type": "select",
+      "label": "Review Mode",
+      "description": "Per-pipeline review policy. 'required' is the default and makes every candidate resolution an identity.naming review, whatever the score. 'confidence' applies the bands as written. 'off' creates no reviews and folds the review band into evidence-only — never into acceptance, because turning reviews off must not promote matches that needed one. 'confidence' and 'off' both require the deployment's faces.unattended_identities flag and are rejected at pipeline deploy without it.",
+      "default": "required",
+      "face": true,
+      "options": [
+        {
+          "value": "required",
+          "label": "Required (every resolution is reviewed)"
+        },
+        {
+          "value": "confidence",
+          "label": "Confidence-routed"
+        },
+        {
+          "value": "off",
+          "label": "Off (no reviews created)"
+        }
+      ]
+    },
+    {
+      "name": "identityAutoAccept",
+      "type": "number",
+      "label": "Identity Auto-Accept",
+      "description": "Similarity at or above which a match may resolve without a human. Floored at 95 and rejected below that at pipeline deploy. Raising it raises review volume in the ambiguous band, which is the intended cost.",
+      "default": 99,
+      "face": true,
+      "min": 95.0,
+      "max": 100.0
+    },
+    {
+      "name": "identityReviewFloor",
+      "type": "number",
+      "label": "Identity Review Floor",
+      "description": "Similarity at or above which a match is worth a human's attention. Below it, evidence only. Lowering it does not create risk — it creates review volume.",
+      "default": 85,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "searchThreshold",
+      "type": "number",
+      "label": "Search Threshold",
+      "description": "Floor passed to the Entity Service's identify route as minSimilarity (and on to SearchFacesByImage). Below this no match is returned at all, so nothing weaker ever enters the evidence chain.",
+      "default": 80,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "matchesPerCluster",
+      "type": "number",
+      "label": "Matches Per Cluster",
+      "description": "Ranked matches retained per cluster. The tail is evidence rather than a proposal — a reviewer benefits from seeing the runner-up.",
+      "default": 3,
+      "integer": true,
+      "min": 1.0,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "clustersPerResolveChunk",
+      "type": "number",
+      "label": "Clusters Per Resolve Chunk",
+      "description": "How many clusters each face-resolve invocation is given, via the resolve_chunks fan-out plan on this node's output. face-resolve runs at API_PARALLEL (35 seconds) and each cluster is up to four sequential API round-trips, so five is about twenty calls per invocation. Raising it risks a chunk that cannot finish inside its own budget.",
+      "default": 5,
+      "integer": true,
+      "min": 1.0,
+      "max": 40.0,
+      "face": false
+    },
+    {
+      "name": "clustersArtifact",
+      "type": "json",
+      "label": "Clusters Artifact",
+      "description": "Explicit cluster-artifact reference.",
+      "face": false
+    },
+    {
+      "name": "framesArtifact",
+      "type": "json",
+      "label": "Frames Artifact",
+      "description": "Reference to face-plan's frames artifact, used to resolve a frame index back to its S3 key.",
+      "face": false
+    },
+    {
+      "name": "appearancesArtifact",
+      "type": "json",
+      "label": "Appearances Artifact",
+      "description": "Reference to face-name's appearance artifact, used to carry the celebrity vote onto the candidate record. Optional — with public-figure naming off there is no vote to carry.",
+      "face": false
+    },
+    {
+      "name": "framesBucket",
+      "type": "text",
+      "label": "Frames Bucket",
+      "description": "Bucket holding the extracted frames. Defaults to the pipeline data bucket.",
+      "face": false
+    },
+    {
+      "name": "derivedBucket",
+      "type": "text",
+      "label": "Derived Bucket",
+      "description": "Bucket the reviewer crops are published to, so they outlive the run. Defaults to the deployment's derived bucket; without one no crop is published and no face vector can be stored.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "suggestion",
+    "collection",
+    "candidate",
+    "analysis",
+    "identify"
+  ]
+}

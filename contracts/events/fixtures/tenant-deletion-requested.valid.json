@@ -1,0 +1,12 @@
+{
+  "detail-type": "TenantDeletionRequested",
+  "source": "media-lake.tenants",
+  "detail": {
+    "tenant_id": "tnt-01J8Z4K2QW",
+    "tenant_generation": 2,
+    "requested_by": "user-789",
+    "event_id": "evt-01J8Z4K2R3",
+    "at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

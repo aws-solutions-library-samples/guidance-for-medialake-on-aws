@@ -1,0 +1,452 @@
+{
+  "node_id": "load-output",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Load Output",
+  "description": "Fetches a timed document a prior stage produced (currently JSON) and normalizes it twice from one read: into prompt-ready cues for an LLM node (analyze-text / generate-text), and into a write-ready…",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node or trigger. Supplies asset_id when 'assetId' is not configured (inputs.data.asset_id, then inputs.data.detail.asset_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "data"
+        ],
+        "label": "Transcript",
+        "description": "Carries output.transcript (JSON string of cues), output.text (plain 'speaker: text' lines), output.cue_count, output.total_duration, output.transcript_duration, output.chunk_start_time, output.chunk_end_time. Downstream LLM nodes map these into prompt variables, e.g. {{nodes.<alias>.output.transcript}}. It also carries output.segments — the write-ready batch of {timeRange, payload} items for an Update Asset Metadata step with grain=segments (point its Items Source Path at 'segments') — plus output.segment_count, output.clamped_count and output.dropped_count.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "The cues as a JSON string of [{start_time, end_time, speaker_id?, text}] — a string so it stays valid JSON inside a compiled prompt. \"[]\" when the run is skipped."
+          },
+          {
+            "path": "text",
+            "type": "string",
+            "description": "The cues as plain 'speaker: text' lines, one per cue."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "How many cues were produced."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "Media duration (override, else probed, else last cue end), formatted per Output Time Format. Absent when the run is skipped for having no cues.",
+            "example": "00:42:10.500"
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "Span from the first cue's start to the last cue's end, formatted per Output Time Format. Absent when the run is skipped."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "Start of the first cue, formatted per Output Time Format. Absent when the run is skipped."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "End of the last cue, formatted per Output Time Format. Absent when the run is skipped."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset whose transcript was loaded."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "s3:// URI of the document that was read. Absent when the run is skipped."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Write-ready timed rows for Update Asset Metadata at grain=segments (Items Source Path = 'segments'). Numeric OTIO times whatever the Output Time Format; empty, but present, when the run is skipped."
+          },
+          {
+            "path": "segments[].timeRange",
+            "type": "object",
+            "description": "OTIO range {start_time: {value, rate}, duration: {value, rate}}, in seconds (rate 1)."
+          },
+          {
+            "path": "segments[].payload",
+            "type": "object",
+            "description": "Row payload using the seeded segment schemas' field names: label (the cue text or group label), speaker, confidence — each only when the source supplied it."
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "How many rows are in segments."
+          },
+          {
+            "path": "clamped_count",
+            "type": "number",
+            "description": "Rows whose end ran past the known media duration and was trimmed to it."
+          },
+          {
+            "path": "dropped_count",
+            "type": "number",
+            "description": "Cues left out of segments: starting before 0 or at/after the media duration, or with no positive length."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset id cannot be resolved, the metadata pointer/source URI cannot be read, or no usable cue is produced while 'failOnEmpty' is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset whose transcript is loaded. If blank, falls back to inputs.data.asset_id then inputs.data.detail.asset_id. Required for 'asset_metadata' source mode.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "source",
+      "type": "select",
+      "label": "Source",
+      "description": "Where the transcript comes from. 'Asset metadata' reads a metadata namespace the asset already carries and derives the s3 location from its fields. 'S3 URI' uses an explicit s3:// URI (with {{...}} upstream references). 'Segment lane' reads a timeline lane the asset carries (audio.transcript by default), so a transcript method works on any producer's transcript: Amazon Transcribe, native diarization, or a corrected one.",
+      "default": "asset_metadata",
+      "face": true,
+      "options": [
+        {
+          "value": "asset_metadata",
+          "label": "Asset metadata pointer"
+        },
+        {
+          "value": "s3_uri",
+          "label": "Explicit S3 URI"
+        },
+        {
+          "value": "segment_lane",
+          "label": "Segment lane on the asset"
+        }
+      ]
+    },
+    {
+      "name": "laneNamespace",
+      "label": "Lane",
+      "type": "text",
+      "required": false,
+      "default": "audio.transcript",
+      "visible_when": {
+        "field": "source",
+        "equals": "segment_lane"
+      },
+      "description": "Segment lane to read in 'Segment lane' mode. Each row's time range becomes a cue; its text and speaker come from the fields below."
+    },
+    {
+      "name": "laneAlias",
+      "label": "Lane Version",
+      "type": "select",
+      "required": false,
+      "default": "production",
+      "visible_when": {
+        "field": "source",
+        "equals": "segment_lane"
+      },
+      "options": [
+        {
+          "value": "production",
+          "label": "Production"
+        },
+        {
+          "value": "candidate",
+          "label": "Candidate"
+        }
+      ],
+      "description": "Which version of the lane to read: the published one, or the one held for review."
+    },
+    {
+      "name": "laneTextField",
+      "label": "Text Field",
+      "type": "text",
+      "required": false,
+      "default": "label",
+      "visible_when": {
+        "field": "source",
+        "equals": "segment_lane"
+      },
+      "description": "Payload field (dot path) holding each row's text. Transcript lanes store it as 'label'."
+    },
+    {
+      "name": "laneSpeakerField",
+      "label": "Speaker Field",
+      "type": "text",
+      "required": false,
+      "default": "speaker",
+      "visible_when": {
+        "field": "source",
+        "equals": "segment_lane"
+      },
+      "description": "Payload field (dot path) holding each row's speaker id. Empty to omit speakers."
+    },
+    {
+      "name": "metadataNamespace",
+      "type": "text",
+      "label": "Metadata Namespace",
+      "description": "Metadata namespace on the asset to read in 'Asset metadata' mode (e.g. 'diarization').",
+      "default": "",
+      "placeholder": "diarization",
+      "face": true
+    },
+    {
+      "name": "metaVersion",
+      "type": "text",
+      "label": "Metadata version (pin)",
+      "description": "Read the pointer from EXACTLY this version of the metadata namespace instead of the current production value. Normally {{nodes.<trigger>.output.conditions.<id>.metaVersion}} from an Asset Conditions Trigger, so the consumer reads the diarization the trigger fired on even if the producer re-ran meanwhile. Leave empty to read current.",
+      "default": "",
+      "placeholder": "{{nodes.asset_ready.output.conditions.diar.metaVersion}}",
+      "nullable": true,
+      "value_schema": {
+        "type": [
+          "integer",
+          "string",
+          "null"
+        ]
+      }
+    },
+    {
+      "name": "bucketField",
+      "type": "text",
+      "label": "Bucket Field",
+      "description": "Field in the metadata namespace holding the S3 bucket (e.g. 'diarization_output_bucket'). Used with 'Key Field' to compose the s3 URI.",
+      "default": "",
+      "placeholder": "diarization_output_bucket"
+    },
+    {
+      "name": "keyField",
+      "type": "text",
+      "label": "Key Field",
+      "description": "Field in the metadata namespace holding the S3 key of the transcript document (e.g. 'diarization_transcript_key').",
+      "default": "",
+      "placeholder": "diarization_transcript_key"
+    },
+    {
+      "name": "uriField",
+      "type": "text",
+      "label": "URI Field",
+      "description": "Optional field in the metadata namespace holding a full s3:// URI to the transcript. When set and present, it wins over Bucket Field + Key Field.",
+      "default": "",
+      "placeholder": "diarization_output_uri"
+    },
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source URI (S3)",
+      "description": "s3://bucket/key of the transcript document when source is 'S3 URI'. Supports {{nodes.*}} expressions.",
+      "default": "",
+      "placeholder": "s3://bucket/.../final_transcript.json"
+    },
+    {
+      "name": "format",
+      "type": "select",
+      "label": "Format",
+      "description": "Source document format. Only 'JSON' is supported; VTT/SRT are reserved for future presets.",
+      "default": "json",
+      "options": [
+        {
+          "value": "json",
+          "label": "JSON"
+        }
+      ]
+    },
+    {
+      "name": "segmentsPath",
+      "type": "text",
+      "label": "Records Path",
+      "description": "Dot-path to the cue array in the JSON document (e.g. 'sentences'). Empty means the document root is the array.",
+      "default": "",
+      "placeholder": "sentences",
+      "face": true
+    },
+    {
+      "name": "startField",
+      "type": "text",
+      "label": "Start Field",
+      "description": "Field holding each cue's start time (e.g. 'start').",
+      "default": "start",
+      "placeholder": "start"
+    },
+    {
+      "name": "endField",
+      "type": "text",
+      "label": "End Field",
+      "description": "Field holding each cue's end time (e.g. 'end').",
+      "default": "end",
+      "placeholder": "end"
+    },
+    {
+      "name": "speakerField",
+      "type": "text",
+      "label": "Speaker Field",
+      "description": "Optional field holding the speaker id (e.g. 'speaker_id').",
+      "default": "speaker_id",
+      "placeholder": "speaker_id"
+    },
+    {
+      "name": "confidenceField",
+      "type": "text",
+      "label": "Confidence Field",
+      "description": "Optional field on each record holding a per-cue confidence (e.g. 'confidence'). Carried onto the segment batch's payload.confidence, which the seeded segment schemas declare as a filterable number. Leave blank when the producer does not report one — an invented value would assert a certainty nothing measured.",
+      "default": "",
+      "placeholder": "confidence"
+    },
+    {
+      "name": "textField",
+      "type": "text",
+      "label": "Text Field",
+      "description": "Field holding each cue's text (e.g. 'text').",
+      "default": "text",
+      "placeholder": "text"
+    },
+    {
+      "name": "timeUnit",
+      "type": "select",
+      "label": "Time Unit",
+      "description": "Unit of the source start/end values.",
+      "default": "seconds",
+      "options": [
+        {
+          "value": "seconds",
+          "label": "Seconds"
+        },
+        {
+          "value": "milliseconds",
+          "label": "Milliseconds"
+        }
+      ]
+    },
+    {
+      "name": "timeFormat",
+      "type": "select",
+      "label": "Output Time Format",
+      "description": "Format of the emitted start_time/end_time and the duration scalars. 'hh:mm:ss.sss' lets a prompt echo exact cue boundaries; 'seconds' emits decimal seconds.",
+      "default": "hms",
+      "options": [
+        {
+          "value": "hms",
+          "label": "hh:mm:ss.sss"
+        },
+        {
+          "value": "seconds",
+          "label": "Decimal seconds"
+        }
+      ]
+    },
+    {
+      "name": "cueIds",
+      "type": "boolean",
+      "label": "Number The Cues",
+      "description": "Give every transcript cue an integer id, its position in the transcript, for prompts that ask for evidence by cue id (the interview prompts do). Off: cues carry no id.",
+      "default": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Total Duration Override (seconds)",
+      "description": "Optional override for total_duration. When 0/empty, the asset's probed duration is used (falling back to the last cue end).",
+      "default": 0,
+      "min": 0
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty",
+      "description": "Treat 'no usable cues produced' as a failure (default). Turn off to emit an empty transcript and skip.",
+      "default": true
+    },
+    {
+      "name": "groupPath",
+      "type": "text",
+      "label": "Group Path",
+      "description": "Dot-path to an array of parent entities, each carrying its own list of intervals (e.g. 'people' for a face-recognition document). Setting this switches the node to GROUPED mode, where the label comes from the parent and the times from the children. Leave empty for a flat one-record-per-interval document such as a diarized transcript.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "groupLabelField",
+      "type": "text",
+      "label": "Group Label Field",
+      "description": "GROUPED mode only. Field on the parent whose value labels every interval it owns (e.g. 'name' -> the recognized person). Written to the segment payload's 'label', the field the Segment Metadata tab renders and search indexes.",
+      "default": ""
+    },
+    {
+      "name": "groupConfidenceField",
+      "type": "text",
+      "label": "Group Confidence Field",
+      "description": "GROUPED mode only. Field on the parent carrying the match confidence (e.g. 'confidence'). Applied to every interval of that parent. Left unset when the producer reports none - an unnamed cluster has no confidence to assert, and inventing one would be a lie in the segment plane.",
+      "default": ""
+    },
+    {
+      "name": "mergeGapSeconds",
+      "type": "number",
+      "label": "Merge Gap (seconds)",
+      "description": "Coalesce consecutive intervals of the same group separated by at most this many seconds. Face recognition emits one appearance per sampled frame window, so a single continuous on-screen run arrives as hundreds of sub-second fragments; merging turns them back into readable spans. 0 disables merging and writes every interval as produced.",
+      "default": 0,
+      "min": 0
+    },
+    {
+      "name": "confidenceScale",
+      "type": "select",
+      "label": "Confidence Scale",
+      "description": "Scale of the producer's confidence values. Face recognition reports 0..100 (99.11) while diarization reports 0..1, and both land in the same 'confidence' schema field - pick 'percent' to normalize so one number means one thing across every lane.",
+      "default": "unit",
+      "options": [
+        {
+          "value": "unit",
+          "label": "0..1 (as produced)"
+        },
+        {
+          "value": "percent",
+          "label": "0..100 (divide by 100)"
+        }
+      ]
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "tags": [
+    "transcript",
+    "loader",
+    "diarization",
+    "llm",
+    "analyze",
+    "prompt",
+    "content"
+  ]
+}

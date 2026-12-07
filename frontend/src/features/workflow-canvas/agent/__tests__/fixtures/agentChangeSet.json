@@ -1,0 +1,85 @@
+{
+  "operation": "create_pipeline",
+  "pipeline": {
+    "name": "Describe Image",
+    "description": "Analyzes an image asset with a vision model and writes a human-readable description back to the asset's metadata. Launched from the Media Lake chat interface.",
+    "tags": ["image", "ai", "description", "agent-trigger"]
+  },
+  "nodes": [
+    {
+      "instanceId": "node_agent_trigger",
+      "nodeId": "agent-trigger",
+      "version": "1.0.0",
+      "label": "Agent Trigger",
+      "position": {
+        "x": 100,
+        "y": 200
+      },
+      "config": {
+        "allowedTeams": [],
+        "allowedUsers": []
+      }
+    },
+    {
+      "instanceId": "node_analyze_image",
+      "nodeId": "analyze-image",
+      "version": "1.1.0",
+      "label": "Analyze Image",
+      "position": {
+        "x": 400,
+        "y": 200
+      },
+      "config": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+        },
+        "prompt": {
+          "promptId": "",
+          "alias": "production"
+        },
+        "assetId": "{{nodes.node_agent_trigger.output.asset_id}}",
+        "slots": {
+          "task": "Describe this image in detail. Include the main subjects, setting, colors, mood, and any notable elements. Write 2–4 sentences suitable for use as an asset description."
+        },
+        "maxTokens": 4096,
+        "imageUri": "",
+        "imageSlot": "image_url"
+      }
+    },
+    {
+      "instanceId": "node_update_metadata",
+      "nodeId": "update-asset-metadata",
+      "version": "2.0.0",
+      "label": "Save Description",
+      "position": {
+        "x": 700,
+        "y": 200
+      },
+      "config": {
+        "grain": "asset",
+        "assetId": "{{nodes.node_agent_trigger.output.asset_id}}",
+        "sourcePath": "analysis",
+        "writeModeOverride": "direct",
+        "failOnInvalid": true
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "conn_trigger_to_analyze",
+      "sourceNodeInstanceId": "node_agent_trigger",
+      "sourceHandle": "trigger",
+      "targetNodeInstanceId": "node_analyze_image",
+      "targetHandle": "image"
+    },
+    {
+      "id": "conn_analyze_to_metadata",
+      "sourceNodeInstanceId": "node_analyze_image",
+      "sourceHandle": "analysis",
+      "targetNodeInstanceId": "node_update_metadata",
+      "targetHandle": "upstream_result"
+    }
+  ]
+}

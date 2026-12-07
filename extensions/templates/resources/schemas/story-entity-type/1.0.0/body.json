@@ -1,0 +1,104 @@
+{
+  "namespace": "entity.story",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Story",
+  "description": "Story entity type — an editorial story: one subject followed across interviews and monologues, possibly across hours of a live source, with its summary, time range, key entities and live/final analysis status.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+      "name": "aliases"
+    },
+    {
+      "fieldId": "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+      "name": "description"
+    },
+    {
+      "fieldId": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds"
+    },
+    {
+      "fieldId": "fld-eeab747f-f185-4470-a38d-b2f2ba514219",
+      "name": "storyType"
+    },
+    {
+      "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary"
+    },
+    {
+      "fieldId": "fld-ce816123-0937-4e53-9713-3b7c943af1c1",
+      "name": "summaryStatus"
+    },
+    {
+      "fieldId": "fld-0fb0af89-10a8-4681-b986-d2c0b7921f81",
+      "name": "analysisStatus"
+    },
+    {
+      "fieldId": "fld-8a9164ba-7031-4501-961a-99c006400193",
+      "name": "closedReason"
+    },
+    {
+      "fieldId": "fld-55c5bc22-3141-4132-8832-4fa378fe7404",
+      "name": "startAt"
+    },
+    {
+      "fieldId": "fld-5e383ba8-6489-4853-b6eb-5b7b35e2c3c7",
+      "name": "endAt"
+    },
+    {
+      "fieldId": "fld-b3baf8a7-96bb-4484-8119-fcde3d1a369b",
+      "name": "lastAnalysedAt"
+    },
+    {
+      "fieldId": "fld-52e70d93-04e5-4742-be6f-408bc33ef35c",
+      "name": "hourAssetIds"
+    },
+    {
+      "fieldId": "fld-b200ce87-12fd-48b9-a693-d1c02f831a5b",
+      "name": "sourceAssetIds"
+    },
+    {
+      "fieldId": "fld-08c31f3b-d66a-4d57-aea7-2ffc1f782a37",
+      "name": "sourceAssetId"
+    },
+    {
+      "fieldId": "fld-190d6d12-4f19-4528-a60e-d7da0b3926de",
+      "name": "partCount"
+    },
+    {
+      "fieldId": "fld-5e8ccc14-4186-405b-9b81-847f2f64a0f3",
+      "name": "keyEntityIds"
+    }
+  ],
+  "presentation": {
+    "icon": "newspaper",
+    "color": "rose",
+    "pluralDisplayName": "Stories",
+    "titleField": "name",
+    "subtitleField": "analysisStatus",
+    "listColumns": [
+      "name",
+      "analysisStatus",
+      "startAt",
+      "partCount"
+    ],
+    "facetOrder": [
+      "analysisStatus",
+      "startAt",
+      "sourceAssetId"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

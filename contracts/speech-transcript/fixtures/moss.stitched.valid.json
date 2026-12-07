@@ -1,0 +1,146 @@
+{
+  "schema": "speech-transcript.v1",
+  "status": "complete",
+  "incomplete_reason": null,
+  "candidate_id": "moss_native",
+  "model_id": "moss-transcribe-diarize-0-9b",
+  "language": "en",
+  "duration_seconds": 240.0,
+  "capabilities": {
+    "transcription": true,
+    "segment_timestamps": true,
+    "word_timestamps": false,
+    "diarization": true
+  },
+  "timeline": {
+    "origin": "asset",
+    "region": null,
+    "source_time_base": null,
+    "rendition": { "sample_rate": 16000, "channels": 1, "representation_id": "analysis/speech" }
+  },
+  "speaker_scope": "asset",
+  "speakers": [
+    {
+      "speaker_id": "SPEAKER_00",
+      "native_label": "S01",
+      "window_index": 0,
+      "identity_id": null,
+      "link_method": "single_window"
+    },
+    {
+      "speaker_id": "SPEAKER_01",
+      "native_label": "S02",
+      "window_index": 0,
+      "identity_id": null,
+      "link_method": "overlap"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_00000",
+      "start": 1.0,
+      "end": 20.0,
+      "text": "Welcome back after the break.",
+      "speaker_id": "SPEAKER_00",
+      "native_speaker": "S01",
+      "window_index": 0,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    },
+    {
+      "segment_id": "seg_00001",
+      "start": 22.0,
+      "end": 55.0,
+      "text": "Glad to still be here.",
+      "speaker_id": "SPEAKER_01",
+      "native_speaker": "S02",
+      "window_index": 0,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    },
+    {
+      "segment_id": "seg_00002",
+      "start": 128.0,
+      "end": 170.0,
+      "text": "Let me pick up where we left off.",
+      "speaker_id": "SPEAKER_00",
+      "native_speaker": "S02",
+      "window_index": 1,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "overlap_link",
+      "words": null
+    },
+    {
+      "segment_id": "seg_00003",
+      "start": 175.0,
+      "end": 238.0,
+      "text": "Please do.",
+      "speaker_id": "SPEAKER_01",
+      "native_speaker": "S01",
+      "window_index": 1,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "overlap_link",
+      "words": null
+    }
+  ],
+  "speaker_activity": [
+    { "start": 1.0, "end": 20.0, "speaker_id": "SPEAKER_00" },
+    { "start": 22.0, "end": 55.0, "speaker_id": "SPEAKER_01" },
+    { "start": 128.0, "end": 170.0, "speaker_id": "SPEAKER_00" },
+    { "start": 175.0, "end": 238.0, "speaker_id": "SPEAKER_01" }
+  ],
+  "events": [],
+  "warnings": [
+    {
+      "code": "speaker_linked_by_overlap",
+      "message": "window 1 speakers linked to window 0 by overlap co-occurrence",
+      "window_index": 1
+    }
+  ],
+  "seams": [
+    {
+      "index": 0,
+      "overlap_start": 120.0,
+      "overlap_end": 125.0,
+      "cut": 122.5,
+      "dropped_left": 1,
+      "dropped_right": 1,
+      "single_sided_texts": ["and we are back"],
+      "duplicate_texts": ["as I was saying"]
+    }
+  ],
+  "metrics": {
+    "model_load_seconds": null,
+    "inference_seconds": null,
+    "audio_seconds": 240.0,
+    "generated_tokens": null,
+    "max_new_tokens": null,
+    "peak_gpu_memory_bytes": null,
+    "peak_host_memory_bytes": null,
+    "gpu": null,
+    "precision": null,
+    "warm": null
+  },
+  "provenance": {
+    "model_revision": "704aa4a9c304e8520be88901e0d1960158ef5b15",
+    "code_revision": null,
+    "artifact_sha256": {},
+    "image_version": null,
+    "container_digest": null,
+    "profile": "reference",
+    "config_hash": null,
+    "framework_versions": {
+      "torch": null,
+      "transformers": null,
+      "cuda": null,
+      "python": null
+    }
+  },
+  "x_stitch_note": "open-content: readers ignore unknown fields"
+}

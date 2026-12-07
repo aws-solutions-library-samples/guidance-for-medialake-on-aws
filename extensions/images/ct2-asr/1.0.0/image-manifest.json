@@ -1,0 +1,11 @@
+{
+  "image_id": "ct2-asr",
+  "version": "1.0.0",
+  "name": "CTranslate2 ASR",
+  "description": "Whisper speech recognition on CTranslate2 (faster-whisper) with m2cv6's batch composition. Same request and result as onnx-asr, so a pipeline switches decoders by model id alone.",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64"
+  }
+}

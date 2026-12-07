@@ -1,0 +1,178 @@
+{
+  "node_id": "await-lane-coverage",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Await Lane Coverage",
+  "description": "Waits, bounded, until a segment lane of an asset reaches a target (the timeline's end, or an explicit target in ms), checking on an interval, then proceeds; or proceeds or fails at the limit.",
+  "icon": "timer",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 256,
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Usually the trigger that announced the asset's timeline complete. Supplies asset_id when 'assetId' is not configured (asset_id, then params.asset_id).",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "coverage",
+        "kinds": [
+          "data"
+        ],
+        "label": "Coverage",
+        "description": "Whether the lane covered the asset's end, and how long the wait was.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "ready",
+            "type": "boolean",
+            "description": "True when the lane's head reached the target (within the tolerance) before the limit."
+          },
+          {
+            "path": "waited_seconds",
+            "type": "number",
+            "description": "Seconds from the first check to the last."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The lane's head at the last check, in ms from the timeline start; null when the asset has no such lane yet."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "The target: targetMs when set, else (endNs - startNs) / 10^6."
+          },
+          {
+            "path": "checks",
+            "type": "number",
+            "description": "Lane checks made; 0 when targetMs is 0."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a lane read that keeps failing, or the limit with 'onTimeout: fail'.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset whose lane is checked. If blank, falls back to the upstream output's asset_id, then params.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.hour_complete.output.params.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "namespace",
+      "type": "text",
+      "label": "Lane",
+      "description": "The segment lane that must cover the asset.",
+      "default": "audio.transcript",
+      "face": true
+    },
+    {
+      "name": "startNs",
+      "type": "text",
+      "label": "Timeline Start (ns)",
+      "description": "The asset's timeline start in nanoseconds, as a decimal string, normally {{nodes.<trigger>.output.params.start}} from AssetMediaTimelineChanged.",
+      "default": "",
+      "placeholder": "{{nodes.hour_complete.output.params.start}}"
+    },
+    {
+      "name": "endNs",
+      "type": "text",
+      "label": "Timeline End (ns)",
+      "description": "The asset's timeline end in nanoseconds, as a decimal string, normally {{nodes.<trigger>.output.params.end}}.",
+      "default": "",
+      "placeholder": "{{nodes.hour_complete.output.params.end}}"
+    },
+    {
+      "name": "targetMs",
+      "type": "text",
+      "label": "Target (ms)",
+      "description": "Overrides the timeline bounds: how far, in ms from the timeline start, the lane must reach. 0 is ready at once with no lane read. Blank uses Timeline Start and End.",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.target_ms}}"
+    },
+    {
+      "name": "toleranceMs",
+      "type": "number",
+      "label": "Tolerance (ms)",
+      "description": "Ready when the lane's head is at most this far short of the asset's end.",
+      "default": 1000,
+      "integer": true,
+      "min": 0.0,
+      "max": 600000.0
+    },
+    {
+      "name": "pollSeconds",
+      "type": "number",
+      "label": "Check Every (seconds)",
+      "description": "Seconds between lane checks.",
+      "default": 20,
+      "min": 1.0,
+      "max": 300.0
+    },
+    {
+      "name": "maxWaitSeconds",
+      "type": "number",
+      "label": "Maximum Wait (seconds)",
+      "description": "Longest wait before 'onTimeout' applies. 0 checks once. At most 840, inside the node's 900 s Lambda limit.",
+      "default": 600,
+      "min": 0.0,
+      "max": 840.0
+    },
+    {
+      "name": "onTimeout",
+      "type": "select",
+      "label": "At The Limit",
+      "description": "'Proceed' outputs ready: false and the run continues with the lane as it is; 'Fail' fails the step.",
+      "default": "proceed",
+      "options": [
+        {
+          "value": "proceed",
+          "label": "Proceed"
+        },
+        {
+          "value": "fail",
+          "label": "Fail"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "wait",
+    "segments",
+    "live",
+    "transcript",
+    "readiness"
+  ]
+}

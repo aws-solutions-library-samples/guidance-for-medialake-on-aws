@@ -1,0 +1,14 @@
+{
+  "image_id": "demucs-serving",
+  "version": "1.0.0",
+  "name": "Demucs Serving",
+  "description": "Demucs v4 (htdemucs) four-stem source separation for the audio-intelligence SageMaker async path (story B2). Implements the same /ping + /invocations contract as the phase-0 stub against…",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

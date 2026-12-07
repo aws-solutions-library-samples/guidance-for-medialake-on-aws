@@ -1,0 +1,13 @@
+{
+  "preset_id": "web-proxy-2048-webp",
+  "name": "Web Proxy 2048 px WebP",
+  "description": "The Default Image Pipeline's viewing proxy: the image scaled to fit 2048 px on its longest side and encoded as WebP at quality 82. Large enough for the asset detail viewer on a 4K display without shipping the original, small enough that a grid of them loads quickly. Everything else (HDR tone mapping, deep-EXR bounds, thumbnail mode) stays at the node's defaults.",
+  "tags": ["image", "proxy", "webp", "default-pipeline"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "proxy_max_dimension": 2048,
+    "output_quality": 82
+  }
+}

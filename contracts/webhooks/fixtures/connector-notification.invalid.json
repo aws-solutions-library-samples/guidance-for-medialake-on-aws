@@ -1,0 +1,290 @@
+{
+  "description": "Messages the contract refuses, each with the rule it breaks.",
+  "examples": [
+    {
+      "name": "version_2",
+      "why": "v is 1",
+      "message": {
+        "v": 2,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "unknown_kind",
+      "why": "kind is closed",
+      "message": {
+        "v": 1,
+        "kind": "tams.other",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "event_not_subscribed",
+      "why": "only the eight subscribed events (the TAMS webhook standard defines no other)",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/renamed",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "no_subject",
+      "why": "flowId or sourceId is required",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": null,
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "flow_id_not_uuid",
+      "why": "ids are UUIDs",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "../../service",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "timerange_grammar",
+      "why": "TAMS timerange grammar",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "yesterday"
+        }
+      }
+    },
+    {
+      "name": "timerange_too_long",
+      "why": "timerange is at most 64 characters",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[111111111111111111111111111111111111111111111111111111111111:0_2:0)"
+        }
+      }
+    },
+    {
+      "name": "timestamp_not_rfc3339",
+      "why": "eventTimestamp is RFC 3339",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "09/11/2026",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "timestamp_too_long",
+      "why": "eventTimestamp is at most 40 characters",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59.000000000000000000000000Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "endpoint_id_shape",
+      "why": "endpointId is a whk_ id",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_X",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "no_tenant",
+      "why": "tenantId is required",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "no_connector",
+      "why": "connectorId is required",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "receivedAt": "2026-11-09T12:00:00Z",
+        "hint": {
+          "eventType": "flows/segments_added",
+          "eventTimestamp": "2026-11-09T11:59:59Z",
+          "flowId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": null,
+          "timerange": "[1730000000:0_1730000002:0)"
+        }
+      }
+    },
+    {
+      "name": "no_hint",
+      "why": "hint is required",
+      "message": {
+        "v": 1,
+        "kind": "tams.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-news",
+        "receivedAt": "2026-11-09T12:00:00Z"
+      }
+    },
+    {
+      "name": "sweep_without_source",
+      "why": "sweep names its sourceRef",
+      "message": {
+        "v": 1,
+        "kind": "sweep"
+      }
+    },
+    {
+      "name": "sweep_source_ref_too_long",
+      "why": "sourceRef is at most 128 URL-safe characters",
+      "message": {
+        "v": 1,
+        "kind": "sweep",
+        "sourceRef": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "sweep_source_ref_upper",
+      "why": "sourceRef is lower-case URL-safe",
+      "message": {
+        "v": 1,
+        "kind": "sweep",
+        "sourceRef": "Example News"
+      }
+    },
+    {
+      "name": "check_wrong_version",
+      "why": "v is 1",
+      "message": {
+        "v": "1",
+        "kind": "check"
+      }
+    }
+  ]
+}

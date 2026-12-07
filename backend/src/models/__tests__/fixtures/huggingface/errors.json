@@ -1,0 +1,55 @@
+{
+ "probe": "errors",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"prompt\": \"x\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "error": "Model not supported by provider fal-ai"
+   },
+   "response_headers": {
+    "content-length": "50",
+    "content-type": "application/json; charset=utf-8"
+   },
+   "status": 400,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/no-such-model-xyz?_subdomain=queue"
+  },
+  {
+   "method": "POST",
+   "request_body": "{\"inputs\": \"x\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "error": "Model not supported by provider hf-inference"
+   },
+   "response_headers": {
+    "content-length": "56",
+    "content-type": "application/json; charset=utf-8"
+   },
+   "status": 400,
+   "url": "https://router.huggingface.co/hf-inference/models/no-org/no-such-model"
+  }
+ ],
+ "summary": {
+  "bad_token": {
+   "body": "{\"error\":\"Invalid username or password.\"}",
+   "status": 401
+  },
+  "unknown_hf_model": {
+   "body": {
+    "error": "Model not supported by provider hf-inference"
+   },
+   "status": 400
+  },
+  "unknown_model": {
+   "body": {
+    "error": "Model not supported by provider fal-ai"
+   },
+   "status": 400
+  }
+ }
+}

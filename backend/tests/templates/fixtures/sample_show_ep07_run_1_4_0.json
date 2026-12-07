@@ -1,0 +1,2423 @@
+{
+ "source": {
+  "description": "The n_analyze_collect analysis of the SampleShowEp07 run on news-interview-lower-third-agentcore-pipeline 1.4.0, and the run's name-card frames of n_read_lower_thirds (frameUri removed). No web-search data.",
+  "execution": "<execution-id>",
+  "asset_id": "0000000000c7_0000000000c7",
+  "pipeline_version": "1.4.0",
+  "node": "n_analyze_collect (analyze-text 1.2.4)",
+  "analysis_job": "job-0003",
+  "model": "anthropic.claude-sonnet-5-5",
+  "reasoning_effort": "medium",
+  "max_tokens": 40000,
+  "prompt": "dialogue-interview-extraction 1.2.0",
+  "output_tokens": 10869
+ },
+ "segments": [
+  {
+   "boundary_reason": "Programme opening headlines",
+   "end_time": "00:00:44.246",
+   "kind": "programme_frame",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:00:16.143",
+     "name": "Lakeport",
+     "quote": "In Lakeport, Warren Ashby describes the rally stage collapse"
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "Netflix",
+     "name_as_spoken": "Netflix",
+     "name_evidence_start_time": "00:00:34.171",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Edmund Calloway",
+     "name_as_spoken": "President Calloway",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:00:08.109",
+     "name_spelling_corrected": false,
+     "role": "President"
+    },
+    {
+     "affiliation": null,
+     "name": "Warren Ashby",
+     "name_as_spoken": "Warren Ashby",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:00:16.143",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:00:16.143",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:00:02.126",
+   "subject": "Opening headlines",
+   "topics": []
+  },
+  {
+   "boundary_reason": "Market preview by the presenter",
+   "end_time": "00:02:49.401",
+   "kind": "interview",
+   "locations": [],
+   "mentioned_organizations": [
+    {
+     "name": "Northwind",
+     "name_as_spoken": "Northwind",
+     "name_evidence_start_time": "00:02:15.846",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:02:01.641",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": null,
+     "name": "Averill Tang",
+     "name_as_spoken": "Averill\nHong",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:02:50.211",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    }
+   ],
+   "start_time": "00:01:01.358",
+   "subject": "Morning market picture: Fed, ECB, commodities",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Futures, yields, oil, copper"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Hand-over to Averill Tang in Singapore for Asia markets",
+   "end_time": "00:04:13.348",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:02:50.211",
+     "name": "Singapore",
+     "quote": "Hong standing by for us in the Singapore studio."
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "TSMC",
+     "name_as_spoken": "TSMC",
+     "name_evidence_start_time": "00:03:08.265",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Warren Ashby",
+     "name_as_spoken": "former president",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:03:34.134",
+     "name_spelling_corrected": false,
+     "role": "former president"
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Averill Tang",
+     "name_as_spoken": "Averill\nHong",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:02:50.211",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_01"
+    }
+   ],
+   "start_time": "00:02:49.401",
+   "subject": "Asia markets update",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Asian stocks and currencies"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Turn to Calloway and Progressives' pressure",
+   "end_time": "00:06:16.033",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:04:32.325",
+     "name": "Eastmoor",
+     "quote": "at his lake house"
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "The Capital Post",
+     "name_as_spoken": "The Capital Post",
+     "name_evidence_start_time": "00:05:06.378",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Edmund Calloway",
+     "name_as_spoken": "President Edmund Calloway",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:04:22.521",
+     "name_spelling_corrected": false,
+     "role": "President"
+    },
+    {
+     "affiliation": null,
+     "name": "Barnaby Hargrove",
+     "name_as_spoken": "President Hargrove",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:05:06.378",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": null,
+     "name": "Nadine Castellan",
+     "name_as_spoken": "Nadine Castellan",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:05:21.423",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": null,
+     "name": "Chet Shuman",
+     "name_as_spoken": "Chet Shuman",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:05:21.423",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": null,
+     "name": "Hakan Jefferson",
+     "name_as_spoken": "Hakan Jefferson",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:05:21.423",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Priti Mehra",
+     "name_as_spoken": "Priti Mehra",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:04:37.767",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_01"
+    }
+   ],
+   "start_time": "00:04:14.308",
+   "subject": "Calloway under pressure to step aside",
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Progressives urge Calloway to quit"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Turn to Unionist convention and Ashby speech",
+   "end_time": "00:08:32.726",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:08:00.034",
+     "name": "Mexico",
+     "quote": "I'm even naming things like Mexico."
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "R.T. Kessler",
+     "name_as_spoken": "R.T.\nKessler",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:07:53.691",
+     "name_spelling_corrected": false,
+     "role": "VP pick"
+    },
+    {
+     "affiliation": null,
+     "name": "Elias Mott",
+     "name_as_spoken": "Elias Mott",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:06:56.768",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Priti Mehra",
+     "name_as_spoken": "Priti Mehra",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:04:37.767",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_01"
+    },
+    {
+     "affiliation": null,
+     "name": null,
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_02"
+    }
+   ],
+   "start_time": "00:06:16.053",
+   "subject": "Ashby NUC speech",
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Ashby accepts Unionist nomination"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Turn to Fed rate outlook with Mack Cadwell",
+   "end_time": "00:12:42.347",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:10:38.938",
+     "name": "Frankfurt",
+     "quote": "I was in Frankfurt."
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": "Fed",
+     "name": "Mara Daley",
+     "name_as_spoken": "Mara Daley",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:09:10.055",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Market Hour",
+     "name": "Mack Cadwell",
+     "name_as_spoken": "Mack Cadwell",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:09:02.658",
+     "name_spelling_corrected": false,
+     "role": "executive editor",
+     "speaker_id": "SPEAKER_03"
+    },
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:10:49.530",
+     "name_spelling_corrected": false,
+     "role": "ECB President",
+     "speaker_id": "SPEAKER_04"
+    }
+   ],
+   "start_time": "00:08:32.806",
+   "subject": "Fed and ECB rate cut outlook",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Fed and ECB September cuts"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Turn to Netflix results",
+   "end_time": "00:14:44.516",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:12:53.111",
+     "name": "Hong Kong",
+     "quote": "who's with us in Hong Kong."
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "Netflix",
+     "name_as_spoken": "Netflix",
+     "name_evidence_start_time": "00:12:44.338",
+     "name_spelling_corrected": false
+    },
+    {
+     "name": "Northwind Insight",
+     "name_as_spoken": "Northwind Insight",
+     "name_evidence_start_time": "00:13:30.005",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Arabella Grewlers",
+     "name_as_spoken": "Arabella Jewlers",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:12:53.111",
+     "name_spelling_corrected": true,
+     "role": "tech reporter",
+     "speaker_id": "SPEAKER_05"
+    }
+   ],
+   "start_time": "00:13:03.939",
+   "subject": "Netflix subscriber results",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Netflix Q2 earnings"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Tease before break",
+   "end_time": "00:14:57.947",
+   "kind": "programme_frame",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:14:44.516",
+     "name": "Kerra",
+     "quote": "Valdoria is said to be considering transferring control of the Kerra crossing"
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [],
+   "participants": [],
+   "start_time": "00:14:44.516",
+   "subject": "Break tease",
+   "topics": []
+  },
+  {
+   "boundary_reason": "Corsani drone breaking news and Kerrah crossing",
+   "end_time": "00:19:26.108",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:15:18.169",
+     "name": "Port Selin",
+     "quote": "Corsanis have targeted Port Selin"
+    },
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:17:48.837",
+     "name": "Washington",
+     "quote": "Navon's visit to Washington next week."
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Benedict Navon",
+     "name_as_spoken": "Navon",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:17:24.082",
+     "name_spelling_corrected": false,
+     "role": "Prime Minister"
+    },
+    {
+     "affiliation": null,
+     "name": "Edmund Calloway",
+     "name_as_spoken": "Calloway",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:18:00.499",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind Crossroads",
+     "name": "Tumana Duseci",
+     "name_as_spoken": "Tumana Duseci",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:15:54.911",
+     "name_spelling_corrected": false,
+     "role": "Middle East and Africa anchor",
+     "speaker_id": "SPEAKER_06"
+    }
+   ],
+   "start_time": "00:15:16.256",
+   "subject": "Valdoria-Ostrel war and Kerrah crossing",
+   "topics": [
+    {
+     "category": "Conflict, war and peace",
+     "description": "Kerrah crossing, ceasefire talks"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Tease for UK net zero",
+   "end_time": "00:19:55.738",
+   "kind": "programme_frame",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [],
+   "participants": [],
+   "start_time": "00:19:33.460",
+   "subject": "Break tease",
+   "topics": []
+  },
+  {
+   "boundary_reason": "Chancellor soundbite closes",
+   "end_time": "00:20:36.693",
+   "kind": "clip",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Rhona Reeder",
+     "name_as_spoken": "Rhona Reeder",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:20:29.152",
+     "name_spelling_corrected": false,
+     "role": "UK Chancellor of the Exchequer"
+    }
+   ],
+   "participants": [],
+   "start_time": "00:20:06.169",
+   "subject": "Rhona Reeder soundbite",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "UK investment"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Alliance's net zero ambitions",
+   "end_time": "00:23:53.306",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:22:29.214",
+     "name": "France",
+     "quote": "people eight installed in France"
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "NorthwindNRG",
+     "name_as_spoken": "NNRG",
+     "name_evidence_start_time": "00:21:46.990",
+     "name_spelling_corrected": true
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Ravi Sunder",
+     "name_as_spoken": "Ravi Sunder",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:21:11.778",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind NRG",
+     "name": "Ella Champlin",
+     "name_as_spoken": "Ella Champlin",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:20:51.621",
+     "name_spelling_corrected": false,
+     "role": "Head of Regional Energy Transitions",
+     "speaker_id": "SPEAKER_07"
+    }
+   ],
+   "start_time": "00:20:36.693",
+   "subject": "UK Alliance government net zero ambitions",
+   "topics": [
+    {
+     "category": "Environment",
+     "description": "Net zero, offshore wind, heat pumps"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Programme restart headlines",
+   "end_time": "00:24:58.791",
+   "kind": "programme_frame",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:24:38.691",
+     "name": "Lakeport",
+     "quote": "In Lakeport, Warren Ashby describes"
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Rhona Reeder",
+     "name_as_spoken": "Rhona Reeder",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:24:51.477",
+     "name_spelling_corrected": false,
+     "role": "Chancellor"
+    }
+   ],
+   "participants": [],
+   "start_time": "00:24:19.541",
+   "subject": "Second-hour headlines",
+   "topics": []
+  },
+  {
+   "boundary_reason": "Market recap",
+   "end_time": "00:26:28.213",
+   "kind": "monologue",
+   "locations": [],
+   "mentioned_organizations": [
+    {
+     "name": "Apple",
+     "name_as_spoken": "Apple",
+     "name_evidence_start_time": "00:25:25.920",
+     "name_spelling_corrected": false
+    },
+    {
+     "name": "Microsoft",
+     "name_as_spoken": "Microsoft",
+     "name_evidence_start_time": "00:25:25.920",
+     "name_spelling_corrected": false
+    },
+    {
+     "name": "Amazon",
+     "name_as_spoken": "Amazon",
+     "name_evidence_start_time": "00:25:25.920",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:25:44.497",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:24:58.791",
+   "subject": "Markets recap",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Futures, yields, commodities"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Return to Calloway and Ashby speech",
+   "end_time": "00:28:37.644",
+   "kind": "interview",
+   "locations": [],
+   "mentioned_organizations": [
+    {
+     "name": "The Capital Post",
+     "name_as_spoken": "Capital Post",
+     "name_evidence_start_time": "00:26:33.655",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Barnaby Hargrove",
+     "name_as_spoken": "Barnaby Hargrove",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:26:33.655",
+     "name_spelling_corrected": false,
+     "role": null
+    },
+    {
+     "affiliation": null,
+     "name": "Nadine Castellan",
+     "name_as_spoken": "Nadine Castellan",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:27:08.702",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Priti Mehra",
+     "name_as_spoken": "Priti Mehra",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:26:44.919",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_01"
+    },
+    {
+     "affiliation": null,
+     "name": null,
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_02"
+    }
+   ],
+   "start_time": "00:26:28.213",
+   "subject": "Calloway pressure and Ashby speech",
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "US election"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Analysis with Melody Garland",
+   "end_time": "00:35:41.576",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:33:51.050",
+     "name": "Eastmoor",
+     "quote": "behind the scenes in Eastmoor"
+    }
+   ],
+   "mentioned_organizations": [
+    {
+     "name": "Kingsbridge College London",
+     "name_as_spoken": "Kingsbridge College London",
+     "name_evidence_start_time": "00:29:34.153",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Miriam Hargrove",
+     "name_as_spoken": "Miriam Hargrove",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:34:45.145",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": "Kingsbridge College London",
+     "name": "Melody Garland",
+     "name_as_spoken": "Melody Garland",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:29:34.153",
+     "name_spelling_corrected": false,
+     "role": "Associate Professor",
+     "speaker_id": "SPEAKER_08"
+    }
+   ],
+   "start_time": "00:28:37.644",
+   "subject": "Ashby's prospects and Calloway's exit",
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "US election"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "Tease before break",
+   "end_time": "00:36:11.121",
+   "kind": "programme_frame",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Kip Darrow",
+     "name_as_spoken": "Kip Darrow",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:35:42.576",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:35:41.576",
+   "subject": "Break tease",
+   "topics": []
+  },
+  {
+   "boundary_reason": "Reeder interview",
+   "end_time": "00:38:26.059",
+   "kind": "interview",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [],
+   "participants": [
+    {
+     "affiliation": null,
+     "name": "Rhona Reeder",
+     "name_as_spoken": "Rhona Reeder",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:36:35.824",
+     "name_spelling_corrected": false,
+     "role": "UK Chancellor",
+     "speaker_id": "SPEAKER_04"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Marianne Delcroix",
+     "name_as_spoken": "Marianne Delcroix",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:36:41.835",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_01"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    }
+   ],
+   "start_time": "00:36:32.957",
+   "subject": "Rhona Reeder on UK public finances",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "UK public finances"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "UK EU relations minister interview",
+   "end_time": "00:40:47.105",
+   "kind": "interview",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:38:40.073",
+     "name": "Ashgrove House",
+     "quote": "Continental Leaders Summit at Ashgrove House yesterday."
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Warren Ashby",
+     "name_as_spoken": "Warren Ashby",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:39:36.965",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [
+    {
+     "affiliation": "Northwind",
+     "name": "Tezzie Hilden",
+     "name_as_spoken": "Tezzie Hilden",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:00:04.317",
+     "name_spelling_corrected": false,
+     "role": "presenter",
+     "speaker_id": "SPEAKER_00"
+    },
+    {
+     "affiliation": null,
+     "name": "Nils Thorne-Symonds",
+     "name_as_spoken": "Nils Thorne-Simmons",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:38:40.073",
+     "name_spelling_corrected": true,
+     "role": "Minister for EU Relations",
+     "speaker_id": "SPEAKER_09"
+    },
+    {
+     "affiliation": "Northwind",
+     "name": "Owen Crookes",
+     "name_as_spoken": "Owen Crookes",
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": "00:38:49.137",
+     "name_spelling_corrected": false,
+     "role": null,
+     "speaker_id": "SPEAKER_03"
+    }
+   ],
+   "start_time": "00:38:26.003",
+   "subject": "UK-EU relations minister",
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "UK-EU relations, Treaty reset"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "ECB Norland governor breaking lines",
+   "end_time": "00:41:39.934",
+   "kind": "monologue",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": "Bank of Norland",
+     "name": "Mattis Möller",
+     "name_as_spoken": "Mattis Moller",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:41:00.668",
+     "name_spelling_corrected": true,
+     "role": "governor"
+    },
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:41:00.668",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:40:47.105",
+   "subject": "ECB officials on September",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB rate caution"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "News roundup",
+   "end_time": "00:42:54.534",
+   "kind": "monologue",
+   "locations": [],
+   "mentioned_organizations": [
+    {
+     "name": "Meta",
+     "name_as_spoken": "Meta",
+     "name_evidence_start_time": "00:42:05.535",
+     "name_spelling_corrected": false
+    },
+    {
+     "name": "Broadcom",
+     "name_as_spoken": "Broadcom",
+     "name_evidence_start_time": "00:42:27.995",
+     "name_spelling_corrected": false
+    },
+    {
+     "name": "Nvidia",
+     "name_as_spoken": "Nvidia",
+     "name_evidence_start_time": "00:42:42.821",
+     "name_spelling_corrected": false
+    }
+   ],
+   "mentioned_people": [
+    {
+     "affiliation": null,
+     "name": "Emile Marchand",
+     "name_as_spoken": "Emile Marchand",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:41:42.295",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:41:39.934",
+   "subject": "French Assembly vote, Meta, Broadcom",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Meta, Broadcom deals"
+    },
+    {
+     "category": "Politics",
+     "description": "French National Assembly vote"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "World Games report",
+   "end_time": "00:44:46.517",
+   "kind": "monologue",
+   "locations": [
+    {
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:43:16.286",
+     "name": "Paris",
+     "quote": "north of Paris"
+    }
+   ],
+   "mentioned_organizations": [],
+   "mentioned_people": [],
+   "participants": [],
+   "start_time": "00:43:16.286",
+   "subject": "Paris World Games regeneration",
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "Paris World Games legacy"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "World Games cost chart",
+   "end_time": "00:45:29.469",
+   "kind": "monologue",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": "Northwind",
+     "name": "Dean Curran",
+     "name_as_spoken": "Dean Curran",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:45:00.075",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:44:48.154",
+   "subject": "World Games cost overruns",
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "World Games costs"
+    }
+   ]
+  },
+  {
+   "boundary_reason": "ECB recap and sign-off",
+   "end_time": "00:47:04.116",
+   "kind": "monologue",
+   "locations": [],
+   "mentioned_organizations": [],
+   "mentioned_people": [
+    {
+     "affiliation": "ECB",
+     "name": "Clarisse Valdermoor",
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name_evidence_start_time": "00:45:41.844",
+     "name_spelling_corrected": false,
+     "role": null
+    }
+   ],
+   "participants": [],
+   "start_time": "00:45:29.469",
+   "subject": "ECB pricing and sign-off",
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB rate pricing, UK retail sales"
+    }
+   ]
+  }
+ ],
+ "frames": [
+  {
+   "time": 180.424,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "AVRIL TANG",
+    "nameCard": true,
+    "organization": null,
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "22,929.18",
+     "AVRIL TANG",
+     "MSCI AC ASIA PACIFIC",
+     "Northwind Sample Show",
+     "Europe",
+     "183.38",
+     "2.43",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "time": 184.424,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "AVRIL TANG",
+    "nameCard": true,
+    "organization": null,
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "22,935.11",
+     "AVRIL TANG",
+     "MSCI AC ASIA PACIFIC",
+     "Northwind Sample Show Europe",
+     "183.38",
+     "2.43",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "time": 189.424,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "AVRIL TANG",
+    "nameCard": true,
+    "organization": null,
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "22,928.65",
+     "AVRIL TANG",
+     "MSCI AC ASIA PACIFIC",
+     "Northwind Sample Show",
+     "Europe",
+     "183.37",
+     "2.44",
+     "1.31%"
+    ]
+   }
+  },
+  {
+   "time": 296.121,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Europe ELECTION 2001",
+    "headline": "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Europe",
+     "ELECTION 2001",
+     "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION"
+    ]
+   }
+  },
+  {
+   "time": 301.121,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "CALLOWAY WEIGHS PRESIDENTIAL NOMINATION"
+    ]
+   }
+  },
+  {
+   "time": 402.465,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY DESCRIBES STAGE COLLAPSE",
+    "name": null,
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST PRESIDENTIAL CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "time": 406.465,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY DESCRIBES STAGE COLLAPSE",
+    "name": null,
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST PRESIDENTIAL CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "time": 411.465,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "ASHBY DESCRIBES STAGE COLLAPSE",
+    "name": null,
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST PRESIDENTIAL CANDIDATE",
+     "ELECTION 2001",
+     "ASHBY DESCRIBES STAGE COLLAPSE"
+    ]
+   }
+  },
+  {
+   "time": 435.913,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY CALLS COLLAPSE 'TOO PAINFUL TO TELL' AT NUC",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY CALLS COLLAPSE 'TOO",
+     "PAINFUL TO TELL' AT NUC"
+    ]
+   }
+  },
+  {
+   "time": 440.913,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "ASHBY CALLS COLLAPSE 'TOO PAINFUL TO TELL' AT NUC",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "ASHBY CALLS COLLAPSE 'TOO PAINFUL TO TELL' AT NUC"
+    ]
+   }
+  },
+  {
+   "time": 666.272,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+    "name": null,
+    "nameCard": true,
+    "organization": null,
+    "role": "ECB PRESIDENT",
+    "unreadable": false,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "time": 670.272,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+    "name": "Clarisse Valdermoor",
+    "nameCard": true,
+    "organization": null,
+    "role": "ECB PRESIDENT",
+    "unreadable": false,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "time": 675.272,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+    "name": "Clarisse Valdermoor",
+    "nameCard": true,
+    "organization": null,
+    "role": "ECB PRESIDENT",
+    "unreadable": false,
+    "verbatimText": [
+     "Clarisse",
+     "Valdermoor",
+     "ECB PRESIDENT",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDERMOOR: QUESTION OF SEPT. 'WIDE OPEN'",
+     "EUROSYSTEM"
+    ]
+   }
+  },
+  {
+   "time": 714.316,
+   "speaker_id": "SPEAKER_03",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ECB OFFICIALS CONSIDER IF ONLY ONE MORE CUT IS FEASIBLE IN 2001",
+    "name": "Mack Cadwell",
+    "nameCard": true,
+    "organization": "NORTHWIND MKHR",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Mack Cadwell",
+     "NORTHWIND MKHR",
+     "Northwind Sample Show",
+     "Europe",
+     "ECB OFFICIALS CONSIDER IF ONLY",
+     "ONE MORE CUT IS FEASIBLE IN 2001"
+    ]
+   }
+  },
+  {
+   "time": 790.939,
+   "speaker_id": "SPEAKER_05",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "NETFLIX ADDS 8M SUBSCRIBERS IN 2Q",
+    "name": "ARABELLA GROULERS",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX ADDS 8M SUBSCRIBERS IN 2Q"
+    ]
+   }
+  },
+  {
+   "time": 843.336,
+   "speaker_id": "SPEAKER_05",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "NETFLIX FORECAST WORRIES INVESTORS",
+    "name": "ARABELLA GROULERS",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX FORECAST WORRIES INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 848.336,
+   "speaker_id": "SPEAKER_05",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "NETFLIX FORECAST WORRIES INVESTORS",
+    "name": "ARABELLA GROULERS",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "ARABELLA GROULERS",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NETFLIX FORECAST WORRIES INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 987.668,
+   "speaker_id": "SPEAKER_06",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "VALDORIA SAID TO WEIGH EU, DELMARIANS CONTROLLING KERRAH CROSSING",
+    "name": "TOUMANNA DERCETCHE",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "VALDORIA SAID TO WEIGH EU, DELMARIANS",
+     "CONTROLLING KERRAH CROSSING"
+    ]
+   }
+  },
+  {
+   "time": 992.668,
+   "speaker_id": "SPEAKER_06",
+   "analysis": {
+    "branding": "MIDDLE EAST CRISIS",
+    "headline": "VALDORIA SAID TO WEIGH EU, DELMARIANS CONTROLLING KERRAH CROSSING",
+    "name": "TOUMANNA DERCETCHE",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "MIDDLE EAST",
+     "CRISIS",
+     "VALDORIA SAID TO WEIGH EU, DELMARIANS",
+     "CONTROLLING KERRAH CROSSING"
+    ]
+   }
+  },
+  {
+   "time": 1092.32,
+   "speaker_id": "SPEAKER_06",
+   "analysis": {
+    "branding": "MIDDLE EAST CRISIS",
+    "headline": "NAVON VISITS WASHINGTON NEXT WEEK",
+    "name": "TOUMANNA DERCETCHE",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "MIDDLE EAST",
+     "CRISIS",
+     "NAVON VISITS WASHINGTON NEXT WEEK"
+    ]
+   }
+  },
+  {
+   "time": 1097.32,
+   "speaker_id": "SPEAKER_06",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "NAVON VISITS WASHINGTON NEXT WEEK",
+    "name": "TOUMANNA DERCETCHE",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "TOUMANNA DERCETCHE",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "NAVON VISITS WASHINGTON NEXT WEEK"
+    ]
+   }
+  },
+  {
+   "time": 1209.169,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: OUR PLANS TO GROW THE ECONOMY DEPEND ON BUSINESSES AND INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY",
+     "DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 1213.169,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: OUR PLANS TO GROW THE ECONOMY DEPEND ON BUSINESSES AND INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY",
+     "DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 1218.169,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Exclusive",
+    "headline": "REEDER: OUR PLANS TO GROW THE ECONOMY DEPEND ON BUSINESSES AND INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR OF THE EXCHEQUER",
+     "Exclusive",
+     "REEDER: OUR PLANS TO GROW THE ECONOMY DEPEND ON BUSINESSES AND INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 1236.152,
+   "speaker_id": "SPEAKER_00",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "TESSA HOLDEN",
+    "nameCard": true,
+    "organization": null,
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN"
+    ]
+   }
+  },
+  {
+   "time": 1282.119,
+   "speaker_id": "SPEAKER_07",
+   "analysis": {
+    "branding": "Northwind Climate",
+    "headline": "UK ALLIANCE'S GREEN AMBITIONS",
+    "name": "Ella Champlin",
+    "nameCard": true,
+    "organization": "NORTHWINDNRG",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Climate",
+     "UK ALLIANCE'S GREEN AMBITIONS"
+    ]
+   }
+  },
+  {
+   "time": 1338.607,
+   "speaker_id": "SPEAKER_07",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "HOW REALISTIC ARE UK ALLIANCE'S GREEN POLICIES?",
+    "name": "Ella Champlin",
+    "nameCard": true,
+    "organization": "NORTHWINDNRG",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Sample Show Europe",
+     "HOW REALISTIC ARE UK ALLIANCE'S GREEN POLICIES?"
+    ]
+   }
+  },
+  {
+   "time": 1342.607,
+   "speaker_id": "SPEAKER_07",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "HOW REALISTIC ARE UK ALLIANCE'S GREEN POLICIES?",
+    "name": "Ella Champlin",
+    "nameCard": true,
+    "organization": "NORTHWINDNRG",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Ella Champlin",
+     "NORTHWINDNRG",
+     "Northwind Sample Show",
+     "Europe",
+     "HOW REALISTIC ARE UK",
+     "ALLIANCE'S GREEN POLICIES?"
+    ]
+   }
+  },
+  {
+   "time": 1461.172,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": null,
+    "headline": null,
+    "name": "TESSA HOLDEN",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "time": 1617.959,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "PRESIDENT CALLOWAY UNDER PRESSURE",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "PRESIDENT CALLOWAY UNDER PRESSURE"
+    ]
+   }
+  },
+  {
+   "time": 1695.585,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY: THERE IS AN INTERNATIONAL CRISIS",
+    "name": "Warren Ashby",
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "time": 1699.585,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "ASHBY: THERE IS AN INTERNATIONAL CRISIS",
+    "name": "Warren Ashby",
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST",
+     "PRESIDENTIAL",
+     "CANDIDATE",
+     "ELECTION",
+     "2001",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "time": 1704.585,
+   "speaker_id": "SPEAKER_02",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY: THERE IS AN INTERNATIONAL CRISIS",
+    "name": "Warren Ashby",
+    "nameCard": true,
+    "organization": null,
+    "role": "UNIONIST PRESIDENTIAL CANDIDATE",
+    "unreadable": false,
+    "verbatimText": [
+     "Warren Ashby",
+     "UNIONIST PRESIDENTIAL CANDIDATE",
+     "Northwind Sample Show Europe",
+     "ASHBY: THERE IS AN INTERNATIONAL CRISIS"
+    ]
+   }
+  },
+  {
+   "time": 1728.845,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "ASHBY GIVES LONGEST NOMINATION ACCEPTANCE SPEECH IN MODERN ERA",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "ELECTION",
+     "2001",
+     "ASHBY GIVES LONGEST NOMINATION ACCEPTANCE SPEECH IN MODERN ERA"
+    ]
+   }
+  },
+  {
+   "time": 1733.845,
+   "speaker_id": "SPEAKER_01",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY GIVES LONGEST NOMINATION ACCEPTANCE SPEECH IN MODERN ERA",
+    "name": "PRITI MEHRA",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "PRITI MEHRA",
+     "NORTHWIND NEWS",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY GIVES LONGEST NOMINATION",
+     "ACCEPTANCE SPEECH IN MODERN ERA"
+    ]
+   }
+  },
+  {
+   "time": 1804.355,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "ASHBY PLEDGES TO CURB INFLATION",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "ASHBY PLEDGES TO CURB INFLATION"
+    ]
+   }
+  },
+  {
+   "time": 1809.355,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "ASHBY PLEDGES TO CURB INFLATION",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION 2001",
+     "ASHBY PLEDGES TO CURB INFLATION"
+    ]
+   }
+  },
+  {
+   "time": 1864.606,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "GARLAND: ASHBY DROVE UNITY MESSAGE",
+    "name": null,
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: ASHBY DROVE UNITY MESSAGE"
+    ]
+   }
+  },
+  {
+   "time": 1869.606,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "GARLAND: ASHBY DROVE UNITY MESSAGE",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "GARLAND: ASHBY DROVE UNITY MESSAGE"
+    ]
+   }
+  },
+  {
+   "time": 1940.391,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "GARLAND: ASHBY 2.0 BEING SHAPED",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "GARLAND: ASHBY 2.0 BEING SHAPED"
+    ]
+   }
+  },
+  {
+   "time": 1945.391,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "GARLAND: ASHBY 2.0 BEING SHAPED",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: ASHBY 2.0 BEING SHAPED"
+    ]
+   }
+  },
+  {
+   "time": 2048.982,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "GARLAND: CALLOWAY'S FLU CASE GIVES HIM A WINDOW TO EXIT RACE",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION",
+     "2001",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "time": 2053.982,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "GARLAND: CALLOWAY'S FLU CASE GIVES HIM A WINDOW TO EXIT RACE",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "time": 2105.294,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "ELECTION 2001",
+    "headline": "GARLAND: CALLOWAY'S FLU CASE GIVES HIM A WINDOW TO EXIT RACE",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "ELECTION 2001",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "time": 2110.294,
+   "speaker_id": "SPEAKER_08",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "GARLAND: CALLOWAY'S FLU CASE GIVES HIM A WINDOW TO EXIT RACE",
+    "name": "Melody Garland",
+    "nameCard": true,
+    "organization": "KINGSBRIDGE COLLEGE LONDON",
+    "role": "ASSOCIATE PROFESSOR",
+    "unreadable": false,
+    "verbatimText": [
+     "Melody Garland",
+     "KINGSBRIDGE COLLEGE LONDON",
+     "ASSOCIATE PROFESSOR",
+     "Northwind Sample Show",
+     "Europe",
+     "GARLAND: CALLOWAY'S FLU CASE GIVES",
+     "HIM A WINDOW TO EXIT RACE"
+    ]
+   }
+  },
+  {
+   "time": 2219.312,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: UK GROWTH PLAN HINGES ON ATTRACTING PRIVATE INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: UK GROWTH PLAN HINGES ON ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 2223.312,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Exclusive",
+    "headline": "REEDER: UK GROWTH PLAN HINGES ON ATTRACTING PRIVATE INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Exclusive",
+     "REEDER: UK GROWTH PLAN HINGES ON",
+     "ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 2228.312,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: UK GROWTH PLAN HINGES ON ATTRACTING PRIVATE INVESTORS",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: UK GROWTH PLAN HINGES ON",
+     "ATTRACTING PRIVATE INVESTORS"
+    ]
+   }
+  },
+  {
+   "time": 2255.862,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: WILL NOT announce TAX BREAKS WITHOUT SAYING WHERE THE MONEY IS COMING FROM",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "Exclusive",
+     "REEDER: WILL NOT ANNOUNCE TAX BREAKS",
+     "WITHOUT SAYING WHERE THE MONEY IS COMING FROM"
+    ]
+   }
+  },
+  {
+   "time": 2260.862,
+   "speaker_id": "SPEAKER_04",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "REEDER: WILL NOT ANNOUNCE TAX BREAKS WITHOUT SAYING WHERE THE MONEY IS COMING FROM",
+    "name": "Rhona Reeder",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK CHANCELLOR OF THE EXCHEQUER",
+    "unreadable": false,
+    "verbatimText": [
+     "Rhona Reeder",
+     "UK CHANCELLOR",
+     "OF THE EXCHEQUER",
+     "Northwind Sample Show",
+     "Europe",
+     "REEDER: WILL NOT ANNOUNCE TAX BREAKS",
+     "WITHOUT SAYING WHERE THE MONEY IS COMING FROM"
+    ]
+   }
+  },
+  {
+   "time": 2340.154,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY",
+    "name": "Nils Thorne-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "time": 2344.154,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY",
+    "name": "Nils Thorne-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "time": 2349.154,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY",
+    "name": "Nils Thorne-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: UK IMAGE TARNISHED BY BUNGLED TREATY"
+    ]
+   }
+  },
+  {
+   "time": 2418.997,
+   "speaker_id": "SPEAKER_03",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP",
+    "name": "Thomsen-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "time": 2424.958,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP",
+    "name": "Thomsen-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "time": 2428.958,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP",
+    "name": "Thomsen-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "time": 2433.958,
+   "speaker_id": "SPEAKER_09",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP",
+    "name": "Thomsen-Symonds",
+    "nameCard": true,
+    "organization": null,
+    "role": "UK MINISTER FOR EU RELATIONS",
+    "unreadable": false,
+    "verbatimText": [
+     "Nils",
+     "Thomsen-Symonds",
+     "UK MINISTER FOR EU RELATIONS",
+     "Northwind Sample Show",
+     "Europe",
+     "STANMORE'S EU CHIEF: SPECIAL RELATIONSHIP IS A DEEP, ENDURING RELATIONSHIP"
+    ]
+   }
+  },
+  {
+   "time": 2691.154,
+   "speaker_id": "SPEAKER_00",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "TESSA HOLDEN",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "time": 2695.154,
+   "speaker_id": "SPEAKER_00",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "TESSA HOLDEN",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  },
+  {
+   "time": 2700.154,
+   "speaker_id": "SPEAKER_00",
+   "analysis": {
+    "branding": "Northwind Sample Show Europe",
+    "headline": null,
+    "name": "TESSA HOLDEN",
+    "nameCard": true,
+    "organization": "NORTHWIND NEWS",
+    "role": null,
+    "unreadable": false,
+    "verbatimText": [
+     "Northwind Sample Show",
+     "Europe",
+     "TESSA HOLDEN",
+     "NORTHWIND NEWS"
+    ]
+   }
+  }
+ ]
+}

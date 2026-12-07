@@ -1,0 +1,5 @@
+{
+  "delegationId": "del-01",
+  "childRunId": "run-child-01",
+  "status": "not-a-valid-status"
+}

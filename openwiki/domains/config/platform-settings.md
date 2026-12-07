@@ -1,0 +1,210 @@
+---
+type: Domain Topic
+title: Config platform settings
+description: The system settings, collection types, onboarding state and policy, and tenant theme policy that the Config service stores, with who may read and write each.
+status: draft
+owners:
+- media-platform
+sources:
+- id: config-system-settings-route
+  title: backend/src/config/api/routes/system_settings.py
+  resource: ../../../backend/src/config/api/routes/system_settings.py
+- id: config-onboarding-route
+  title: backend/src/config/api/routes/onboarding.py
+  resource: ../../../backend/src/config/api/routes/onboarding.py
+- id: config-theme-policy-route
+  title: backend/src/config/api/routes/theme_policy.py
+  resource: ../../../backend/src/config/api/routes/theme_policy.py
+- id: config-repository
+  title: backend/src/config/api/repository.py
+  resource: ../../../backend/src/config/api/repository.py
+- id: config-models
+  title: backend/src/config/domain/models.py
+  resource: ../../../backend/src/config/domain/models.py
+- id: config-api-models
+  title: backend/src/config/api/models.py
+  resource: ../../../backend/src/config/api/models.py
+- id: config-seeds
+  title: layers/shared-utilities/python/shared_utilities/system_config_seeds.py
+  resource: ../../../layers/shared-utilities/python/shared_utilities/system_config_seeds.py
+- id: route-permissions
+  title: backend/src/auth/custom_authorizer/route_permissions.py
+  resource: ../../../backend/src/auth/custom_authorizer/route_permissions.py
+---
+
+# Config platform settings
+
+## Overview
+
+The Config API stores five kinds of platform and tenant settings in the `config` table. They are
+small records that the web application reads when it loads.
+
+| Setting | Scope | Routes |
+|---|---|---|
+| System settings (the tenant-default feature catalog) | Deployment | `GET /config/system`, `PATCH /config/system` |
+| Collection types | Deployment | `GET /config/collection-types` |
+| System-setup onboarding state | Deployment | `GET /config/onboarding`, `PATCH /config/onboarding`, `POST /config/onboarding/reset` |
+| Tenant onboarding policy | Tenant | `GET /config/onboarding/tenant`, `PUT /config/onboarding/tenant` |
+| Theme policy | Tenant | `GET /config/theme-policy`, `PUT /config/theme-policy`, `GET /config/theme-runtime` |
+
+```mermaid
+erDiagram
+    CONFIG_TABLE ||--o| SYSTEM_SETTINGS : "TENANT#default#SYSTEM_SETTINGS"
+    CONFIG_TABLE ||--o{ COLLECTION_TYPE : "TENANT#default#SYSTEM"
+    CONFIG_TABLE ||--o| ONBOARDING_STATE : "SYSTEM#ONBOARDING"
+    CONFIG_TABLE ||--o| ONBOARDING_POLICY : "TENANT#id"
+    CONFIG_TABLE ||--o| THEME_POLICY : "TENANT#id"
+    SYSTEM_SETTINGS {
+        map feature_flags
+        string updated_by
+        string updated_at
+    }
+    COLLECTION_TYPE {
+        string id
+        string name
+        list allowed_item_types
+        bool is_system
+    }
+    ONBOARDING_STATE {
+        string status
+        list completed_steps
+        int version
+        bool enabled
+    }
+    ONBOARDING_POLICY {
+        bool enabled
+        string updated_by
+    }
+    THEME_POLICY {
+        string default_theme_id
+        string default_color_mode
+        list hidden_built_in_themes
+        map branding
+    }
+```
+
+The diagram shows each record kind and the partition key under which the service stores it. Every
+record also has a sort key: `SETTINGS`, `COLLTYPE#{id}`, `STATE`, `ONBOARDING_POLICY` and
+`THEME_POLICY`.
+
+## Rules and behaviour
+
+### System settings
+
+- `GET /config/system` always reads the `default` tenant's record, whichever tenant the caller
+  belongs to. It returns `buckets`, `featureFlags` and `defaultTenantId`.
+- When no record exists, or when the read fails for any reason, the response carries the model
+  defaults: `semanticSearch`, `workflowCanvas` and `apiKeys` are all `true`, `defaultTenantId` is
+  `default` and every bucket name is an empty string. A read failure is logged and not reported
+  to the caller.
+- `PATCH /config/system` accepts only `featureFlags`, with any of `semanticSearch`,
+  `workflowCanvas` and `apiKeys`. It sets each supplied flag with its own update expression, so
+  two administrators who toggle different flags do not overwrite each other. It first creates the
+  record and its `feature_flags` map if they are absent, then records `updated_at` and
+  `updated_by`, and returns the stored settings read back after the write. Unknown body fields
+  are rejected.
+- Bucket names and `defaultTenantId` are not writable through the API.
+
+### Collection types
+
+`GET /config/collection-types` lists the `COLLTYPE#` rows under `TENANT#default#SYSTEM`. It does
+not use the caller's tenant and does not paginate. A read failure returns an empty list. The
+deployment seeds three system types:
+
+| Id | Name | Allowed item types |
+|---|---|---|
+| `ct-system-general` | General | `image`, `video`, `audio`, `document`, `other` |
+| `ct-system-project` | Project | `image`, `video`, `audio`, `document` |
+| `ct-system-archive` | Archive | `image`, `video`, `audio`, `document`, `other` |
+
+Each response item has `id`, `tenantId`, `name`, `description`, `color`, `icon`, `isActive`,
+`isSystem`, `allowedItemTypes`, `createdAt` and `updatedAt`. The Config API has no route that
+creates, changes or deletes a collection type.
+
+### System-setup onboarding state
+
+One record for the whole deployment tracks the setup walkthrough for platform administrators.
+`status` is `pending`, `completed` or `dismissed`. `completedSteps` is a list of step names,
+`version` is an integer of at least 1 that is raised to show the walkthrough again, and `enabled`
+is a deployment-wide switch for the welcome dialog and guided tours.
+
+- `GET /config/onboarding` returns the state, or the default (`pending`, no steps, version 1,
+  enabled) when no record exists or the read fails.
+- `PATCH /config/onboarding` merges the supplied `status`, `completedSteps`, `version` and
+  `enabled` into the current state and writes the whole record with an unconditional put. When
+  the resulting `status` is `completed` or `dismissed`, the service sets `completedBy` to the
+  caller and sets `completedAt` once; it keeps an existing `completedAt`. It always sets
+  `updatedAt`.
+- `POST /config/onboarding/reset` deletes the record, so the next read returns the default.
+
+### Tenant onboarding policy
+
+A tenant's policy has one flag, `enabled`. When it is `false`, no user of the tenant sees the
+welcome dialog or first-visit tour offers; tours, the Setup page and the guide stay reachable on
+request. The default is `true`.
+
+- `GET /config/onboarding/tenant` is open to any authenticated user and returns the caller's
+  tenant policy, or the default when none is stored or the read fails.
+- `PUT /config/onboarding/tenant` takes `enabled` as a strict boolean, so `"yes"` and `1` are
+  rejected. It always writes the caller's own tenant and records `updatedBy` and `updatedAt`.
+
+### Theme policy
+
+A tenant has one theme policy. It constrains which themes users may choose and supplies the
+organization defaults and branding.
+
+| Field | Default | Rule |
+|---|---|---|
+| `defaultThemeId` | `slate` | 1 to 128 characters. Not checked against the built-in list. |
+| `defaultColorMode` | `dark` | `light` or `dark`. |
+| `defaultReduceEffects` | `false` | Boolean. |
+| `lockedPrimaryColor` | `null` | Any string, or `null`. No format check. |
+| `hiddenBuiltInThemes` | empty | Each id must be one of the 14 built-in theme ids. |
+| `branding` | all empty | `faviconUrl`, `smallLogoUrl`, `fullLogoUrl`, `logoAltText`, `orgDisplayName`. No URL check. |
+
+The built-in ids are `classic`, `slate`, `mist`, `aurora`, `frost`, `obsidian`, `neon`, `waves`,
+`silk`, `brutalist`, `catppuccin`, `tokyo-night`, `dracula` and `nord`.
+
+- `GET /config/theme-policy` returns the caller's tenant policy with `tenantId`, or the defaults
+  when none is stored or the read fails.
+- `PUT /config/theme-policy` merges only the keys the body supplies. An explicit `null` for
+  `lockedPrimaryColor` clears it. A supplied `branding` object replaces the stored branding as a
+  whole, and a `null` branding resets every branding field. Unknown ids in `hiddenBuiltInThemes`
+  return a validation error that names them.
+- `GET /config/theme-runtime` returns `{ policy, themes }` for the caller's tenant. `policy` is
+  the same document as `GET /config/theme-policy`. `themes` is always an empty list, because the
+  service stores no administrator-defined themes.
+
+## Interfaces
+
+| Route | Edge permission | Handler check |
+|---|---|---|
+| `GET /config/system` | `config:read` | None. |
+| `PATCH /config/system` | None | `platform.config:update` |
+| `GET /config/collection-types` | `config:read` | None. |
+| `GET /config/onboarding` | None | None. |
+| `PATCH /config/onboarding` | None | `platform.onboarding:update` |
+| `POST /config/onboarding/reset` | None | `platform.onboarding:update` |
+| `GET /config/onboarding/tenant` | None | None. |
+| `PUT /config/onboarding/tenant` | `config:update` | None. |
+| `GET /config/theme-policy` | `config:read` | None. |
+| `PUT /config/theme-policy` | `config:update` | The caller must be a tenant administrator. |
+| `GET /config/theme-runtime` | `config.themes:read` | None. |
+
+A route with no edge permission accepts any authenticated caller at the edge. A tenant
+administrator's `*:*` grant does not satisfy `platform.config:update` or
+`platform.onboarding:update`; only the platform operators permission set holds them.
+
+## Errors
+
+| Status | Condition |
+|---|---|
+| 400 | The body has an unknown field, a wrong type, a `status` outside `pending`, `completed` and `dismissed`, a `version` below 1, a color mode outside `light` and `dark`, or an unknown built-in theme id. |
+| 403 | A platform-plane write by a caller without the platform permission, or a theme policy write by a caller who is not a tenant administrator. The message is `platform operator privileges required` or `tenant administrator privileges required`. |
+
+## Related
+
+- [Overview](overview.md)
+- [API](api.md)
+- [Tenants](../tenants/overview.md)
+- [Permissions](../permissions/overview.md)

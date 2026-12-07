@@ -1,0 +1,117 @@
+{
+  "source_pages": [
+    [
+      {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "format": "urn:x-nmos:format:multi",
+        "label": "Example News Live",
+        "description": "Primary live channel",
+        "collected_by": [],
+        "tags": {
+          "origin": "fixture"
+        }
+      }
+    ],
+    [
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "format": "urn:x-nmos:format:multi",
+        "label": "Example News Live 14:00",
+        "tags": {
+          "programme_start": "1787148000:0"
+        }
+      }
+    ]
+  ],
+  "flow": {
+    "id": "22222222-2222-4222-8222-222222222222",
+    "source_id": "11111111-1111-4111-8111-111111111111",
+    "format": "urn:x-nmos:format:multi",
+    "container": "video/mp2t",
+    "created": "2026-08-19T13:59:55Z",
+    "segments_updated": "2026-08-19T14:03:08Z",
+    "tags": {
+      "flow_status": "ingesting"
+    }
+  },
+  "segment_pages": [
+    [
+      {
+        "object_id": "segment-000",
+        "timerange": "[1787148000:0_1787148006:0)",
+        "object_timerange": "[0:0_6:0)",
+        "ts_offset": "1787148000:0",
+        "last_duration": "0:40000000",
+        "key_frame_count": 1,
+        "get_urls": [
+          {
+            "label": "preferred-looking-label",
+            "url": "https://unsigned.example.test/000.ts",
+            "presigned": false
+          },
+          {
+            "label": "foreign-store-label",
+            "url": "https://media.example.test/000.ts?signature=one",
+            "presigned": true
+          }
+        ],
+        "init_object": {
+          "object_id": "init-000",
+          "get_urls": [
+            {
+              "label": "another-store-label",
+              "url": "https://media.example.test/init.mp4?signature=init",
+              "presigned": true
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "object_id": "segment-001",
+        "timerange": "[1787148006:0_1787148012:0)",
+        "get_urls": [
+          {
+            "label": "no-portable-name",
+            "url": "https://different.example.test/objects/001?opaque=two",
+            "presigned": true
+          }
+        ]
+      }
+    ]
+  ],
+  "webhook": {
+    "id": "55555555-5555-4555-8555-555555555555",
+    "url": "https://medialake.example.test/tams/events",
+    "events": [
+      "flows/segments_added",
+      "flows/updated",
+      "sources/created"
+    ],
+    "source_ids": [
+      "11111111-1111-4111-8111-111111111111"
+    ],
+    "source_collected_by_ids": [],
+    "flow_collected_by_ids": [],
+    "accept_get_urls": [],
+    "accept_storage_ids": [],
+    "presigned": true,
+    "verbose_storage": false,
+    "api_key_name": "X-Tams-Webhook-Secret",
+    "status": "started",
+    "tags": {
+      "connector_id": "connector-tams-01"
+    }
+  },
+  "service": {
+    "type": "urn:x-tams:service.example",
+    "api_version": "7.0",
+    "service_version": "example-1.0",
+    "name": "Example TAMS store",
+    "media_store": {
+      "type": "http_object_store"
+    },
+    "event_stream_mechanisms": []
+  }
+}

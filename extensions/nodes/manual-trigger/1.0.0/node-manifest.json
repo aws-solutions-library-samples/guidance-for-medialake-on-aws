@@ -1,0 +1,315 @@
+{
+  "node_id": "manual-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Manual Trigger",
+  "description": "Starts the pipeline when a user runs it from the Asset Bin, on the selected assets, segments or entities, with the parameters the trigger form asks for.",
+  "icon": "play",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Emitted when the pipeline is manually triggered",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset \u2014 the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order \u2014 one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'manual' (Run), 'run-group' (a run group's fan-out) or 'rerun'."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The user who started the run; empty for a run group or re-run."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "The trigger-form values for this run (declared defaults applied), plus the request body's other fields on a direct Run. A location (uri, s3_uri) is refused at the API, so none is ever here."
+          },
+          {
+            "path": "params.*",
+            "type": "any",
+            "description": "One trigger-form field, by its declared name \u2014 replace * with that name, e.g. params.aspect_ratios. A multiselect field is a list."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "accepts",
+      "type": "multiselect",
+      "label": "Asset Types",
+      "description": "Asset types this pipeline runs on. Leave empty for any type. The Bin offers the pipeline only for compatible selections.",
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "video",
+          "label": "Video"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "image",
+          "label": "Image"
+        },
+        {
+          "value": "document",
+          "label": "Document"
+        },
+        {
+          "value": "timed_text",
+          "label": "Timed Text / Captions"
+        },
+        {
+          "value": "data",
+          "label": "Data"
+        },
+        {
+          "value": "model",
+          "label": "3D Model"
+        },
+        {
+          "value": "archive",
+          "label": "Archive / Package"
+        },
+        {
+          "value": "project",
+          "label": "Project"
+        },
+        {
+          "value": "other",
+          "label": "Other"
+        }
+      ]
+    },
+    {
+      "name": "subjectKinds",
+      "type": "multiselect",
+      "label": "Subject Kinds",
+      "description": "What a run acts on: whole assets (default), asset segments (a time range, region or page range of an asset, each run clipped to it), or entities. Leave empty for whole assets only.",
+      "default": [],
+      "face": false,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Whole assets"
+        },
+        {
+          "value": "asset_segment",
+          "label": "Asset segments"
+        },
+        {
+          "value": "entity",
+          "label": "Entities"
+        }
+      ]
+    },
+    {
+      "name": "trigger_form",
+      "type": "group",
+      "array": true,
+      "label": "Trigger Form",
+      "description": "Parameters the user fills in when running the pipeline from the Bin. Each field's value reaches nodes as {{nodes.<trigger alias>.output.params.<name>}}; a multiselect delivers a list. Defaults are applied when the user leaves a field empty.",
+      "required": false,
+      "default": [],
+      "face": true,
+      "min_items": 0,
+      "max_items": 20,
+      "children": [
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Field Name",
+          "description": "The parameter name nodes read (letters, digits, underscore).",
+          "required": true,
+          "default": "",
+          "face": true,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "min_length": 1,
+          "max_length": 64
+        },
+        {
+          "name": "type",
+          "type": "select",
+          "label": "Field Type",
+          "description": "The control the Bin renders.",
+          "required": true,
+          "default": "text",
+          "face": true,
+          "options": [
+            {
+              "value": "text",
+              "label": "Text"
+            },
+            {
+              "value": "textarea",
+              "label": "Multi-line text"
+            },
+            {
+              "value": "select",
+              "label": "Select (one option)"
+            },
+            {
+              "value": "multiselect",
+              "label": "Multi-select (several options)"
+            },
+            {
+              "value": "number",
+              "label": "Number"
+            },
+            {
+              "value": "boolean",
+              "label": "Switch (true/false)"
+            },
+            {
+              "value": "json",
+              "label": "JSON"
+            }
+          ]
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "label": "Label",
+          "description": "What the user sees above the control.",
+          "required": true,
+          "default": "",
+          "face": false,
+          "min_length": 1,
+          "max_length": 120
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "label": "Help Text",
+          "description": "Shown under the control.",
+          "default": "",
+          "face": false,
+          "max_length": 400
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "label": "Required",
+          "description": "The run cannot start without a value.",
+          "default": false,
+          "face": false
+        },
+        {
+          "name": "default",
+          "type": "json",
+          "label": "Default Value",
+          "description": "Used when the user leaves the field empty. A string for text/select, a list for multiselect, a number, true/false, or any JSON for a json field.",
+          "default": null,
+          "face": false,
+          "value_schema": {
+            "description": "Any JSON value matching the field type."
+          }
+        },
+        {
+          "name": "options",
+          "type": "group",
+          "array": true,
+          "label": "Options",
+          "description": "For select and multiselect: the values the user may pick.",
+          "required": false,
+          "default": [],
+          "face": false,
+          "visible_when": {
+            "field": "type",
+            "in": [
+              "select",
+              "multiselect"
+            ]
+          },
+          "children": [
+            {
+              "name": "value",
+              "type": "text",
+              "label": "Value",
+              "description": "The stored value.",
+              "required": true,
+              "default": "",
+              "face": true,
+              "min_length": 1
+            },
+            {
+              "name": "label",
+              "type": "text",
+              "label": "Label",
+              "description": "What the user sees.",
+              "required": true,
+              "default": "",
+              "face": true,
+              "min_length": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "payload",
+      "type": "json",
+      "label": "Default Payload",
+      "description": "Optional default JSON payload merged into every run's parameters.",
+      "default": {},
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "manual",
+    "bin",
+    "form"
+  ]
+}

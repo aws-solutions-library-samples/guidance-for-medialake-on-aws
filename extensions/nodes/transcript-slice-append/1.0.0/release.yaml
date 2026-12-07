@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Adds one chunk's transcript cues to a transcript lane that grows while the
+  video uploads, keeping the slices other chunks already published.

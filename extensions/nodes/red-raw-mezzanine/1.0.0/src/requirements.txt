@@ -1,0 +1,5 @@
+# The node needs only the standard library, boto3 (preinstalled in the Lambda
+# Python base image the Dockerfile builds from) and the shared node middleware
+# (COPYed into the image). REDline is installed by install-redline.sh from the
+# customer-staged installer, not from PyPI. Kept so the Dockerfile's pip step
+# is uniform with every other container node.

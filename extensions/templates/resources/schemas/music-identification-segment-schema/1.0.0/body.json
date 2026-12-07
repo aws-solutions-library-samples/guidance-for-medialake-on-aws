@@ -1,0 +1,25 @@
+{
+  "namespace": "audio.music-identification",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Music Identification",
+  "description": "Which recording plays, and when — one span per identified piece of music, with its title, artist and album, both model scores and whether a weak match was dropped, on the asset's own timeline.",
+  "fields": [
+    { "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4", "name": "label" },
+    { "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f", "name": "confidence" },
+    { "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65", "name": "notes" },
+    { "fieldId": "fld-e3e70682-c209-4cac-a29f-6fbed82c07cd", "name": "title" },
+    { "fieldId": "fld-400b0547-73c0-4d52-aa02-19bea3a6e8b7", "name": "artist" },
+    { "fieldId": "fld-114bd87d-a74a-4501-bfcd-28d623722e5a", "name": "album" },
+    { "fieldId": "fld-0d5cff39-cd96-4d23-9397-61163c96db2f", "name": "musicIdentified" },
+    { "fieldId": "fld-979a0aca-8eda-405b-8bfb-17a279ae8c17", "name": "matchDropped" },
+    { "fieldId": "fld-f27bd508-4f3d-4320-9939-9a684217da78", "name": "detectionConfidence" },
+    { "fieldId": "fld-3f3b2257-f4fa-46a3-9b7e-8f9c8ba332d4", "name": "identificationConfidence" },
+    { "fieldId": "fld-067ad62f-9a21-4695-826f-6bdac4c195cd", "name": "identificationThreshold" }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1,
+    "textFields": ["title", "artist"]
+  }
+}

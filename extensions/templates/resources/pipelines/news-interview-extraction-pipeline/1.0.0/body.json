@@ -1,0 +1,672 @@
+{
+  "description": "News interview extraction CONSUMER. Starts once an asset has a viewing proxy, the exact registered text/transcript generation, and the speech.diarization namespace (asset-conditions-trigger), reads the pinned managed transcript, partitions it into interviews with a long-context model, and materialises the interview knowledge graph plus the editorial.interviews lane.",
+  "nodes": [
+    {
+      "instanceId": "n_asset_ready",
+      "nodeType": "asset-conditions-trigger",
+      "alias": "asset_ready",
+      "label": "Proxy + Diarization Ready",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 256
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "conditions": [
+          {
+            "id": "proxy",
+            "kind": "representation",
+            "purposes": [
+              "proxy/viewing"
+            ],
+            "componentKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "transcript",
+            "kind": "representation",
+            "purposes": [
+              "text/transcript"
+            ],
+            "componentKinds": [
+              "text"
+            ]
+          },
+          {
+            "id": "diar",
+            "kind": "metadata",
+            "namespace": "speech.diarization"
+          }
+        ],
+        "pairing": {}
+      }
+    },
+    {
+      "instanceId": "n_resolve_transcript",
+      "nodeType": "presign-url",
+      "alias": "resolve_transcript",
+      "label": "Resolve Rich JSON Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 708,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "representationId": "{{nodes.asset_ready.output.conditions.transcript.representationId}}",
+        "representationVersionId": "{{nodes.asset_ready.output.conditions.transcript.versionId}}",
+        "purpose": "text/transcript",
+        "fallbackPurposes": [],
+        "requireMediaKind": "any",
+        "sourceUri": "",
+        "expiresIn": 3600,
+        "responseContentType": "application/json",
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_load_output",
+      "nodeType": "load-output",
+      "alias": "load_output",
+      "label": "Load Registered Rich JSON Transcript",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 928,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "source": "s3_uri",
+        "metadataNamespace": "",
+        "metaVersion": "",
+        "bucketField": "",
+        "keyField": "",
+        "uriField": "",
+        "sourceUri": "{{nodes.resolve_transcript.output.uri}}",
+        "format": "json",
+        "segmentsPath": "sentences",
+        "groupPath": "",
+        "startField": "start",
+        "endField": "end",
+        "speakerField": "speaker_id",
+        "textField": "text",
+        "confidenceField": "confidence",
+        "confidenceScale": "unit",
+        "groupLabelField": "",
+        "groupConfidenceField": "",
+        "timeUnit": "seconds",
+        "timeFormat": "hms",
+        "durationSeconds": 0,
+        "mergeGapSeconds": 0,
+        "failOnEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_text",
+      "nodeType": "analyze-text",
+      "alias": "analyze_text",
+      "label": "Partition Transcript (submit)",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1232,
+        "y": 512
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-sonnet-4-6",
+          "region": "us-east-1"
+        },
+        "maxTokens": 32000,
+        "slots": {
+          "transcript": "{{nodes.load_output.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_output.output.total_duration}}",
+          "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
+        },
+        "async": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_normalize_partition",
+      "nodeType": "normalize-partition",
+      "alias": "normalize_partition",
+      "label": "Normalize Partition",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 160
+      },
+      "configuration": {
+        "cues": "{{nodes.load_output.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "segments",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {
+          "kind": "untyped",
+          "subject": "",
+          "boundary_reason": "Inserted to close a hole the partition left; nothing was extracted here.",
+          "participants": [],
+          "topics": [],
+          "locations": []
+        },
+        "speakerField": "speaker_id",
+        "participantsPath": "participants",
+        "segmentItems": {
+          "onlyWhen": {
+            "path": "kind",
+            "equals": [
+              "interview"
+            ]
+          },
+          "labelPath": "boundary_reason"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "transcript-segments",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_collect_entities",
+      "nodeType": "collect-entities",
+      "alias": "collect_entities",
+      "label": "Collect Entities",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2500,
+        "y": 160
+      },
+      "configuration": {
+        "sourcePath": "",
+        "listPath": "items",
+        "pageSize": 50,
+        "failOnEmpty": true,
+        "collect": [
+          {
+            "key": "persona",
+            "entityTypeId": "person",
+            "itemsPath": "participants",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken",
+              "name_on_screen"
+            ],
+            "externalIdKey": "medialake:voice",
+            "externalIdTemplate": "{assetId}:{speaker_id}",
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "description": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            },
+            "entityEdges": [
+              {
+                "relationshipType": "affiliated-with",
+                "targetKey": "organization",
+                "targetNamePath": "affiliation",
+                "metadata": {
+                  "evidenceModality": "text"
+                },
+                "metadataPaths": {
+                  "role": "role"
+                }
+              }
+            ]
+          },
+          {
+            "key": "mentionedPersona",
+            "entityTypeId": "person",
+            "itemsPath": "mentioned_people",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            },
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "description": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            },
+            "assetEdge": {
+              "relationshipType": "mentions"
+            }
+          },
+          {
+            "key": "topic",
+            "entityTypeId": "topic",
+            "itemsPath": "topics",
+            "namePath": "category",
+            "metadataPaths": {
+              "description": "description"
+            }
+          },
+          {
+            "key": "organization",
+            "entityTypeId": "organization",
+            "itemsPath": "participants",
+            "namePath": "affiliation"
+          },
+          {
+            "key": "location",
+            "entityTypeId": "location",
+            "itemsPath": "locations",
+            "namePath": "name",
+            "assetEdge": {
+              "relationshipType": "mentions"
+            }
+          }
+        ],
+        "assetId": "{{nodes.asset_ready.output.assetId}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "news-interview",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_materialize_graph",
+      "nodeType": "materialize-entity-graph",
+      "alias": "materialize_graph",
+      "label": "Materialize Interview",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3920,
+        "y": 320
+      },
+      "configuration": {
+        "itemPath": "items.0",
+        "pageSize": 50,
+        "onlyWhen": {
+          "path": "kind",
+          "equals": [
+            "interview"
+          ]
+        },
+        "root": {
+          "entityTypeId": "interview",
+          "nameTemplate": "{subject}",
+          "namePath": "boundary_reason",
+          "externalIdKey": "medialake:interview",
+          "externalIdTemplate": "{assetId}:{start_time}",
+          "metadataPaths": {
+            "description": "boundary_reason",
+            "startTime": "start_time",
+            "endTime": "end_time"
+          }
+        },
+        "edges": [
+          {
+            "relationshipType": "contains-interview",
+            "from": {
+              "asset": true
+            },
+            "to": {
+              "root": true
+            },
+            "metadataPaths": {
+              "startTime": "start_time",
+              "endTime": "end_time"
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "each": "participants",
+            "to": {
+              "lookupKey": "persona",
+              "namePath": "name"
+            },
+            "metadata": {
+              "evidenceModality": "voice"
+            },
+            "metadataPaths": {
+              "speakerId": "speaker_id",
+              "nameSource": "name_source"
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "from": {
+              "asset": true
+            },
+            "to": {
+              "lookupKey": "persona",
+              "namePath": "name"
+            },
+            "each": "participants",
+            "metadataPaths": {
+              "speakerId": "speaker_id",
+              "nameSource": "name_source"
+            },
+            "itemMetadataPaths": {
+              "startTime": "start_time",
+              "endTime": "end_time"
+            }
+          },
+          {
+            "relationshipType": "about-topic",
+            "each": "topics",
+            "to": {
+              "lookupKey": "topic",
+              "namePath": "category"
+            },
+            "metadataPaths": {
+              "note": "description"
+            }
+          },
+          {
+            "relationshipType": "features-organization",
+            "each": "participants",
+            "to": {
+              "lookupKey": "organization",
+              "namePath": "affiliation"
+            },
+            "metadata": {
+              "evidenceModality": "text"
+            },
+            "metadataPaths": {
+              "role": "role"
+            }
+          },
+          {
+            "relationshipType": "mentions",
+            "each": "mentioned_people",
+            "to": {
+              "lookupKey": "mentionedPersona",
+              "namePath": "name"
+            },
+            "metadata": {
+              "evidenceModality": "text"
+            }
+          },
+          {
+            "relationshipType": "mentions",
+            "each": "locations",
+            "to": {
+              "lookupKey": "location",
+              "namePath": "name"
+            },
+            "metadataPaths": {
+              "note": "quote"
+            }
+          }
+        ],
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "lookupPath": "{{nodes.collect_entities.output.lookup}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "news-interview",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_map_items",
+      "nodeType": "map-items",
+      "alias": "map_items",
+      "label": "Map Segments",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3660,
+        "y": 160
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "items",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 5,
+        "max_iterations": 1000,
+        "processor": {
+          "node_instance_id": "n_materialize_graph"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "initial_jitter_ms": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_wait_analysis",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_analysis",
+      "label": "Wait for Analysis",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1080,
+        "y": 160
+      },
+      "configuration": {
+        "timeout_seconds": 28800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_collect",
+      "nodeType": "analyze-text",
+      "alias": "analyze_collect",
+      "label": "Read Analysis",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1340,
+        "y": 160
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-sonnet-4-6",
+          "region": "us-east-1"
+        },
+        "maxTokens": 32000,
+        "slots": {
+          "transcript": "{{nodes.load_output.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_output.output.total_duration}}",
+          "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
+        },
+        "async": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_interview_segments",
+      "nodeType": "update-asset-metadata",
+      "alias": "interview_segments",
+      "label": "Interview Lane",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2132,
+        "y": 256
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "segmentsNamespace": "editorial.interviews",
+        "itemsSourcePath": "segment_items",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "diarization-to-metadata",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    }
+  ],
+  "edges": [
+    {
+      "id": "n_analyze_text-job_handle-n_wait_analysis-job_handle",
+      "source": "n_analyze_text",
+      "sourceHandle": "job_handle",
+      "target": "n_wait_analysis",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_wait_analysis-completion_result-n_analyze_collect-input",
+      "source": "n_wait_analysis",
+      "sourceHandle": "completion_result",
+      "target": "n_analyze_collect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_analyze_collect-analysis-n_normalize_partition-analysis",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_normalize_partition",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_collect_entities-lookup-n_map_items-input",
+      "source": "n_collect_entities",
+      "sourceHandle": "lookup",
+      "target": "n_map_items",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_normalize_partition-normalized-n_interview_segments-upstream_result",
+      "source": "n_normalize_partition",
+      "sourceHandle": "normalized",
+      "target": "n_interview_segments",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_load_output_analyze_text",
+      "source": "n_load_output",
+      "sourceHandle": "transcript",
+      "target": "n_analyze_text",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_normalize_collect",
+      "source": "n_normalize_partition",
+      "sourceHandle": "normalized",
+      "target": "n_collect_entities",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_trigger_resolve_transcript",
+      "source": "n_asset_ready",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_transcript_load_output",
+      "source": "n_resolve_transcript",
+      "sourceHandle": "presigned",
+      "target": "n_load_output",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 3600,
+    "maxConcurrentExecutions": 40,
+    "state": {
+      "epoch": 1,
+      "partitions": 8,
+      "groupKey": "{{trigger.subject.assetId}}",
+      "scopes": {
+        "pipeline": {
+          "ttlDays": 7,
+          "maxDocumentBytes": 4194304
+        }
+      }
+    }
+  },
+  "variables": {}
+}

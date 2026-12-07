@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-fabric/run-auth-projection.schema.json",
+  "title": "RunAuthProjection",
+  "description": "The sparse GSI3 run projection RunService writes and the custom authorizer's GatewayClientStrategy reads through the run lookup. The projected fields are the only ones a consumer may rely on. The run row's PK is TENANT#{tenantId}#RUN#{runId}, so validate_tenant_pk applies unchanged. Owner: agents service (RunService). Open-content.",
+  "type": "object",
+  "required": ["PK", "tenantId", "actor", "runKind", "status", "teams", "expiresAt"],
+  "properties": {
+    "PK": {
+      "type": "string",
+      "pattern": "^TENANT#[^#]+#RUN#.+$",
+      "description": "The run row's base-table key, TENANT#{tenantId}#RUN#{runId} (base_key), which DynamoDB always projects."
+    },
+    "tenantId": { "type": "string" },
+    "actor": {
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": { "type": "string", "enum": ["user", "pipeline"] },
+        "id": { "type": "string" }
+      }
+    },
+    "runKind": { "$ref": "vocabulary.schema.json#/$defs/RunKind" },
+    "status": { "$ref": "vocabulary.schema.json#/$defs/RunStatus" },
+    "cap": {
+      "type": ["array", "null"],
+      "items": { "type": "string" },
+      "description": "RunCap; null means no extra narrowing (chat runs)."
+    },
+    "teams": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "TeamSnapshot; RunService rewrites it at each resume and, for an external run, when a call's token carries a different custom:teams claim (team_refresh)."
+    },
+    "expiresAt": { "type": "string", "format": "date-time" }
+  }
+}

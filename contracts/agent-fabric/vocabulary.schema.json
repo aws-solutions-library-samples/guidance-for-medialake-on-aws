@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-fabric/vocabulary.schema.json",
+  "title": "AgentFabricVocabulary",
+  "description": "Shared Agent Fabric vocabularies: the enums and small value types reused across the Fabric contracts (and the API). Open-content; consumers ignore unknown members' siblings. Referenced by docs/api/agents.yaml via $defs fragments.",
+  "type": "object",
+  "$defs": {
+    "EffectClass": {
+      "type": "string",
+      "description": "One enum for tools, actions and the tenant approval list.",
+      "enum": [
+        "read",
+        "write",
+        "destructive",
+        "external-publish",
+        "permission-change",
+        "protected-export",
+        "external-message",
+        "oauth-scope",
+        "high-cost-run"
+      ]
+    },
+    "ToolEffectClass": {
+      "type": "string",
+      "description": "The subset of EffectClass a ToolDefinition may carry.",
+      "enum": [
+        "read",
+        "write",
+        "destructive",
+        "external-publish",
+        "permission-change",
+        "protected-export",
+        "external-message"
+      ]
+    },
+    "TerminalStatus": {
+      "type": "string",
+      "description": "For runs and actions alike.",
+      "enum": ["completed", "failed", "cancelled", "partial", "outcome-unknown"]
+    },
+    "RunStatus": {
+      "type": "string",
+      "description": "Open, paused (a subset of open) and terminal run statuses.",
+      "enum": [
+        "starting",
+        "running",
+        "awaiting-input",
+        "awaiting-approval",
+        "awaiting-authorization",
+        "completed",
+        "failed",
+        "cancelled",
+        "partial",
+        "outcome-unknown"
+      ]
+    },
+    "RunKind": {
+      "type": "string",
+      "enum": ["chat", "task", "child", "external"]
+    },
+    "IdentityKind": {
+      "type": "string",
+      "enum": ["user_token", "machine_token", "gateway_token", "service_iam"]
+    },
+    "DeploymentInbound": {
+      "type": "string",
+      "description": "One inbound auth per AgentCore runtime.",
+      "enum": ["jwt", "iam"]
+    },
+    "DeploymentProtocol": {
+      "type": "string",
+      "enum": ["agui", "http", "a2a", "mcp"]
+    },
+    "ActionStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "authorized",
+        "awaiting-approval",
+        "executing",
+        "completed",
+        "failed",
+        "cancelled",
+        "partial",
+        "outcome-unknown"
+      ]
+    },
+    "ApprovalStatus": {
+      "type": "string",
+      "enum": ["not-required", "pending", "approved", "rejected", "expired"]
+    },
+    "InterruptKind": {
+      "type": "string",
+      "enum": ["approval", "input", "authorization"]
+    },
+    "InterruptStatus": {
+      "type": "string",
+      "enum": ["open", "answered", "abandoned", "expired"]
+    },
+    "DefaultApprovalRequired": {
+      "type": "array",
+      "description": "Defaults; tenant admins edit the list in TenantAgentPolicy.",
+      "items": { "$ref": "#/$defs/EffectClass" }
+    },
+    "FabricErrorCode": {
+      "type": "string",
+      "enum": [
+        "MODEL_NOT_ALLOWED",
+        "RUN_NOT_OPEN",
+        "SELECTION_CONFLICT",
+        "POLICY_CONFLICT",
+        "APPROVAL_REQUIRED",
+        "APPROVAL_REJECTED",
+        "APPROVAL_EXPIRED",
+        "INTERRUPT_NOT_OPEN",
+        "NOT_APPROVER",
+        "AUTHORIZATION_REQUIRED",
+        "TOOL_QUARANTINED",
+        "POLICY_DENIED",
+        "DELEGATION_DENIED",
+        "LIMIT_EXCEEDED",
+        "SEQUENCE_GAP",
+        "IDEMPOTENCY_MISMATCH",
+        "ACTOR_MISMATCH",
+        "METHOD_NOT_ALLOWED",
+        "NO_HEALTHY_DEPLOYMENT"
+      ]
+    }
+  }
+}

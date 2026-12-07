@@ -1,0 +1,97 @@
+{
+  "HOME": "Accueil",
+  "ASSETS": "Ressources",
+  "VIDEO_EDITOR": "Éditeur vidéo",
+  "COLLECTIONS": "Collections",
+  "ENTITIES": "Entités",
+  "SCHEMA": "Schéma",
+  "WORKFLOWS": "Flux de travail",
+  "REVIEW": "Révision",
+  "REVIEW_IDENTITY": "Identité des personnes",
+  "SEARCH": "Recherche",
+  "SETTINGS": "Paramètres",
+  "PLATFORM_CONFIG": "Config plateforme",
+  "PLATFORM": "Plateforme",
+  "OVERVIEW": "Vue d'ensemble",
+  "LANES": {
+    "GENERAL": "Général",
+    "ACCESS": "Accès",
+    "REVIEW": "Révision",
+    "DATA": "Données",
+    "IDENTITY": "Identité",
+    "HEALTH": "Santé",
+    "ENV": "Env",
+    "AUTHOR": "Créer"
+  },
+  "PLATFORM_HEALTH_MENU": "État de {{name}}",
+  "PROFILE": "Profil",
+  "MENU": {
+    "OPEN": "Ouvrir le menu",
+    "CLOSE": "Fermer le menu",
+    "TOGGLE": "Basculer le menu"
+  },
+  "SIDEBAR": {
+    "COLLAPSE": "Réduire la barre latérale",
+    "EXPAND": "Développer la barre latérale",
+    "TOGGLE": "Basculer la barre latérale"
+  },
+  "BREADCRUMB": {
+    "HOME": "Accueil",
+    "BACK": "Retour"
+  },
+  "METADATA": "Métadonnées",
+  "SECONDARY": {
+    "TEMPLATES": "Modèles",
+    "PROMPTS": "Prompts",
+    "AGENTS": "Agents",
+    "SKILLS": "Compétences",
+    "PIPELINES": "Pipelines",
+    "PRESETS": "Préréglages",
+    "EXECUTIONS": "Exécutions",
+    "AI_MODELS": "Modèles IA",
+    "NODES": "Nœuds",
+    "INTEGRATIONS": "Intégrations",
+    "COLLECTIONS": "Toutes",
+    "TYPES": "Types",
+    "ENTITIES": "Entités",
+    "SCHEMA": "Schéma",
+    "FIELDS": "Champs",
+    "BLOCKS": "Blocs",
+    "PROFILES": "Profils"
+  },
+  "SECONDARY_GROUPS": {
+    "PIPELINES": "Pipelines",
+    "AGENTS": "Agents",
+    "LIBRARY": "Bibliothèque"
+  },
+  "DESCRIPTIONS": {
+    "HOME": "Aller à la page d'accueil",
+    "ASSETS": "Parcourir toutes les ressources",
+    "COLLECTIONS": "Voir les collections",
+    "METADATA": "Gérer les métadonnées",
+    "REVIEW": "Réviser les éléments",
+    "WORKFLOWS": "Gérer les workflows",
+    "SETTINGS": "Paramètres de l'application",
+    "PROFILE": "Voir votre profil"
+  },
+  "PALETTE": {
+    "GROUP_RECENT": "Recherches récentes",
+    "GROUP_ACTIONS": "Actions",
+    "GROUP_NAVIGATION": "Aller à",
+    "NEW_COLLECTION": "Nouvelle collection",
+    "NEW_WORKFLOW": "Nouveau flux de travail",
+    "UPLOAD_ASSETS": "Importer des ressources",
+    "SEARCH_EVERYTHING": "Rechercher « {{query}} » partout"
+  },
+  "HELP": "Aide",
+  "NAV": {
+    "HELP": "Aide",
+    "DESCRIPTIONS": {
+      "HELP": "Ouvrir le guide utilisateur",
+      "REVIEW_IDENTITY": "Examiner les questions de voix, de visage et de nom sur les personnes"
+    },
+    "REVIEW_IDENTITY": "Identité des personnes"
+  },
+  "AGENTS_AND_TOOLS": "Agents et outils",
+  "AGENT_CATALOGUE": "Catalogue d'agents"
+}

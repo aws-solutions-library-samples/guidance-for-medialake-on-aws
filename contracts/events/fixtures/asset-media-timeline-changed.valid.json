@@ -1,0 +1,17 @@
+{
+  "detail-type": "AssetMediaTimelineChanged",
+  "source": "media-lake.assets",
+  "detail": {
+    "asset_id": "01a170d2c29c_969b46229897",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "timestamp": "2026-10-25T14:05:00.000Z",
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "state": "stalled",
+    "previous_state": "open",
+    "start": "1761400800000000000",
+    "end": null,
+    "source_asset_id": "",
+    "derived": false,
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

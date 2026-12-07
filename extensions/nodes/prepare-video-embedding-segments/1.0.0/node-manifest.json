@@ -1,0 +1,121 @@
+{
+  "node_id": "prepare-video-embedding-segments",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Prepare Video Embedding Segments",
+  "description": "Plans time-range-native model input for long-form video embedding (Playback spec section 7).",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source",
+        "description": "Upstream payload carrying the source duration (duration_seconds) and asset identity"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Segments",
+        "description": "Logical time-range descriptors under 'items' (global source offsets), plus model + sampling provenance"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "max_segment_seconds",
+      "type": "number",
+      "label": "Max segment seconds",
+      "description": "Maximum model input duration per range descriptor (default 3 hours)",
+      "input_mode": "wired",
+      "default": 10800,
+      "integer": true,
+      "min": 1.0,
+      "max": 43200.0,
+      "face": false
+    },
+    {
+      "name": "duration_path",
+      "type": "text",
+      "label": "Duration path",
+      "description": "Dot path to the source duration (seconds) in the upstream payload",
+      "input_mode": "wired",
+      "default": "duration_seconds",
+      "face": false
+    },
+    {
+      "name": "model_id",
+      "type": "text",
+      "label": "Model id",
+      "description": "Embedding model identifier (provenance; rides every descriptor)",
+      "input_mode": "wired",
+      "required": true,
+      "face": false
+    },
+    {
+      "name": "model_version",
+      "type": "text",
+      "label": "Model version",
+      "description": "Embedding model version (provenance; a version change is a NEW embedding set)",
+      "input_mode": "wired",
+      "required": true,
+      "face": false
+    },
+    {
+      "name": "sampling",
+      "type": "json",
+      "label": "Sampling",
+      "description": "Sampling descriptor (window_ms, stride_ms, kinds, ...) \u2014 canonicalized into the EmbeddingSet identity",
+      "input_mode": "wired",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "register_embedding_set",
+      "type": "boolean",
+      "label": "Register embedding set",
+      "description": "Register the pending EmbeddingSet at plan time (section 7.1 lineage). Pairs with map-items at chunk_size 1 so expected chunks == segments.",
+      "input_mode": "wired",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "asset_id_path",
+      "type": "text",
+      "label": "Asset id path",
+      "description": "Dot path to the source asset id in the upstream payload (required when registering)",
+      "input_mode": "wired",
+      "default": "asset_id",
+      "face": false
+    },
+    {
+      "name": "representation_id_path",
+      "type": "text",
+      "label": "Representation id path",
+      "description": "Dot path to the embedded representation id in the upstream payload (optional)",
+      "input_mode": "wired",
+      "default": "representation_id",
+      "face": false
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "node_id": "split-sentences-submit",
+  "version": "1.0.0",
+  "title": "Submit Sentence Split",
+  "description": "Joins the ASR word list into one string and submits it to SaT (segment-any-text) for sentence segmentation, handing a job handle to a Wait For Async Job step. Pair it with Split Sentences.",
+  "category": "content_analysis",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "sentences",
+    "transcript",
+    "text",
+    "sat",
+    "wtpsplit",
+    "async"
+  ],
+  "parameters": [
+    {
+      "name": "wordsPath",
+      "type": "text",
+      "label": "Words Path",
+      "description": "Dot path to the ASR word list, each row needing word (or text), start and end. Recorded in the job metadata so the collect step rebuilds the string from the same list.",
+      "input_mode": "wired",
+      "default": "words"
+    },
+    {
+      "name": "threshold",
+      "type": "number",
+      "label": "Threshold",
+      "description": "Boundary probability above which a token ends a sentence. Leave null for the model's own default. A lower value splits more.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "wordsArtifact",
+      "type": "json",
+      "label": "Words Artifact",
+      "description": "The aligner's word rows, as an artifact reference \u2014 normally {{nodes.<align>.output.words_artifact}}. Preferred over wordsPath, which cannot reach across the wait this node's producer sits behind.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "words",
+        "kinds": [
+          "any"
+        ],
+        "label": "ASR word list",
+        "description": "Timed words from transcription."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Job handle",
+        "description": "event_source and job_id flat at the top, plus the digest of the submitted text and the path the words came from."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

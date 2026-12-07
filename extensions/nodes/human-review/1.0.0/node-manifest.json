@@ -1,0 +1,188 @@
+{
+  "node_id": "human-review",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "review",
+  "title": "Human Review",
+  "description": "Pauses the pipeline for a human review gate.",
+  "icon": "user-check",
+  "execution_pattern": "human_approval",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry asset_id (via detail.asset_id or asset_id) used to build the review when 'assets' is not set explicitly."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "approved",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Approved",
+        "description": "Runs when the reviewer approves. Needs Wait for Completion on.",
+        "required": false
+      },
+      {
+        "name": "rejected",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Rejected",
+        "description": "Runs when the reviewer rejects. Also taken by a partially approved segmented review when that has no route of its own. Needs Wait for Completion on.",
+        "required": false
+      },
+      {
+        "name": "changes_requested",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Changes requested",
+        "description": "Runs when the reviewer requests changes. Needs Wait for Completion on.",
+        "required": false
+      },
+      {
+        "name": "timed_out",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Timed out",
+        "description": "Runs when the review times out with no decision (timeoutAction auto_approve/auto_reject resolve to Approved/Rejected instead). Needs Wait for Completion on.",
+        "required": false
+      },
+      {
+        "name": "review_created",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_created",
+        "label": "Review created",
+        "description": "Only with Wait for Completion off: runs as soon as the review is created, carrying {review_id}, without waiting for a decision. Refused at deploy while Wait for Completion is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "reviewType",
+      "type": "text",
+      "label": "Review Type",
+      "description": "The Review Service review type id (typeId). Constrains allowed decisions and default SLA/priority server-side.",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "queueId",
+      "type": "select",
+      "label": "Queue",
+      "description": "Queue the review goes to. Pick it by name; the review stores its queue id. Empty: the review type's default queue, then General. With no assignees the review waits there for a member to claim it.",
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=queues"
+    },
+    {
+      "name": "assignees",
+      "type": "multiselect",
+      "label": "Assignees",
+      "description": "Optional users to assign the review to. Pick them by name; the review stores their user ids. Empty: the review waits in its queue for a member to claim.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=users"
+    },
+    {
+      "name": "priority",
+      "type": "select",
+      "label": "Priority",
+      "description": "Review priority (e.g. low, normal, high, urgent). Defaults to the review type's default priority.",
+      "options": [
+        {
+          "value": "low",
+          "label": "low"
+        },
+        {
+          "value": "normal",
+          "label": "normal"
+        },
+        {
+          "value": "high",
+          "label": "high"
+        },
+        {
+          "value": "urgent",
+          "label": "urgent"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "instructions",
+      "type": "text",
+      "label": "Instructions",
+      "description": "Free-text guidance surfaced to the reviewer.",
+      "face": false
+    },
+    {
+      "name": "timeoutHours",
+      "type": "number",
+      "label": "Timeout (hours)",
+      "description": "Hours until the primary review timeout fires. Used to derive dueAt when an explicit dueAt is not supplied; the Review Service schedules the timeout and SLA-breach checks from it.",
+      "face": true,
+      "min": 0.0
+    },
+    {
+      "name": "timeoutAction",
+      "type": "select",
+      "label": "Timeout Action",
+      "description": "Action applied when the primary timeout fires: auto_approve, auto_reject, or fail (fails the workflow step). Phase 1 values.",
+      "options": [
+        {
+          "value": "auto_approve",
+          "label": "auto_approve"
+        },
+        {
+          "value": "auto_reject",
+          "label": "auto_reject"
+        },
+        {
+          "value": "fail",
+          "label": "fail"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "waitForCompletion",
+      "type": "boolean",
+      "label": "Wait for Completion",
+      "description": "When true (default), the run pauses until the review is decided or times out and continues through Approved, Rejected, Changes requested or Timed out. A decision with no wired output ends the run successfully at the review. When false, the review is created and the run continues at once through Review created.",
+      "default": true,
+      "face": true
+    }
+  ],
+  "tags": [
+    "review",
+    "human",
+    "approval",
+    "workflow",
+    "gate",
+    "task-token"
+  ]
+}

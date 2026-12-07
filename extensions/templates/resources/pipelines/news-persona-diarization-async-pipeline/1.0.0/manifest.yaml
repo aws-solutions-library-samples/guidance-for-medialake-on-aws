@@ -1,0 +1,87 @@
+# Standalone resource: News Persona Diarization Async Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-persona-diarization-async-pipeline
+  # The CATALOG label only. The instantiated pipeline is named by the `pipeline_name`
+  # variable (`substitute_into: display_name`); the `pipelines` destination declares no
+  # `name_field`, so nothing here reaches the tenant's pipeline.
+  name: News Persona Diarization Async Pipeline
+  kind: pipeline
+  description: >-
+    Diarizes an ingested video through an external state machine you name at import,
+    writes the transcript back onto the asset, then partitions the whole transcript into
+    interviews with an asynchronous…
+  category: news-persona
+  tags:
+    [news, persona, interview, diarization, pipeline, knowledge-graph, entities, external, async]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-persona-diarization-async-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Sent verbatim as the pipeline's name; `POST /pipelines` accepts only
+      # `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`, so it must stay hyphenated (a space is
+      # PIPE_004).
+      substitute_into: display_name
+      type: string
+      required: false
+      default: News-Persona-Diarization-Async
+      description: Display name for the instantiated pipeline.
+
+    - name: sfn_target_id
+      type: string
+      required: false
+      default: example-speech-diarization
+      description: >-
+        The external Step Functions state machine to invoke, by NAME. A state machine
+        name is unique per account and region, so this is the portable identifier.
+        Deploying the pipeline registers the machine and grants permission to start
+        that one machine; an administrator can revoke it afterwards.
+
+    - name: external_input_template
+      type: json
+      required: false
+      description: >-
+        JSON sent to the external state machine. Its shape is dictated by that
+        machine, not by Media Lake. {{asset_id}} and {{uri}} are rendered by the step
+        itself from the upstream output — they are NOT the generic variable syntax.
+      default:
+        input:
+          s3uri: "{{uri}}"
+        data: {}
+        uuid: "{{asset_id}}"
+        output:
+          s3uri: s3://example-diarization-output-123456789012-us-east-1/micro-workflow/speech-diarization/{{asset_id}}
+          output_config:
+            speaker_channels: false
+
+    - name: external_input_staging
+      type: json
+      required: false
+      description: >-
+        Optionally copy the input object into a bucket the target can read, since a
+        target runs under its own role and usually cannot read Media Lake's private
+        buckets. Staging is enabled only when destination_bucket is set; supply {} to
+        disable it. It also carries the fallback that resolves the source URI from the
+        asset when {{uri}} is unavailable — as it is on a manual trigger.
+      default:
+        source_pointer: input.s3uri
+        destination_bucket: example-diarization-input-123456789012-us-east-1
+        destination_prefix: media-lake-staging
+  dependencies:
+    - type: references
+      target: dialogue-interview-extraction-prompt
+      ref: prompt.dialogue.extraction
+    - type: references
+      target: interview-entity-type
+    - type: references
+      target: topic-entity-type
+    - type: references
+      target: organization-entity-type

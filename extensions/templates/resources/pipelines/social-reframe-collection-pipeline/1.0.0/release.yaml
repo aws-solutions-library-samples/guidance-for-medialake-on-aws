@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Automated: whenever a video or segment is added to one collection,
+  MediaConvert renders 9:16, 1:1 and 16:9 renditions and registers them on the asset as
+  proxy/reframe.

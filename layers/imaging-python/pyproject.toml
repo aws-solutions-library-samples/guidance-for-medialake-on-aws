@@ -1,0 +1,50 @@
+[project]
+name = "imaging-python"
+version = "1.0.0"
+description = "Node-attachable layer: libvips decode/encode (pyvips) + numpy array ops"
+requires-python = ">=3.13"
+
+# Deps-only layer (like authorizer-deps and the domain-* members): no
+# [build-system], so uv treats it as an unpackaged workspace member. It ships no
+# source of its own — it exists to pin third-party deps in uv.lock so CodeBuild
+# can `uv export --frozen --no-editable --no-dev --package imaging-python` and
+# pip-install them into the layer ZIP. Unpackaged is what keeps that export free
+# of a `./imaging-python` self-reference pip cannot build.
+#
+# NODE-ATTACHABLE (PersonaIdentity): a node manifest may name this layer in
+# its `layers` field. The name must also appear in
+# `LambdaLayers.NODE_ATTACHABLE_LAYERS` — a name in one place and not the other
+# resolves to no ARN, attaches nothing, and surfaces as an ImportError at the
+# node's first invocation. An infra test asserts the two agree.
+#
+# WHY pyvips AND numpy IN ONE LAYER. Lambda permits five layers per function and
+# three are already spoken for (node-middleware-python, shared-utilities, the
+# AWS-managed Powertools layer), so a node may declare at most two. Splitting
+# these into `vips-python` and `numpy-python` would burn the entire remaining
+# budget on one capability: every caller that decodes an image also needs the
+# array to operate on. One name, one capability.
+#
+# WHY pyvips RATHER THAN Pillow. libvips streams — it decodes a region without
+# materialising the whole image — which is what makes cropping faces out of a
+# 4K frame bounded in memory rather than proportional to frame size. The
+# `[binary]` extra pulls `pyvips-binary`, a manylinux wheel carrying libvips
+# itself, so no system package or native build step is needed; that is what lets
+# this use the standard pyproject layer build instead of a `build.sh` native
+# layer like `connector`.
+dependencies = [
+    "pyvips[binary]>=2.2.3",
+    "numpy>=2.1.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]

@@ -1,0 +1,16 @@
+{
+  "ownerScope": "tenant",
+  "name": "collection-brief",
+  "description": "Write a brief of a collection's contents, coverage and gaps. Use when the user asks to summarize, review or audit a collection.",
+  "instructions": "You produce concise written briefs about media collections. Given a collection, read its membership and asset metadata, then report: what the collection contains (types, counts, date range), how complete it looks against its stated purpose, and any gaps or outliers worth attention. Structure the brief with short headed sections. You have read-only access; recommend actions, never claim to have performed them.",
+  "requestedToolIds": [],
+  "tags": [
+    "starter-pack",
+    "collections"
+  ],
+  "enabled": true,
+  "requiredScopes": [
+    "collections:read",
+    "assets:read"
+  ]
+}

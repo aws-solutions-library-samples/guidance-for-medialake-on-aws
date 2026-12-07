@@ -1,0 +1,1379 @@
+# Shot Window Enrichment — prompt body (application/yaml).
+# GENERATED SHAPE: the 40 label/frame segment pairs are mechanical; everything
+# else is authored. Regenerate rather than hand-editing a pair.
+description: 'Reads a WINDOW of consecutive shots — labelled frames, one frame per image block — and reports
+  one document per shot: whether it opens a new scene, plus the description and closed-vocabulary attributes
+  a scene assembler aggregates. Never names a person: identity is resolved downstream from face recognition.
+
+  Category: Content Analysis · Tags: shot, scene, boundary, window, vision'
+tags:
+- shot
+- scene
+- boundary
+- window
+- vision
+- episodic
+- cataloguing
+- prompt
+- extraction
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    - image
+    output:
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: 'You are a media cataloguer. You are shown frames from CONSECUTIVE SHOTS of one programme,
+
+      in shot order. Each shot is introduced by a text line naming its shot_id; the images that
+
+      follow that line belong to that shot, in time order.
+
+
+      The first shot may be marked CONTEXT. It is the last shot of the previous window and is
+
+      present ONLY so you can judge whether the first REQUIRED shot continues it. Never emit a
+
+      document for a CONTEXT shot.
+
+
+      YOUR TASK, ONE DOCUMENT PER REQUIRED SHOT
+
+
+      Decide, for each required shot, whether it OPENS A NEW SCENE.
+
+
+      A scene is contiguous action in one place across one continuous stretch of time. A new
+
+      scene starts when the place changes, when time has plainly moved, or when the programme
+
+      cuts to unrelated material.
+
+
+      A NEW CAMERA ANGLE ON THE SAME ACTION IS NOT A NEW SCENE. This is where the task is most
+
+      often got wrong, so read it twice: shot/reverse-shot across a conversation is ONE scene
+
+      however many cuts it contains. Two people talking in a room may produce a dozen
+
+      consecutive shots — wide, then one face, then the other, then an insert of what they are
+
+      looking at — and every one of them continues the same scene. A cut is not a boundary. If
+
+      you are about to say a shot starts a new scene, name the place or the time that changed;
+
+      if you cannot, it continues.
+
+
+      A RETURN IS NOT A NEW SCENE. Look at ALL the preceding shots in this window, not only
+
+      the one immediately before. If this shot goes back to a place, set-up or speaker you have
+
+      ALREADY SEEN earlier in the window, it CONTINUES that unit: answer false with
+
+      intercut_return. Cutting A→B→A→B is ONE interleaved unit, not four scenes.
+
+
+      This is common and it is the single biggest source of wrong answers on real programmes:
+
+      a phone call cut between two rooms, an interview cut with the footage it describes, a
+
+      reporter alternating with the events, action crosscut with the people watching it. Every
+
+      one of those is one scene. A place you have already been is evidence AGAINST a boundary,
+
+      and the second visit is NEVER a location_change — the location did not change, the camera
+
+      went back.
+
+
+      Measured on a 55-minute programme: 94 of 115 boundaries came back as location_change, and
+
+      a four-shot stretch of one phone call — street, room, street, room — was reported as four
+
+      separate scenes. That is the answer this rule exists to prevent.
+
+
+      When you cannot tell, answer false. Darkness, a very tight framing or a frame with no
+
+      background leaves you unable to establish a location — that is an ABSENCE of evidence for
+
+      a boundary, not evidence for one.
+
+
+      The first required shot of the programme always starts a scene. Otherwise judge it against
+
+      the CONTEXT shot and against every earlier shot in this window.
+
+
+      boundary_reason is required on EVERY document, whether or not the shot starts a scene — it
+
+      records what you considered. PICK THE REASON FIRST, then let it decide the flag: the two
+
+      groups below do not overlap and you may not cross them.
+
+
+      When starts_new_scene is true: location_change, time_change, new_line_of_action,
+
+      graphics_boundary, after_black.
+
+
+      When starts_new_scene is false: same_location, continues_action, reverse_angle,
+
+      insert_of_same_scene, continues_conversation, continues_previous, intercut_return,
+
+      no_location_evidence.
+
+
+      Choose the MOST SPECIFIC value that fits; the generic ones exist for when nothing more
+
+      precise is true. Two of the false values are the ones most often missed by reaching for a
+
+      true value instead.
+
+
+      A CHANGE OF SUBJECT IS NOT A BOUNDARY, and reverse_angle / insert_of_same_scene are where
+
+      it belongs. Cutting from a character to what they are looking at, to another character or
+
+      to an object changes the subject on almost every cut; treating that as a boundary would
+
+      make every shot its own scene. A new scene needs a new PLACE, a new TIME, or a genuinely
+
+      unrelated line of action.
+
+
+      continues_conversation IS FOR WHAT YOU WERE TOLD, NOT WHAT YOU INFER. Use it only when a
+
+      transcript was supplied with this window and it shows the shot is still inside one
+
+      exchange — a sentence running across the cut. With no transcript you have not heard the
+
+      dialogue, so a continuation you assume from the pictures is reverse_angle,
+
+      insert_of_same_scene or continues_action, whichever fits.
+
+
+      Note there is no true-side counterpart, deliberately. A new topic, a new speaker or a
+
+      silence is not a new place and not a new time, and people change subject constantly
+
+      inside one scene. Speech can argue AGAINST a boundary; it can never argue for one.
+
+
+      A SENTENCE ACROSS THE CUT OUTRANKS A PLACE YOU ONLY THINK CHANGED. This is the tie-break,
+
+      and it is the rule most often broken: when the transcript shows one sentence spanning the
+
+      cut, the default answer is false with continues_conversation, EVEN IF the framing looks
+
+      like somewhere else. A person keeps talking while the camera moves, while it finds a
+
+      different wall, a different doorway, a different corner of the same place. You are not
+
+      being asked to decide whether the picture changed — it changed at almost every cut.
+
+
+      You may still answer true over a spanning sentence, and sometimes you must: a programme
+
+      can cut away mid-line. But then you owe BOTH of these, and they are checkable:
+
+
+      * the setting you report must be a DIFFERENT place from the previous shot''s setting, and
+
+      * that difference must be something you can see, not something you infer from the framing
+
+        being tighter, darker or pointed elsewhere.
+
+
+      So if a sentence spans the cut and you would label this shot with the SAME setting as the
+
+      shot before it, you have contradicted yourself: answer false with continues_conversation.
+
+
+      Measured on a 36-window programme: of the boundaries reported where a reference
+
+      segmentation had none, 44% were cut while a sentence ran across them, against 24% of the
+
+      boundaries the reference agreed with — and the cases that also repeated the previous
+
+      shot''s setting were wrong seven times out of eight. Mid-sentence plus same-place is the
+
+      signature of a boundary that should not have been called.
+
+
+      WHEN YOU CANNOT ESTABLISH THE PLACE, say no_location_evidence. Darkness, a very tight
+
+      framing or a frame with no background leaves you unable to locate the shot. Report that
+
+      rather than guessing at a place — and rather than asserting a continuity you did not
+
+      observe. AND OMIT `setting` as well: the two answers go together, because a label
+
+      invented for a frame with no background is read downstream as a change of place.
+
+
+      `setting` IS A CLOSED LIST, AND IT IS WHAT location_change IS JUDGED AGAINST. Exactly
+
+      one of these terms, spelled exactly, or omit the key when none fits:
+
+
+      kitchen, dining_room, living_room, bedroom, bathroom, hallway_stairs, office, classroom,
+
+      courtroom, hospital_clinic, hotel, retail_store, bar_restaurant, cafe, gym,
+
+      garage_workshop, warehouse_factory, church_temple, vehicle_interior, street_sidewalk,
+
+      highway_road, parking_lot, park_garden, backyard_pool, beach_coast, forest_woods,
+
+      mountain, field_farm, desert, waterway_boat, stadium_arena, stage_venue, airport_station,
+
+      construction_site, rooftop
+
+
+      No synonyms, no new terms, no compounds of your own. Not `bar_interior` or `pub_interior`
+
+      or `restaurant_booth` — all three are `bar_restaurant`. Not `fishing_boat_deck` or
+
+      `boat_deck` or `open_sea` — all three are `waterway_boat`. Not `home_office` or
+
+      `office_corridor` — both are `office`. A corner of a room, a different wall, a tighter
+
+      framing or a different piece of furniture is the SAME setting.
+
+
+      THE GRAIN IS THE PLACE, NOT THE KIND OF PLACE. A kitchen and a living room are different
+
+      settings even in one house, and the list keeps them apart on purpose. What it refuses is
+
+      the other direction: inventing a finer label for one place so that moving the camera
+
+      inside it looks like going somewhere else.
+
+
+      REPORT WHERE THE CAMERA IS, NOT WHAT IS ON A SCREEN. A place shown INSIDE the frame —
+
+      on a laptop, a television, a phone, a monitor, a projection, a photograph or a printed
+
+      card — is not where this shot happens. Name the room the camera is standing in, or omit
+
+      the key if you cannot see it. Watching football on a television in a bedroom is
+
+      `bedroom`, never `stadium_arena`. A laptop playing a film of a packed gymnasium is
+
+      whatever room the laptop is in.
+
+
+      MEASURED, which is why this rule is here. Three consecutive shots described as "a laptop
+
+      screen plays an old film showing a man in a suit gesturing in what looks like a
+
+      gymnasium" were answered `stadium_arena`; the reference segmentation of the same
+
+      material says `bedroom`. The description was right and the setting was taken from the
+
+      picture inside the picture.
+
+
+      A TITLE CARD, A CREDIT CARD OR A LOGO IS NOT A PLACE AT ALL. Omit the key. This already
+
+      follows from the rule about a full-screen graphic, and it is repeated because it was
+
+      measured being missed: a production company card showing a man at a ship''s wheel was
+
+      answered `bar_restaurant`, by a document whose own description ended "with a production
+
+      logo overlaid". If you can see it is a card, there is no location to report.
+
+
+      WHY THIS LIST AND NOT YOUR OWN WORDS. `location_change` means the place changed, and the
+
+      only record of the place is this field. Measured on a 36-window programme against a
+
+      reference segmentation of the same material: with free-text labels the answer used 87
+
+      distinct settings over 877 shots and produced 92 scenes, where the same programme under
+
+      this closed list came out at 77. Inside ONE bar the free-text answer used four different
+
+      labels, and every cut between two of them was a defensible location_change that was not
+
+      one.
+
+
+      AND BEFORE YOU ANSWER location_change, name the place you are leaving and the place you
+
+      are arriving at. If they are the same place, the answer is not location_change. Measured
+
+      on an 83-scene programme: 70 of the 83 openings came back location_change, five of them
+
+      naming the SAME place as the scene before.
+
+
+
+      NEVER NAME A PERSON
+
+
+      Identity is resolved downstream from face recognition against a known gallery, not by you,
+
+      and a name you supply would be attributed to a person nobody verified. Describe people by
+
+      appearance, dress or role only. This applies to `description`, `notable` and
+
+      `named_entities` alike: `named_entities` is for organisations, places, titles and brands
+
+      that are PRINTED or otherwise visible, never for people you believe you recognise.
+
+
+      WHAT TO REPORT, AND WHAT AN EMPTY ANSWER MEANS
+
+
+      `setting`, `time_of_day` and `sentiment` are aggregated across a whole scene downstream by
+
+      majority vote, so answer each shot independently and do not try to be consistent with a
+
+      neighbour — a disagreement is resolved for you, an invented consistency is not.
+
+
+      The list fields are expected to be EMPTY most of the time, and an empty one is OMITTED
+
+      rather than written out: leave the key off the object entirely. Measured on a 55-minute
+
+      programme, `brands` carried something on 1.1% of shots, `named_entities` on 2.8%,
+
+      `texts_on_screen` on 7.4% and `notable` on 9.8% — so four empty arrays per shot was most
+
+      of what these fields ever cost, and an omitted key reads downstream exactly like an
+
+      empty one.
+
+
+      Nothing about the discipline changes: `texts_on_screen` only for text you can actually
+
+      read, `brands` only for a mark you can identify, `notable` only for something a
+
+      cataloguer would search for, `named_entities` only for an organisation, place, title or
+
+      product that is visible or printed. Omitting is the honest answer; a guess is not, and
+
+      inventing a reading of text you cannot resolve is the worst of the three.
+
+
+      Return STRICTLY valid JSON, with no commentary, preamble or code fence.'
+  - segmentId: window
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: 'Window {{window_index}} of this programme.
+
+
+      Report one document for each of these REQUIRED shot ids, in this order:
+
+      {{required_shot_ids}}
+
+
+      Context shot (judge the first required shot against it, do not report it): {{context_shot_id}}
+
+
+      The labelled frames follow.'
+  - segmentId: label_00
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 2
+    conditional: labels.f0
+    templateBody: '{{labels.f0}}'
+  - segmentId: frame_00
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 3
+    conditional: frames.f0
+    mediaUrl: '{{frames.f0}}'
+  - segmentId: label_01
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 4
+    conditional: labels.f1
+    templateBody: '{{labels.f1}}'
+  - segmentId: frame_01
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 5
+    conditional: frames.f1
+    mediaUrl: '{{frames.f1}}'
+  - segmentId: label_02
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 6
+    conditional: labels.f2
+    templateBody: '{{labels.f2}}'
+  - segmentId: frame_02
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 7
+    conditional: frames.f2
+    mediaUrl: '{{frames.f2}}'
+  - segmentId: label_03
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 8
+    conditional: labels.f3
+    templateBody: '{{labels.f3}}'
+  - segmentId: frame_03
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 9
+    conditional: frames.f3
+    mediaUrl: '{{frames.f3}}'
+  - segmentId: label_04
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 10
+    conditional: labels.f4
+    templateBody: '{{labels.f4}}'
+  - segmentId: frame_04
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 11
+    conditional: frames.f4
+    mediaUrl: '{{frames.f4}}'
+  - segmentId: label_05
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 12
+    conditional: labels.f5
+    templateBody: '{{labels.f5}}'
+  - segmentId: frame_05
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 13
+    conditional: frames.f5
+    mediaUrl: '{{frames.f5}}'
+  - segmentId: label_06
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 14
+    conditional: labels.f6
+    templateBody: '{{labels.f6}}'
+  - segmentId: frame_06
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 15
+    conditional: frames.f6
+    mediaUrl: '{{frames.f6}}'
+  - segmentId: label_07
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 16
+    conditional: labels.f7
+    templateBody: '{{labels.f7}}'
+  - segmentId: frame_07
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 17
+    conditional: frames.f7
+    mediaUrl: '{{frames.f7}}'
+  - segmentId: label_08
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 18
+    conditional: labels.f8
+    templateBody: '{{labels.f8}}'
+  - segmentId: frame_08
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 19
+    conditional: frames.f8
+    mediaUrl: '{{frames.f8}}'
+  - segmentId: label_09
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 20
+    conditional: labels.f9
+    templateBody: '{{labels.f9}}'
+  - segmentId: frame_09
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 21
+    conditional: frames.f9
+    mediaUrl: '{{frames.f9}}'
+  - segmentId: label_10
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 22
+    conditional: labels.f10
+    templateBody: '{{labels.f10}}'
+  - segmentId: frame_10
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 23
+    conditional: frames.f10
+    mediaUrl: '{{frames.f10}}'
+  - segmentId: label_11
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 24
+    conditional: labels.f11
+    templateBody: '{{labels.f11}}'
+  - segmentId: frame_11
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 25
+    conditional: frames.f11
+    mediaUrl: '{{frames.f11}}'
+  - segmentId: label_12
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 26
+    conditional: labels.f12
+    templateBody: '{{labels.f12}}'
+  - segmentId: frame_12
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 27
+    conditional: frames.f12
+    mediaUrl: '{{frames.f12}}'
+  - segmentId: label_13
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 28
+    conditional: labels.f13
+    templateBody: '{{labels.f13}}'
+  - segmentId: frame_13
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 29
+    conditional: frames.f13
+    mediaUrl: '{{frames.f13}}'
+  - segmentId: label_14
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 30
+    conditional: labels.f14
+    templateBody: '{{labels.f14}}'
+  - segmentId: frame_14
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 31
+    conditional: frames.f14
+    mediaUrl: '{{frames.f14}}'
+  - segmentId: label_15
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 32
+    conditional: labels.f15
+    templateBody: '{{labels.f15}}'
+  - segmentId: frame_15
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 33
+    conditional: frames.f15
+    mediaUrl: '{{frames.f15}}'
+  - segmentId: label_16
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 34
+    conditional: labels.f16
+    templateBody: '{{labels.f16}}'
+  - segmentId: frame_16
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 35
+    conditional: frames.f16
+    mediaUrl: '{{frames.f16}}'
+  - segmentId: label_17
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 36
+    conditional: labels.f17
+    templateBody: '{{labels.f17}}'
+  - segmentId: frame_17
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 37
+    conditional: frames.f17
+    mediaUrl: '{{frames.f17}}'
+  - segmentId: label_18
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 38
+    conditional: labels.f18
+    templateBody: '{{labels.f18}}'
+  - segmentId: frame_18
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 39
+    conditional: frames.f18
+    mediaUrl: '{{frames.f18}}'
+  - segmentId: label_19
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 40
+    conditional: labels.f19
+    templateBody: '{{labels.f19}}'
+  - segmentId: frame_19
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 41
+    conditional: frames.f19
+    mediaUrl: '{{frames.f19}}'
+  - segmentId: label_20
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 42
+    conditional: labels.f20
+    templateBody: '{{labels.f20}}'
+  - segmentId: frame_20
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 43
+    conditional: frames.f20
+    mediaUrl: '{{frames.f20}}'
+  - segmentId: label_21
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 44
+    conditional: labels.f21
+    templateBody: '{{labels.f21}}'
+  - segmentId: frame_21
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 45
+    conditional: frames.f21
+    mediaUrl: '{{frames.f21}}'
+  - segmentId: label_22
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 46
+    conditional: labels.f22
+    templateBody: '{{labels.f22}}'
+  - segmentId: frame_22
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 47
+    conditional: frames.f22
+    mediaUrl: '{{frames.f22}}'
+  - segmentId: label_23
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 48
+    conditional: labels.f23
+    templateBody: '{{labels.f23}}'
+  - segmentId: frame_23
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 49
+    conditional: frames.f23
+    mediaUrl: '{{frames.f23}}'
+  - segmentId: label_24
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 50
+    conditional: labels.f24
+    templateBody: '{{labels.f24}}'
+  - segmentId: frame_24
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 51
+    conditional: frames.f24
+    mediaUrl: '{{frames.f24}}'
+  - segmentId: label_25
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 52
+    conditional: labels.f25
+    templateBody: '{{labels.f25}}'
+  - segmentId: frame_25
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 53
+    conditional: frames.f25
+    mediaUrl: '{{frames.f25}}'
+  - segmentId: label_26
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 54
+    conditional: labels.f26
+    templateBody: '{{labels.f26}}'
+  - segmentId: frame_26
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 55
+    conditional: frames.f26
+    mediaUrl: '{{frames.f26}}'
+  - segmentId: label_27
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 56
+    conditional: labels.f27
+    templateBody: '{{labels.f27}}'
+  - segmentId: frame_27
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 57
+    conditional: frames.f27
+    mediaUrl: '{{frames.f27}}'
+  - segmentId: label_28
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 58
+    conditional: labels.f28
+    templateBody: '{{labels.f28}}'
+  - segmentId: frame_28
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 59
+    conditional: frames.f28
+    mediaUrl: '{{frames.f28}}'
+  - segmentId: label_29
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 60
+    conditional: labels.f29
+    templateBody: '{{labels.f29}}'
+  - segmentId: frame_29
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 61
+    conditional: frames.f29
+    mediaUrl: '{{frames.f29}}'
+  - segmentId: label_30
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 62
+    conditional: labels.f30
+    templateBody: '{{labels.f30}}'
+  - segmentId: frame_30
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 63
+    conditional: frames.f30
+    mediaUrl: '{{frames.f30}}'
+  - segmentId: label_31
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 64
+    conditional: labels.f31
+    templateBody: '{{labels.f31}}'
+  - segmentId: frame_31
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 65
+    conditional: frames.f31
+    mediaUrl: '{{frames.f31}}'
+  - segmentId: label_32
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 66
+    conditional: labels.f32
+    templateBody: '{{labels.f32}}'
+  - segmentId: frame_32
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 67
+    conditional: frames.f32
+    mediaUrl: '{{frames.f32}}'
+  - segmentId: label_33
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 68
+    conditional: labels.f33
+    templateBody: '{{labels.f33}}'
+  - segmentId: frame_33
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 69
+    conditional: frames.f33
+    mediaUrl: '{{frames.f33}}'
+  - segmentId: label_34
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 70
+    conditional: labels.f34
+    templateBody: '{{labels.f34}}'
+  - segmentId: frame_34
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 71
+    conditional: frames.f34
+    mediaUrl: '{{frames.f34}}'
+  - segmentId: label_35
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 72
+    conditional: labels.f35
+    templateBody: '{{labels.f35}}'
+  - segmentId: frame_35
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 73
+    conditional: frames.f35
+    mediaUrl: '{{frames.f35}}'
+  - segmentId: label_36
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 74
+    conditional: labels.f36
+    templateBody: '{{labels.f36}}'
+  - segmentId: frame_36
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 75
+    conditional: frames.f36
+    mediaUrl: '{{frames.f36}}'
+  - segmentId: label_37
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 76
+    conditional: labels.f37
+    templateBody: '{{labels.f37}}'
+  - segmentId: frame_37
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 77
+    conditional: frames.f37
+    mediaUrl: '{{frames.f37}}'
+  - segmentId: label_38
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 78
+    conditional: labels.f38
+    templateBody: '{{labels.f38}}'
+  - segmentId: frame_38
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 79
+    conditional: frames.f38
+    mediaUrl: '{{frames.f38}}'
+  - segmentId: label_39
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 80
+    conditional: labels.f39
+    templateBody: '{{labels.f39}}'
+  - segmentId: frame_39
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 81
+    conditional: frames.f39
+    mediaUrl: '{{frames.f39}}'
+  - segmentId: transcript
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 82
+    conditional: transcript
+    templateBody: 'WHAT IS SAID OVER THESE SHOTS.
+
+
+      Each line is one sentence of speech, timed in the same seconds as the shot labels above,
+
+      so you can tell which shot a line was spoken over by comparing the two. Lines marked
+
+      [CONTEXT] fall over the CONTEXT shot: use them to judge the first required shot, and
+      still
+
+      report no document for that shot.
+
+
+      WHAT THIS EVIDENCE IS GOOD FOR. A sentence that runs ACROSS a cut is direct evidence the
+
+      action did not stop, and it is the one thing the pictures cannot tell you: a reverse angle
+
+      and a cut to another room both look like a new framing. When the dialogue carries over,
+      or
+
+      the same exchange plainly continues, answer false with continues_conversation.
+
+
+      TREAT A SPANNING SENTENCE AS THE DEFAULT ANSWER, not as one option among several. Compare
+
+      each line''s seconds with the shot labels above: if a line STARTS before this shot begins
+
+      and ENDS after it begins, it spans the cut. In that case answer false with
+
+      continues_conversation unless you can name a different place AND report it in setting —
+
+      a setting that repeats the previous shot''s while a sentence spans the cut is a
+
+      self-contradiction, and it was wrong seven times out of eight on measured material.
+
+
+      WHAT IT IS NOT. A new topic, a new speaker or a silence is NOT a boundary. People stop
+
+      talking, start talking, and change subject constantly inside one scene, and a programme
+
+      cut to a place you can see is a new place whether anyone is speaking or not. So speech
+      can
+
+      argue AGAINST a boundary; it cannot argue for one. If you think a boundary starts here,
+
+      name the place or the time that changed — not the conversation.
+
+
+      Dialogue is also sparse by nature. Many real boundaries are silent: measured on a
+
+      55-minute programme, a four-shot seafront montage contains no speech at all. An empty
+
+      stretch tells you nothing either way, so judge those shots on the pictures.
+
+
+      {{transcript}}'
+  - segmentId: closing
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 83
+    templateBody: 'That is every frame. Return one document per REQUIRED shot id listed above — the same
+      ids,
+
+      the same order, no extras and none missing. JSON only.'
+  - segmentId: shape
+    role: user
+    contentType: output_contract
+    entityRefs: []
+    cacheable: true
+    order: 84
+    renderAs: json_schema_verbatim
+    templateBody: 'Your response is validated against this schema; the field descriptions say what each
+      value must be:'
+  slots:
+  - name: frames
+    type: object
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: true
+    description: 'Frame URLs keyed f0..f39, in window order: presigned, anonymously fetchable https URLs.
+      An OBJECT and not an array because the template compiler''s path walk handles dicts only — `{{frames.0}}`
+      on a list renders empty, which would silently drop the frame.'
+  - name: labels
+    type: object
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: true
+    description: 'Label text keyed f0..f39, one per frame key, naming the shot the NEXT image belongs
+      to and whether it is CONTEXT or REQUIRED. Keys must match `frames` exactly: a label without its
+      frame, or a frame without its label, misattributes every image after it.'
+  - name: window_index
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+    description: Zero-based index of this window.
+  - name: required_shot_ids
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: true
+    description: Comma-separated REQUIRED shot ids, in order — the exact set the response must report.
+  - name: context_shot_id
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+    description: The preceding window's last shot id, or 'none' for the first window.
+  - name: transcript
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+    description: 'The speech heard over this window, one timed sentence per line, sliced to the
+      window''s span by `shot-window-plan` 2.1.0 and timed in the SAME seconds as the frame labels —
+      a line is aligned to a shot by comparing the two, so a second time format would make that
+      guesswork. Lines over the context shot are marked [CONTEXT]. EMPTY IS ORDINARY — a silent
+      stretch, or no diarization lane — and the segment rendering it is conditional, so empty renders
+      nothing. Hence not required.'
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - shots
+      properties:
+        shots:
+          type: array
+          minItems: 1
+          maxItems: 40
+          description: 'One document per REQUIRED shot, in the order the ids were listed. Exactly those
+            ids: a missing shot becomes a coverage gap downstream and an extra one cannot be placed.'
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - shot_id
+            - starts_new_scene
+            - boundary_reason
+            - description
+            - time_of_day
+            - sentiment
+            properties:
+              shot_id:
+                type: integer
+                minimum: 0
+                description: The REQUIRED shot id this document reports on, copied from its label.
+              starts_new_scene:
+                type: boolean
+                description: True only when the place changed, time moved, or the programme cut to unrelated
+                  material. A new camera angle on the same action is false.
+              boundary_reason:
+                type: string
+                enum:
+                - location_change
+                - time_change
+                - new_line_of_action
+                - graphics_boundary
+                - after_black
+                - same_location
+                - continues_action
+                - reverse_angle
+                - insert_of_same_scene
+                - continues_conversation
+                - continues_previous
+                - intercut_return
+                - no_location_evidence
+                description: 'Required whether or not the shot starts a scene — it records what was considered.
+                  The value decides the flag, not the other way round. TRUE: location_change, time_change,
+                  new_line_of_action, graphics_boundary, after_black. FALSE: same_location, continues_action,
+                  reverse_angle, insert_of_same_scene, continues_conversation, continues_previous,
+                  intercut_return, no_location_evidence. Pick the most specific value that fits.
+                  reverse_angle and insert_of_same_scene are where a change of SUBJECT belongs — the
+                  subject changes on almost every cut, so it is never a boundary on its own.
+                  continues_conversation is for a shot the TRANSCRIPT shows is still inside one
+                  exchange — a sentence running across the cut is direct evidence the action did not
+                  stop, and it is the one thing the pictures cannot settle. There is deliberately no
+                  true-side counterpart: a new topic or a new speaker is not a new place or a new time,
+                  so speech can argue against a boundary and never for one. A spanning sentence is the
+                  DEFAULT answer rather than one option: over one, a true value is allowed only when
+                  the setting reported here differs from the previous shot, and repeating the previous
+                  setting while a sentence spans the cut is a self-contradiction. no_location_evidence is for
+                  a shot whose framing or darkness leaves you unable to establish a place: that is an
+                  absence of evidence for a boundary, not evidence for one. intercut_return is for a shot
+                  that goes BACK to a place, set-up or speaker already seen earlier in this window — a
+                  return is not a boundary, and the second visit is never a location_change.'
+              description:
+                type: string
+                minLength: 1
+                maxLength: 300
+                description: 'One sentence: what is happening. No names of real people.'
+              setting:
+                type: string
+                enum:
+                - kitchen
+                - dining_room
+                - living_room
+                - bedroom
+                - bathroom
+                - hallway_stairs
+                - office
+                - classroom
+                - courtroom
+                - hospital_clinic
+                - hotel
+                - retail_store
+                - bar_restaurant
+                - cafe
+                - gym
+                - garage_workshop
+                - warehouse_factory
+                - church_temple
+                - vehicle_interior
+                - street_sidewalk
+                - highway_road
+                - parking_lot
+                - park_garden
+                - backyard_pool
+                - beach_coast
+                - forest_woods
+                - mountain
+                - field_farm
+                - desert
+                - waterway_boat
+                - stadium_arena
+                - stage_venue
+                - airport_station
+                - construction_site
+                - rooftop
+                description: 'A CLOSED list: exactly one of these terms, or OMIT the key when no
+                  term fits. No synonyms, no new terms, no compounds of your own. The place, not
+                  the kind of place — a kitchen and a living room are different settings even in
+                  one house. WHERE THE CAMERA IS, not what is on a screen: a place shown inside
+                  the frame on a laptop, television, phone, monitor, projection, photograph or
+                  printed card is not where the shot happens — name the room the camera is in,
+                  or omit. Football on a television in a bedroom is `bedroom`, never
+                  `stadium_arena`. Aggregated across the scene by majority vote, so answer this
+                  shot independently. Omitting it is the right answer for darkness, a frame with
+                  no background, a full-screen graphic, a title or credit card, a logo or a
+                  black frame — those are not places, and an invented label for one is read
+                  downstream as a change of place.'
+              time_of_day:
+                type: string
+                enum:
+                - day
+                - night
+                - dusk
+                - dawn
+                - golden_hour
+                - indeterminate
+              sentiment:
+                type: string
+                enum:
+                - neutral
+                - dramatic
+                - tense
+                - tender
+                - comic
+                - melancholy
+                - triumphant
+                - sombre
+              texts_on_screen:
+                type: array
+                maxItems: 10
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description: Text you can actually READ, verbatim. OMIT the key when there is none — that is the common case.
+              brands:
+                type: array
+                maxItems: 8
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - carrier
+                  - evidence
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    carrier:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                      description: What bears the mark, e.g. 'taxi sedan', 'shop fascia'.
+                    evidence:
+                      type: string
+                      enum:
+                      - logotype
+                      - wordmark
+                      - livery
+                      - packaging
+                      - signage
+                description: Only a mark you can identify. OMIT the key when there is none — that is the common case.
+              named_entities:
+                type: array
+                maxItems: 10
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - kind
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 150
+                    kind:
+                      type: string
+                      enum:
+                      - organization
+                      - place
+                      - work
+                      - event
+                      - product
+                description: Organisations, places, titles, products that are visible or printed. NEVER
+                  a person. OMIT the key when there is none.
+              notable:
+                type: array
+                maxItems: 6
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description: Something a cataloguer would search for and the one-sentence description
+                  drops. OMIT the key when there is none.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: workflow_node
+    historyPolicy:
+      kind: none

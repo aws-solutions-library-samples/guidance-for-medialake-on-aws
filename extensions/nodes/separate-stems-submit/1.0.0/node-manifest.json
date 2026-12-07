@@ -1,0 +1,115 @@
+{
+  "node_id": "separate-stems-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Separate Stems (submit)",
+  "description": "Submits an audio source-separation job to the Models Service and hands back a job handle for a downstream Wait For Async Job step.",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Normalized Audio",
+        "description": "Output of Audio Normalize \u2014 the canonical WAV analysis master, plus the music segments and has_music flag from Music Segment Detect."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Models Service job reference ({event_source, job_id}) for Wait For Async Job. Null when the node self-skipped."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job could not be submitted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "text",
+      "label": "Separation Model",
+      "description": "Models Service alias, or a providerId/providerModelId reference, for the separation capability. An alias by default, so swapping or re-pinning the model is a catalog change rather than a pipeline edit. An AudioShake reference such as audioshake/vocals runs the separation on AudioShake (the provider must be onboarded).",
+      "default": "audio-separation-default",
+      "face": false
+    },
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio URI",
+      "description": "Optional explicit s3:// URI of the analysis master. Leave blank to read it from the upstream Audio Normalize output.",
+      "default": "",
+      "placeholder": "s3://bucket/path/normalized.wav",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the separation belongs to. Defaults to the upstream asset id.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "stems",
+      "type": "text",
+      "label": "Stems",
+      "description": "Which stems to request: a preset name, or a comma-separated list of stem ids (case-insensitive, de-duplicated, at most 20). Presets: two = vocals, instrumental; four = vocals, drums, bass, other (the default); six = vocals, drums, bass, guitar, piano, other; dme = dialogue, music_fx, effects. Sent to the Models Service as input.stems and provider-agnostic: an internal Demucs endpoint ignores the list and returns its fixed stems, while AudioShake makes one task target per id (for example vocals, instrumental, drum_kit, multi_voice, dialogue). A malformed id fails the step before anything is submitted.",
+      "default": "four",
+      "placeholder": "four, or vocals,drums,bass,other",
+      "face": false
+    },
+    {
+      "name": "num_speakers",
+      "type": "number",
+      "integer": true,
+      "min": 1,
+      "nullable": true,
+      "allow_expression": true,
+      "label": "Speaker Count",
+      "description": "Optional. How many speakers the multi_voice stem should separate. Sent only when multi_voice is among the stems, as that entry's numSpeakers; leave blank to let the provider decide. An integer of at least 1, or a pipeline variable reference that resolves to one.",
+      "face": false
+    },
+    {
+      "name": "requireMusic",
+      "type": "boolean",
+      "label": "Skip When No Music Detected",
+      "description": "Skip the job when the upstream detector reports has_music=false. Leave on: separation on speech-only content is a GPU bill for nothing. Turn off only to force separation on an asset the detector scored as speech.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "audio",
+    "music",
+    "separation",
+    "stems",
+    "demucs",
+    "audioshake",
+    "async",
+    "sagemaker"
+  ]
+}

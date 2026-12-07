@@ -1,0 +1,44 @@
+{
+  "schema": "speech-transcript.v1",
+  "status": "complete",
+  "incomplete_reason": null,
+  "candidate_id": "moss_native",
+  "model_id": "moss-transcribe-diarize-0-9b",
+  "language": "en",
+  "duration_seconds": 12.0,
+  "capabilities": {
+    "transcription": true,
+    "segment_timestamps": true,
+    "word_timestamps": false,
+    "diarization": true
+  },
+  "timeline": {
+    "origin": "asset",
+    "region": { "start": 0.0, "end": 12.0 },
+    "source_time_base": null,
+    "rendition": { "sample_rate": 16000, "channels": 1, "representation_id": null }
+  },
+  "speaker_scope": "window",
+  "speakers": [
+    { "speaker_id": "S01", "native_label": "S01", "window_index": null, "identity_id": null, "link_method": null }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_00000",
+      "start": -0.5,
+      "end": 3.2,
+      "text": "This segment starts before zero.",
+      "speaker_id": "S01",
+      "native_speaker": "S01",
+      "window_index": null,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    }
+  ],
+  "speaker_activity": [],
+  "events": [],
+  "warnings": [],
+  "seams": []
+}

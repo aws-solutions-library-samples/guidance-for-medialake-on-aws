@@ -1,0 +1,29 @@
+{
+  "data": {
+    "fieldId": "fld-9f2a1c74-3b6e-4d21-9c8a-1f5b7e2d4a60",
+    "type": "integer",
+    "origin": "system",
+    "displayName": "Sampling rate",
+    "unit": "Hz",
+    "constraints": {
+      "minimum": 8000
+    },
+    "capabilityFloor": {
+      "editable": false,
+      "searchable": false,
+      "filterable": true,
+      "sortable": true,
+      "matchStrategies": [
+        "term"
+      ]
+    },
+    "immutable": true,
+    "referencedByPublishedMajors": [
+      "technical.audio@3"
+    ]
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

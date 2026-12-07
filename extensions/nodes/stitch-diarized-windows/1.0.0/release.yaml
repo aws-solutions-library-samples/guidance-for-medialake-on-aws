@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Collects every MOSS window after a map-items fan-out, de-duplicates
+  overlapping seams, links speaker labels across windows by overlap co-occurrence, and writes
+  one asset-wide transcript.

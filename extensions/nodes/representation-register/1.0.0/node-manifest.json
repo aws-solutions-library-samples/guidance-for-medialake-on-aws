@@ -1,0 +1,438 @@
+{
+  "node_id": "representation-register",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "asset_operations",
+  "title": "Representation Register",
+  "description": "Registers or reclassifies representations and can emit independent bounded embedded metadata for the exact version after create, reaffirm, or supersede.",
+  "icon": "layers-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. Must carry the resolved assetId (via config pre-flight or literal value)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "representation",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "representation",
+        "label": "Representation",
+        "description": "The reclassified (promote) or newly registered (derive) representation reference: representation_id, purposes, version, and for derive the outcome ('created' | 'reaffirmed' | 'superseded'), superseded_from (previous version when superseded) and derived_from_representation_id.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the representation was registered on."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "Id of the registered (derive) or reclassified (promote) representation; null when a derive was skipped for having no components."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "Which operation ran.",
+            "example": "derive"
+          },
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "What the registration did: created, reaffirmed (identical bytes re-registered) or superseded.",
+            "example": "created"
+          },
+          {
+            "path": "purposes",
+            "type": "array",
+            "description": "The representation's purposes after the write."
+          },
+          {
+            "path": "version_id",
+            "type": "string",
+            "description": "The representation's version id after the write."
+          },
+          {
+            "path": "derived_from_representation_id",
+            "type": "string",
+            "description": "Lineage: the representation this one was derived from, when derivedFromRepresentationId was set."
+          },
+          {
+            "path": "derived_from_representation_version_id",
+            "type": "string",
+            "description": "Lineage: the exact version of the source representation that produced these bytes (the derivative's slot)."
+          },
+          {
+            "path": "source_representation_id",
+            "type": "string",
+            "description": "The source representation the derive read."
+          },
+          {
+            "path": "superseded_from",
+            "type": "string",
+            "description": "The representation version this write superseded, if any."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "Set only when nothing was written.",
+            "example": "skipped_no_components"
+          },
+          {
+            "path": "technical_changed",
+            "type": "boolean",
+            "description": "Promote only: whether the technical block changed."
+          },
+          {
+            "path": "embedded_standard",
+            "type": "string",
+            "description": "Embedded standard published for the registered representation, or null when disabled."
+          },
+          {
+            "path": "embedded_version",
+            "type": "string",
+            "description": "Id of the representation version the embedded metadata event targets, or null when disabled."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Operation",
+      "description": "Re-tag the existing source file, or register a new derived file.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "promote",
+          "label": "Re-tag the source (no new file)"
+        },
+        {
+          "value": "derive",
+          "label": "Register a new derived file"
+        }
+      ]
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Source asset",
+      "description": "Asset to operate on. Defaults to the workflow's source, e.g. {{nodes.source_media_info.output.asset_id}}.",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "addPurposes",
+      "type": "representation_type",
+      "label": "Representation type(s)",
+      "description": "Role(s) to add to the source representation (e.g. viewing_proxy).",
+      "face": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "promote"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "removePurposes",
+      "type": "multiselect",
+      "label": "Remove type(s)",
+      "description": "Optional role(s) to remove from the source representation.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "promote"
+      },
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/preservation",
+          "label": "Master"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "master/audio",
+          "label": "Audio master"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing proxy"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web preview"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Audio proxy"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Audio stem"
+        },
+        {
+          "value": "still/poster",
+          "label": "Poster frame"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Thumbnail"
+        },
+        {
+          "value": "still/filmstrip",
+          "label": "Scrub filmstrip"
+        },
+        {
+          "value": "text/caption",
+          "label": "Caption"
+        },
+        {
+          "value": "text/transcript",
+          "label": "Transcript"
+        },
+        {
+          "value": "analysis/speech",
+          "label": "Speech analysis audio"
+        },
+        {
+          "value": "analysis/audio",
+          "label": "Analysis audio"
+        }
+      ],
+      "options_strict": false,
+      "face": false
+    },
+    {
+      "name": "technicalOverride",
+      "type": "json",
+      "label": "Technical override",
+      "description": "Optional updated technical metadata for the source representation.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "promote"
+      },
+      "face": false
+    },
+    {
+      "name": "outputPurposes",
+      "type": "representation_type",
+      "label": "Representation type(s)",
+      "description": "Role(s) for the new derived representation (e.g. editing_proxy, master).",
+      "face": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "outputRepresentationId",
+      "type": "text",
+      "label": "Representation id (deterministic)",
+      "description": "The id the producer derived for this representation (e.g. {{nodes.audio_normalize.output.representation_id}}). When set, the catalog registers under exactly this id: a re-run with identical bytes is 'reaffirmed', changed bytes 'supersede' the previous version, and nothing is duplicated. Leave empty to let the catalog mint an id (every run then creates a new representation).",
+      "default": "",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "derivedFromRepresentationId",
+      "type": "text",
+      "label": "Derived from representation",
+      "description": "The exact upstream representation these bytes were made from — normally {{nodes.<presign>.output.representation_id}}, so lineage names what was actually read rather than whatever 'source/original' resolves to later. Leave empty to fall back to resolving the asset's source/original.",
+      "default": "",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "derivedFromRepresentationVersionId",
+      "type": "text",
+      "label": "Derived from version",
+      "description": "The exact upstream representation version that produced these bytes, normally {{nodes.<presign>.output.version_id}}. It is stored with derivedFrom so superseded lineage stays generation-qualified; absent, the version the run was pinned to is used.",
+      "default": "",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "outputStructure",
+      "type": "text",
+      "label": "Output structure",
+      "description": "Layout hint, e.g. single_file or adaptive_manifest.",
+      "default": "single_file",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "outputTechnical",
+      "type": "json",
+      "label": "Output technical metadata",
+      "description": "Technical metadata for the new representation, e.g. {\"codec\":\"H264\"}.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "outputComponents",
+      "type": "json",
+      "label": "Output components",
+      "description": "List of component files produced upstream.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "outputSizeBytes",
+      "type": "text",
+      "label": "Output size (bytes)",
+      "description": "Total essence size in bytes for the new representation, normally a reference to whatever the producer measured, e.g. {{nodes.s3_copy.output.technical.file_size_bytes}}. Omitted, the representation records no size and the asset's total storage cannot be summed.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "value_schema": {
+        "type": [
+          "integer",
+          "string"
+        ]
+      },
+      "face": false
+    },
+    {
+      "name": "requirePendingTagClear",
+      "type": "boolean",
+      "label": "Require durable managed output",
+      "description": "Require every managed S3 component to leave lifecycle-pending state after registration. A tag-clear failure raises a retryable node error; retry reaffirms deterministic registration and retries the clear. Disabled by default for older callers.",
+      "default": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "embedStandard",
+      "type": "text",
+      "label": "Embedded metadata standard",
+      "description": "Optional standard name for an EmbeddedMetadataExtracted event emitted after a successful derive registration.",
+      "default": "",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "embeddedMetadata",
+      "type": "json",
+      "label": "Embedded metadata",
+      "description": "Independent bounded standards payload. It is not implicitly copied from outputTechnical and may be a whole-output reference.",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "embeddedMetadataSourcePath",
+      "type": "text",
+      "label": "Embedded metadata source path",
+      "description": "Optional dot path in the upstream output used when embeddedMetadata is unset.",
+      "default": "",
+      "visible_when": {
+        "field": "mode",
+        "equals": "derive"
+      },
+      "face": false
+    },
+    {
+      "name": "statusOverride",
+      "type": "text",
+      "label": "Status Override",
+      "description": "Status override (promote mode)",
+      "face": false
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "tags": [
+    "representation",
+    "register",
+    "promote",
+    "derive",
+    "classification",
+    "lineage",
+    "asset"
+  ]
+}

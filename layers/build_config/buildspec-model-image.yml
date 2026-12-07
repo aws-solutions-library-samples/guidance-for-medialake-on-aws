@@ -1,0 +1,166 @@
+# CodeBuild buildspec: ONE model serving image, content-addressed (single-image mode).
+#
+# Started by the `modelctl-build` state machine with `codebuild:startBuild.sync`, once per
+# image key `<contract>#<arch>` that an ArtifactSet needs and does not already hold, on the
+# project whose native architecture matches `ARCH` (no QEMU: see
+# buildspec-pipeline-node-images.yml). Runs as the project's STATIC service role, which can
+# read only its source, write its logs, push to `modelctl-images` and write this run's
+# image result. It has no Hub token and no model-artifact read.
+#
+# Environment (the state machine overrides the first five per run):
+#   IMAGE_ID, IMAGE_VERSION   the manifest image ref extensions/images/<id>/<version>
+#   IMAGE_CONTRACT, ARCH      the image key (contract, amd64|arm64)
+#   RUN_ID                    the build run (S3 result prefix models-staging/<RUN_ID>/)
+#   EXPECTED_SOURCE_HASH      what the resolver derived the tag from (refused if different)
+#   ECR_REPO_URI, ECR_REPO_NAME, ARTIFACTS_BUCKET, TARGET_PLATFORM   static, per project
+#
+# The CI full build (buildspec-pipeline-node-images.yml, `image_registry.py --emit`) is
+# unchanged; this mode reads the same manifests through `image_registry.py --single`.
+#
+# Output: models-staging/<RUN_ID>/image-<contract>-<arch>.json
+#   {sourceHash, imageDigest, imageUri, tag, imageKey, runId, buildArn}
+# The finalizer trusts none of it blindly: it re-reads the digest from ECR by tag and
+# checks the build's status, project and role with BatchGetBuilds.
+version: 0.2
+
+env:
+  variables:
+    PYTHONUNBUFFERED: "1"
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - echo "=== Model image build (single-image mode) ==="
+      - docker --version
+      - aws --version
+      - python --version
+
+  pre_build:
+    commands:
+      - |
+        set -e
+        for VAR in IMAGE_ID IMAGE_VERSION IMAGE_CONTRACT ARCH RUN_ID ECR_REPO_URI ECR_REPO_NAME ARTIFACTS_BUCKET TARGET_PLATFORM; do
+          if [ -z "$(printenv "$VAR")" ]; then
+            echo "ERROR: $VAR is unset"
+            exit 1
+          fi
+        done
+        case "$ARCH" in amd64|arm64) ;; *) echo "ERROR: unsupported ARCH '$ARCH'"; exit 1 ;; esac
+        case "$RUN_ID" in *[!A-Za-z0-9_-]*) echo "ERROR: RUN_ID '$RUN_ID' is not [A-Za-z0-9_-]"; exit 1 ;; esac
+        # The project builds natively for exactly one platform.
+        HOST_ARCH=$(uname -m)
+        case "$HOST_ARCH:$TARGET_PLATFORM:$ARCH" in
+          aarch64:linux/arm64:arm64|arm64:linux/arm64:arm64|x86_64:linux/amd64:amd64) ;;
+          *)
+            echo "ERROR: host $HOST_ARCH / project $TARGET_PLATFORM cannot natively build $ARCH"
+            exit 1
+            ;;
+        esac
+        python layers/build_config/image_registry.py --single \
+          --image-id "$IMAGE_ID" --image-version "$IMAGE_VERSION" \
+          --contract "$IMAGE_CONTRACT" --arch "$ARCH" > /tmp/model-image.json
+        cat /tmp/model-image.json
+        SOURCE_HASH=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['source_hash'])")
+        # The same lint CI's G21 runs, over the image and every in-repo
+        # base it builds FROM. A finding refuses the build before anything is pulled.
+        python scripts/model_runtime/image_lint.py "$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['source_path'])")"
+        if [ -n "$EXPECTED_SOURCE_HASH" ] && [ "$SOURCE_HASH" != "$EXPECTED_SOURCE_HASH" ]; then
+          echo "ERROR: source hash $SOURCE_HASH != the resolver's $EXPECTED_SOURCE_HASH"
+          echo "       (the runtime asset and the build source come from different checkouts)"
+          exit 1
+        fi
+      - REGISTRY=$(echo "$ECR_REPO_URI" | cut -d'/' -f1)
+      - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+      - |
+        set -e
+        # Foreign registries the Dockerfile pulls FROM (the DLC base), declared per image.
+        for REG in $(python -c "import json; print(' '.join(json.load(open('/tmp/model-image.json')).get('base_registries', [])))"); do
+          REG_REGION=$(echo "$REG" | sed -n 's/.*\.dkr\.ecr\.\([a-z0-9-]*\)\.amazonaws\.com/\1/p')
+          echo "logging in to base registry $REG"
+          aws ecr get-login-password --region "${REG_REGION:-$AWS_REGION}" \
+            | docker login --username AWS --password-stdin "$REG"
+        done
+
+  build:
+    commands:
+      - |
+        set -e
+        TAG=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['tag'])")
+        CONTEXT=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['source_path'])")
+        DOCKERFILE=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['dockerfile'])")
+        # Tags are IMMUTABLE and content-addressed: an existing tag is the same source,
+        # so it is reused rather than rebuilt (a push would be refused anyway).
+        if aws ecr describe-images --repository-name "$ECR_REPO_NAME" \
+            --image-ids "imageTag=$TAG" --region "$AWS_REGION" >/dev/null 2>&1; then
+          echo "Tag $TAG already present — reusing it"
+        else
+          # In-repo bases (outermost first) are built locally and never pushed: the pushed
+          # image is the only artifact, and its tag's source hash covers the whole chain.
+          BASE_ARG=""
+          NBASES=$(python -c "import json; print(len(json.load(open('/tmp/model-image.json'))['bases']))")
+          i=0
+          while [ "$i" -lt "$NBASES" ]; do
+            B_CONTEXT=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['bases'][$i]['source_path'])")
+            B_DOCKERFILE=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['bases'][$i]['dockerfile'])")
+            B_TAG="modelctl-base-$i:$RUN_ID"
+            echo "building base $B_CONTEXT"
+            docker build --platform "$TARGET_PLATFORM" $BASE_ARG \
+              -f "$B_CONTEXT/$B_DOCKERFILE" -t "$B_TAG" "$CODEBUILD_SRC_DIR"
+            BASE_ARG="--build-arg BASE_IMAGE=$B_TAG"
+            i=$((i + 1))
+          done
+          docker build --platform "$TARGET_PLATFORM" $BASE_ARG \
+            -f "$CONTEXT/$DOCKERFILE" \
+            -t "$ECR_REPO_URI:$TAG" \
+            "$CODEBUILD_SRC_DIR"
+          # Two packages can share one image, and their installs start this build at the
+          # same moment: both see the tag absent above, and the second push is refused
+          # because tags are immutable. The tag is content-addressed, so if it exists now a
+          # concurrent build published the same source; reuse it. Any other push failure,
+          # or a refusal with no tag behind it, still fails the build.
+          if ! docker push "$ECR_REPO_URI:$TAG"; then
+            if aws ecr describe-images --repository-name "$ECR_REPO_NAME" \
+                --image-ids "imageTag=$TAG" --region "$AWS_REGION" >/dev/null 2>&1; then
+              echo "Tag $TAG was published by a concurrent build — reusing it"
+            else
+              echo "ERROR: push of $TAG failed and the tag does not exist"
+              exit 1
+            fi
+          fi
+        fi
+
+  post_build:
+    commands:
+      - |
+        set -e
+        if [ "$CODEBUILD_BUILD_SUCCEEDING" != "1" ]; then
+          echo "build failed — no image result is written"
+          exit 1
+        fi
+        TAG=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['tag'])")
+        SOURCE_HASH=$(python -c "import json; print(json.load(open('/tmp/model-image.json'))['source_hash'])")
+        DIGEST=$(aws ecr describe-images --repository-name "$ECR_REPO_NAME" \
+          --image-ids "imageTag=$TAG" --region "$AWS_REGION" \
+          --query 'imageDetails[0].imageDigest' --output text)
+        case "$DIGEST" in sha256:*) ;; *) echo "ERROR: no digest for $TAG"; exit 1 ;; esac
+        python - "$TAG" "$SOURCE_HASH" "$DIGEST" > /tmp/image-result.json <<'PY'
+        import json, os, sys
+        tag, source_hash, digest = sys.argv[1:4]
+        print(json.dumps({
+            "imageKey": f"{os.environ['IMAGE_CONTRACT']}#{os.environ['ARCH']}",
+            "runId": os.environ["RUN_ID"],
+            "tag": tag,
+            "sourceHash": source_hash,
+            "imageDigest": digest,
+            "imageUri": f"{os.environ['ECR_REPO_URI']}@{digest}",
+            "buildArn": os.environ.get("CODEBUILD_BUILD_ARN", ""),
+        }, sort_keys=True))
+        PY
+        cat /tmp/image-result.json
+        aws s3api put-object --bucket "$ARTIFACTS_BUCKET" \
+          --key "models-staging/$RUN_ID/image-$IMAGE_CONTRACT-$ARCH.json" \
+          --body /tmp/image-result.json --content-type application/json \
+          --region "$AWS_REGION" > /dev/null
+        echo "=== image $TAG -> $DIGEST ==="

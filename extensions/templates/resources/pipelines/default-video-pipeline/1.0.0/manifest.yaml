@@ -1,0 +1,46 @@
+# Standalone resource: Default Video Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-video-pipeline
+  name: Default Video Pipeline
+  kind: pipeline
+  description: >-
+    Ingests any video asset from any connector (every MediaConvert-supported input
+    container, including MXF), extracts media info, and produces an H.264 1080p viewing
+    proxy and a 1 fps JPEG frame…
+  category: video
+  tags: [video, proxy, frames, webvtt, scrub, mediaconvert, mediainfo, embedded, ingest, audio-proxy, transcribe-ready, fargate]
+spec:
+  #
+  # The ingest trigger carries `exclude_asset_sub_types: ["r3d"]`. RED camera
+  # originals (.R3D, classified video/r3d by the S3 connector) are not a
+  # MediaConvert/ffmpeg input; the opt-in `red-raw-video-pipeline` decodes them with
+  # REDline into a ProRes mezzanine and runs this same graph against it. Without the
+  # exclusion both pipelines fire on every RED clip and this one fails at media-info.
+  # The trigger also excludes Object Ingest Started events whose upload is decodable
+  # from its first part: the Streaming Video Pipeline handles those, so each object runs
+  # one video pipeline. Uploads whose index is at the end (not decodable until the last
+  # part) start here on part 1, probe it, and wait for the upload.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-video-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Video-Pipeline" when omitted.
+      default: Default-Video-Pipeline
+  dependencies: []

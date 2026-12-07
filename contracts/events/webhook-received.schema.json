@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/webhook-received.schema.json",
+  "title": "WebhookReceived",
+  "description": "Emitted by the webhooks ingress for every inbound request that passed its endpoint's auth policy, once per delivery (retries are deduplicated before publish). tenant_id, kind and the target keys come from the endpoint record, never from the request. The raw body is not on the event; it is referenced by body. A trigger endpoint's event also carries a trigger-output/3 envelope (every subject is a platform ref — common.defs $defs/ref — with optional provenance and metadata beside it) and the pre-minted execution_name the sender was given. Open-content: unknown fields must be ignored.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "WebhookReceived" },
+    "source": { "const": "media-lake.webhooks" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "endpoint_id", "kind", "delivery_id", "received_at", "fields", "body"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "endpoint_id": { "type": "string", "pattern": "^whk_[a-z2-7]{32}$" },
+        "kind": { "enum": ["trigger", "provider", "callback", "connector"] },
+        "delivery_id": { "type": "string", "pattern": "^dlv_[a-z2-7]+$" },
+        "received_at": { "type": "string", "minLength": 1 },
+        "pipeline_id": { "type": "string", "minLength": 1 },
+        "trigger_instance_id": { "type": "string", "minLength": 1 },
+        "integration_id": { "type": "string", "minLength": 1 },
+        "event_source": { "type": "string", "minLength": 1 },
+        "job_id": { "type": "string", "minLength": 1 },
+        "connector_id": { "type": "string", "minLength": 1 },
+        "fields": {
+          "type": "object",
+          "description": "The endpoint mapping's named fields. Field names are user-chosen."
+        },
+        "body": {
+          "type": "object",
+          "required": ["bucket", "key", "content_type", "size", "sha256"],
+          "properties": {
+            "bucket": { "type": "string" },
+            "key": { "type": "string", "pattern": "^webhooks/" },
+            "content_type": { "type": "string" },
+            "size": { "type": "integer", "minimum": 0 },
+            "sha256": { "type": "string" }
+          }
+        },
+        "sender_delivery_id": {
+          "type": "string",
+          "description": "A sender-assigned id the signature covers (Standard Webhooks webhook-id, fal request id, TwelveLabs notification id, JWT jti)."
+        },
+        "sender_principal": { "type": "string" },
+        "execution_name": { "type": "string", "maxLength": 80 },
+        "replay_of": { "type": "string" },
+        "envelope": {
+          "type": "object",
+          "required": ["schema", "origin"],
+          "properties": {
+            "schema": { "const": "trigger-output/3" },
+            "subjects": {
+              "type": "array",
+              "description": "Every subject, in order. Each is a flattened subjectInput: the ref's own keys (kind, assetId | entityId, extent) at the top, with optional provenance and metadata beside them.",
+              "items": {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": { "enum": ["asset", "entity", "asset_segment"] },
+                  "assetId": { "type": "string", "minLength": 1 },
+                  "entityId": { "type": "string", "minLength": 1 },
+                  "extent": { "$ref": "common.defs.schema.json#/$defs/extent" },
+                  "provenance": { "type": "array", "items": { "$ref": "common.defs.schema.json#/$defs/provenance" } },
+                  "metadata": { "$ref": "common.defs.schema.json#/$defs/metadataSelection" }
+                }
+              }
+            },
+            "origin": {
+              "type": "object",
+              "required": ["kind"],
+              "properties": { "kind": { "const": "webhook" } }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "trigger" } } },
+          "then": { "required": ["pipeline_id", "trigger_instance_id", "envelope", "execution_name"] }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,577 @@
+{
+  "node_id": "http-request",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "HTTP Request",
+  "description": "Calls an HTTPS API with an optional stored credential and returns its status, selected headers and body; a GET can follow pages. Routes 4xx or 5xx to Client or Server Error when Fail on Error is off.",
+  "icon": "webhook",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 3,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data, available to URL, query, headers and body through {{...}} references."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "data"
+        ],
+        "label": "Success",
+        "description": "The API answered 2xx.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'success'.",
+            "example": "success"
+          },
+          {
+            "path": "status",
+            "type": "number",
+            "description": "The HTTP status."
+          },
+          {
+            "path": "ok",
+            "type": "boolean",
+            "description": "Always true."
+          },
+          {
+            "path": "host",
+            "type": "string",
+            "description": "The host called (never the full URL)."
+          },
+          {
+            "path": "headers",
+            "type": "object",
+            "description": "Allowlisted response headers, lower-cased: content-type, etag, last-modified, location, link, retry-after, x-request-id, x-ratelimit-*. Cookies are never returned."
+          },
+          {
+            "path": "body",
+            "type": "any",
+            "description": "The response body: parsed JSON, text, or null when empty."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "Paging only: every page's items combined, when they fit in 128 KB; otherwise null and read from items_uri."
+          },
+          {
+            "path": "items_inline",
+            "type": "boolean",
+            "description": "Paging only: whether items carries the list."
+          },
+          {
+            "path": "items_uri",
+            "type": "string",
+            "description": "Paging only: S3 URI of {items, count} for the combined list, always written."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "Paging only: how many items were combined."
+          },
+          {
+            "path": "pages",
+            "type": "number",
+            "description": "Paging only: how many pages were read."
+          },
+          {
+            "path": "stopped",
+            "type": "string",
+            "description": "Paging only: last_page, max_pages or max_items.",
+            "example": "last_page"
+          },
+          {
+            "path": "pagination",
+            "type": "object",
+            "description": "Paging only: the style used and, with Auto, what in the first response showed it."
+          },
+          {
+            "path": "pagination.mode",
+            "type": "string",
+            "description": "link_header, next_url, cursor, page or none."
+          },
+          {
+            "path": "pagination.detected",
+            "type": "boolean",
+            "description": "True when Auto chose the style."
+          },
+          {
+            "path": "pagination.evidence",
+            "type": "string",
+            "description": "With Auto: what the first response showed, e.g. a Link header with rel=next."
+          },
+          {
+            "path": "pagination.items_path",
+            "type": "string",
+            "description": "Where the items were in each page."
+          }
+        ]
+      },
+      {
+        "name": "client_error",
+        "kinds": [
+          "data"
+        ],
+        "label": "Client Error",
+        "description": "The API answered 4xx and Fail on Error is off.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'client_error'.",
+            "example": "client_error"
+          },
+          {
+            "path": "status",
+            "type": "number",
+            "description": "The HTTP status."
+          },
+          {
+            "path": "ok",
+            "type": "boolean",
+            "description": "Always false."
+          },
+          {
+            "path": "host",
+            "type": "string",
+            "description": "The host called (never the full URL)."
+          },
+          {
+            "path": "headers",
+            "type": "object",
+            "description": "Allowlisted response headers, lower-cased: content-type, etag, last-modified, location, link, retry-after, x-request-id, x-ratelimit-*. Cookies are never returned."
+          },
+          {
+            "path": "body",
+            "type": "any",
+            "description": "The response body: parsed JSON, text, or null when empty."
+          }
+        ]
+      },
+      {
+        "name": "server_error",
+        "kinds": [
+          "data"
+        ],
+        "label": "Server Error",
+        "description": "The API still answered 5xx after retries and Fail on Error is off.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'server_error'.",
+            "example": "server_error"
+          },
+          {
+            "path": "status",
+            "type": "number",
+            "description": "The HTTP status."
+          },
+          {
+            "path": "ok",
+            "type": "boolean",
+            "description": "Always false."
+          },
+          {
+            "path": "host",
+            "type": "string",
+            "description": "The host called (never the full URL)."
+          },
+          {
+            "path": "headers",
+            "type": "object",
+            "description": "Allowlisted response headers, lower-cased: content-type, etag, last-modified, location, link, retry-after, x-request-id, x-ratelimit-*. Cookies are never returned."
+          },
+          {
+            "path": "body",
+            "type": "any",
+            "description": "The response body: parsed JSON, text, or null when empty."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "method",
+      "type": "select",
+      "label": "Method",
+      "description": "The HTTP method. POST, PUT, PATCH and DELETE are not retried on 5xx, and carry an Idempotency-Key that stays the same when the step is retried.",
+      "required": true,
+      "default": "GET",
+      "face": true,
+      "options": [
+        {
+          "value": "GET",
+          "label": "GET"
+        },
+        {
+          "value": "POST",
+          "label": "POST"
+        },
+        {
+          "value": "PUT",
+          "label": "PUT"
+        },
+        {
+          "value": "PATCH",
+          "label": "PATCH"
+        },
+        {
+          "value": "DELETE",
+          "label": "DELETE"
+        }
+      ]
+    },
+    {
+      "name": "url",
+      "type": "text",
+      "label": "URL",
+      "description": "HTTPS URL to call. Supports {{...}} references. Private, loopback and link-local addresses are refused.",
+      "required": true,
+      "face": true,
+      "min_length": 9,
+      "max_length": 2048,
+      "pattern": "^https://",
+      "placeholder": "https://api.example.com/v1/items",
+      "allow_expression": true
+    },
+    {
+      "name": "query",
+      "type": "keyvalue",
+      "label": "Query Parameters",
+      "description": "Added to the URL's query string, URL-encoded.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "auth",
+      "type": "integration_reference",
+      "label": "Credential",
+      "description": "Optional integration holding the API's key, token, username and password, or OAuth 2.0 client credentials (exchanged for an access token on each run). Only integrations classified for HTTP Request nodes are offered; if the integration lists allowed hosts, the credential is sent only to those. Never kept in node configuration.",
+      "required": false,
+      "face": false,
+      "source": "integrations-service",
+      "integration_type": "pipeline_node",
+      "auth_methods": [
+        "api_key",
+        "opaque",
+        "basic_auth",
+        "oauth2_client_credentials"
+      ],
+      "credential_scope": "node_type"
+    },
+    {
+      "name": "authPlacement",
+      "type": "select",
+      "label": "Send Credential As",
+      "description": "How the credential goes on each request (every page too). Basic needs a username-and-password integration. An OAuth 2.0 integration sends its access token as Bearer or in a header you name.",
+      "default": "bearer",
+      "face": false,
+      "options": [
+        {
+          "value": "bearer",
+          "label": "Authorization: Bearer <token>"
+        },
+        {
+          "value": "header",
+          "label": "A header you name"
+        },
+        {
+          "value": "query",
+          "label": "A query parameter you name"
+        },
+        {
+          "value": "basic",
+          "label": "Basic (username and password)"
+        }
+      ]
+    },
+    {
+      "name": "authName",
+      "type": "text",
+      "label": "Header or Parameter Name",
+      "description": "For a header (X-Api-Key) or a query parameter (api_key).",
+      "default": "",
+      "face": false,
+      "max_length": 128,
+      "pattern": "^[A-Za-z0-9_.-]*$",
+      "visible_when": {
+        "field": "authPlacement",
+        "in": [
+          "header",
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "authPrefix",
+      "type": "text",
+      "label": "Header Value Prefix",
+      "description": "For a header: text before the credential, e.g. 'Token ' or 'Bearer '.",
+      "default": "",
+      "face": false,
+      "max_length": 32,
+      "visible_when": {
+        "field": "authPlacement",
+        "equals": "header"
+      }
+    },
+    {
+      "name": "headers",
+      "type": "keyvalue",
+      "label": "Headers",
+      "description": "Request headers. Host, Content-Length and Accept-Encoding are set by the node. Put credentials in Credential, not here: a request carrying a stored secret anywhere else is refused.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "body",
+      "type": "json",
+      "label": "Body",
+      "description": "Sent as JSON for POST, PUT and PATCH; a plain string is sent as text. Supports {{...}} references.",
+      "input_mode": "either",
+      "default": {},
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "responseType",
+      "type": "select",
+      "label": "Response Format",
+      "description": "Auto parses JSON when the response says it is JSON and returns text otherwise. JSON fails the step when a 2xx body is not JSON.",
+      "default": "auto",
+      "face": false,
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto"
+        },
+        {
+          "value": "json",
+          "label": "JSON"
+        },
+        {
+          "value": "text",
+          "label": "Text"
+        }
+      ]
+    },
+    {
+      "name": "paginate",
+      "type": "select",
+      "label": "Pagination",
+      "description": "For a GET: follow pages and combine their items. Auto reads the first response and picks the style the server uses; choose one to say exactly how. Every page must be on the first page's host.",
+      "default": "none",
+      "face": false,
+      "options": [
+        {
+          "value": "none",
+          "label": "Off"
+        },
+        {
+          "value": "auto",
+          "label": "Auto-detect"
+        },
+        {
+          "value": "link_header",
+          "label": "Link header (rel=next)"
+        },
+        {
+          "value": "next_url",
+          "label": "Next URL in the body"
+        },
+        {
+          "value": "cursor",
+          "label": "Cursor in the body"
+        },
+        {
+          "value": "page",
+          "label": "Page number or offset"
+        }
+      ]
+    },
+    {
+      "name": "itemsPath",
+      "type": "text",
+      "label": "Items Path",
+      "description": "Where each page's list is in the body (data, results, hits.hits). Leave empty to detect it, or when the body is the list.",
+      "default": "",
+      "face": false,
+      "max_length": 256,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "auto",
+          "link_header",
+          "next_url",
+          "cursor",
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "pageNextPath",
+      "type": "text",
+      "label": "Next URL / Cursor Path",
+      "description": "Next URL in the body, or Cursor: where the value is (links.next, next_cursor, meta.next_cursor).",
+      "default": "",
+      "face": false,
+      "max_length": 256,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "next_url",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "pageParam",
+      "type": "text",
+      "label": "Page Query Parameter",
+      "description": "Cursor: the query parameter the cursor goes back as (cursor, pageToken). Page: the page-number or offset parameter (page, offset).",
+      "default": "",
+      "face": false,
+      "max_length": 64,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "cursor",
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "pageCounter",
+      "type": "select",
+      "label": "Page Counter",
+      "description": "Page: count pages (1, 2, 3) or offsets (0, 100, 200).",
+      "default": "number",
+      "face": false,
+      "options": [
+        {
+          "value": "number",
+          "label": "Page number"
+        },
+        {
+          "value": "offset",
+          "label": "Offset"
+        }
+      ],
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "pageSize",
+      "type": "number",
+      "label": "Page Size",
+      "description": "Page: items per page. A shorter page ends paging, and an offset steps by it.",
+      "default": 0,
+      "integer": true,
+      "min": 0,
+      "max": 10000,
+      "face": false,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "maxPages",
+      "type": "number",
+      "label": "Max Pages",
+      "description": "Stop after this many pages (1–100). The output says stopped: max_pages.",
+      "default": 10,
+      "integer": true,
+      "min": 1,
+      "max": 100,
+      "face": false,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "auto",
+          "link_header",
+          "next_url",
+          "cursor",
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "maxItems",
+      "type": "number",
+      "label": "Max Items",
+      "description": "Stop after this many items (1–50000). The output says stopped: max_items.",
+      "default": 1000,
+      "integer": true,
+      "min": 1,
+      "max": 50000,
+      "face": false,
+      "visible_when": {
+        "field": "paginate",
+        "in": [
+          "auto",
+          "link_header",
+          "next_url",
+          "cursor",
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "maxResponseKB",
+      "type": "number",
+      "label": "Max Response Size (KB)",
+      "description": "A larger response fails the step. 1–4096.",
+      "default": 256,
+      "min": 1,
+      "max": 4096,
+      "face": false
+    },
+    {
+      "name": "failOnError",
+      "type": "boolean",
+      "label": "Fail on Error",
+      "description": "Fail the step on 4xx, and on 5xx after retries. When off, they route to the Client Error and Server Error outputs instead. 429 is always retried.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "http",
+    "api",
+    "rest",
+    "request",
+    "egress",
+    "external"
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "node_id": "assign-asset-faces",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Assign Asset Faces",
+  "description": "Assigns a VoD asset's faces through the tenant face-cluster registry: who is on screen, and face evidence for naming its speakers. Uncertain results become review items.",
+  "icon": "scan-face",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "aggregate_only",
+  "layers": [
+    "imaging-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "appearances",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_appearances",
+        "label": "Appearances",
+        "description": "face-name's output: the appearance artifact reference (one row per cluster, timeRange and presence intervals, celebrity vote as evidence) and the asset id."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "segments",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "segment_rows",
+        "label": "Lane Rows",
+        "description": "segments is the appearances.people rows artifact for update-asset-metadata's itemsSourceUri (grain segments). Each row carries personId when the on-screen precedence named someone, nameSource, hourFaceId, faceAssignmentId and, under persistent, globalFaceId. Also reports status (done | skipped), reason, mode, face_assignment_id, speaker_assignment_id, faces (the registry's answer per face, with corroborated), card_pairs, cooccurrence (the rule's result per speaker), speaker_evidence (per speaker: the face, its person, its basis and the outcome: agrees, linked, not_persistent (an interview link held back under hour_only), no_interview, human_decided, conflict or name_variant), participants_linked, proposal_ids, degraded and calls.",
+        "output_schema": [
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "The appearances.people rows artifact reference."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "s3:// URI of the artifact manifest, for itemsSourceUri."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "done, or skipped (the face switch is off, or could not be read)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "faces_off, settings_unavailable, retire_failed, lane_without_cards or empty."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The tenant's effective face mode read at the start: off, hour_only or persistent."
+          },
+          {
+            "path": "face_assignment_id",
+            "type": "string",
+            "description": "sha256(assetId:executionId)[:24]: the face numbering of this run."
+          },
+          {
+            "path": "speaker_assignment_id",
+            "type": "string",
+            "description": "sha256(assetId:diarization version)[:24]: the speaker numbering human decisions are keyed by."
+          },
+          {
+            "path": "speaker_evidence",
+            "type": "array",
+            "description": "Per speaker whose turns a face dominates: speakerId, subject (S{n}), face, personId, basis, outcome."
+          },
+          {
+            "path": "cooccurrence",
+            "type": "array",
+            "description": "The co-occurrence rule's result per speaker, with the constants in cooccurrence_constants (validation V-07)."
+          },
+          {
+            "path": "proposal_ids",
+            "type": "array",
+            "description": "Review items raised or found open by this run."
+          },
+          {
+            "path": "degraded",
+            "type": "array",
+            "description": "Faces an Entity Service failure left unprocessed this run; retried on the next run."
+          },
+          {
+            "path": "row_count",
+            "type": "number",
+            "description": "Rows in the segments artifact."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset whose faces were assigned."
+          },
+          {
+            "path": "segments_namespace",
+            "type": "string",
+            "description": "Always appearances.people: the lane the segments artifact is written to."
+          },
+          {
+            "path": "cooccurrence_constants",
+            "type": "object",
+            "description": "The co-occurrence rule's constants (edge_ms, min_frames_per_turn, dominance_ratio, min_turns, max_other_share), for validation V-07."
+          },
+          {
+            "path": "registry",
+            "type": "boolean",
+            "description": "Done only: whether faces went through the face-cluster registry (persistent mode with the retire succeeded)."
+          },
+          {
+            "path": "faces",
+            "type": "array",
+            "description": "Done only: per face, its cluster id and how the registry resolved it, with corroborated set when a card agreed."
+          },
+          {
+            "path": "card_pairs",
+            "type": "array",
+            "description": "Done only: the name card + face pairs found on the speakers' turns."
+          },
+          {
+            "path": "participants_linked",
+            "type": "number",
+            "description": "Done only: interview participant links written to persons this run."
+          },
+          {
+            "path": "corroborated",
+            "type": "array",
+            "description": "Done only: global face ids a name card corroborated."
+          },
+          {
+            "path": "calls",
+            "type": "object",
+            "description": "Done only: Entity Service calls made this run, by action."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The VoD asset. Falls back to the asset id on face-name's output.",
+      "face": true
+    },
+    {
+      "name": "clustersArtifact",
+      "type": "json",
+      "label": "Clusters Artifact",
+      "description": "face-cluster's clusters artifact reference (frame_intervals and best frames per cluster).",
+      "face": false
+    },
+    {
+      "name": "appearancesArtifact",
+      "type": "json",
+      "label": "Appearances Artifact",
+      "description": "face-name's appearance artifact reference; falls back to the upstream output.",
+      "face": false
+    },
+    {
+      "name": "framesArtifact",
+      "type": "json",
+      "label": "Frames Artifact",
+      "description": "face-plan's frames artifact reference (frame index, key and timestamp).",
+      "face": false
+    },
+    {
+      "name": "transcript",
+      "type": "json",
+      "label": "Transcript",
+      "description": "load-output's transcript: the turns (segments with a start time and a speaker) the co-occurrence rule and the card times read.",
+      "face": false
+    },
+    {
+      "name": "diarizationVersion",
+      "type": "text",
+      "label": "Diarization Version",
+      "description": "The version of the asset's diarization the transcript came from; the speaker numbering of human decisions is keyed by it.",
+      "face": false
+    },
+    {
+      "name": "interviewLane",
+      "type": "text",
+      "label": "Interview Lane",
+      "description": "The lane whose rows carry the interview participants and their card fields.",
+      "face": false,
+      "default": "editorial.interviews"
+    },
+    {
+      "name": "cardOffsetsSeconds",
+      "type": "json",
+      "label": "Card Offsets (s)",
+      "description": "The seconds after a turn start at which the routed pipeline's extract-lower-third-frames sampled a card. Keep equal to that node's offsetsSeconds.",
+      "face": false,
+      "default": [
+        3,
+        7,
+        12
+      ],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "name": "framesBucket",
+      "type": "text",
+      "label": "Frames Bucket",
+      "description": "Bucket of the extracted frames; defaults to the pipeline data bucket.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "faces",
+    "identity",
+    "person",
+    "appearances",
+    "speakers",
+    "registry",
+    "vod",
+    "interview"
+  ]
+}

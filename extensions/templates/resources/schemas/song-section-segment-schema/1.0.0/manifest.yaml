@@ -1,0 +1,25 @@
+# Standalone resource: Song Structure (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: song-section-segment-schema
+  name: Song Structure
+  kind: schema
+  description: >-
+    Musical divisions of a track — intro, verse, chorus and the rest, as spans on the
+    asset's timeline. The lane the lyrics pipelines' structure arm writes. Import this
+    before importing any of them.
+  category: ontology
+  tags: [segment, ontology, audio, music, structure, timeline]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/song-section-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

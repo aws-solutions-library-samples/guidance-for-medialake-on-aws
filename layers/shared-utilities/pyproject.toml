@@ -1,0 +1,49 @@
+[project]
+name = "shared-utilities"
+version = "2.0.0"
+description = "Shared middleware, helpers, and utilities for all Media Lake Lambda functions"
+requires-python = ">=3.13"
+
+# Runtime dependencies bundled into the layer via CodeBuild.
+# These are installed alongside the source Python modules.
+dependencies = [
+    "requests>=2.32.0,<3.0.0",
+    # Shipped in the layer, not borrowed from the Lambda runtime: the EventsV2
+    # client (`eventbridgev2`) first appears in botocore 1.44.0 and the managed
+    # runtime's SDK lags PyPI by weeks. Every publisher goes through
+    # shared_utilities.events, so without this the whole platform's PutEvents
+    # fails with UnknownServiceError the moment EVENT_BUS_ARN is set.
+    "boto3>=1.44.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "hypothesis>=6.100.0",
+    "jsonschema>=4,<5",
+    "moto[dynamodb,s3,secretsmanager,ssm]>=5.0.0",
+    "aws-lambda-powertools>=3.0.0",
+    "pydantic>=2.5.0",
+    "boto3>=1.44.0",
+    "boto3-stubs[dynamodb,s3,secretsmanager,ssm]>=1.35.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/shared_utilities"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RUF"]

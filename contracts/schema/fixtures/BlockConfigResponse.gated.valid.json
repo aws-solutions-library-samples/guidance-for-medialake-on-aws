@@ -1,0 +1,15 @@
+{
+  "data": {
+    "versioningEnabled": true,
+    "promotionPolicy": {
+      "writeMode": "gated",
+      "confidenceThreshold": 0.8,
+      "requireCompliant": true
+    },
+    "aliasPolicy": "production"
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

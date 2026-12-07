@@ -1,0 +1,24 @@
+[project]
+name = "domain-assets"
+version = "1.0.0"
+description = "Assets domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+    # Compiled-schema validator (jsonschema Draft 2020-12). Pinned
+    # >=4.26,<5 per the tech plan (repo already locks 4.26.0 via domain-nodes).
+    "jsonschema>=4.26,<5",
+    # CloudFront URL signing for the MCP player embed (shared_utilities.cloudfront_signer).
+    "cryptography>=41.0.0",
+    # Segment downloads: a page range of a PDF is cut out with pypdf (pure Python,
+    # BSD-3). Pinned to a minor so the download cutter and its tests read the same
+    # parser.
+    "pypdf>=6.1,<7",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/assets/domain", dst = "python/domain" },
+    { src = "backend/src/assets/infra", dst = "python/infra" },
+]

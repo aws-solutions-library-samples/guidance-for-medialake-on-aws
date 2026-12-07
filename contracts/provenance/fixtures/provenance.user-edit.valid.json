@@ -1,0 +1,11 @@
+{
+  "contractVersion": 1,
+  "origin": "user",
+  "actor": { "kind": "user", "id": "user-01J8Z4K2QW" },
+  "contributions": [],
+  "derivedFrom": [
+    { "kind": "segment_version", "id": "01a0df59eef2_bb44a9ac10f0", "namespace": "editorial.stories", "version": 2 }
+  ],
+  "writtenAt": "2026-10-02T21:25:00.000Z",
+  "x_extension_field": "unknown fields must pass validation (open-content contract)"
+}

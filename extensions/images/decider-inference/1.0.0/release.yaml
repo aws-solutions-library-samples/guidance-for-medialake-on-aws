@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Strands Decider 2B on ONNX Runtime: calibrated choice, score and yes/no
+  answers over text and up to four images, for the Models Service decide capability.

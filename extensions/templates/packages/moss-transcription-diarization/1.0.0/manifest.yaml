@@ -1,0 +1,59 @@
+# Package: MOSS Transcription & Diarization — the self-hosted MOSS speech model's pipelines.
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+#
+# Two resources, one graph:
+#
+#   moss-transcription-diarization-pipeline       producer: publishes managed captions, the
+#                                                 rich transcript, the speaker-turn lane and
+#                                                 the speech.diarization summary
+#   moss-transcription-diarization-eval-pipeline  evaluation: writes its documents under the
+#                                                 execution prefix and changes no asset state
+#
+# Not hydrated: the model is opt-in per deployment. An operator installs
+# `moss-transcribe-diarize-0-9b` through the runtime install API (a GPU SageMaker async
+# endpoint), so nothing here may install on a deployment that never chose to run it.
+#
+# `model_requirements` states that dependency. The import plan shows whether a matching
+# version is installed; the import succeeds either way and never installs the model.
+# Until it is installed, the producer's model step fails.
+#
+# The producer writes the same durable state as `native-diarization-suite`. Do not run both
+# producers on the same assets: the later run supersedes the earlier one's representations.
+#
+# `node_requirements` is empty: the models come from this deployment's catalog and no node
+# calls a third-party API that needs a credential binding.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: moss-transcription-diarization
+  name: MOSS Transcription & Diarization
+  description: >-
+    Long-form transcription and diarization with the self-hosted MOSS-Transcribe-Diarize model: a producer pipeline and an evaluation pipeline that changes no asset state.
+  category: diarization
+  tags:
+    [diarization, speaker, transcript, audio, moss, self-hosted, long-form, evaluation]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/moss-transcription-diarization/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    - logical_id: pipeline.diarization.moss
+      kind: pipeline
+      resource_ref: moss-transcription-diarization-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.diarization.moss.eval
+      kind: pipeline
+      resource_ref: moss-transcription-diarization-eval-pipeline
+      version_range: "^1.0.0"
+  node_requirements: []
+  model_requirements:
+    - model_id: moss-transcribe-diarize-0-9b
+      version_range: ">=1.0.0 <2.0.0"

@@ -1,0 +1,80 @@
+{
+  "node_id": "split-sentences",
+  "version": "1.0.0",
+  "title": "Split Sentences",
+  "description": "Reads a finished SaT job and turns its character spans into TIMED sentences \u2014 the unit everything downstream works in: one voiceprint per sentence, one speaker label per sentence, one row per\u2026",
+  "category": "content_analysis",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "sentences",
+    "transcript",
+    "text",
+    "sat",
+    "wtpsplit"
+  ],
+  "parameters": [
+    {
+      "name": "words",
+      "type": "text",
+      "label": "Timed words",
+      "description": "The SAME word list that was submitted, as a whole-value reference. Required whenever this node sits across a Wait For Async Job step from its producer: SaT returns CHARACTER OFFSETS into the joined word string, so the offsets are meaningless without the words they index \u2014 and a paused execution's resume payload carries only the job handle, not the upstream data. Leave blank only when the word list is genuinely present in this node's own input payload.",
+      "default": "",
+      "placeholder": "{{nodes.align.output.words}}",
+      "face": true
+    },
+    {
+      "name": "wordsPath",
+      "type": "text",
+      "label": "Words path",
+      "description": "Dotted path to the word list within this node's input payload, used when 'words' is not set. Defaults to the path the submit step recorded, then to 'words'.",
+      "default": "",
+      "placeholder": "words"
+    },
+    {
+      "name": "wordsArtifact",
+      "type": "json",
+      "label": "Words Artifact",
+      "description": "The SAME word rows that were submitted, as an artifact reference \u2014 normally {{nodes.<align>.output.words_artifact}}. SaT's character offsets index that exact list, and the digest check proves the bytes match.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "job",
+        "kinds": [
+          "any"
+        ],
+        "label": "Finished split job",
+        "description": "The resumed Wait For Async Job payload, plus the ASR word list the offsets index."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Timed sentences",
+        "description": "sentences with start, end, text and word_id_range, plus any span no word anchored. Consumed by Submit Voiceprints."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

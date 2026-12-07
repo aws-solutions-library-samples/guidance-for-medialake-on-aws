@@ -1,0 +1,1478 @@
+{
+  "$comment": "Golden pipeline-state keys, generated from backend/src/pipelines/domain/state_keys.py. The backend, the Python node middleware and the JS node middleware all assert against this file: every deployed state row is keyed by these values, so a change here is a contract change. Regenerate with contracts/pipeline-state/scripts/generate_key_vectors.py, never by hand.",
+  "version": 1,
+  "vectors": [
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/debe89d70602a5bd763ac621b66ef56e/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/53a93eddd91bb88318d4dfe77c31b133/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/0d3cc302abb09ec9351f740283b67a45/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/c1315193cef229e7ab6d06da54d032e5/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/395fa60eb93c20e54648e6cc2027f411/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/7d35d2a0fe53901d1eb3c691fc0a3711/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/10e4b986a4a2ccecc194ee5d56334d91/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/91623a2b9d41e0fbacbfab7c77164eb3/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/467d9f0debdbcfc6942788200aebaeab/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/440d7ccdc89edf95b62fbcfea70409ce/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/8a2844115b064465ae55315debf83013/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/4c37d4bc72adf7b2e56cc52602636886/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3f99ff19863ab6816b0587bdda2baa6f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/a5fe270e1242f958c65be1d6d03a5f61/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/efc8443fb839732d48a3f370c95d5f2f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/3638b88f84cc39bd1cf42537916bedc1/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/fb33fb1e26d067801cf66572608ac580/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/ea197b6c212c3b73d386bc7cecae6b40/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3093cf43d5212dc2ed9340c8ee8ae274/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/f1f35785c91d84c68def0f84d9d998e2/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/2546630e568a93727bae42a5612b270d/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "step",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/52f2de9f8abd3dcea2b67a35069ce87f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 6,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#6",
+        "SK": "PS#e1#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/debe89d70602a5bd763ac621b66ef56e/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 6,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#6",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/53a93eddd91bb88318d4dfe77c31b133/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 7,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#7",
+        "SK": "PS#e1#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/0d3cc302abb09ec9351f740283b67a45/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 7,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#7",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/c1315193cef229e7ab6d06da54d032e5/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/395fa60eb93c20e54648e6cc2027f411/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/7d35d2a0fe53901d1eb3c691fc0a3711/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 1,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#1",
+        "SK": "PS#e1#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/10e4b986a4a2ccecc194ee5d56334d91/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 1,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#1",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/91623a2b9d41e0fbacbfab7c77164eb3/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 2,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#2",
+        "SK": "PS#e1#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/467d9f0debdbcfc6942788200aebaeab/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 2,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#2",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/440d7ccdc89edf95b62fbcfea70409ce/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "PS#e1#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/8a2844115b064465ae55315debf83013/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/4c37d4bc72adf7b2e56cc52602636886/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "PS#e1#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3f99ff19863ab6816b0587bdda2baa6f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/a5fe270e1242f958c65be1d6d03a5f61/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 7,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#7",
+        "SK": "PS#e1#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/efc8443fb839732d48a3f370c95d5f2f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 7,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#7",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/3638b88f84cc39bd1cf42537916bedc1/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "PS#e1#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/fb33fb1e26d067801cf66572608ac580/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/ea197b6c212c3b73d386bc7cecae6b40/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "PS#e1#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3093cf43d5212dc2ed9340c8ee8ae274/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/f1f35785c91d84c68def0f84d9d998e2/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 3,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#3",
+        "SK": "PS#e1#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/2546630e568a93727bae42a5612b270d/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "step",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 3,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#3",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/52f2de9f8abd3dcea2b67a35069ce87f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 6,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#6",
+        "SK": "PS#e1#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/debe89d70602a5bd763ac621b66ef56e/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "01a1d51f5cab_9b7c045a44bd",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "01a1d51f5cab_9b7c045a44bd",
+        "shard": 6,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#6",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#01a1d51f5cab_9b7c045a44bd#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/53a93eddd91bb88318d4dfe77c31b133/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 15,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#15",
+        "SK": "PS#e1#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/0d3cc302abb09ec9351f740283b67a45/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-0",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-0",
+        "shard": 15,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#15",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-0#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/c1315193cef229e7ab6d06da54d032e5/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 8,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#8",
+        "SK": "PS#e1#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/395fa60eb93c20e54648e6cc2027f411/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_index-7",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_index-7",
+        "shard": 8,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#8",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_index-7#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/7d35d2a0fe53901d1eb3c691fc0a3711/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 1,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#1",
+        "SK": "PS#e1#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/10e4b986a4a2ccecc194ee5d56334d91/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "_",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~2lrk35yxpn5iv7o3yewrmngpep",
+        "shard": 1,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#1",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~2lrk35yxpn5iv7o3yewrmngpep#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/91623a2b9d41e0fbacbfab7c77164eb3/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 2,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#2",
+        "SK": "PS#e1#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/467d9f0debdbcfc6942788200aebaeab/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "_",
+        "shard": 2,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#2",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#_#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/440d7ccdc89edf95b62fbcfea70409ce/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 13,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#13",
+        "SK": "PS#e1#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/8a2844115b064465ae55315debf83013/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "src-1:42",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "src-1:42",
+        "shard": 13,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#13",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#src-1:42#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/4c37d4bc72adf7b2e56cc52602636886/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 8,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#8",
+        "SK": "PS#e1#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3f99ff19863ab6816b0587bdda2baa6f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "shard": 8,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#8",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/a5fe270e1242f958c65be1d6d03a5f61/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 15,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#15",
+        "SK": "PS#e1#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/efc8443fb839732d48a3f370c95d5f2f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~yewlajfc4vkrzsqobd6or4of4m",
+        "shard": 15,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#15",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~yewlajfc4vkrzsqobd6or4of4m#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/3638b88f84cc39bd1cf42537916bedc1/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 13,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#13",
+        "SK": "PS#e1#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/fb33fb1e26d067801cf66572608ac580/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "has#hash",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~6vnsvo435g2llawrfh3yepriq6",
+        "shard": 13,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#13",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~6vnsvo435g2llawrfh3yepriq6#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/ea197b6c212c3b73d386bc7cecae6b40/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "PS#e1#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/3093cf43d5212dc2ed9340c8ee8ae274/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "with space",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~xc4pews7y4i4v2q47276ai2z4p",
+        "shard": 5,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~xc4pews7y4i4v2q47276ai2z4p#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/f1f35785c91d84c68def0f84d9d998e2/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "pipeline",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 3,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#3",
+        "SK": "PS#e1#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/pipeline/2546630e568a93727bae42a5612b270d/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "step",
+      "ns": "e1",
+      "group": "Ünïcode",
+      "instance_id": "n_1a2b3c4d",
+      "execution_id": "",
+      "name": "hour",
+      "revision": 3,
+      "nonce": "11111111-2222-3333-4444-555555555555",
+      "expected": {
+        "gk": "~aczex2amrxlotv3o2kesfqtukj",
+        "shard": 3,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#3",
+        "SK": "SS#e1#I#n_1a2b3c4d#G#~aczex2amrxlotv3o2kesfqtukj#N#hour",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/step/52f2de9f8abd3dcea2b67a35069ce87f/3-11111111-2222-3333-4444-555555555555.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "exec-1",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "XS#exec-1#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/ffdc8d6eb81337796faf4f9046fabae9/1-n.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 1,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "8f0c2d1e-hour-0001-advance",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "XS#8f0c2d1e-hour-0001-advance#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/419bdb12a38bb266d382c48b0f24e1cd/1-n.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "exec-1",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 4,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#4",
+        "SK": "XS#exec-1#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/ffdc8d6eb81337796faf4f9046fabae9/1-n.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 8,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "8f0c2d1e-hour-0001-advance",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "XS#8f0c2d1e-hour-0001-advance#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/419bdb12a38bb266d382c48b0f24e1cd/1-n.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "exec-1",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 4,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#4",
+        "SK": "XS#exec-1#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/ffdc8d6eb81337796faf4f9046fabae9/1-n.json"
+      }
+    },
+    {
+      "tenant_id": "tenant-a",
+      "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "partitions": 16,
+      "scope": "execution",
+      "ns": "t2",
+      "group": "",
+      "instance_id": "",
+      "execution_id": "8f0c2d1e-hour-0001-advance",
+      "name": "found",
+      "revision": 1,
+      "nonce": "n",
+      "expected": {
+        "gk": "",
+        "shard": 0,
+        "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "SK": "XS#8f0c2d1e-hour-0001-advance#N#found",
+        "overflow_key": "pipeline-state/tenant-a/8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f/execution/419bdb12a38bb266d382c48b0f24e1cd/1-n.json"
+      }
+    }
+  ],
+  "trigger": {
+    "tenant_id": "tenant-a",
+    "pipeline_id": "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+    "trigger_instance_id": "n_trigger1",
+    "asset_id": "01a1d51f5cab_9b7c045a44bd",
+    "updated_at": "2026-11-19T10:00:00Z",
+    "expected": {
+      "PK": "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#TRIG",
+      "SK": "TS#n_trigger1#01a1d51f5cab_9b7c045a44bd",
+      "single_flight_SK": "SF#01a1d51f5cab_9b7c045a44bd",
+      "open_pk": "OPEN#3",
+      "open_sk": "2026-11-19T10:00:00Z#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f",
+      "state_pks_16": [
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#0",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#1",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#2",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#3",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#4",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#5",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#6",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#7",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#8",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#9",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#10",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#11",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#12",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#13",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#14",
+        "TENANT#tenant-a#PIPE#8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f#STATE#15"
+      ]
+    }
+  }
+}

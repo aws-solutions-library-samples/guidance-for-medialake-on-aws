@@ -1,0 +1,155 @@
+{
+ "probe": "fal_asr_600s",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"audio_url\": \"data:audio/x-wav;base64,UklGRiT4JAFXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQD4JAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//////////////////////////////7///////7//v/+//7//v/+//7//v/+//7//v/+//3//v/+//7//v/9//3//f/9//3//f/9//3//f/9//3//f/8//z//P/8//z//P/8//z//P/8//z//P/8//v//P/8//v/+//7//v/+//7//v/+//7//v/+//7//v/+v/6//r/+v/6//r/+v/6//r/+v/6//r/+v/5//r/+v/6//n/+f/5//n/+v/5//n/+f/5//n/+\u2026",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status",
+    "user_queue_position": 0,
+    "user_queued_count": 1
+   },
+   "response_headers": {
+    "content-length": "473",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_PROGRESS",
+    "status_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "411",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+    "status": "COMPLETED",
+    "status_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "443",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "chunks": [
+     {
+      "speaker": null,
+      "text": " Media Lake stores, enriches and searches large media libraries.",
+      "timestamp": [
+       0.03096875,
+       4.59096875
+      ]
+     },
+     {
+      "speaker": null,
+      "text": " This recording is a test clip for the Hugging Face speech recognition probe.",
+      "timestamp": [
+       4.59096875,
+       8.93096875
+      ]
+     },
+     {
+      "speaker": null,
+      "text": " It checks how each downstream provider handles longer audio, what the inline size limit is, and what the transcript looks like when it comes back through the r",
+      "timestamp": [
+       8.93096875,
+       17.83096875
+      ]
+     },
+     {
+      "speaker": null,
+      "text": " Media Lake stores, enriches and searches large media libraries.",
+      "timestamp": [
+       17.83096875,
+       22.37096875
+      ]
+     },
+     {
+      "speaker": null,
+      "text": " This recording is a test clip for the Hugging Face Speech Recognition Probe.",
+      "timestamp": [
+       22.37346875,
+       26.73346875
+      ]
+     },
+     {
+      "speaker": null,
+      "text": " It checks how each downstream provider handles longer audio, what the inline size limit is, and what the transcript looks like when it comes back through the r",
+      "timestamp": [
+       26.73346875,
+       35.63346875
+      ]
+     }
+    ],
+    "diarization_segments": [],
+    "text": " Media Lake stores, enriches and searches large media libraries. This recording is a test clip for the Hugging Face speech recognition probe. It checks how each"
+   },
+   "response_headers": {
+    "content-length": "31247",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue"
+  }
+ ],
+ "summary": {
+  "final_state": "COMPLETED",
+  "polls": 2,
+  "request_bytes": 25600084,
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "response_url_host": "queue.fal.run",
+  "response_url_path": "/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+  "result": {
+   "chunks": 135,
+   "error": null,
+   "keys": [
+    "chunks",
+    "diarization_segments",
+    "inferred_languages",
+    "text"
+   ],
+   "text_len": 10767
+  },
+  "result_status": 200,
+  "result_url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue",
+  "status_url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+ }
+}

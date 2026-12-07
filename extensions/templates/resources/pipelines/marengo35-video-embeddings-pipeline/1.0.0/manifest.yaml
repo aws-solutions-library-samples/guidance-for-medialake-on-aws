@@ -1,0 +1,32 @@
+# Standalone resource: Marengo 3.5 Video Embeddings (TwelveLabs) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: marengo35-video-embeddings-pipeline
+  name: Marengo 3.5 Video Embeddings (TwelveLabs)
+  kind: pipeline
+  description: >-
+    Embeds a video with TwelveLabs Marengo 3.5 (SaaS) and stores its visual and audio clip
+    vectors in the Marengo 3.5 vector indexes for semantic search.
+  category: search
+  tags: [embeddings, vector, semantic-search, video, clips, timecode, marengo, twelvelabs,
+         audio, multimodal, models, async, index, on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/marengo35-video-embeddings-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: marengo35_video_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Marengo35-Video-Embeddings" when omitted.
+      default: Marengo35-Video-Embeddings

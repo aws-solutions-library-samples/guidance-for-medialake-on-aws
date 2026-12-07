@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Ingests any video asset from any connector (every MediaConvert-supported
+  input container, including MXF), extracts media info, and produces an H.264 1080p viewing
+  proxy and a 1 fps JPEG frame…

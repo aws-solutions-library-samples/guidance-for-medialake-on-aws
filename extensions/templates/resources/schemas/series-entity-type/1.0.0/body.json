@@ -1,0 +1,56 @@
+{
+  "namespace": "entity.series",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Series",
+  "description": "Series entity type — the root of an episodic hierarchy.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-ad632056-19de-4008-9858-6d0360ba4ba2",
+      "name": "network"
+    },
+    {
+      "fieldId": "fld-e583a817-ad09-48e9-aa54-ee3da17c72a7",
+      "name": "firstAirDate"
+    },
+    {
+      "fieldId": "fld-076cae2a-27ed-4b05-bf26-47ebcb25f7e7",
+      "name": "productionStatus"
+    }
+  ],
+  "presentation": {
+    "icon": "tv",
+    "color": "indigo",
+    "pluralDisplayName": "Series",
+    "titleField": "name",
+    "subtitleField": "network",
+    "listColumns": [
+      "name",
+      "network",
+      "firstAirDate",
+      "productionStatus"
+    ],
+    "facetOrder": [
+      "productionStatus",
+      "network",
+      "firstAirDate"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

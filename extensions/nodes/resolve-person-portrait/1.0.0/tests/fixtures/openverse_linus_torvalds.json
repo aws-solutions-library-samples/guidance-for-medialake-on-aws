@@ -1,0 +1,195 @@
+{
+ "_fixture_note": "Captured live 2026-09-24; trimmed to the fields the parser reads.",
+ "result_count": 151,
+ "results": [
+  {
+   "id": "f5c980b8-c75d-4040-bfef-e93d6d5b4a13",
+   "title": "Linus Torvalds",
+   "foreign_landing_url": "https://www.flickr.com/photos/51035608727@N01/2236111019",
+   "url": "https://live.staticflickr.com/2117/2236111019_73244ced95_b.jpg",
+   "creator": "theducks",
+   "creator_url": "https://www.flickr.com/photos/51035608727@N01",
+   "license": "by-sa",
+   "license_version": "2.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "provider": "flickr",
+   "source": "flickr",
+   "tags": [
+    {
+     "name": "daffy"
+    },
+    {
+     "name": "duck"
+    },
+    {
+     "name": "lca2003"
+    },
+    {
+     "name": "linus"
+    },
+    {
+     "name": "linustorvalds"
+    },
+    {
+     "name": "torvalds"
+    },
+    {
+     "name": "uwa"
+    }
+   ],
+   "attribution": "\"Linus Torvalds\" by theducks is licensed under CC BY-SA 2.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/2.0/.",
+   "height": 768,
+   "width": 1024,
+   "thumbnail": "https://api.openverse.org/v1/images/f5c980b8-c75d-4040-bfef-e93d6d5b4a13/thumb/",
+   "mature": false,
+   "fields_matched": [
+    "description",
+    "title",
+    "tags.name"
+   ]
+  },
+  {
+   "id": "46eb5913-5f83-44b1-bb55-3a809c3d3f63",
+   "title": "LinuxCon Europe Linus Torvalds 03 (cropped)",
+   "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=54706023",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/0/01/LinuxCon_Europe_Linus_Torvalds_03_%28cropped%29.jpg",
+   "creator": "Krd (photo)Von Sprat (crop/extraction)",
+   "creator_url": "https://commons.wikimedia.org/wiki/User:Krd",
+   "license": "by-sa",
+   "license_version": "4.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "provider": "wikimedia",
+   "source": "wikimedia",
+   "tags": [],
+   "attribution": "\"LinuxCon Europe Linus Torvalds 03 (cropped)\" by Krd (photo)Von Sprat (crop/extraction) is licensed under CC BY-SA 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/4.0/.",
+   "height": 1357,
+   "width": 975,
+   "thumbnail": "https://api.openverse.org/v1/images/46eb5913-5f83-44b1-bb55-3a809c3d3f63/thumb/",
+   "mature": false,
+   "fields_matched": [
+    "description",
+    "title"
+   ]
+  },
+  {
+   "id": "6513f905-e246-4f1c-9c4a-727abf9242a2",
+   "title": "Linus Torvalds",
+   "foreign_landing_url": "https://commons.wikimedia.org/w/index.php?curid=17991",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Linus_Torvalds.jpeg",
+   "creator": "Unknown authorUnknown author",
+   "creator_url": null,
+   "license": "by-sa",
+   "license_version": "3.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+   "provider": "wikimedia",
+   "source": "wikimedia",
+   "tags": [],
+   "attribution": "\"Linus Torvalds\" by Unknown authorUnknown author is licensed under CC BY-SA 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/3.0/.",
+   "height": 819,
+   "width": 600,
+   "thumbnail": "https://api.openverse.org/v1/images/6513f905-e246-4f1c-9c4a-727abf9242a2/thumb/",
+   "mature": false,
+   "fields_matched": [
+    "description",
+    "title"
+   ]
+  },
+  {
+   "id": "095dd92e-5264-475f-8be9-362ff136aad4",
+   "title": "Linus Torvalds Auditorium, University of Helsinki",
+   "foreign_landing_url": "https://www.flickr.com/photos/39423133@N04/6956954777",
+   "url": "https://live.staticflickr.com/7040/6956954777_b542e60873_b.jpg",
+   "creator": "Debarshi Ray",
+   "creator_url": "https://www.flickr.com/photos/39423133@N04",
+   "license": "by-sa",
+   "license_version": "2.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "provider": "flickr",
+   "source": "flickr",
+   "tags": [
+    {
+     "name": "auditorium"
+    },
+    {
+     "name": "canon"
+    },
+    {
+     "name": "canonefs18135mmf3556is"
+    },
+    {
+     "name": "canoneos60d"
+    },
+    {
+     "name": "exactum"
+    },
+    {
+     "name": "finland"
+    },
+    {
+     "name": "helsinki"
+    },
+    {
+     "name": "linus"
+    }
+   ],
+   "attribution": "\"Linus Torvalds Auditorium, University of Helsinki\" by Debarshi Ray is licensed under CC BY-SA 2.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/2.0/.",
+   "height": 653,
+   "width": 1024,
+   "thumbnail": "https://api.openverse.org/v1/images/095dd92e-5264-475f-8be9-362ff136aad4/thumb/",
+   "mature": false,
+   "fields_matched": [
+    "description",
+    "title",
+    "tags.name"
+   ]
+  },
+  {
+   "id": "fb791b2b-ddb1-4ad6-bb07-2ff8a3fc719c",
+   "title": "Linus Torvalds Shaves Bdale Garbee's beard for charity",
+   "foreign_landing_url": "https://www.flickr.com/photos/27313890@N00/3219475925",
+   "url": "https://live.staticflickr.com/3407/3219475925_25f5665712_b.jpg",
+   "creator": "varrqnuht",
+   "creator_url": "https://www.flickr.com/photos/27313890@N00",
+   "license": "by-sa",
+   "license_version": "2.0",
+   "license_url": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "provider": "flickr",
+   "source": "flickr",
+   "tags": [
+    {
+     "name": "auction"
+    },
+    {
+     "name": "charity"
+    },
+    {
+     "name": "facialtumourdisease"
+    },
+    {
+     "name": "lca"
+    },
+    {
+     "name": "lca2009"
+    },
+    {
+     "name": "linux"
+    },
+    {
+     "name": "linuxconfau"
+    },
+    {
+     "name": "shaving"
+    }
+   ],
+   "attribution": "\"Linus Torvalds Shaves Bdale Garbee's beard for charity\" by varrqnuht is licensed under CC BY-SA 2.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/2.0/.",
+   "height": 768,
+   "width": 1024,
+   "thumbnail": "https://api.openverse.org/v1/images/fb791b2b-ddb1-4ad6-bb07-2ff8a3fc719c/thumb/",
+   "mature": false,
+   "fields_matched": [
+    "description",
+    "title"
+   ]
+  }
+ ]
+}

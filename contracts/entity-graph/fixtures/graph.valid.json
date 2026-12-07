@@ -1,0 +1,61 @@
+{
+  "focus": {
+    "entityId": "entity-5ecd45b6",
+    "subtype": "person",
+    "title": "Ana Duarte",
+    "present": true
+  },
+  "nodes": [
+    {
+      "id": "entity-5ecd45b6",
+      "kind": "entity",
+      "subtype": "person",
+      "title": "Ana Duarte",
+      "tombstone": false,
+      "undisplayedEdgeCount": 0
+    },
+    {
+      "id": "entity-be75530d",
+      "kind": "entity",
+      "subtype": "location",
+      "title": "Estudio Tejo",
+      "tombstone": false,
+      "undisplayedEdgeCount": 3
+    },
+    {
+      "id": "019ff38fa9d1_f36b66c8",
+      "kind": "asset",
+      "subtype": "image",
+      "title": "ana-duarte-portrait.jpg",
+      "tombstone": false,
+      "undisplayedEdgeCount": 0
+    }
+  ],
+  "edges": [
+    {
+      "id": "rel-9d405758",
+      "source": "entity-5ecd45b6",
+      "target": "entity-be75530d",
+      "relationshipType": "shotAt",
+      "startDate": "2024-03-04",
+      "endDate": "2024-07-19"
+    },
+    {
+      "id": "rel-cc1dbf7f",
+      "source": "019ff38fa9d1_f36b66c8",
+      "target": "entity-5ecd45b6",
+      "relationshipType": "mentions",
+      "startDate": null,
+      "endDate": null
+    }
+  ],
+  "truncation": {
+    "nodes": {
+      "loaded": 3,
+      "total": 3,
+      "cap": 500,
+      "truncated": false
+    },
+    "edgePageSize": 25
+  }
+}

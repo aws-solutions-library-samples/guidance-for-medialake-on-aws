@@ -1,0 +1,11 @@
+{
+  "detail-type": "IdentityProposalClosed",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "proposal_kind": "voice.same_voice",
+    "proposal_id": "vp0123456789abcdef012345",
+    "outcome": "expired",
+    "decided_by": "voice-registry"
+  }
+}

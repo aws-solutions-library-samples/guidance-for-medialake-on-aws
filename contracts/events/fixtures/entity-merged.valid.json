@@ -1,0 +1,13 @@
+{
+  "detail-type": "EntityMerged",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "event_id": "op-5d1c0a7e9b3f4c2d8a6e1f0b3c5d7e9a",
+    "canonical_entity_id": "entity-aaaa1111-0000-4000-8000-000000000001",
+    "merged_entity_id": "entity-bbbb2222-0000-4000-8000-000000000002",
+    "confidence_score": 0.92,
+    "performed_by": "identity-resolution-service",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

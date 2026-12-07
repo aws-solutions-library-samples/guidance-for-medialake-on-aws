@@ -1,0 +1,286 @@
+{
+  "node_id": "stage-media-range",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Stage Media Range",
+  "description": "Stages one range of an asset's media as an audio stem (AAC or 16 kHz WAV) and/or MP4 clip placed on its timeline: a live source's range through its connector's read route, a file's cut from the file.",
+  "icon": "download",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "memory_mb": 8192,
+    "ephemeral_mb": 10240,
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "shared_resource",
+  "layers": [
+    "ffmpeg-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Range",
+        "description": "A MediaWindowReady service-event trigger whose event_params declare asset_id, source_asset_id, connector_id, source_ref, range {start, end} (nanoseconds on the source's timeline), window_id, timeline_start, live and derived — with those the node reads nothing from the asset; or any input when rangeSeconds is configured. The run's subject is the asset the range belongs to.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "staged",
+        "kinds": [
+          "audio",
+          "video",
+          "data"
+        ],
+        "label": "Staged Range",
+        "description": "Where the range's media now is and where it sits on the asset's timeline.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the range belongs to (the run's subject)."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The asset the media was read from when the subject is derived from one; null otherwise."
+          },
+          {
+            "path": "window_id",
+            "type": "string",
+            "description": "The window's identity from the MediaWindowReady event, or null when the range was configured."
+          },
+          {
+            "path": "media",
+            "type": "string",
+            "description": "source (read through a connector's read route) or file (cut from a resolved file)."
+          },
+          {
+            "path": "range",
+            "type": "object",
+            "description": "{start, end} as nanoseconds (decimal strings) on the source's timeline, and duration_seconds."
+          },
+          {
+            "path": "range.start",
+            "type": "string",
+            "description": "The range's start (nanoseconds)."
+          },
+          {
+            "path": "range.end",
+            "type": "string",
+            "description": "The range's end (nanoseconds)."
+          },
+          {
+            "path": "range.duration_seconds",
+            "type": "number",
+            "description": "The range's length."
+          },
+          {
+            "path": "origin",
+            "type": "string",
+            "description": "The asset's mediaTimeline.start (nanoseconds): time 0 of its timeline. 0 for a file."
+          },
+          {
+            "path": "slice",
+            "type": "object",
+            "description": "{start_seconds, end_seconds}: the range on the asset's timeline — wire into update-asset-metadata's sliceStartSeconds/sliceEndSeconds (and store-embeddings')."
+          },
+          {
+            "path": "slice.start_seconds",
+            "type": "number",
+            "description": "The range's start on the asset's timeline (wire into sliceStartSeconds)."
+          },
+          {
+            "path": "slice.end_seconds",
+            "type": "number",
+            "description": "The range's end on the asset's timeline (wire into sliceEndSeconds)."
+          },
+          {
+            "path": "audio",
+            "type": "object",
+            "description": "The audio stem {uri, bucket, key, offset_seconds, duration_seconds, covered_start, covered_end, segment_count}, audio.m4a or audio.wav as audioFormat asks: offset_seconds is where its time 0 sits on the asset's timeline. null when not staged or the media has no sound."
+          },
+          {
+            "path": "audio.uri",
+            "type": "string",
+            "description": "s3:// URI of the staged file."
+          },
+          {
+            "path": "audio.bucket",
+            "type": "string",
+            "description": "Its bucket."
+          },
+          {
+            "path": "audio.key",
+            "type": "string",
+            "description": "Its key."
+          },
+          {
+            "path": "audio.offset_seconds",
+            "type": "number",
+            "description": "Where the file's time 0 sits on the asset's timeline (wire into timeOffsetSeconds)."
+          },
+          {
+            "path": "audio.duration_seconds",
+            "type": "number",
+            "description": "The file's length: the span its media covers."
+          },
+          {
+            "path": "audio.covered_start",
+            "type": "string",
+            "description": "Nanoseconds of the file's time 0 on the source's timeline."
+          },
+          {
+            "path": "audio.covered_end",
+            "type": "string",
+            "description": "Nanoseconds of the file's end."
+          },
+          {
+            "path": "audio.segment_count",
+            "type": "number",
+            "description": "Stored segments staged into it (1 for a file)."
+          },
+          {
+            "path": "video",
+            "type": "object",
+            "description": "The clip {uri, bucket, key, offset_seconds, duration_seconds, covered_start, covered_end, segment_count, has_audio}. null when not staged or the media has no picture."
+          },
+          {
+            "path": "video.uri",
+            "type": "string",
+            "description": "s3:// URI of the staged file."
+          },
+          {
+            "path": "video.bucket",
+            "type": "string",
+            "description": "Its bucket."
+          },
+          {
+            "path": "video.key",
+            "type": "string",
+            "description": "Its key."
+          },
+          {
+            "path": "video.offset_seconds",
+            "type": "number",
+            "description": "Where the file's time 0 sits on the asset's timeline (wire into timeOffsetSeconds)."
+          },
+          {
+            "path": "video.duration_seconds",
+            "type": "number",
+            "description": "The file's length: the span its media covers."
+          },
+          {
+            "path": "video.covered_start",
+            "type": "string",
+            "description": "Nanoseconds of the file's time 0 on the source's timeline."
+          },
+          {
+            "path": "video.covered_end",
+            "type": "string",
+            "description": "Nanoseconds of the file's end."
+          },
+          {
+            "path": "video.segment_count",
+            "type": "number",
+            "description": "Stored segments staged into it (1 for a file)."
+          },
+          {
+            "path": "video.has_audio",
+            "type": "boolean",
+            "description": "Whether the clip carries sound."
+          },
+          {
+            "path": "holes",
+            "type": "array",
+            "description": "[{start, end}] nanosecond spans inside the range that no stored segment covers (silence in the audio stem). Empty for a file."
+          },
+          {
+            "path": "tracks",
+            "type": "array",
+            "description": "Per staged track of a live source: {track_id, role, container, segment_count, byte_count}."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "stage",
+      "type": "select",
+      "label": "Stage",
+      "description": "What to build from the range: the audio stem (audio.m4a, for speech recognition), the clip (clip.mp4, picture with sound, for frames and video models) or both. A pipeline that reads one stages only that one: a split source's video track is not even downloaded for the audio stem. The output for what was not staged is null.",
+      "default": "both",
+      "options": [
+        {
+          "value": "both",
+          "label": "Audio stem and clip"
+        },
+        {
+          "value": "audio",
+          "label": "Audio stem only"
+        },
+        {
+          "value": "video",
+          "label": "Clip only"
+        }
+      ],
+      "required": false,
+      "face": true
+    },
+    {
+      "name": "audioFormat",
+      "type": "select",
+      "label": "Audio Format",
+      "description": "The audio stem's encoding. m4a (default): mono 16 kHz AAC in audio.m4a, what speech recognition reads. wav: the same stem as 16-bit PCM in audio.wav, what the speaker voiceprint model (voice-embed-submit) reads; it stays in the step's artifact folder rather than the asset's managed media.",
+      "default": "m4a",
+      "options": [
+        {
+          "value": "m4a",
+          "label": "AAC (audio.m4a)"
+        },
+        {
+          "value": "wav",
+          "label": "PCM WAV (audio.wav)"
+        }
+      ],
+      "required": false
+    },
+    {
+      "name": "alignAudioToRange",
+      "type": "boolean",
+      "label": "Cut Audio To The Range",
+      "description": "Cut the audio stem to exactly the range, so its time 0 is the range's start and offset_seconds is the range's: the part of the first stored segment before the range is cut, a hole at the start is silence, and the end is padded or cut to the range's length. Off (default), the stem covers the stored segments the range touches, as in 2.0.0. A file's stem is already cut to the range.",
+      "default": false,
+      "required": false
+    },
+    {
+      "name": "rangeSeconds",
+      "type": "json",
+      "label": "Range (seconds, when not triggered by a window)",
+      "description": "{start, end} in seconds on the asset's timeline, for a pipeline that stages a range of its own choosing (a Map over Plan Time Windows). Ignored when the trigger's event_params carry a range. With neither, a derived asset stages its whole derivation range.",
+      "required": false,
+      "allow_expression": true
+    }
+  ],
+  "tags": [
+    "live",
+    "window",
+    "range",
+    "ffmpeg",
+    "staging"
+  ]
+}

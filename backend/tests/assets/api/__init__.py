@@ -1,0 +1,1 @@
+"""Asset API tests."""

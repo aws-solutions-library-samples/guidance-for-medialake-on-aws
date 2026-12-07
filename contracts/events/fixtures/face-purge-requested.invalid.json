@@ -1,0 +1,7 @@
+{
+  "detail-type": "FacePurgeRequested",
+  "source": "media-lake.entities",
+  "detail": {
+    "requested_by": "user-1"
+  }
+}

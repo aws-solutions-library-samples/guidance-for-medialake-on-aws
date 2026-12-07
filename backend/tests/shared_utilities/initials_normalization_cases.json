@@ -1,0 +1,61 @@
+{
+ "_doc": "One table for the initials rule, read by the Python, Java (OpenSearch char filter) and TypeScript tests so the three cannot drift.",
+ "cases": [
+  [
+   "R.T. Kessler",
+   "RT Kessler"
+  ],
+  [
+   "RT Kessler",
+   "RT Kessler"
+  ],
+  [
+   "U.S.A. today",
+   "USA today"
+  ],
+  [
+   "e.g., this",
+   "eg, this"
+  ],
+  [
+   "3.5 stars",
+   "3.5 stars"
+  ],
+  [
+   "aws.com",
+   "aws.com"
+  ],
+  [
+   "news-markets-a.mp4",
+   "news-markets-a.mp4"
+  ],
+  [
+   "J. Smith",
+   "J. Smith"
+  ],
+  [
+   "J.Doe",
+   "J.Doe"
+  ],
+  [
+   "said J.D.",
+   "said JD"
+  ],
+  [
+   "Ü.Ö. Name",
+   "ÜÖ Name"
+  ],
+  [
+   "(J.D.) Kessler",
+   "(JD) Kessler"
+  ],
+  [
+   "x1.y.z",
+   "x1.y.z"
+  ],
+  [
+   "",
+   ""
+  ]
+ ]
+}

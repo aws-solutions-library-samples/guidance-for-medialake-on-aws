@@ -1,0 +1,2036 @@
+{
+  "fields": [
+    {
+      "field_id": "fld-e3e70682-c209-4cac-a29f-6fbed82c07cd",
+      "name": "title",
+      "display_name": "Title",
+      "field_type": "string",
+      "sortable": true,
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "exact",
+        "prefix",
+        "semantic"
+      ]
+    },
+    {
+      "field_id": "fld-f728b4fa-4248-4e3a-8a5d-2f346baa9455",
+      "name": "description",
+      "display_name": "Description",
+      "field_type": "text",
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "phrase",
+        "semantic"
+      ]
+    },
+    {
+      "field_id": "fld-eb1167b3-67a9-4378-bc65-c1e582e2e662",
+      "name": "tags",
+      "display_name": "Tags",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "editable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-f7c1bd87-4da5-4709-9471-3d60c8a70639",
+      "name": "fileSize",
+      "display_name": "File Size",
+      "field_type": "integer",
+      "unit": "bytes",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-e443df78-9558-467f-9ba9-1faf7a024204",
+      "name": "mimeType",
+      "display_name": "MIME Type",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-23a7711a-8133-4876-b7eb-dcd9e87a1613",
+      "name": "container",
+      "display_name": "Container",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-1846d424-c17c-4279-a3c6-612f48268673",
+      "name": "duration",
+      "display_name": "Duration",
+      "field_type": "number",
+      "unit": "seconds",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-fcbd04c3-4021-4ef7-8ca5-a5a19e4d6e3c",
+      "name": "codec",
+      "display_name": "Codec",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b4862b21-fb97-4435-8856-1712e8e5216a",
+      "name": "bitrate",
+      "display_name": "Bitrate",
+      "field_type": "number",
+      "unit": "bps",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-259f4329-e6f4-490b-9a16-4106cf6a659e",
+      "name": "width",
+      "display_name": "Width",
+      "field_type": "integer",
+      "unit": "px",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-12e0c8b2-bad6-40fb-9948-8dec4f65d4d9",
+      "name": "height",
+      "display_name": "Height",
+      "field_type": "integer",
+      "unit": "px",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-5487ce1e-af19-422a-99b8-a714e61a441c",
+      "name": "frameRate",
+      "display_name": "Frame Rate",
+      "field_type": "number",
+      "unit": "fps",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-5a921187-19c7-4df4-8f4f-f31e78de5857",
+      "name": "scanType",
+      "display_name": "Scan Type",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-a3f2c9bf-9c63-46b9-90f2-44556f25e2a2",
+      "name": "hdrFormat",
+      "display_name": "HDR Format",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-8d723104-f773-43c1-b458-a748e9bb17bc",
+      "name": "timecodeStart",
+      "display_name": "Timecode Start",
+      "field_type": "timecode"
+    },
+    {
+      "field_id": "fld-85776e9a-dd84-439e-b154-5a137a1d5006",
+      "name": "sampleRate",
+      "display_name": "Sample Rate",
+      "field_type": "integer",
+      "unit": "Hz",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-eb2083e6-ce16-4dba-8ff1-8e0242af9fc3",
+      "name": "channels",
+      "display_name": "Channels",
+      "field_type": "integer",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-17e0aa3c-0398-4ca8-aa7e-9d498c778ea6",
+      "name": "loudnessLufs",
+      "display_name": "Loudness",
+      "field_type": "number",
+      "unit": "LUFS",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-b5d32b16-6619-4cb1-9710-37d1b83e90ec",
+      "name": "colorSpace",
+      "display_name": "Color Space",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-a0116be5-ab0c-4681-88f8-e3d0d3290a4c",
+      "name": "orientation",
+      "display_name": "Orientation",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-d3fbf47a-7e5b-4e7f-9ca5-499d004ae545",
+      "name": "dpi",
+      "display_name": "DPI",
+      "field_type": "integer",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-baf3897a-3e70-416a-9548-5822de1b372a",
+      "name": "cameraMake",
+      "display_name": "Camera Make",
+      "field_type": "string",
+      "filterable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-101fbccc-ded7-43e8-b421-eaeb534097ca",
+      "name": "cameraModel",
+      "display_name": "Camera Model",
+      "field_type": "string",
+      "filterable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-38c1962e-9148-424f-aac1-c14f30e9c5cc",
+      "name": "sourceUri",
+      "display_name": "Source URI",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-247a8333-f7b0-47d2-8da8-056c3d15eef7",
+      "name": "analyzedAt",
+      "display_name": "Analyzed At",
+      "field_type": "datetime",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-1759edc3-72ae-4244-8b01-63c1cd9d2b7d",
+      "name": "mediainfoVersion",
+      "display_name": "MediaInfo Version",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-e005b860-51ef-4922-be43-c49e149818d1",
+      "name": "partialRead",
+      "display_name": "Partial Read",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-7d41e602-eece-428b-bf7b-118e820865d6",
+      "name": "s3RangeRequests",
+      "display_name": "S3 Range Requests",
+      "field_type": "integer"
+    },
+    {
+      "field_id": "fld-4a84eb03-8d1f-49b7-8d2b-9deb1beb3711",
+      "name": "bytesRead",
+      "display_name": "Bytes Read",
+      "field_type": "integer",
+      "unit": "bytes"
+    },
+    {
+      "field_id": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label",
+      "display_name": "Label",
+      "field_type": "text",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence",
+      "display_name": "Confidence",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes",
+      "display_name": "Notes",
+      "field_type": "text",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
+      "name": "speaker",
+      "display_name": "Speaker",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true
+    },
+    {
+      "field_id": "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
+      "name": "sentiment",
+      "display_name": "Sentiment",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9",
+      "name": "language",
+      "display_name": "Language",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-a366d87a-64c8-4add-8cfa-3cfc95a13804",
+      "name": "translated",
+      "display_name": "Translated",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-3ebe0046-5ff6-4ca9-9663-fbcd97e37b6a",
+      "name": "regionIndex",
+      "display_name": "Region Index",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-86a4b143-8d72-45a3-9c8d-523a33ba7b28",
+      "name": "bpm",
+      "display_name": "BPM",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-173518fd-65f3-4daf-8bff-f76bedcfe5de",
+      "name": "unknownLabel",
+      "display_name": "Unknown Label",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-0d5cff39-cd96-4d23-9397-61163c96db2f",
+      "name": "musicIdentified",
+      "display_name": "Music Identified",
+      "field_type": "boolean",
+      "description": "Whether the span is written as an identified recording.",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-979a0aca-8eda-405b-8bfb-17a279ae8c17",
+      "name": "matchDropped",
+      "display_name": "Match Dropped",
+      "field_type": "boolean",
+      "description": "A match below the identification threshold, written as unidentified music.",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-f27bd508-4f3d-4320-9939-9a684217da78",
+      "name": "detectionConfidence",
+      "display_name": "Detection Confidence",
+      "field_type": "number",
+      "description": "How sure the model is that music plays in the span (0 to 1).",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-3f3b2257-f4fa-46a3-9b7e-8f9c8ba332d4",
+      "name": "identificationConfidence",
+      "display_name": "Identification Confidence",
+      "field_type": "number",
+      "description": "How sure the model is of the recording it matched (0 to 1).",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-067ad62f-9a21-4695-826f-6bdac4c195cd",
+      "name": "identificationThreshold",
+      "display_name": "Identification Threshold",
+      "field_type": "number",
+      "description": "The threshold a dropped match scored below.",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-87204a7b-f505-43ae-bbbc-45fb342223a3",
+      "name": "personId",
+      "display_name": "Person ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-4ba13777-1494-4f84-a2c9-ea6a2f94a211",
+      "name": "nameSource",
+      "display_name": "Name Source",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "celebrity_vote",
+        "collection_match",
+        "transcript_inference",
+        "human",
+        "machine_recurrence",
+        "none",
+        "name_card",
+        "voice_match",
+        "face_match",
+        "voice_face_match"
+      ]
+    },
+    {
+      "field_id": "fld-a8ed6177-dd11-4f1a-a2fd-ca392e35c0a9",
+      "name": "speakerName",
+      "display_name": "Speaker Name",
+      "field_type": "string",
+      "description": "The name heard or read for a speaker not yet bound to a person.",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-da80ee10-ac12-4498-80e5-c7e5f212c3c8",
+      "name": "globalSpeakerId",
+      "display_name": "Global Speaker ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-cee343c9-b169-40e2-be10-c9eb47041ce9",
+      "name": "speakerAssignmentId",
+      "display_name": "Speaker Assignment ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-904118c2-b60e-4453-9125-c25c5d8673ea",
+      "name": "globalFaceId",
+      "display_name": "Global Face ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-6cc4c362-d76c-4f9a-a0a0-3a25ed416c73",
+      "name": "hourFaceId",
+      "display_name": "Face ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-6b1fb31d-86ee-47e4-8cfa-869712d3c38b",
+      "name": "faceAssignmentId",
+      "display_name": "Face Assignment ID",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-1e8a3c52-13ed-492e-bc46-71b18c31a872",
+      "name": "shotIndex",
+      "display_name": "Shot Index",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-43bddac0-ea64-49f2-a5cb-c785974aa542",
+      "name": "shotType",
+      "display_name": "Shot Type",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "content",
+        "black",
+        "static"
+      ]
+    },
+    {
+      "field_id": "fld-0740fd7c-c492-43b2-9ebc-c53e6841707e",
+      "name": "syncPop",
+      "display_name": "Sync Pop",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-76ca88b2-5db7-4238-8c24-62ce10dce3ba",
+      "name": "flashFrame",
+      "display_name": "Flash Frame",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-d6564303-d686-4036-9f18-a910def370c5",
+      "name": "recurrenceGroup",
+      "display_name": "Recurrence Group",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b07ccb00-99dd-4f31-a5a2-b35ff6c5d37d",
+      "name": "cropX",
+      "display_name": "Crop X",
+      "field_type": "integer",
+      "unit": "px",
+      "editable": true
+    },
+    {
+      "field_id": "fld-33c939b0-8de1-41ac-86e9-f45c50a4bdf4",
+      "name": "cropY",
+      "display_name": "Crop Y",
+      "field_type": "integer",
+      "unit": "px",
+      "editable": true
+    },
+    {
+      "field_id": "fld-0dcadcbe-a2d8-4705-814c-964925cae32d",
+      "name": "cropWidth",
+      "display_name": "Crop Width",
+      "field_type": "integer",
+      "unit": "px",
+      "editable": true
+    },
+    {
+      "field_id": "fld-36cbbe4f-ec15-4417-a3e7-467c6f7932cd",
+      "name": "cropHeight",
+      "display_name": "Crop Height",
+      "field_type": "integer",
+      "unit": "px",
+      "editable": true
+    },
+    {
+      "field_id": "fld-ba089e42-867b-420a-8d45-05eef7e38c31",
+      "name": "sourceWidth",
+      "display_name": "Source Width",
+      "field_type": "integer",
+      "unit": "px"
+    },
+    {
+      "field_id": "fld-1fd791ae-4ce8-45ab-8983-4400c2d52017",
+      "name": "sourceHeight",
+      "display_name": "Source Height",
+      "field_type": "integer",
+      "unit": "px"
+    },
+    {
+      "field_id": "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42",
+      "name": "cropSource",
+      "display_name": "Crop Source",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true,
+      "allowed_values": [
+        "inference",
+        "manual",
+        "adjusted"
+      ]
+    },
+    {
+      "field_id": "fld-7af03b17-3da1-4b53-a642-ffa23b193ed6",
+      "name": "make",
+      "display_name": "Make",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-5f37949e-1ca5-4a7e-8724-3fd2d7a145a7",
+      "name": "model",
+      "display_name": "Model",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-c7c6f50a-48e9-4711-8b1a-ef1bcfda26c4",
+      "name": "dateTimeOriginal",
+      "display_name": "Date/Time Original",
+      "field_type": "datetime",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-4cfd3b20-2f7c-4d72-8397-447220ab4294",
+      "name": "fNumber",
+      "display_name": "F-Number",
+      "field_type": "number",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-e84c4ce5-1a8c-4f6e-836e-d7a66ed830c6",
+      "name": "exposureTime",
+      "display_name": "Exposure Time",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-7aa8e354-ed0c-46b5-bc49-4a836cacf55a",
+      "name": "isoSpeedRatings",
+      "display_name": "ISO Speed Ratings",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-b6f9ae1b-9d9b-4f9d-887f-72b1333b419b",
+      "name": "caption",
+      "display_name": "Caption",
+      "field_type": "text",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-be2e0988-192b-48dd-9554-b3d90526d220",
+      "name": "headline",
+      "display_name": "Headline",
+      "field_type": "text",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-f1be2351-39f8-4d97-a614-e96b57cb0886",
+      "name": "byline",
+      "display_name": "Byline",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-56a63974-ca5e-415d-a499-e925b9768264",
+      "name": "keywords",
+      "display_name": "Keywords",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-05a5982c-71a5-49ef-a06a-33adb20e0b2e",
+      "name": "credit",
+      "display_name": "Credit",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-e19db053-eca8-4257-a681-0353f47e84e9",
+      "name": "creator",
+      "display_name": "Creator",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-47fe3bd2-3a96-4892-a36b-78a2830c0204",
+      "name": "rights",
+      "display_name": "Rights",
+      "field_type": "text",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-400b0547-73c0-4d52-aa02-19bea3a6e8b7",
+      "name": "artist",
+      "display_name": "Artist",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true
+    },
+    {
+      "field_id": "fld-114bd87d-a74a-4501-bfcd-28d623722e5a",
+      "name": "album",
+      "display_name": "Album",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true
+    },
+    {
+      "field_id": "fld-c03d5169-b287-4f77-83cc-d7c8e59dea9e",
+      "name": "recordingDate",
+      "display_name": "Recording Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-ab138533-584b-4aad-aa81-e0a7a1b28edf",
+      "name": "occursAt",
+      "display_name": "Occurs At",
+      "field_type": "array",
+      "filterable": true,
+      "item_type": "timecode"
+    },
+    {
+      "field_id": "fld-36474824-41bb-4e49-8a23-8857fe3a22da",
+      "name": "airDate",
+      "display_name": "Air Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-c87e50b0-e5b1-4d85-94c7-b0daa28cec51",
+      "name": "aliases",
+      "display_name": "Aliases",
+      "field_type": "array",
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "alias"
+      ],
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-3ba35c64-6749-497e-aa8f-f3e74e0758c3",
+      "name": "cameraMotion",
+      "display_name": "Camera Motion",
+      "field_type": "enum"
+    },
+    {
+      "field_id": "fld-1e98cc58-c08e-4b29-90ad-cea9524c21a3",
+      "name": "category",
+      "display_name": "Category",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-b4afbf6f-aad6-4256-a45e-3273c11e0e37",
+      "name": "chapterNumber",
+      "display_name": "Chapter Number",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-8c69e4e5-3185-4d4e-840e-fd0622baf673",
+      "name": "country",
+      "display_name": "Country",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-7aba5bd6-b94e-42b1-8a1e-4bba82e4135c",
+      "name": "cueSource",
+      "display_name": "Cue Source",
+      "field_type": "string",
+      "description": "Which producer emitted this cue. Filterable on purpose: 'which cues came from the parser we replaced' is the question provenance exists to answer, and an unfilterable string cannot answer it.",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-53991c18-987d-44b4-8392-38ef1c695801",
+      "name": "cueSourceVersion",
+      "display_name": "Cue Source Version",
+      "field_type": "string",
+      "description": "The producer's version, kept SEPARATE from cueSource because a re-run of a newer version of the same producer is the common correction case — collapsed into one string you cannot ask for 'everything before version 2' without parsing the value, and parsing a provenance string is how it stops being trustworthy.",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-0b3bbd3b-b9fb-4d92-83b3-3710420d0fee",
+      "name": "cueType",
+      "display_name": "Cue Type",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b804d95e-7c65-4844-8f4c-825c17e69832",
+      "name": "durationMinutes",
+      "display_name": "Duration (min)",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-0ba67433-147b-4a40-b837-b70de2d89911",
+      "name": "endDate",
+      "display_name": "End Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-0241da0e-9907-4894-8406-806ac0c348a4",
+      "name": "endsAt",
+      "display_name": "Ends At",
+      "field_type": "datetime",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-ca8e1427-f699-4820-8452-f8fb36c8ff4d",
+      "name": "episodeCount",
+      "display_name": "Episode Count",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-60fb8a02-8551-4f00-beb7-30a3de25d93e",
+      "name": "episodeNumber",
+      "display_name": "Episode Number",
+      "field_type": "number",
+      "description": "Ordinal within the season. The SEQUENCE is expressed by the nextInSequence relationship, not by this number — a renumbered run does not re-order anything.",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-8af32f43-fbf3-497b-9c0d-8a220a25858f",
+      "name": "eventKind",
+      "display_name": "Event Kind",
+      "field_type": "enum",
+      "filterable": true,
+      "sortable": true,
+      "editable": true,
+      "allowed_values": [
+        "match",
+        "broadcast",
+        "ceremony",
+        "briefing",
+        "other"
+      ]
+    },
+    {
+      "field_id": "fld-ffe4148f-1283-4714-b1b0-312e981896e7",
+      "name": "externalIds",
+      "display_name": "External IDs",
+      "field_type": "object",
+      "editable": true
+    },
+    {
+      "field_id": "fld-e583a817-ad09-48e9-aa54-ee3da17c72a7",
+      "name": "firstAirDate",
+      "display_name": "First Air Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-09e0f93e-544c-4469-9a33-385d0b5d8d56",
+      "name": "firstMentionAt",
+      "display_name": "First Mention At",
+      "field_type": "timecode"
+    },
+    {
+      "field_id": "fld-1272236a-58b9-4e9c-8cae-48b7650041cd",
+      "name": "format",
+      "display_name": "Format",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true,
+      "allowed_values": [
+        "in-person",
+        "remote",
+        "phone",
+        "panel"
+      ]
+    },
+    {
+      "field_id": "fld-b8b6f76e-cc8f-4e63-9e62-a3762c53af6a",
+      "name": "fullName",
+      "display_name": "Full Name",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-1cf47c14-bef4-496b-8545-1c2ba4d5838f",
+      "name": "highlights",
+      "display_name": "Highlights",
+      "field_type": "array",
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-2e1ea812-7aa6-4bf5-be38-8c79481b5297",
+      "name": "interviewer",
+      "display_name": "Interviewer",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-2d1d9557-7e79-4da0-a395-38135284f97a",
+      "name": "lineNumber",
+      "display_name": "Line Number",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-637baada-297e-4c0c-983b-26781f9a220c",
+      "name": "mentionCount",
+      "display_name": "Mention Count",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-ef22252f-aaeb-4ec0-a476-cad89473bb5a",
+      "name": "mood",
+      "display_name": "Mood",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "display_name": "Name",
+      "field_type": "string",
+      "filterable": true,
+      "sortable": true,
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "exact",
+        "prefix",
+        "alias",
+        "semantic"
+      ]
+    },
+    {
+      "field_id": "fld-ad632056-19de-4008-9858-6d0360ba4ba2",
+      "name": "network",
+      "display_name": "Network",
+      "field_type": "string",
+      "filterable": true,
+      "sortable": true,
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note",
+      "display_name": "Note",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-4b3103d5-6411-43db-8f5d-b46a95f9d673",
+      "name": "orgType",
+      "display_name": "Organization Type",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-5acdb93d-d151-4ac0-ac6f-33b304c18970",
+      "name": "participantRole",
+      "display_name": "Participant Role",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true,
+      "allowed_values": [
+        "interviewee",
+        "interviewer",
+        "panellist",
+        "host",
+        "guest"
+      ]
+    },
+    {
+      "field_id": "fld-cb042dde-96df-41da-bf17-db85fd63055a",
+      "name": "productionCode",
+      "display_name": "Production Code",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-076cae2a-27ed-4b05-bf26-47ebcb25f7e7",
+      "name": "productionStatus",
+      "display_name": "Production Status",
+      "field_type": "enum",
+      "filterable": true,
+      "sortable": true,
+      "editable": true,
+      "allowed_values": [
+        "in_production",
+        "returning",
+        "ended",
+        "cancelled"
+      ]
+    },
+    {
+      "field_id": "fld-06b61cf4-c37f-4749-a9fe-0197cbcfaad2",
+      "name": "publishDate",
+      "display_name": "Publish Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-32b7a12f-fe3d-4c32-a329-28899046cb52",
+      "name": "rating",
+      "display_name": "Rating",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true,
+      "declared_constraints": {
+        "minimum": 0,
+        "maximum": 10
+      }
+    },
+    {
+      "field_id": "fld-dcaccba6-7175-432f-9324-1db50e8fb070",
+      "name": "reason",
+      "display_name": "Reason",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-cb58b04e-f3a0-4bc4-8875-641616bfd431",
+      "name": "recordedDate",
+      "display_name": "Recorded Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-2caa46f7-9fad-42be-a818-b401bb84ca4c",
+      "name": "relevance",
+      "display_name": "Relevance",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true,
+      "editable": true,
+      "declared_constraints": {
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    {
+      "field_id": "fld-d007b218-00c8-445c-8516-9c97e2a74bd8",
+      "name": "reviewedBy",
+      "display_name": "Reviewed by",
+      "field_type": "string",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-0f56cf31-059d-40a9-860e-483435a309f9",
+      "name": "role",
+      "display_name": "Role",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-dd4f0046-dc2f-4453-a32a-b0f0cef8975c",
+      "name": "reviewRole",
+      "display_name": "Review Role",
+      "field_type": "enum",
+      "allowed_values": [
+        "player",
+        "coach",
+        "official",
+        "team"
+      ]
+    },
+    {
+      "field_id": "fld-93b0451f-e342-4458-b3cb-bb9f8a74ec03",
+      "name": "runtimeMinutes",
+      "display_name": "Runtime (minutes)",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-622f8607-d3a2-4a78-8e06-b12066bf8956",
+      "name": "score",
+      "display_name": "Score",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-05ec96cd-07db-46de-bffb-44ff30ce2531",
+      "name": "seasonNumber",
+      "display_name": "Season Number",
+      "field_type": "number",
+      "description": "Ordinal within the series. The SEQUENCE is expressed by the nextInSequence relationship, not by this number — a renumbered run does not re-order anything.",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug",
+      "display_name": "Slug",
+      "field_type": "string",
+      "filterable": true,
+      "sortable": true,
+      "editable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-74a64af9-7d37-4ca2-bf23-13fe54c461d1",
+      "name": "squadNumber",
+      "display_name": "Squad Number",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-fe8ee26f-43a1-4430-bd63-83d5c0e9babe",
+      "name": "startDate",
+      "display_name": "Start Date",
+      "field_type": "date",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-9aac9a43-9c41-406c-943c-5bf773e547e8",
+      "name": "startTimecode",
+      "display_name": "Start Timecode",
+      "field_type": "timecode"
+    },
+    {
+      "field_id": "fld-c034af16-a736-4d61-be0b-e45b8a98b87d",
+      "name": "startsAt",
+      "display_name": "Starts At",
+      "field_type": "datetime",
+      "filterable": true,
+      "sortable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-20282ea0-7bb6-48a7-93dd-81515f714b51",
+      "name": "storyRef",
+      "display_name": "Story Reference",
+      "field_type": "reference",
+      "declared_constraints": {
+        "targetSchema": "story",
+        "targetField": "slug"
+      }
+    },
+    {
+      "field_id": "fld-eeab747f-f185-4470-a38d-b2f2ba514219",
+      "name": "storyType",
+      "display_name": "Story Type",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-52246231-42ba-4b6a-97d6-312553ef1148",
+      "name": "people",
+      "display_name": "People",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-e4a10fb2-314b-4ae9-b415-2f7ce3b113be",
+      "name": "locations",
+      "display_name": "Locations",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-64cb9561-688a-4249-b14e-bce66be89eee",
+      "name": "locationsReportedFrom",
+      "display_name": "Reported From",
+      "field_type": "array",
+      "description": "Places the segment was filmed or reported from (dateline, LIVE location caption).",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-8767ad5a-5f06-43ed-8508-5750b30d71ff",
+      "name": "locationsMentioned",
+      "display_name": "Locations Mentioned",
+      "field_type": "array",
+      "description": "Places the segment talks about without being there.",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-6dc4b3b2-bae7-469c-8278-d3a0eab88482",
+      "name": "organizations",
+      "display_name": "Organizations",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-6b987a22-f3f0-4a97-81ae-63284dfdddd1",
+      "name": "topicCategory",
+      "display_name": "Topic",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
+      "name": "keyQuote",
+      "display_name": "Key Quote",
+      "field_type": "text",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-88ae287b-efdd-46ea-a9d2-703511859b8c",
+      "name": "onScreenText",
+      "display_name": "On-Screen Text",
+      "field_type": "text",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-33619851-ad56-4bca-b676-3ab32ccfc94c",
+      "name": "interviewees",
+      "display_name": "Interviewees",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-0e58912c-0abf-467f-8f87-dc401ffe6b8b",
+      "name": "participants",
+      "display_name": "Participants",
+      "field_type": "array",
+      "description": "The interview's participants: objects with speaker_id, name, name_on_screen and name_on_screen_origin (own_turn when the name card was shown during the speaker's own turn, cross_turn otherwise).",
+      "item_type": "object"
+    },
+    {
+      "field_id": "fld-be61671f-4b97-4953-8ef8-fb5f1ee19c87",
+      "name": "intervieweeTitles",
+      "display_name": "Interviewee Titles",
+      "field_type": "array",
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-4a74cdb1-0ada-4bd7-9ba6-322bc0c6ca44",
+      "name": "interviewFormat",
+      "display_name": "Interview Format",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-0fb0af89-10a8-4681-b986-d2c0b7921f81",
+      "name": "analysisStatus",
+      "display_name": "Analysis Status",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "live",
+        "final"
+      ]
+    },
+    {
+      "field_id": "fld-8a9164ba-7031-4501-961a-99c006400193",
+      "name": "closedReason",
+      "display_name": "Closed Reason",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "complete",
+        "stalled",
+        "finalize_failed",
+        "idle",
+        "part_limit",
+        "entity_unavailable"
+      ]
+    },
+    {
+      "field_id": "fld-5bafbea7-85e0-474a-aa21-a983d237eed9",
+      "name": "startTime",
+      "display_name": "Start Time",
+      "field_type": "timecode",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-51b8c32a-54c5-4ef7-a887-4bf96f9de0a0",
+      "name": "endTime",
+      "display_name": "End Time",
+      "field_type": "timecode",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-b3baf8a7-96bb-4484-8119-fcde3d1a369b",
+      "name": "lastAnalysedAt",
+      "display_name": "Last Analysed At",
+      "field_type": "datetime",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-07a928f7-337a-4e85-bf88-48018ff40a61",
+      "name": "hourAssetId",
+      "display_name": "Hour Asset",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-55c5bc22-3141-4132-8832-4fa378fe7404",
+      "name": "startAt",
+      "display_name": "Starts At",
+      "field_type": "datetime",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-5e383ba8-6489-4853-b6eb-5b7b35e2c3c7",
+      "name": "endAt",
+      "display_name": "Ends At",
+      "field_type": "datetime",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-52e70d93-04e5-4742-be6f-408bc33ef35c",
+      "name": "hourAssetIds",
+      "display_name": "Hour Assets",
+      "field_type": "array",
+      "filterable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-b200ce87-12fd-48b9-a693-d1c02f831a5b",
+      "name": "sourceAssetIds",
+      "display_name": "Source Assets",
+      "field_type": "array",
+      "filterable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-08c31f3b-d66a-4d57-aea7-2ffc1f782a37",
+      "name": "sourceAssetId",
+      "display_name": "Source Asset",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-5e8ccc14-4186-405b-9b81-847f2f64a0f3",
+      "name": "keyEntityIds",
+      "display_name": "Key Entities",
+      "field_type": "array",
+      "filterable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-190d6d12-4f19-4528-a60e-d7da0b3926de",
+      "name": "partCount",
+      "display_name": "Part Count",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-1198719d-88ca-45c1-a7ec-a32541ba7544",
+      "name": "guestStartTime",
+      "display_name": "Guest Joins",
+      "field_type": "timecode"
+    },
+    {
+      "field_id": "fld-e052f63d-59e1-4f81-badf-522300c20878",
+      "name": "partKind",
+      "display_name": "Part Kind",
+      "field_type": "enum",
+      "allowed_values": [
+        "interview",
+        "monologue"
+      ]
+    },
+    {
+      "field_id": "fld-ce816123-0937-4e53-9713-3b7c943af1c1",
+      "name": "summaryStatus",
+      "display_name": "Summary Status",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "pending",
+        "summarized",
+        "skipped",
+        "not_run"
+      ]
+    },
+    {
+      "field_id": "fld-803c7fa4-83b6-44da-9297-67308073c5a9",
+      "name": "affiliation",
+      "display_name": "Title / Affiliation",
+      "field_type": "string",
+      "filterable": true,
+      "searchable": true
+    },
+    {
+      "field_id": "fld-e77338f3-9c48-42b7-8737-d8ddf7928b0b",
+      "name": "presence",
+      "display_name": "Presence",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-7faac00b-f442-4114-a577-c959aecbb5ef",
+      "name": "nameEvidence",
+      "display_name": "Name Evidence",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-f498678b-bb25-40e2-a128-e989c2cba708",
+      "name": "speakerRole",
+      "display_name": "Speaker Role",
+      "field_type": "enum",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-cfef497d-bbf0-4fa0-8aec-e0094c80727d",
+      "name": "othersOnScreen",
+      "display_name": "Others On Screen",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary",
+      "display_name": "Summary",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true,
+      "match": [
+        "semantic"
+      ]
+    },
+    {
+      "field_id": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis",
+      "display_name": "Synopsis",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-c04983bc-5611-4661-9d30-d81d0e5696ea",
+      "name": "text",
+      "display_name": "Text",
+      "field_type": "string",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-0758f963-c537-4cf5-8380-8f2f8401ddaa",
+      "name": "timerange",
+      "display_name": "Time Range",
+      "field_type": "timerange"
+    },
+    {
+      "field_id": "fld-aba03d2a-4059-42de-b23c-ecc4596fb20b",
+      "name": "transcriptCharacterCount",
+      "display_name": "Character Count",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-d0156a47-090d-4001-87fe-af36b4747d65",
+      "name": "transcriptClampedCount",
+      "display_name": "Clamped Cues",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-38a4c599-3b07-4f97-b693-6667f21d31ae",
+      "name": "transcriptCueCount",
+      "display_name": "Cue Count",
+      "field_type": "number",
+      "sortable": true
+    },
+    {
+      "field_id": "fld-8b46cfb6-edca-47e1-9bdb-e645b6f5762b",
+      "name": "transcriptDroppedCount",
+      "display_name": "Dropped Cues",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-6e21b867-3f60-4b27-bb2c-e4ad00a0c910",
+      "name": "transcriptDurationSeconds",
+      "display_name": "Duration (s)",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-e2156094-2dfa-4345-b11b-3f0c3165ed94",
+      "name": "transcriptLanguage",
+      "display_name": "Language",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-b72b0aba-e448-4166-b39b-53b20a6f8cd2",
+      "name": "transcriptLayer",
+      "display_name": "Layer",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-2d5269c3-1d03-459e-951c-f457bd65cb14",
+      "name": "transcriptModel",
+      "display_name": "Model",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-2e54ce0f-7a10-4305-abdc-b53d2c372d99",
+      "name": "transcriptStatus",
+      "display_name": "Transcript Status",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "completed",
+        "empty",
+        "skipped"
+      ]
+    },
+    {
+      "field_id": "fld-db0e715a-ca94-48ae-b196-7db2567d11fd",
+      "name": "venue",
+      "display_name": "Venue",
+      "field_type": "string",
+      "filterable": true,
+      "sortable": true,
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-ab74d18f-0619-498e-a2e2-f73c0de608ba",
+      "name": "website",
+      "display_name": "Website",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-11e12421-4eb1-4e13-b92a-a03bef992684",
+      "name": "routingStatus",
+      "display_name": "Routing Status",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "routed",
+        "routed_escalated",
+        "uncertain"
+      ]
+    },
+    {
+      "field_id": "fld-7123148c-fc5f-41c1-bef3-3727fdaccad8",
+      "name": "routingTier",
+      "display_name": "Routing Tier",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "first_pass",
+        "second_tier"
+      ]
+    },
+    {
+      "field_id": "fld-8383889a-f437-4dc8-b12f-624ccf57dfdb",
+      "name": "editorialDomain",
+      "display_name": "Content Type",
+      "field_type": "enum",
+      "filterable": true,
+      "searchable": true,
+      "allowed_values": [
+        "scripted",
+        "factual",
+        "news",
+        "sports",
+        "music",
+        "advertising",
+        "education_training",
+        "corporate_internal",
+        "live_event_other",
+        "mixed",
+        "unknown"
+      ]
+    },
+    {
+      "field_id": "fld-c72613c1-c3b7-485b-aeae-55f658338d72",
+      "name": "editorialDomainConfidence",
+      "display_name": "Content Type Confidence",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-0568f0a9-537b-4380-ac73-8cc25f21021a",
+      "name": "programForm",
+      "display_name": "Programme Form",
+      "field_type": "enum",
+      "filterable": true,
+      "searchable": true,
+      "allowed_values": [
+        "long_form",
+        "news_form",
+        "music_form",
+        "sports_form",
+        "promotional",
+        "short_form",
+        "supplementary",
+        "unknown"
+      ]
+    },
+    {
+      "field_id": "fld-ec7bdc68-aaa2-4aff-a726-23efee7a5504",
+      "name": "programFormConfidence",
+      "display_name": "Programme Form Confidence",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-7c6efe62-5543-42be-a200-205deca5e5f5",
+      "name": "productionStage",
+      "display_name": "Production Stage",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "finished_program",
+        "work_in_progress",
+        "raw_footage",
+        "test_signal",
+        "unknown"
+      ]
+    },
+    {
+      "field_id": "fld-1f5abf87-81ee-4b54-8dcd-f4d71e17bd13",
+      "name": "productionStageConfidence",
+      "display_name": "Production Stage Confidence",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-e89ffa43-052d-4b5f-bc0c-ba9912834fbc",
+      "name": "routingModel",
+      "display_name": "Routing Model",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-c8223b19-4be4-4455-9ad5-a00c14ba0fad",
+      "name": "routingQuestionSet",
+      "display_name": "Question Set",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-9aaf236a-3bd5-49cc-ac57-c5d606acb35e",
+      "name": "routingPolicy",
+      "display_name": "Routing Policy",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-f67a3727-436c-4861-b8f9-3e7a2eba1ab1",
+      "name": "routingEvidence",
+      "display_name": "Routing Evidence",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-9e6b2ad7-b7ef-47ff-b518-7834b23339bd",
+      "name": "routingAudioLanguage",
+      "display_name": "Audio Language",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-6a2f9c41-8d3e-4b57-a1c0-2e7f5d9b3c18",
+      "name": "validationStatus",
+      "display_name": "Validation",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "ok",
+        "warnings",
+        "errors"
+      ]
+    },
+    {
+      "field_id": "fld-b7e1d2a3-5f64-4c89-9e0b-1a3c5d7f9e2b",
+      "name": "errorCount",
+      "display_name": "Errors",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-c3d5e7f9-1a2b-4c6d-8e0f-2b4d6f8a0c1e",
+      "name": "warningCount",
+      "display_name": "Warnings",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-d4e6f8a0-2b3c-4d7e-9f1a-3c5e7a9b1d2f",
+      "name": "cueCount",
+      "display_name": "Cues",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-e5f7a9b1-3c4d-4e8f-a02b-4d6f8b0c2e3a",
+      "name": "durationMs",
+      "display_name": "Duration",
+      "field_type": "number",
+      "unit": "ms",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-f6a8b0c2-4d5e-4f9a-b13c-5e7a9c1d3f4b",
+      "name": "speakerCount",
+      "display_name": "Speakers",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-07b9c1d3-5e6f-4a0b-c24d-6f8b0d2e4a5c",
+      "name": "speakers",
+      "display_name": "Speaker Names",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-18c0d2e4-6f7a-4b1c-d35e-7a9c1e3f5b6d",
+      "name": "findings",
+      "display_name": "Findings",
+      "field_type": "array",
+      "item_type": "object"
+    },
+    {
+      "field_id": "fld-e207869d-0792-4989-aabd-68271ef1d3c5",
+      "name": "producer",
+      "display_name": "Producer",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-ec5d994a-314a-45b9-ae86-e1777e5fb224",
+      "name": "pipelineVersion",
+      "display_name": "Pipeline Version",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-ea4c24f4-f28e-451d-8280-2edc62c01024",
+      "name": "segmentationModel",
+      "display_name": "Segmentation Model",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-61a152ae-dee7-4ed0-8ef9-89f7d68b71b5",
+      "name": "segmentationPrompt",
+      "display_name": "Prompt",
+      "field_type": "string",
+      "searchable": true
+    },
+    {
+      "field_id": "fld-2d389612-30b5-4221-974d-a76083ddcb6e",
+      "name": "segmentationInstanceCount",
+      "display_name": "Instances",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-1fdec68b-3d82-4dd8-a766-4b02a7957733",
+      "name": "segmentationFrameCount",
+      "display_name": "Frames",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-10bced6a-70b5-435f-86f3-bf8494244e00",
+      "name": "segmentationConcepts",
+      "display_name": "Concepts Found",
+      "field_type": "array",
+      "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-08db373a-1aff-4e46-874e-0ffa14c31b46",
+      "name": "segmentationFrames",
+      "display_name": "Frames Analyzed",
+      "field_type": "array",
+      "item_type": "object"
+    },
+    {
+      "field_id": "fld-60bad4d9-da40-45f4-93cd-8884a6d90364",
+      "name": "sourceFormat",
+      "display_name": "Source Format",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-eadd0393-23d2-4544-9a6a-adf56ce19716",
+      "name": "meshCount",
+      "display_name": "Meshes",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-86409a0e-d5d0-4dfc-936f-3e9d09884df2",
+      "name": "vertexCount",
+      "display_name": "Vertices",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-98b2c33f-e974-4a5d-9324-db64d5745877",
+      "name": "triangleCount",
+      "display_name": "Triangles",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-4a0257e0-b35d-44a5-96f9-39ded8623734",
+      "name": "materialCount",
+      "display_name": "Materials",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-302011c0-c156-4f81-b38b-816ec05f5866",
+      "name": "textureCount",
+      "display_name": "Textures",
+      "field_type": "integer",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-1d01cf5f-56ae-466d-b114-ef7e25ab2937",
+      "name": "boundsX",
+      "display_name": "Width (X)",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-2d614998-41cb-46da-af9a-e69ee5cf85a8",
+      "name": "boundsY",
+      "display_name": "Height (Y)",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-d60ef466-2d57-4d1c-a360-88129d2e18b0",
+      "name": "boundsZ",
+      "display_name": "Depth (Z)",
+      "field_type": "number",
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "field_id": "fld-97b2f5fd-c7e8-4114-acf5-2cf164509a25",
+      "name": "units",
+      "display_name": "Units",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-9a95859e-95dd-40f3-ac89-dc638a20ed6f",
+      "name": "isWatertight",
+      "display_name": "Watertight",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-cf35d226-4efe-4455-8988-6dbdc267b1c9",
+      "name": "identityKind",
+      "display_name": "Identity Kind",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "unknown_recurring_identity",
+        "human_person",
+        "fictional_character",
+        "animated_character"
+      ]
+    },
+    {
+      "field_id": "fld-a9ef51c5-d5f6-41bb-b93e-050f069f8e7a",
+      "name": "lifecycleState",
+      "display_name": "Lifecycle",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "draft",
+        "active",
+        "merged",
+        "archived"
+      ]
+    },
+    {
+      "field_id": "fld-2d2c4b4d-633d-43b7-aa56-683f0edf2144",
+      "name": "verificationState",
+      "display_name": "Verification",
+      "field_type": "enum",
+      "filterable": true,
+      "allowed_values": [
+        "unverified",
+        "machine_named",
+        "human_confirmed",
+        "disputed"
+      ]
+    },
+    {
+      "field_id": "fld-65604bd7-69b5-43b8-8931-5d8f5ebd6755",
+      "name": "mergedInto",
+      "display_name": "Merged Into",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-03126e80-b709-4977-a616-9e4c1c744692",
+      "name": "birthDate",
+      "display_name": "Birth Date",
+      "field_type": "date",
+      "editable": true
+    },
+    {
+      "field_id": "fld-db2352ca-5281-417e-845c-f315afd4ff2d",
+      "name": "nationality",
+      "display_name": "Nationality",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-720af401-e39b-43aa-affb-ce7e1f35507e",
+      "name": "keyArt",
+      "display_name": "Key Art",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-c0ac5ef2-ffae-42a8-b521-70b1055d7e34",
+      "name": "locationType",
+      "display_name": "Location Type",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-ff1e32d7-c892-4642-a198-eb138e3e7d01",
+      "name": "region",
+      "display_name": "Region",
+      "field_type": "string",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-24f3946f-af9e-48c0-b1e0-96e7d2c71791",
+      "name": "address",
+      "display_name": "Address",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-518019f0-2a97-4756-b3d1-a5d423effee8",
+      "name": "coordinates",
+      "display_name": "Coordinates",
+      "field_type": "geoPoint",
+      "editable": true
+    },
+    {
+      "field_id": "fld-8a13e335-2c96-4c76-bc62-6e6024b34f8d",
+      "name": "timezone",
+      "display_name": "Timezone",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-c03b790f-973b-4d07-a695-9add051171c5",
+      "name": "countryCode",
+      "display_name": "Country Code",
+      "field_type": "enum",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-e8aadbaa-8030-481d-b278-0f68801a801f",
+      "name": "locality",
+      "display_name": "Locality",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-d992ea24-4b0c-4849-a85e-d14768622103",
+      "name": "postalCode",
+      "display_name": "Postal Code",
+      "field_type": "string",
+      "editable": true,
+      "match": [
+        "exact",
+        "prefix"
+      ]
+    },
+    {
+      "field_id": "fld-f93fdee1-81fa-49db-9246-b282731a6751",
+      "name": "placeId",
+      "display_name": "Place ID",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-5dc91581-ed54-4193-bc39-7c09c2fad4cb",
+      "name": "placeProvider",
+      "display_name": "Place Provider",
+      "field_type": "string",
+      "editable": true
+    },
+    {
+      "field_id": "fld-def76e64-dfd5-4eb7-b295-503154984866",
+      "name": "placeType",
+      "display_name": "Place Type",
+      "field_type": "string",
+      "filterable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-e0682fff-89ce-4929-a113-5f0d8a9a7af6",
+      "name": "mapView",
+      "display_name": "Map Extent",
+      "field_type": "array",
+      "editable": true,
+      "item_type": "number"
+    },
+    {
+      "field_id": "fld-6985c466-851d-48b4-b881-a8164bf05982",
+      "name": "creditedAs",
+      "display_name": "Credited As",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    },
+    {
+      "field_id": "fld-f5519239-317b-4fe4-a547-c7aec35fa390",
+      "name": "evidenceRef",
+      "display_name": "Evidence Reference",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-5eb26329-5673-47e1-a3c6-d88dc4da975d",
+      "name": "locationRole",
+      "display_name": "Location Role",
+      "field_type": "string",
+      "searchable": true,
+      "editable": true
+    }
+  ]
+}

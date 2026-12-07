@@ -1,0 +1,66 @@
+{
+  "infrastructure": {
+    "opensearch": {
+      "data_node_count": 1,
+      "data_node_type": "r7g.large.search",
+      "volume_size_gb": 100,
+      "availability_zone_count": 1
+    },
+    "lambda": {
+      "default_memory_mb": 256,
+      "background_memory_mb": 512
+    }
+  },
+  "faces": {
+    "voice_enrollment_enabled": true
+  },
+  "onnx": {
+    "enabled": true
+  },
+  "intent_router": {
+    "consult_on_query": true,
+    "capture_channel_ranks": true
+  },
+  "batch_gpu": {
+    "enabled": true,
+    "instance_types": [
+      "g6.2xlarge",
+      "g5.2xlarge",
+      "g4dn.2xlarge"
+    ],
+    "max_vcpus": 32,
+    "spot": false,
+    "root_volume_gib": 500
+  },
+  "audit": {
+    "cloudtrail_retention_days": 30,
+    "cloudwatch_logs_retention_days": 14,
+    "s3_access_logs_retention_days": 30
+  },
+  "pipelines": {
+    "step_log_retention_days": 14
+  },
+  "cost_retention": {
+    "register_glue_catalog": true
+  },
+  "agents": {
+    "run_retention_days": 30,
+    "session_retention_days": 90,
+    "record_run_content": true,
+    "runtime_tracing_enabled": true
+  },
+  "tags": {
+    "media_lake_branch": "main",
+    "media_lake_deploy_purpose": "dev-validation"
+  },
+  "models": {
+    "runtime": {
+      "locations": {
+        "accounts": [
+          "123456789012",
+          "210987654321"
+        ]
+      }
+    }
+  }
+}

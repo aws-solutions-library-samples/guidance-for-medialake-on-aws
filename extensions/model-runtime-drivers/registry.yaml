@@ -1,0 +1,62 @@
+# Trusted runtime driver registry. Changed only by pull request.
+#
+# Parsed by backend/src/models/runtime/driver_registry.py (strict: an unknown key is an
+# error) and checked by backend/tests/models/runtime/test_registry_ci.py against the
+# per-state table in README.md. Packages, catalog entries, admin imports and API
+# requests only REFERENCE these entries; nothing they carry can add a driver, a schema
+# or a capability.
+api_version: medialake.model-runtime-drivers/v1
+drivers:
+  - id: sagemaker-async
+    version: 1.0.0
+    # Accepted at the Phase 1 gate; see sagemaker-async/acceptance.md.
+    acceptance: accepted
+    config_schema: sagemaker-async/1.schema.json
+    # Relative to backend/src/models/runtime/ (the control adapter, task 1.3).
+    control_adapter: .drivers.sagemaker_async:SageMakerAsyncDriver
+    # Repository-relative; the Models Service's submit and poll for this driver.
+    invocation_adapter: backend/src/models/infra/drivers/sagemaker-async.ts
+    image_contracts:
+      - {contract: sagemaker-serving-v1, architectures: [amd64]}   # /ping and /invocations on :8080
+    capabilities:
+      invocation: {sync: false, async: true, maxRequestBytes: 1073741824, maxRuntimeSeconds: 3600}
+      accelerators: [none, nvidia-gpu]
+      scaleToZero: true
+      network: {modes: [vpc-isolated-s3-only], networkIsolation: false}
+      architectures: [amd64]
+      partitions: [aws]
+      regions: "*"                  # narrowed per location by health and quota preflight
+      crossAccount: true            # only through a target agent
+      artifacts: {image: ecr-private-digest, bundle: s3-uncompressed-model-data-source}
+      storage: {ebsVolumeGB: per-config}
+  - id: lambda-container
+    version: 1.0.0
+    # accepted at the Phase 4 gate; record: lambda-container/acceptance.md.
+    acceptance: accepted
+    config_schema: lambda-container/1.schema.json
+    control_adapter: .drivers.lambda_container:LambdaContainerDriver
+    invocation_adapter: backend/src/models/infra/drivers/lambda-container.ts
+    image_contracts:
+      - {contract: lambda-runtime-v1, architectures: [amd64, arm64]}   # Lambda Runtime API
+    capabilities:
+      invocation: {sync: true, async: false, maxRequestBytes: 6291456, maxRuntimeSeconds: 900}
+      accelerators: [none]
+      scaleToZero: true
+      network: {modes: [vpc-isolated-s3-only], networkIsolation: false}
+      architectures: [amd64, arm64]
+      partitions: [aws]
+      regions: "*"
+      crossAccount: true
+      artifacts: {image: ecr-private-digest, bundle: s3-read-at-start}
+      storage: {ephemeralMB: 10240, memoryMB: 10240}
+  - id: sagemaker-serverless
+    version: 0.0.0
+    # metadata-only placeholder; cannot be referenced or enabled. Limits from
+    # AWS's Serverless Inference guide (memory 6144 MB, 5 GB disk, 10 GB images; no GPUs, VPC
+    # or network isolation), pinned by backend/tests/models/runtime/test_sagemaker_serverless_limits.py.
+    acceptance: future
+    capabilities:
+      invocation: {sync: true, async: false}
+      accelerators: [none]
+      network: {modes: [aws-managed], networkIsolation: false}
+      storage: {memoryMB: 6144, ephemeralGB: 5, imageGB: 10}

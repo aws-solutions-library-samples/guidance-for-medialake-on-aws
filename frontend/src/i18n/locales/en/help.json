@@ -1,0 +1,20 @@
+{
+  "TITLE": "User Guide & Setup",
+  "START_HERE": "Start here",
+  "NODE_REFERENCE": "Node reference",
+  "SIDEBAR_LABEL": "Guide chapters",
+  "VERIFIED_AT": "This guide was verified against the running product at commit {{commit}} on {{date}}.",
+  "NOT_FOUND_TITLE": "Page not found",
+  "NOT_FOUND_BODY": "There is no guide page at \"{{path}}\".",
+  "LEARN_MORE": "Learn more",
+  "LEARN_MORE_ARIA": "Learn more — opens the user guide in a new tab",
+  "PARTS": {
+    "USING": "Using Media Lake",
+    "PIPELINES": "Building pipelines",
+    "ADMIN": "Administration",
+    "REFERENCE": "Reference"
+  },
+  "SETUP": "Setup",
+  "YOU_WANT_TO": "You want to:",
+  "ON_THIS_PAGE": "On this page"
+}

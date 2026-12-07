@@ -1,0 +1,13 @@
+[project]
+name = "domain-collections"
+version = "1.0.0"
+description = "Collections domain layer"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/collections/domain", dst = "python/domain" },
+    { src = "backend/src/collections/infra", dst = "python/infra" },
+]

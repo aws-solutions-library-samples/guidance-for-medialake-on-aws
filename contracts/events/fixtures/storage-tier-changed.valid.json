@@ -1,0 +1,18 @@
+{
+  "detail-type": "StorageTierChanged",
+  "source": "media-lake.assets",
+  "detail": {
+    "tenant_id": "t-acme",
+    "asset_id": "ast-01J8Z4K2QW3RS",
+    "representation_id": "rep-01J8Z4K2R5",
+    "request_id": "tp-3f9a1c2e",
+    "from_storage_class": "STANDARD",
+    "storage_class": "DEEP_ARCHIVE",
+    "storage_tier": "offline",
+    "requested_by": "usr-7d2",
+    "event_id": "evt-01J8Z4K2R1",
+    "correlation_id": "corr-7f3a",
+    "at": "2026-11-26T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "detail-type": "RelationshipUpdated",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "relationship_id": "rel-5b0d8f3c9e2a4b71a6c3d9e8f1a2b3c4",
+    "relationship_type": "has-participant",
+    "target_id": "entity-02cff130-5427-4e5b-97e3-271937c68496",
+    "end_time": "1250.5",
+    "live": false
+  }
+}

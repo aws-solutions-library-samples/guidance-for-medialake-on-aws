@@ -1,0 +1,13 @@
+{
+  "entityId": "ent-1",
+  "fromVersion": 2,
+  "toVersion": 3,
+  "changes": [
+    {
+      "field": "name",
+      "change": "modified",
+      "oldValue": "Finance Min.",
+      "newValue": "Finance Minister"
+    }
+  ]
+}

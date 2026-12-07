@@ -1,0 +1,23 @@
+# Standalone resource: Story (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: part-of-story-relationship-type
+  name: Story
+  kind: schema
+  description: >-
+    An interview or monologue is a part of a given story.
+  category: ontology
+  tags: [relationship, ontology, story]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/part-of-story-relationship-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

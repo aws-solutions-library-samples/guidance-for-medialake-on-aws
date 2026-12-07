@@ -1,0 +1,2469 @@
+# =============================================================================
+# Schema Service — the NORMATIVE HTTP contract.
+#
+# STATUS: authored as the contract freeze. This document is the SOURCE
+# OF TRUTH for the schema surface and is written BEFORE the implementation, not
+# derived from it. A test verifies the shipped API against this file and its
+# fixture corpus; it does not re-author it.
+#
+# WHY IT IS FROZEN FIRST
+# ---------------------
+# Every consumer surface must work for the effort to be complete, and
+# nothing is kept backwards compatible — no shape version, no
+# dual-read, no deprecation window. So there is no shim in which a mismatch can
+# hide: the backend and all six consumer surfaces (OpenAPI, authorizer route
+# table, frontend schema-builder, i18n, node manifests, templates destination
+# driver) must be built against one written contract or they will each be built
+# against a different inference of it. The authorizer matches on PATH ARITY, so a
+# single disagreement there fails closed platform-wide.
+#
+# OPENAPI 3.1 IS LOAD-BEARING, NOT A PREFERENCE
+# -----------------------------------------------------------------
+# In 3.0 and earlier, any keyword that is a SIBLING of `$ref` is silently
+# ignored. The compiled artifact is `$defs` + `$ref` throughout, and
+# mount-site closure is emitted precisely AS a `$ref` sibling
+# (`unevaluatedProperties: false` beside the `$ref` for a `cardinality: one`
+# mount, and inside `items` beside the `$ref` for `many`). Under 3.0 that closure
+# would vanish from the published contract without an error, so a generated
+# consumer would treat a closed block as open. Guarded by
+# `backend/tests/schema/test_openapi_contract.py`.
+#
+# WHAT REPLACED WHAT
+# ------------------
+# This supersedes the earlier Model-B contract (17 paths) whose identity was
+# `(scope, grain, name)` — the mount location — and whose records were a single
+# polymorphic schema document. This contract splits that into SIX records and moves identity
+# onto the block:
+#
+#   Field  Block  BlockVersion  Mount  SchemaProfile  Axis
+#
+# `scope`/`grain`/`composes[]`/`typedSchema` sub-collections and the
+# `observation` grain do not appear here. `grain` split into Block `plane`
+# (intrinsic) and Block `scope`; a rendition-level block has scope
+# `representation`, and a mount narrows it to renditions with `purposes`.
+#
+# CONVENTIONS, STATED ONCE
+# ------------------------
+#   * Wire JSON is camelCase; DynamoDB / OpenSearch / event `detail` are
+#     snake_case. This document is the wire.
+#   * Every success response is the `{data, meta}` envelope. Every list response
+#     is `{data: {items, pagination}, meta}` with CURSOR pagination.
+#   * Errors are `SCHEMA-NNN` codes in a stable envelope (components/Problem).
+#   * There is deliberately NO delete ACTION for schemas (Req 21.3). Removing a
+#     mount is an UPDATE to its profile, not a delete of a schema.
+#   * REQUESTS ARE CLOSED, RESPONSES ARE OPEN. Every request body sets
+#     `additionalProperties: false`, so a typo'd or obsolete field is a 400
+#     rather than a silent no-op — there is no compatibility shim
+#     to absorb it, and a silently-ignored field is how a caller believes it
+#     set something it did not. Response bodies stay open because consumers
+#     must tolerate growth: the capability key set expands when schemas change
+#    , and an added response field must not break an older reader.
+#   * Identifiers: `fieldId`, `blockId`, `profileId`, `axisId` and `mountId` are
+#     OPAQUE. No client composes or parses one. A field reference
+#     carries a bare `fieldId` with NO `@major` suffix — there is no
+#     `FieldVersion` record.
+#   * A field's wire NAME belongs to the block's field reference, not to the
+#     field. Renaming it is BREAKING and mints a new block major; there
+#     is no rename endpoint.
+#   * A Block's `namespace` is IMMUTABLE — it is the wire identifier used by the
+#     `_block` stamp, the grant vocabulary, storage keys and mapping paths
+#    . Only `displayName` is mutable.
+# =============================================================================
+openapi: 3.1.0
+
+info:
+  title: Media Lake Schema Service API
+  version: 3.0.0
+  summary: Blocks, mounts and profiles — the schema contract.
+  description: |
+    The Schema Service is a **type registry**. It owns definitions and
+    compilation; it never stores instance metadata values. Those live with their
+    scope owner (Asset, Entity, Collections) and are validated *by the consumer*
+    in-process against a compiled artifact this service produces.
+
+    ## The six records
+
+    | Record | Keys on | Carries |
+    | ------ | ------- | ------- |
+    | `Field` | `fieldId` (opaque) | type, constraints, capability floor, `origin` |
+    | `Block` | `blockId` (opaque) + immutable `namespace` | field references, governance, presentation, `plane`, `extensionSlot` |
+    | `BlockVersion` | `(blockId, major)` | the **snapshotted** resolved field set, `granularityPolicy`, `status` |
+    | `Mount` | `mountId` within a profile | `blockId` + pinned `major`, `path`, `cardinality`, `purposes`, tightenings |
+    | `SchemaProfile` | `profileId` + monotonic `revision` | `axisId`, assignment, mount list |
+    | `Axis` | `axisId` | `exclusive`, `origin` |
+
+    ## Two things this contract makes structurally impossible
+
+    **A published major cannot change under a reader.** A `Field`'s semantic
+    attributes are immutable once any published `BlockVersion` references it, and
+    the version snapshots what it published. A semantic change mints a *new*
+    field id. So `PATCH /fields/{fieldId}` accepts presentation attributes only,
+    and returns `SCHEMA-041` for anything else.
+
+    **A stale compiled artifact cannot be served after a profile edit.** The
+    compilation cache key covers the tenant, the compiler format version, a
+    canonical digest of the *effective mount table* (including profile and mount
+    `revision`) and the referenced block content hashes — not just profile ids
+    and block majors, which do not change when a mount is edited.
+
+    ## Authorization
+
+    Actions: `schemas:{read,create,update,publish,deprecate,archive,migrate,admin}`.
+    Writes to the platform-owned system partition additionally require
+    `platform.schemas:admin`, which is satisfied only by `platform.*:*` on the
+    `default` tenant and **never** by a tenant-wide `*:*`. Per-operation
+    requirements are on each operation's `x-required-permission`.
+
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+    description: Regional API Gateway stage.
+    variables:
+      apiId:
+        default: REPLACE_ME
+      region:
+        default: us-east-1
+      stage:
+        default: prod
+
+security:
+  - CognitoJwt: []
+
+tags:
+  - name: Fields
+    description: The reusable field registry. Immutable once referenced.
+  - name: Blocks
+    description: Reusable field sets with stable, name-independent identity.
+  - name: BlockVersions
+    description: Majors and their lifecycle. A published major is immutable.
+  - name: Axes
+    description: Classification dimensions; exclusivity is a property of the axis.
+  - name: SchemaProfiles
+    description: Sets of mounts, assigned to instances as a profile SET.
+  - name: Mounts
+    description: A block placed at a path. Constraint-only.
+  - name: Composition
+    description: Compile a profile set to one artifact; validate an instance against it.
+  - name: Capabilities
+    description: The addressable key surface consumers and the mention grammar read.
+  - name: Impact
+    description: Reverse-dependency reporting for a proposed change.
+
+paths:
+  # ---------------------------------------------------------------- Fields ----
+  /v1/schemas/fields:
+    get:
+      operationId: listFields
+      tags: [Fields]
+      summary: List fields in the registry.
+      description: |
+        Reads the caller's fields and the platform catalog in full, then filters,
+        sorts and slices one page. Filters are AND-ed across parameters and OR-ed
+        within a comma-separated parameter. Without `sort` the order is the
+        repository's: the tenant's own fields, then the unshadowed system fields.
+        A sorted listing breaks ties on `fieldId`, so offset paging is stable.
+
+        An unknown `sort` key, `type` or `origin` value is `422`
+        `SCHEMA_VALIDATION_ERROR` naming the parameter and the allowed values. A
+        catalog larger than the listing can read is `422` `SCHEMA-066`; a
+        truncated page is never returned.
+      x-required-permission: schemas:read
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive substring of `displayName` or `fieldId`.
+          schema: { type: string }
+        - name: origin
+          in: query
+          description: Who owns the field. Comma-separated for several (`tenant,system`).
+          schema: { type: string, example: system }
+        - name: type
+          in: query
+          description: |
+            Field types, comma-separated (`string,enum`). Each must be a
+            `FieldType` value.
+          schema: { type: string, example: "string,enum" }
+        - name: sort
+          in: query
+          description: Sort key, optionally `-`-prefixed for descending.
+          schema:
+            type: string
+            enum: [displayName, -displayName, fieldId, -fieldId, type, -type]
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of fields.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ListParameterInvalid' }
+    post:
+      operationId: createField
+      tags: [Fields]
+      summary: Create a field.
+      description: |
+        `fieldId` is **supplied-or-minted**: omit it and the
+        service mints a random opaque id; supply it and the value is used
+        verbatim. A supplied id must be an opaque UUID body — a readable slug is
+        rejected with `SCHEMA-040`, because an id derivable from a block and a
+        name *will* be derived and plan F.0's prohibition then degrades to
+        advisory.
+
+        Uniqueness is enforced by **conditional put**, never check-then-write, so
+        two concurrent creates supplying one id cannot both succeed.
+
+        Supplying an id in the **system** partition additionally requires
+        `platform.schemas:admin`; otherwise a tenant could mint an id that
+        impersonates a system field.
+      x-required-permission: schemas:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateFieldRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: |
+            `SCHEMA-042` — the supplied `fieldId` already exists. This is the
+            conditional-put failure, not a retryable condition.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/fields/{fieldId}:
+    parameters:
+      - $ref: '#/components/parameters/FieldId'
+    get:
+      operationId: getField
+      tags: [Fields]
+      summary: Get one field.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The field, with the `ETag` an optional `If-Match` on `PATCH` is checked against.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateFieldPresentation
+      tags: [Fields]
+      summary: Update a field's PRESENTATION attributes only.
+      description: |
+        Semantic attributes — `type`, `constraints`, `unit`, enum values and the
+        capability floor — are **immutable once any published `BlockVersion`
+        references this field**. Attempting one returns `SCHEMA-041` and
+        names the published majors that pin it. A semantic change is expressed as
+        a **new field id**, so that a published major stays reproducible and its
+        content hash stays stable.
+
+        There is no rename here: the wire NAME lives on the block's field
+        reference, and changing it is a new block major.
+
+        `If-Match` is **optional**. When sent, it is checked against the field's
+        `ETag` and the write is conditional on the stored row not having changed
+        since, so a concurrent edit is `412` `SCHEMA-060` rather than an
+        overwrite. When absent the write is last-writer-wins, as before.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/OptionalIfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateFieldPresentationRequest' }
+      responses:
+        '200':
+          description: Updated. Carries the new `ETag`.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422':
+          description: |
+            `SCHEMA-041` — a semantic attribute was submitted for a field that a
+            published major already references.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  # ---------------------------------------------------------------- Blocks ----
+  /v1/schemas/reframe-crop-lanes:
+    post:
+      operationId: ensureReframeCropLane
+      tags: [Blocks]
+      summary: Ensure the crop-plan lane for an aspect ratio exists.
+      description: |
+        Returns `reframe.crop.<ratio>`. The seven preset ratios are seeded system
+        lanes. A custom ratio (`W:H`, whole numbers 1-100, between 1:3 and 3:1)
+        gets a tenant lane with the same fields, published at major 1, the first
+        time it is requested. Idempotent: `200` with `created: false` when the
+        lane exists, `201` with `created: true` when this call made it. The ratio
+        is normalised first, so `10:14` and `5:7` name the same lane and `18:32`
+        names the `9x16` preset.
+      x-required-permission: assets:update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aspectRatio]
+              additionalProperties: false
+              properties:
+                aspectRatio: { type: string, example: "5:7" }
+      responses:
+        '200':
+          description: The lane already exists.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReframeCropLane' }
+        '201':
+          description: A custom-ratio lane was created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReframeCropLane' }
+        '422':
+          description: The ratio is not a valid W:H.
+  /v1/schemas/blocks:
+    get:
+      operationId: listBlocks
+      tags: [Blocks]
+      summary: List blocks.
+      description: |
+        Reads every visible block (tenant, then unshadowed system), filters,
+        sorts and slices one page. `status`, `origin`, `plane` and `scope` each
+        take one value or several comma-separated: OR within a parameter, AND
+        across parameters. Without `sort` the order is the repository's; a
+        sorted listing breaks ties on `blockId`.
+
+        Every item carries `resolvableMajor`, read for the whole listing in two
+        index queries (tenant and system), not one per block.
+
+        An unknown `sort` key or filter value is `422` `SCHEMA_VALIDATION_ERROR`
+        naming the parameter and the allowed values; an oversize catalog is
+        `422` `SCHEMA-066`.
+      x-required-permission: schemas:read
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive substring of `namespace` or `displayName`.
+          schema: { type: string }
+        - name: plane
+          in: query
+          description: '`asset`, `segment`, comma-separated for both.'
+          schema: { type: string, example: "asset,segment" }
+        - name: scope
+          in: query
+          description: '`asset`, `entity`, `collection`, `relationship`, comma-separated.'
+          schema: { type: string, example: "entity,collection" }
+        - name: origin
+          in: query
+          description: '`tenant`, `system`, comma-separated.'
+          schema: { type: string }
+        - name: status
+          in: query
+          description: '`BlockStatus` values, comma-separated.'
+          schema: { type: string, example: active }
+        - name: sort
+          in: query
+          description: Sort key, optionally `-`-prefixed for descending.
+          schema:
+            type: string
+            enum:
+              [namespace, -namespace, displayName, -displayName, status, -status,
+               latestMajor, -latestMajor]
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of blocks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockListResponse' }
+        '422': { $ref: '#/components/responses/ListParameterInvalid' }
+    post:
+      operationId: createBlock
+      tags: [Blocks]
+      summary: Create a block.
+      description: |
+        `plane` is intrinsic and immutable — it decides storage shape,
+        index, whether a `granularityPolicy` is required, and which
+        `document_kind` is emitted. A block is asset-plane XOR segment-plane.
+
+        `namespace` is the immutable wire identifier. `extensionSlot`
+        defaults to `"ext"` for a stored block and to `null` when
+        `isOutputContract` is true; an author may also set it to `null`
+        explicitly on any block to seal it.
+      x-required-permission: schemas:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBlockRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: '`SCHEMA-043` — the namespace is already taken in this tenant.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/OntologyNamespaceInvalid' }
+  /v1/schemas/blocks/by-namespace/{namespace}:
+    parameters:
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: getBlockByNamespace
+      tags: [Blocks]
+      summary: Resolve a namespace to its block.
+      description: |
+        A namespace is unique per tenant, so this is a resolution, not a
+        search. The caller's partition is read first, then the system catalog.
+        Called by consumers that hold a namespace string rather than a block id
+        (the permissions namespace check, the metadata validators).
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The block.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/schemas/blocks/by-namespace/{namespace}/config:
+    parameters:
+      - $ref: '#/components/parameters/Namespace'
+    get:
+      operationId: getBlockConfigByNamespace
+      tags: [Blocks]
+      summary: Governance for the block at a namespace.
+      description: |
+        The metadata write gate's read. The block config (defaults when no
+        config row is stored, so a `404` means only "no such namespace") plus
+        the facts a caller holding only a namespace cannot otherwise obtain:
+        `blockId`, `displayName`, `scope`, `grain` (from the block's plane),
+        `status`, `activeMajor` (newest `active` major), `resolvableMajor`
+        (newest `active` or `deprecated` major, the one a writer validates
+        against) and `granularity` (the policy on `resolvableMajor`). Sends an
+        `ETag`; a matching `If-None-Match` answers `304` with no body.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The governance for this namespace.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NamespaceConfigResponse' }
+        '304':
+          description: Not modified; the `If-None-Match` value is current.
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/schemas/blocks/{blockId}:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    get:
+      operationId: getBlock
+      tags: [Blocks]
+      summary: Get one block.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: |
+            The block with `resolvableMajor`, and the `ETag` an optional `If-Match`
+            on `PATCH` is checked against.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateBlock
+      tags: [Blocks]
+      summary: Update a block's mutable attributes.
+      description: |
+        Mutable: `displayName`, presentation, governance. **Immutable:**
+        `namespace`, `plane`, `blockId`. Submitting an immutable attribute
+        returns `SCHEMA-044`.
+
+        `If-Match` is **optional**. When sent, it is checked against the block's
+        `ETag` and the write is conditional on the stored row not having changed
+        since (a publish advancing `latestMajor` counts), so a concurrent edit is
+        `412` `SCHEMA-060` rather than an overwrite. When absent the write is
+        last-writer-wins, as before.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/OptionalIfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBlockRequest' }
+      responses:
+        '200':
+          description: Updated. Carries the new `ETag`.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockResponse' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422':
+          description: '`SCHEMA-044` — an immutable attribute was submitted.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/blocks/{blockId}/name-history:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    get:
+      operationId: getBlockNameHistory
+      tags: [Blocks]
+      x-required-permission: schemas:read
+      summary: Every display name the block has had, oldest first.
+      description: |
+        `namespace` is identity and never changes; `displayName` is a label with
+        a history. Each revision is the provenance contract's `nameRevision`
+        (`contracts/events/provenance.defs.schema.json`). Revision 1 is the
+        creation; a `superseded` revision records a copy-to-namespace hand-off
+        and the response carries `supersededBy` / `supersedes` pointers.
+      responses:
+        '200':
+          description: The timeline.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [blockId, namespace, revisions]
+                    properties:
+                      blockId: { type: string }
+                      namespace: { type: string }
+                      revisions:
+                        type: array
+                        items: { type: object }
+                      supersededBy: { type: string }
+                      supersedes: { type: string }
+        '404':
+          description: No such block.
+  /v1/schemas/blocks/{blockId}/copy:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    post:
+      operationId: copyBlockToNamespace
+      tags: [Blocks]
+      x-required-permission: schemas:create
+      summary: Copy a block to a new namespace and mark the source superseded.
+      description: |
+        The sanctioned path to "rename" a namespace, which is otherwise immutable
+        (`_block` stamp, grant vocabulary, storage key, mapping path). Creates a
+        new block at `namespace` carrying the source's shape as **draft major 1**
+        (publish it with the normal route), records `supersedes` / `supersededBy`
+        on the pair, appends a `superseded` revision to the source's name
+        timeline and moves the source `active → deprecated`. Pipelines writing to
+        the old namespace and grants naming it are not changed; the response
+        lists them for review. `copyData` must be `false` until the asset-side
+        copy job exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [namespace]
+              additionalProperties: false
+              properties:
+                namespace: { type: string }
+                displayName: { type: string }
+                copyData: { type: boolean, default: false }
+      responses:
+        '201':
+          description: The copy, the superseded source and what to review.
+        '422':
+          description: |
+            Same namespace, already copied, or `copyData` requested. `SCHEMA-069`
+            — an ontology block copied to a namespace that is not
+            `{scope}.{kebab-name}`.
+  /v1/schemas/blocks/{blockId}/config:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    get:
+      operationId: getBlockConfig
+      tags: [Blocks]
+      summary: Get instance-metadata governance for a block.
+      description: |
+        `promotionPolicy` (which contains `writeMode`), `aliasPolicy` and
+        `versioningEnabled` govern **instance metadata** versioning — the
+        `MetaVersion` plane — never the block's own schema lifecycle.
+
+        Short-TTL read: config consumers **pull** this rather than subscribing to
+        an event, and the resolver is **fail-closed** — an authoritative 404
+        means ungoverned (`writeMode: direct`) and everything else fails closed
+        to `candidate`.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The config, with an ETag for optimistic concurrency.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockConfigResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateBlockConfig
+      tags: [Blocks]
+      summary: Update block config under optimistic concurrency.
+      description: |
+        Requires `If-Match`. This preserves the ETag concurrency the namespace
+        config API already has.
+        `versioningEnabled` and `writeMode` transitions additionally require
+        `schemas:admin`.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBlockConfigRequest' }
+      responses:
+        '200':
+          description: Updated.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockConfigResponse' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  # --------------------------------------------------------- BlockVersions ----
+  /v1/schemas/blocks/{blockId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    get:
+      operationId: listBlockVersions
+      tags: [BlockVersions]
+      summary: List a block's majors.
+      x-required-permission: schemas:read
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of versions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockVersionListResponse' }
+    post:
+      operationId: createBlockVersion
+      tags: [BlockVersions]
+      summary: Create a draft major.
+      description: |
+        Carries the block's field REFERENCES. Each reference is
+        `{fieldId, name, required?, tightenings?}` — the `name` is the wire path
+        segment and belongs here rather than on the field.
+
+        Name uniqueness is `(blockId, major, name)` and is validated **inside
+        this single item write**. It is deliberately not a GSI: a GSI is neither
+        unique nor strongly consistent, so a check-then-write against one permits
+        two ids under one name on concurrent creates.
+
+        A `segment`-plane block MUST carry a `granularityPolicy`; an asset-plane
+        block must not.
+
+        The major is the next number after the newest published one. If an
+        unpublished draft already holds that number (a create whose publish
+        failed, or an abandoned edit), the new draft **replaces** it: a draft is
+        mutable and nothing pins or resolves it, and without the replace no
+        later major of the block could ever be created. A published major at
+        that number is refused (`SCHEMA-048`).
+      x-required-permission: schemas:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBlockVersionRequest' }
+      responses:
+        '201':
+          description: Draft created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockVersionResponse' }
+        '422':
+          description: |
+            `SCHEMA-045` duplicate field name in this major ·
+            `SCHEMA-046` segment-plane block without a `granularityPolicy` ·
+            `SCHEMA-047` asset-plane block carrying one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/blocks/{blockId}/versions/{major}:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+      - $ref: '#/components/parameters/Major'
+    get:
+      operationId: getBlockVersion
+      tags: [BlockVersions]
+      summary: Get one major, including its field snapshot.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockVersionResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/schemas/blocks/{blockId}/versions/{major}/artifact:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+      - $ref: '#/components/parameters/Major'
+    get:
+      operationId: getBlockVersionArtifact
+      tags: [BlockVersions]
+      summary: The compiled standalone artifact for one major.
+      description: |
+        What a metadata validator enforces for one namespace: the JSON Schema
+        compiled from the major's field snapshot, its `contentHash`, and a
+        description of each field. A `draft` is refused (`422`): it has no
+        snapshot and is not a contract. A major that resolves to zero fields is
+        also `422`, because an empty schema would validate anything.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The artifact.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockArtifactResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`SCHEMA_VALIDATION_ERROR` — the major is a draft, or resolves to no fields.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/blocks/{blockId}/versions/{major}/publish:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+      - $ref: '#/components/parameters/Major'
+    post:
+      operationId: publishBlockVersion
+      tags: [BlockVersions]
+      summary: Publish a draft major.
+      description: |
+        On publish the version moves `draft -> active` and **snapshots its
+        resolved field set**, so the major becomes reproducible and its
+        `contentHash` stable. Every field it references becomes immutable in its
+        semantic attributes at the same moment — that is the immutability point. No
+        per-mount advance/hold verdict is computed: a new major is a new contract
+        line, and a mount moves to it only through an explicit mount edit.
+
+        The search mapping is generated from the snapshot **before** the write;
+        a major whose fields cannot be mapped is refused with `422`
+        `SCHEMA-068` and stays a draft. The `active` version row and its
+        `BlockVersionPublished` event are written in one transaction (the
+        event through the schema outbox), so a published major always has its
+        announcement. The indexes service then maps it into every tenant's
+        content index and reports each run in `ContentIndexReconciled`.
+      x-required-permission: schemas:publish
+      responses:
+        '200':
+          description: Published; the response carries the `active` major.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishResponse' }
+        '422':
+          description: |
+            `SCHEMA-068` — the major's fields cannot be mapped for search (for
+            example an `array` without an `items` type). `SCHEMA-065` — the
+            major gives a path a different type from an earlier published
+            major of the same block. `SCHEMA-067` — publishing would map more
+            fields into the tenant's content index than its field budget
+            (3,000 less the baseline and system reserves). `SCHEMA_VALIDATION_ERROR`
+            — a referenced field does not exist, or a presentation pointer names
+            a field the major does not declare.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: |
+            `SCHEMA-048` — the major is not in `draft`. `SCHEMA-021` — a second
+            draft is already open for this block.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/blocks/{blockId}/versions/{major}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+      - $ref: '#/components/parameters/Major'
+    post:
+      operationId: deprecateBlockVersion
+      tags: [BlockVersions]
+      summary: Deprecate a published major.
+      description: |
+        A deprecated major may not be **newly** mounted; existing mounts keep
+        resolving and their consumers surface a `SCHEMA-017` warning.
+      x-required-permission: schemas:deprecate
+      responses:
+        '200':
+          description: Deprecated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockVersionResponse' }
+        '409': { $ref: '#/components/responses/IllegalTransition' }
+  /v1/schemas/blocks/{blockId}/versions/{major}/archive:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+      - $ref: '#/components/parameters/Major'
+    post:
+      operationId: archiveBlockVersion
+      tags: [BlockVersions]
+      summary: Archive a deprecated major.
+      description: |
+        **Refused while any mount still pins this major** (`409` `SCHEMA-049`).
+        The check scans the mounts of every profile the caller can see (its own
+        tenant's and the system catalog's) for this block at this major, and the
+        refusal names each pinning profile by display name and id. Profiles of
+        other tenants are not read. Archiving out from under a live mount would
+        leave instances validating against a major that can no longer be
+        resolved. Archived records are retained forever.
+      x-required-permission: schemas:archive
+      responses:
+        '200':
+          description: Archived.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockVersionResponse' }
+        '409':
+          description: |
+            `SCHEMA-049` — live mounts still pin this major, and the message names
+            the pinning profiles. Checked before the status, so it wins.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: '`SCHEMA-050` — the major is not `deprecated`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  # ------------------------------------------------------------------ Axes ----
+  /v1/schemas/axes:
+    get:
+      operationId: listAxes
+      tags: [Axes]
+      summary: List axes.
+      x-required-permission: schemas:read
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of axes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AxisListResponse' }
+    post:
+      operationId: createAxis
+      tags: [Axes]
+      summary: Create an axis.
+      description: |
+        `exclusive` is a property **of the axis**, so a tenant may define one
+        without the platform inventing a resolution rule per axis. An exclusive
+        axis must be able to resolve for every instance — which is why
+        `mediaType` carries `other` and `mediaFormat` carries `unknown`.
+      x-required-permission: schemas:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAxisRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AxisResponse' }
+  /v1/schemas/axes/{axisId}:
+    parameters:
+      - $ref: '#/components/parameters/AxisId'
+    get:
+      operationId: getAxis
+      tags: [Axes]
+      summary: Get one axis.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The axis.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AxisResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # -------------------------------------------------------- SchemaProfiles ----
+  /v1/schemas/profiles:
+    get:
+      operationId: listSchemaProfiles
+      tags: [SchemaProfiles]
+      summary: List schema profiles.
+      description: |
+        Without `sort` the order is the repository's (tenant profiles, then
+        unshadowed system profiles); a sorted listing breaks ties on `profileId`.
+        An unknown `sort` key is `422` `SCHEMA_VALIDATION_ERROR`.
+      x-required-permission: schemas:read
+      parameters:
+        - name: axisId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          description: Case-insensitive substring of `displayName`, `profileId` or `axisValue`.
+          schema: { type: string }
+        - name: sort
+          in: query
+          description: Sort key, optionally `-`-prefixed for descending.
+          schema:
+            type: string
+            enum: [displayName, -displayName, profileId, -profileId]
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of profiles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProfileListResponse' }
+        '422': { $ref: '#/components/responses/ListParameterInvalid' }
+    post:
+      operationId: createSchemaProfile
+      tags: [SchemaProfiles]
+      summary: Create a schema profile.
+      x-required-permission: schemas:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSchemaProfileRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProfileResponse' }
+  /v1/schemas/profiles/{profileId}:
+    parameters:
+      - $ref: '#/components/parameters/ProfileId'
+    get:
+      operationId: getSchemaProfile
+      tags: [SchemaProfiles]
+      summary: Get one profile, with its mounts and current revision.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The profile.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProfileResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateSchemaProfile
+      tags: [SchemaProfiles]
+      summary: Update a profile under a revision precondition.
+      description: |
+        Requires `If-Match` carrying the profile's current `revision`. Any
+        accepted edit **bumps `revision`**, which is what invalidates the
+        compilation cache — without the bump a correct edit would pass
+        validation and then never take effect, because profile ids and block
+        majors are unchanged by a mount edit.
+
+        A structural edit also runs the **co-occurrence check**: the
+        service rejects a new mount that collides with a block already mounted at
+        that path by a co-occurring profile, even though each profile is
+        individually valid. That check is structural only — whether an individual
+        instance satisfies a newly `required` field is a per-instance question
+        answered at assignment time.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSchemaProfileRequest' }
+      responses:
+        '200':
+          description: Updated; `revision` incremented.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProfileResponse' }
+        '409':
+          description: |
+            `SCHEMA-051` — the edit collides with a co-occurring profile. The
+            response names both sources and the contested path.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /v1/schemas/profiles/{profileId}/mounts:
+    parameters:
+      - $ref: '#/components/parameters/ProfileId'
+    get:
+      operationId: listMounts
+      tags: [Mounts]
+      summary: List a profile's mounts.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The mounts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MountListResponse' }
+    post:
+      operationId: createMount
+      tags: [Mounts]
+      summary: Mount a block into this profile.
+      description: |
+        Two kinds:
+
+        * `kind: path` — an absolute `path`, keyed `(profileId, path)`.
+        * `kind: slot` — an extension mount keyed
+          `(profileId, parentBlockId, slotName, blockId)`, whose absolute paths
+          are **derived at composition time, once per mount of the parent
+          block**. That is what makes a tenant extension materialise at every
+          mount of its parent, including mounts the platform adds later.
+
+        A mount is **constraint-only**: it may narrow cardinality, mark a field
+        required, or narrow an enum. It may never add or rename a field, and it
+        may never tighten a **capability flag** — capabilities are
+        intrinsic to `(block, field)` because the compiled capabilities document
+        is keyed `(blockId, fieldId)` and collapses multiple mounts to one entry.
+
+        A mount declaring neither `cardinality` nor `required` is rejected: a
+        block cannot declare its own cardinality because the wrapper differs per
+        mount.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMountRequest' }
+      responses:
+        '201':
+          description: Mounted; the profile's `revision` is incremented.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MountResponse' }
+        '409':
+          description: |
+            A conflict-taxonomy rejection. `SCHEMA-052` two different blocks at
+            one path (class 4) · `SCHEMA-053` one block at two majors (class 5) ·
+            `SCHEMA-054` empty constraint meet (class 3) · `SCHEMA-055`
+            segment-plane block at an asset-plane target (class 7) ·
+            `SCHEMA-056` one block twice on one plane with overlapping
+            `purposes` (**class 9**: asset metadata is keyed by
+            namespace, not path, so two such mounts would share one storage
+            row) ·
+            `SCHEMA-051` the mount collides at its path with a profile that can
+            share an instance with this one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422':
+          description: |
+            `SCHEMA-057` — neither `cardinality` nor `required` declared.
+            `SCHEMA-070` — the profile's scope cannot mount the block's scope.
+            `SCHEMA_VALIDATION_ERROR` — `purposes` on a block that is not
+            representation-scope, or an unknown or repeated purpose.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/profiles/{profileId}/mounts/{mountId}:
+    parameters:
+      - $ref: '#/components/parameters/ProfileId'
+      - $ref: '#/components/parameters/MountId'
+    get:
+      operationId: getMount
+      tags: [Mounts]
+      summary: Get one mount.
+      x-required-permission: schemas:read
+      responses:
+        '200':
+          description: The mount.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MountResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateMount
+      tags: [Mounts]
+      summary: Update a mount's tightenings or pinned major.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMountRequest' }
+      responses:
+        '200':
+          description: Updated; the profile's `revision` is incremented.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MountResponse' }
+        '409':
+          description: |
+            A conflict-taxonomy rejection (see `createMount`), or `SCHEMA-051`
+            when the changed pin collides with a co-occurring profile's mount at
+            the same path.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      operationId: removeMount
+      tags: [Mounts]
+      summary: Remove a mount from this profile.
+      description: |
+        Requires **`schemas:update`**, not a delete action — there is no
+        `schemas:delete` (Req 21.3), and removing a mount is an edit to the
+        profile rather than the destruction of a schema.
+
+        Values written under the removed block are **retained** and go inactive.
+        That state has a contract: writes to the now-inactive
+        namespace are **rejected**, normal reads exclude it, a privileged read can
+        still retrieve it marked `active: false`, and re-adding the mount
+        revalidates against the current major — values that no longer validate
+        put the namespace in `needsRepair` rather than silently going live.
+
+        The response carries `pathRemoval`, the plan for the removed mount's
+        path: `removed` when no profile that can share an instance with this one
+        still mounts it, `retained_shared` when one does. The plan is announced as
+        `PathRemovalRequested` (`contracts/events/path-removal-requested.schema.json`)
+        and recorded by the schema service; withdrawing the index path is the
+        content-index plane's job and happens asynchronously. The
+        mapping entry is never reclaimed.
+      x-required-permission: schemas:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202':
+          description: |
+            Accepted. `202` because index-path removal is asynchronous; the
+            mount is gone from the profile immediately.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MountRemovalResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  # ----------------------------------------------------------- Composition ----
+  /v1/schemas/compositions/resolve:
+    post:
+      operationId: resolveComposition
+      tags: [Composition]
+      summary: Compile a profile SET to one artifact.
+      description: |
+        Compiles the union of the profile set's mounts, keyed `(blockId, path)`.
+        The operator is idempotent, commutative and associative, so
+        `["video","news"]` and `["news","video"]` produce a **byte-identical**
+        artifact; where two profiles tighten the same mount the result is the
+        **meet** of their constraints.
+
+        Runs **once per distinct profile-set combination**, never per instance
+        and never on a metadata write. The result is cached under the compilation cache key
+        and the artifact reports the inputs it was built from, so a stale entry is
+        detectable rather than merely improbable.
+
+        The emitted artifact is `$defs` + `$ref`, one entry per block, with
+        mount-site closure placed as a `$ref` sibling for
+        `cardinality: one`, **inside `items`** for `many`, and `allOf` + root
+        closure for a root mount.
+      x-required-permission: schemas:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveRequest' }
+      responses:
+        '200':
+          description: The compiled artifact.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolveResponse' }
+        '409':
+          description: |
+            The profile set does not compose. Same taxonomy codes as mount
+            creation (`SCHEMA-052`…`SCHEMA-056`), plus `SCHEMA-058` for two
+            profiles drawn from one exclusive axis (class 6). Every diagnostic
+            names both sources and the contested path — validation precedes
+            compilation so that the error is actionable rather than a JSON Schema
+            compile failure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/schemas/compositions/validate:
+    post:
+      operationId: validateInstance
+      tags: [Composition]
+      summary: Validate an instance against a compiled profile set (dry run).
+      description: |
+        External / dry-run only; nothing persists. Consumers normally cache the
+        artifact and validate **in-process** against Draft 2020-12 — this
+        endpoint exists for authoring tools and diagnostics.
+      x-required-permission: schemas:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValidateRequest' }
+      responses:
+        '200':
+          description: |
+            The validation outcome. A structurally invalid instance still returns
+            `200` with `valid: false` and field-level errors — the request itself
+            succeeded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidateResponse' }
+
+  # ---------------------------------------------------------- Mappings --------
+  /v1/schemas/mappings:
+    get:
+      operationId: listContentMappings
+      tags: [Blocks]
+      summary: Every visible block's content-index mapping.
+      description: |
+        One item per block namespace whose fields are written on an `asset`, `segment`
+        or `entity` document. `mapping` is the `metadata.{namespace}` sub-mapping the
+        publish route generates, merged over every non-draft major, earliest first, so
+        a path keeps the mapping it was first published with. `introducedAt` is each
+        path's first publish time (the backfill window) and `flaggedPaths` the latest
+        major's search capabilities per path, with the catalog `field_id` the path
+        declares. Read by the indexes service's reconciler, which passes `flaggedPaths`
+        on in `ContentIndexReconciled` for search to derive its field bindings.
+      x-required-permission: schemas:read
+      parameters:
+        - name: kind
+          in: query
+          description: Narrow to document kinds; repeatable or comma-separated.
+          schema:
+            type: array
+            items: { type: string, enum: [asset, segment, entity] }
+          style: form
+          explode: true
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: A page of block mappings.
+        '400':
+          description: An unknown `kind` or an invalid cursor.
+
+  # ---------------------------------------------------------- Capabilities ----
+  /v1/schemas/capabilities:
+    get:
+      operationId: getCapabilities
+      tags: [Capabilities]
+      summary: The addressable key surface.
+      description: |
+        Keyed `(blockId, fieldId)`. The asset family's keys are
+        **schema-derived** from mounted blocks rather than the fixed five, so the
+        mention vocabulary grows when schemas change and consumers must tolerate a
+        growing key set.
+
+        Cache validation is the `ETag`. There is no shape version and no
+        older reader to keep alive.
+      x-required-permission: schemas:read
+      parameters:
+        - name: targetKind
+          in: query
+          description: Narrow to one resource family.
+          schema:
+            type: string
+            enum: [asset, entity, collection, relationship]
+      responses:
+        '200':
+          description: The capability document.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilitiesResponse' }
+        '304':
+          description: Not modified — the client's `If-None-Match` matched.
+
+  # ---------------------------------------------------------------- Impact ----
+  /v1/schemas/blocks/{blockId}/dependents:
+    parameters:
+      - $ref: '#/components/parameters/BlockId'
+    get:
+      operationId: getBlockDependents
+      tags: [Impact]
+      summary: Reverse-dependency report for a block.
+      description: |
+        Which mounts pin this block, at which major and path, in which profile,
+        over every profile the caller can see (its tenant plus the system
+        catalog). This is the same scan the archive guard (`SCHEMA-049`) runs.
+
+        There is no second hop: `profileSets` was read from dependency rows that
+        nothing wrote, so it was always empty, and it was removed.
+
+        Because a referenced field is immutable, this is an impact **report**, not the control that prevents
+        field-edit hazards — a non-additive field edit is refused outright, so
+        this surface informs a decision rather than guarding one.
+
+        In a **system-block context** the report does not disclose tenant-origin
+        field names.
+      x-required-permission: schemas:read
+      parameters:
+        - name: major
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The dependents.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DependentsResponse' }
+
+components:
+  securitySchemes:
+    CognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Cognito access token. `tenantId` is taken from validated claims and is
+        never accepted from the body or the path — tenant isolation is absolute,
+        and the tenant filter is permanent.
+
+  headers:
+    ETag:
+      description: Opaque validator for optimistic concurrency and cache validation.
+      required: true
+      schema: { type: string }
+
+  parameters:
+    Namespace:
+      name: namespace
+      in: path
+      required: true
+      description: A block's namespace (its wire identifier), e.g. `technical.video`.
+      schema: { type: string, minLength: 1 }
+    FieldId:
+      name: fieldId
+      in: path
+      required: true
+      description: Opaque field id. Never composed or parsed by a client.
+      schema: { type: string, minLength: 1 }
+    BlockId:
+      name: blockId
+      in: path
+      required: true
+      description: Opaque block id.
+      schema: { type: string, minLength: 1 }
+    Major:
+      name: major
+      in: path
+      required: true
+      description: Block major. Majors are meaningful from 1 — there is no 0.x line.
+      schema: { type: integer, minimum: 1 }
+    AxisId:
+      name: axisId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    ProfileId:
+      name: profileId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    MountId:
+      name: mountId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+    Search:
+      name: search
+      in: query
+      description: Free-text match on name and description.
+      schema: { type: string }
+    PageSize:
+      name: pageSize
+      in: query
+      description: |
+        Items per page. The catalog lists default to 50 and clamp a larger
+        value to 200. `0`, a negative number or a non-integer is `422`
+        `SCHEMA_VALIDATION_ERROR` (it used to be answered with data).
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        Opaque cursor from a previous `pagination.nextCursor` of the same
+        listing. Anything else is a `400` with a plain "Invalid cursor" message.
+      schema: { type: string }
+    OptionalIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |
+        Optional precondition: the `ETag` from the last `GET`. When sent it is
+        enforced (stale is `412` `SCHEMA-060`, through a conditional write);
+        when absent the write is unconditional.
+      schema: { type: string }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        The `ETag` (or profile `revision`) the caller believes is current. Absent
+        it, the request is refused with `428` rather than applied blindly — a
+        lost-update on a mount table is a silent correctness bug.
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Malformed request.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: |
+        The caller lacks the required action, or attempted a system-partition
+        write without `platform.schemas:admin`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such record in this tenant.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: |
+        `SCHEMA-060` — the `If-Match` value is stale. Re-read and retry; do not
+        retry blindly. (Not `SCHEMA-030`/`SCHEMA-031`. `SCHEMA-031` is invalid
+        granularity policy, whose owner survives into the current model on the block version.
+        `SCHEMA-030` was the retired migration-stop failure: retired with that
+        subsystem, and retired is not free — a number a client may still have
+        stored handling for is not re-minted with a new meaning.)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ListParameterInvalid:
+      description: |
+        `SCHEMA_VALIDATION_ERROR` — an unknown `sort` key, an unknown filter
+        value, or a `pageSize` below 1; the message names the parameter and the
+        allowed values. `SCHEMA-066` — the catalog holds more records than a
+        list request reads (2000 per tenant partition, 500 in the system
+        catalog); nothing is returned rather than a partial list.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionRequired:
+      description: '`SCHEMA-061` — `If-Match` is required on this operation and was absent.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    OntologyNamespaceInvalid:
+      description: |
+        `SCHEMA-069` — an `entity` or `relationship` block's namespace is not
+        `{scope}.{kebab-name}` (pattern
+        `^(entity|relationship)\.[a-z0-9]+(-[a-z0-9]+)*$`). Also returned by
+        `POST /v1/schemas/blocks/{blockId}/copy`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    IllegalTransition:
+      description: |
+        `SCHEMA-059` — the requested lifecycle transition is not legal from the
+        record's current status. The response carries `currentStatus` and the
+        legal transitions from it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    ReframeCropLane:
+      type: object
+      required: [namespace, aspectRatio, created, blockId, origin, latestMajor]
+      properties:
+        namespace: { type: string, example: reframe.crop.5x7 }
+        aspectRatio: { type: string, example: 5x7 }
+        created: { type: boolean }
+        blockId: { type: string }
+        origin: { type: string, enum: [system, tenant] }
+        displayName: { type: string }
+        latestMajor: { type: integer }
+    # -- envelope ------------------------------------------------------------
+    Meta:
+      type: object
+      required: [requestId, timestamp]
+      properties:
+        requestId: { type: string }
+        timestamp: { type: string, format: date-time }
+        correlationId:
+          type: string
+          description: Optional per the API design standard; propagated when present.
+    Pagination:
+      type: object
+      required: [hasMore, pageSize]
+      properties:
+        nextCursor:
+          type: [string, 'null']
+          description: Opaque. Absent or null on the last page.
+        hasMore: { type: boolean }
+        pageSize: { type: integer }
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              pattern: '^SCHEMA-[0-9]{3}$'
+              description: Stable machine code. Message text is not a contract.
+            message: { type: string }
+            field:
+              type: string
+              description: Dotted path of the offending field, when field-scoped.
+            details:
+              type: [object, array]
+              description: |
+                Code-specific structured context — e.g. the two contested mount
+                sources for a taxonomy rejection, or the published majors pinning
+                a field for `SCHEMA-041`.
+
+                **Opaque, and deliberately two-shaped.** Per the API design
+                standard both shipped helpers are current:
+                `api_helpers.error_response(...)` emits an **array** of
+                `{field, message}` and folds a `field` argument into it, while
+                `register_exception_handlers()` emits the raiser's **object**.
+                Clients MUST branch on the type rather than assume an array.
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # -- enums ---------------------------------------------------------------
+    Origin:
+      type: string
+      enum: [system, tenant]
+      description: Who owns the record. Enforced on `Field`.
+    Plane:
+      type: string
+      enum: [asset, segment]
+      description: |
+        Intrinsic to a Block and immutable. Decides storage shape, index,
+        whether a `granularityPolicy` is required, and the emitted
+        `document_kind`. A block is asset-plane XOR segment-plane.
+    Scope:
+      type: string
+      enum: [asset, representation, entity, collection, relationship]
+      description: |
+        What a block's instance data describes. `representation` describes one
+        rendition of an asset (read out of that file, so never editable); an
+        asset profile may mount asset- and representation-scope blocks, every
+        other profile only blocks of its own scope (`SCHEMA-070`).
+    Purposes:
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        enum: [source, master, proxy, stem, still, text, analysis]
+      description: |
+        Which renditions a representation-scope block applies to, by first-level
+        purpose. Empty means every rendition. Refused on any other scope.
+    Cardinality:
+      type: string
+      enum: [one, many]
+    BlockStatus:
+      type: string
+      enum: [active, deprecated, archived]
+      description: The BLOCK's governance status, distinct from a version's.
+    VersionStatus:
+      type: string
+      enum: [draft, active, deprecated, archived]
+      description: |
+        A major's own lifecycle — `draft -> active -> deprecated -> archived`.
+        The ACTION is `publish`; the resulting STATE is `active`, matching the schema lifecycle.
+
+        `draft` is editable and not pinnable. `active` is IMMUTABLE, pinnable and
+        resolvable, and accepts instance writes; a write that reaches a tenant
+        index still being mapped is parked and retried. `deprecated` still resolves for existing mounts
+        but may not be **newly** mounted. `archived` is terminal and is refused
+        while any mount still pins the major.
+
+        **`superseded` is deliberately absent.** In the retired model it meant "a newer version
+        published within the same major", because minors existed inside a major.
+        Here the pinnable unit IS the major and mounts legitimately pin older
+        ones — that is what pin-major/resolve-at-read means — so a newer major
+        does not supersede an older one. Moving a pin is an explicit mount edit;
+        it does not retire the major the pin came from.
+
+        The normative transition table, with permissions, preconditions, atomic
+        writes and emitted events, is `contracts/schema/lifecycle.json`.
+    FieldType:
+      type: string
+      enum:
+        [string, text, number, integer, boolean, date, datetime, timecode,
+         timerange, boundingBox, geoPoint, reference, enum, array, object, openMap]
+      description: |
+        **Two corrections to this enum.** The contract as first authored said `dateTime` and
+        omitted `geoPoint`. Neither was a deliberate change and both would have broken
+        shipped behaviour:
+
+        * `datetime` is **lowercase**, matching `ALLOWED_FIELD_TYPES` in
+          `backend/src/schema/domain/field_types.py` and therefore every stored field
+          record. A contract saying `dateTime` would reject the whole existing corpus
+          on a case difference — the kind of break that reads as a data problem rather
+          than a spec typo.
+        * `geoPoint` is **live and load-bearing**. It is the sole member of
+          `GEO_FIELD_TYPES` — described in the code as "THE single source of truth for is this
+          field geo?" — and it drives the map-binding validator and the
+          wizard's location signal. Dropping it from the contract would have
+          made the map binding unspecifiable.
+
+        The frontend's `SchemaFieldType` matched the shipped backend all along; it was
+        this document that had drifted.
+
+        `openMap` is the author-facing name for the open region that compiles to
+        `flat_object` — one mapping entry however many keys it holds. It is the
+        middle rung between residual (stored, invisible) and bound (typed, fully
+        queryable).
+
+        **The temporal and spatial types are structural, and their shapes are
+        NOT interchangeable with the obvious guesses.** They carry over unchanged
+        from the shipped service (see `RationalTime`, `TimeRange`, `BoundingBox`
+        below) and are scope- and plane-agnostic — a `timerange` is as valid on an
+        entity or a relationship as on a segment. The platform injects a
+        `timerange` into every segment-plane block.
+
+        `reference` stores a typed pointer `{targetBlockId, targetFieldId}` as
+        data. Existence and integrity are the Entity Service's concern at link
+        time; this service never traverses a reference.
+
+    RationalTime:
+      type: object
+      required: [value, rate]
+      description: |
+        OpenTimelineIO **RationalTime** — a single point on a media clock.
+
+        `value` is a count and `rate` is units-per-second: frames/sec for video,
+        samples/sec for audio, `1000` for milliseconds, `90000` for PTS ticks.
+        That is what makes the type media-agnostic — the clock travels with the
+        value instead of being assumed by the reader.
+
+        `rateNum`/`rateDen` optionally carry the **exact** rate as a rational (a
+        superset of OTIO) so NTSC does not accumulate float drift; NTSC 23.976 is
+        `24000/1001`. `dropFrame` is **display only** (SMPTE 29.97/59.94).
+        `anchor` is an absolute epoch for wall-clock, LTC or live sources.
+
+        Any derived `seconds`/`ms` exists **only** for OpenSearch range queries
+        and is NOT authoritative.
+      properties:
+        value: { type: number }
+        rate: { type: number, exclusiveMinimum: 0 }
+        rateNum: { type: integer }
+        rateDen: { type: integer, exclusiveMinimum: 0 }
+        dropFrame: { type: boolean }
+        anchor: { type: string, format: date-time }
+    TimeRange:
+      type: object
+      required: [startTime, duration]
+      description: |
+        OpenTimelineIO **TimeRange** — **START + DURATION, never start + end.**
+
+        That is the single most likely thing to get wrong here, and it is not a
+        style preference: a start/end pair cannot represent an open-ended or
+        zero-length range unambiguously, and every arithmetic operation on it has
+        to re-derive the duration. Derived `startMs`/`endMs` (where
+        `endMs = start + duration`) are carried for indexing only.
+
+        Conversions are OTIO's: `to_seconds()`, `to_frames(rate)` and
+        `to_timecode(rate, dropFrame)` → SMPTE `HH:MM:SS:FF`, drop-frame
+        `HH:MM:SS;FF`.
+      properties:
+        startTime: { $ref: '#/components/schemas/RationalTime' }
+        duration: { $ref: '#/components/schemas/RationalTime' }
+    BoundingBox:
+      type: object
+      required: [x, y, w, h]
+      description: |
+        Normalised spatial rectangle, each component in `[0, 1]`, for
+        spatial+temporal detections — a face or object at a location during a
+        time range. Usable on segment payloads and on relationship metadata. The
+        **data model** ships; spatial **search** is a later phase, so a
+        `boundingBox` field is storable and returnable but not yet filterable.
+      properties:
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        w: { type: number, minimum: 0, maximum: 1 }
+        h: { type: number, minimum: 0, maximum: 1 }
+
+    # -- Field ---------------------------------------------------------------
+    Field:
+      type: object
+      required: [fieldId, type, origin, immutable]
+      properties:
+        fieldId: { type: string }
+        type: { $ref: '#/components/schemas/FieldType' }
+        origin: { $ref: '#/components/schemas/Origin' }
+        ownerTenantId:
+          type: [string, 'null']
+          description: Present when `origin` is `tenant`.
+        displayName: { type: string }
+        description: { type: string }
+        unit: { type: string }
+        constraints:
+          type: object
+          additionalProperties: true
+          description: Type-appropriate constraints — enum values, bounds, pattern.
+        capabilityFloor:
+          $ref: '#/components/schemas/Capability'
+        immutable:
+          type: boolean
+          description: |
+            True once a published `BlockVersion` references this field. From that
+            point semantic attributes are frozen and a semantic change
+            means a new field id.
+        referencedByPublishedMajors:
+          type: array
+          items: { type: string }
+          description: '`blockId@major` tokens that pin this field.'
+    CreateFieldRequest:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        fieldId:
+          type: string
+          description: |
+            Optional. Supplied ids must be an opaque UUID body — a readable slug
+            is rejected (`SCHEMA-040`). Supplying one in the system partition
+            requires `platform.schemas:admin`.
+        type: { $ref: '#/components/schemas/FieldType' }
+        displayName: { type: string }
+        description: { type: string }
+        unit: { type: string }
+        constraints: { type: object, additionalProperties: true }
+        capabilityFloor: { $ref: '#/components/schemas/Capability' }
+    UpdateFieldPresentationRequest:
+      type: object
+      description: Presentation only. Semantic attributes are not accepted here.
+      additionalProperties: false
+      properties:
+        displayName: { type: string }
+        description: { type: string }
+    FieldResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Field' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    FieldListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Field' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # -- capability ----------------------------------------------------------
+    Capability:
+      type: object
+      description: |
+        Intrinsic to `(block, field)`. A mount may NOT tighten these.
+        On the **flat** rung `filterable` and `sortable` are forced false until
+        promotion, because a range query against a `flat_object` compares ASCII
+        and returns silently wrong rows.
+      properties:
+        editable: { type: boolean }
+        searchable: { type: boolean }
+        filterable: { type: boolean }
+        sortable: { type: boolean }
+        matchStrategies:
+          type: array
+          items: { type: string, enum: [term, phrase, prefix, fuzzy, semantic] }
+
+    # -- Block ---------------------------------------------------------------
+    Block:
+      type: object
+      required: [blockId, namespace, plane, origin, status]
+      properties:
+        blockId: { type: string }
+        namespace:
+          type: string
+          description: |
+            IMMUTABLE wire identifier — the `_block` stamp, the grant
+            vocabulary, storage keys and mapping paths are all built from it.
+            There is no rename operation.
+        displayName: { type: string, description: Mutable human label. }
+        plane: { $ref: '#/components/schemas/Plane' }
+        scope: { $ref: '#/components/schemas/Scope' }
+        origin: { $ref: '#/components/schemas/Origin' }
+        status: { $ref: '#/components/schemas/BlockStatus' }
+        isOutputContract:
+          type: boolean
+          description: |
+            An output contract mints no namespace record, stores nothing, and is
+            sealed against extension — nothing in the grant model refers to it.
+        extensionSlot:
+          type: [string, 'null']
+          description: |
+            Slot name, or null for a sealed block. Defaults to `"ext"` for a
+            stored block and null when `isOutputContract`; an author may set null
+            explicitly on any block to seal it.
+        latestMajor: { type: integer }
+        resolvableMajor:
+          type: [integer, 'null']
+          description: |
+            Derived, not stored: the highest `active` major, else the highest
+            `deprecated` major, else null. The major a writer validates against.
+            Returned by `GET /v1/schemas/blocks` and `GET /v1/schemas/blocks/{blockId}`.
+        presentation: { $ref: '#/components/schemas/Presentation' }
+    Presentation:
+      type: object
+      additionalProperties: false
+      description: |
+        How a block is grouped, rendered and — for a TYPE — labelled and bound.
+
+        Two halves with different scope rules, enforced by the routes rather
+        than expressible here: the block-rendering fields (`group`/`order`/
+        `icon`/`color`/`levels`/`colorBy`) are accepted on every scope, while
+        the type-default fields (`pluralDisplayName`, `titleField`,
+        `subtitleField`, `thumbnailField`, `listColumns`, `facetOrder`) are
+        entity/collection-only (SCHEMA-026). Pointer fields must name fields
+        the block's major declares — validated authoritatively at publish.
+        Bounds are load-bearing: the publish event carries this block and
+        EventBridge caps a detail at 256KB. Per-field bounds cannot cover
+        `levels` (arbitrary values, unlimited depth), so the whole presentation
+        additionally has a 32768-byte budget enforced on the stored record —
+        exceeding it is a 422 rather than a silently dropped event.
+      properties:
+        group: { type: string, maxLength: 256 }
+        groupOrder: { type: integer }
+        order: { type: integer }
+        icon: { type: string, maxLength: 256 }
+        color: { type: string, maxLength: 256 }
+        levels:
+          type: array
+          maxItems: 64
+          items: { type: object, additionalProperties: true }
+          description: >-
+            Validated against the bound schema's enum fields at write time.
+            Length-bounded, and covered by the 32768-byte presentation budget.
+        colorBy: { type: string, maxLength: 128 }
+        pluralDisplayName: { type: string, maxLength: 256 }
+        titleField: { type: string, maxLength: 128 }
+        subtitleField: { type: string, maxLength: 128 }
+        thumbnailField: { type: string, maxLength: 128 }
+        listColumns:
+          type: array
+          maxItems: 32
+          items: { type: string, minLength: 1, maxLength: 128 }
+        facetOrder:
+          type: array
+          maxItems: 32
+          items: { type: string, minLength: 1, maxLength: 128 }
+          description: Stored and validated; no runtime consumer yet.
+    CreateBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [namespace, plane]
+      properties:
+        namespace: { type: string, minLength: 1 }
+        displayName: { type: string }
+        plane: { $ref: '#/components/schemas/Plane' }
+        isOutputContract: { type: boolean, default: false }
+        extensionSlot: { type: [string, 'null'] }
+        presentation: { $ref: '#/components/schemas/Presentation' }
+    UpdateBlockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName: { type: string }
+        presentation: { $ref: '#/components/schemas/Presentation' }
+        status: { $ref: '#/components/schemas/BlockStatus' }
+    BlockResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Block' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    BlockListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Block' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    BlockConfig:
+      type: object
+      description: Governs INSTANCE metadata versioning, never the schema lifecycle.
+      properties:
+        versioningEnabled: { type: boolean }
+        promotionPolicy:
+          type: object
+          properties:
+            writeMode: { type: string, enum: [direct, gated, review] }
+            confidenceThreshold: { type: number }
+            requireCompliant: { type: boolean }
+        aliasPolicy: { type: string, enum: [production, candidate, draft] }
+    UpdateBlockConfigRequest:
+      $ref: '#/components/schemas/BlockConfig'
+    BlockConfigResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/BlockConfig' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    NamespaceConfigResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          allOf:
+            - $ref: '#/components/schemas/BlockConfig'
+            - type: object
+              required: [blockId, namespace, scope, grain, status]
+              properties:
+                blockId: { type: string }
+                namespace: { type: string }
+                displayName: { type: string }
+                scope: { type: string }
+                grain: { type: string, enum: [asset, segment] }
+                status: { $ref: '#/components/schemas/BlockStatus' }
+                activeMajor: { type: [integer, 'null'] }
+                resolvableMajor: { type: [integer, 'null'] }
+                granularity:
+                  oneOf:
+                    - $ref: '#/components/schemas/GranularityPolicy'
+                    - type: 'null'
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # -- BlockVersion --------------------------------------------------------
+    BlockFieldReference:
+      type: object
+      additionalProperties: false
+      required: [fieldId, name]
+      description: |
+        A field included by reference. The `name` is the WIRE PATH SEGMENT and
+        belongs here rather than on the field — one field may appear
+        under different names in different blocks. There is no `@major` on the
+        reference: no `FieldVersion` record exists.
+      properties:
+        fieldId: { type: string }
+        name:
+          type: string
+          description: |
+            Unique within `(blockId, major)`. Changing it is BREAKING and mints a
+            new major, because it is the JSON property, the mapping path and the
+            query key.
+        required: { type: boolean }
+        tightenings:
+          type: object
+          additionalProperties: true
+          description: Narrow-only. Never capability flags.
+    GranularityPolicy:
+      type: object
+      description: |
+        Segment-plane only, and it lives on the VERSION record because it decides
+        which documents exist — so a policy change IS a version change.
+      properties:
+        enabled: { type: boolean }
+        policyVersion: { type: integer }
+        targetDurationMs: { type: integer }
+        textFields:
+          type: array
+          items: { type: string }
+    BlockVersion:
+      type: object
+      required: [blockId, major, status]
+      properties:
+        blockId: { type: string }
+        major: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/VersionStatus' }
+        fields:
+          type: array
+          items: { $ref: '#/components/schemas/BlockFieldReference' }
+        fieldSnapshot:
+          type: array
+          items: { $ref: '#/components/schemas/Field' }
+          description: |
+            Populated on publish. The RESOLVED field definitions as they stood at
+            publication — this is what makes a published major reproducible and
+            its `contentHash` stable, and it is what `resolve` returns.
+        granularityPolicy: { $ref: '#/components/schemas/GranularityPolicy' }
+        contentHash: { type: string }
+        publishedAt: { type: [string, 'null'], format: date-time }
+    CreateBlockVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/BlockFieldReference' }
+        granularityPolicy: { $ref: '#/components/schemas/GranularityPolicy' }
+    BlockVersionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/BlockVersion' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    BlockVersionListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/BlockVersion' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    BreakingChange:
+      type: object
+      required: [changeType, fieldId]
+      properties:
+        changeType:
+          type: string
+          enum:
+            [field_removed, field_renamed, type_changed, required_added,
+             enum_reduced, max_length_reduced, composition_removed,
+             composition_major_changed, enum_narrowing_disjoint,
+             required_target_removed, cardinality_narrowing_out_of_bounds]
+          description: |
+            The first eight are the shipped field-level vocabulary, matched by
+            `fieldId`. The last three are mount-level and have no field-level
+            analogue.
+        fieldId: { type: string }
+        detail: { type: string }
+    BlockArtifactResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [blockId, namespace, major, compiledSchema, contentHash, resolvedVersion, schemaStatus]
+          properties:
+            blockId: { type: string }
+            namespace: { type: string }
+            major: { type: integer, minimum: 1 }
+            compiledSchema:
+              type: object
+              description: The JSON Schema the major's field snapshot compiles to.
+            contentHash: { type: string }
+            resolvedVersion:
+              type: string
+              description: The major as a string.
+            schemaStatus: { $ref: '#/components/schemas/VersionStatus' }
+            fields:
+              type: array
+              description: Display name, description and vocabulary of each field, in declared order.
+              items: { type: object }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PublishResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [version]
+          properties:
+            version: { $ref: '#/components/schemas/BlockVersion' }
+            breakingChanges:
+              type: array
+              items: { $ref: '#/components/schemas/BreakingChange' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # -- Axis / SchemaProfile / Mount ---------------------------------------
+    Axis:
+      type: object
+      required: [axisId, exclusive, origin]
+      properties:
+        axisId: { type: string }
+        displayName: { type: string }
+        exclusive:
+          type: boolean
+          description: |
+            Exactly one value per instance when true. An exclusive axis must
+            always resolve, because failing to resolve blocks ingestion.
+        origin: { $ref: '#/components/schemas/Origin' }
+        assignment: { type: string, enum: [derived, asserted] }
+    CreateAxisRequest:
+      type: object
+      additionalProperties: false
+      required: [axisId, exclusive]
+      properties:
+        axisId: { type: string, minLength: 1 }
+        displayName: { type: string }
+        exclusive: { type: boolean }
+        assignment: { type: string, enum: [derived, asserted], default: asserted }
+    AxisResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Axis' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AxisListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Axis' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Mount:
+      type: object
+      required: [mountId, blockId, major, kind, cardinality]
+      properties:
+        mountId: { type: string }
+        kind:
+          type: string
+          enum: [path, slot]
+          description: |
+            `slot` mounts key on `(profileId, parentBlockId, slotName, blockId)`
+            and their absolute paths are DERIVED per parent mount.
+        blockId: { type: string }
+        major: { type: integer, minimum: 1 }
+        path:
+          type: string
+          description: |
+            Empty string means the root mount, which compiles to `allOf`. For a
+            `slot` mount this is derived and read-only.
+        parentBlockId: { type: string, description: '`slot` mounts only.' }
+        slotName: { type: string, description: '`slot` mounts only.' }
+        cardinality: { $ref: '#/components/schemas/Cardinality' }
+        purposes: { $ref: '#/components/schemas/Purposes' }
+        required: { type: boolean }
+        tightenings: { type: object, additionalProperties: true }
+        revision: { type: integer }
+    CreateMountRequest:
+      type: object
+      additionalProperties: false
+      required: [blockId, major]
+      properties:
+        kind: { type: string, enum: [path, slot], default: path }
+        blockId: { type: string }
+        major: { type: integer, minimum: 1 }
+        path: { type: string }
+        parentBlockId: { type: string }
+        slotName: { type: string }
+        cardinality: { $ref: '#/components/schemas/Cardinality' }
+        purposes: { $ref: '#/components/schemas/Purposes' }
+        required: { type: boolean }
+        tightenings: { type: object, additionalProperties: true }
+    UpdateMountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        major: { type: integer, minimum: 1 }
+        cardinality: { $ref: '#/components/schemas/Cardinality' }
+        purposes: { $ref: '#/components/schemas/Purposes' }
+        required: { type: boolean }
+        tightenings: { type: object, additionalProperties: true }
+    MountResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Mount' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    MountListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Mount' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    SchemaProfile:
+      type: object
+      required: [profileId, revision]
+      properties:
+        profileId: { type: string }
+        displayName: { type: string }
+        axisId: { type: string }
+        axisValue: { type: string }
+        assignment: { type: string, enum: [derived, asserted] }
+        origin: { $ref: '#/components/schemas/Origin' }
+        revision:
+          type: integer
+          description: |
+            Monotonic. Bumped on ANY edit, and part of the compilation cache key
+            — which is what makes an edit take effect at all.
+        mounts:
+          type: array
+          items: { $ref: '#/components/schemas/Mount' }
+    CreateSchemaProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [profileId]
+      properties:
+        profileId: { type: string, minLength: 1 }
+        displayName: { type: string }
+        axisId: { type: string }
+        axisValue: { type: string }
+        assignment: { type: string, enum: [derived, asserted] }
+    UpdateSchemaProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName: { type: string }
+        assignment: { type: string, enum: [derived, asserted] }
+    SchemaProfileResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/SchemaProfile' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    MountRemovalResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          allOf:
+            - $ref: '#/components/schemas/SchemaProfile'
+            - type: object
+              required: [pathRemoval]
+              properties:
+                pathRemoval: { $ref: '#/components/schemas/PathRemovalPlan' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PathRemovalPlan:
+      type: object
+      required: [profileId, paths, storedValuesRetained, mappingReclaimed, reindexRequired]
+      properties:
+        profileId: { type: string }
+        paths:
+          type: array
+          description: Empty for a slot mount, which has no authored path.
+          items:
+            type: object
+            required: [path, disposition, retainedBy]
+            properties:
+              path: { type: string }
+              disposition: { type: string, enum: [removed, retained_shared] }
+              retainedBy:
+                type: array
+                items: { type: string }
+                description: The co-occurring profiles still mounting the path.
+        storedValuesRetained: { type: boolean, const: true }
+        mappingReclaimed: { type: boolean, const: false }
+        reindexRequired: { type: boolean }
+    SchemaProfileListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [items, pagination]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/SchemaProfile' }
+            pagination: { $ref: '#/components/schemas/Pagination' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # -- composition ---------------------------------------------------------
+    ResolveRequest:
+      type: object
+      additionalProperties: false
+      required: [profileIds]
+      properties:
+        profileIds:
+          type: array
+          minItems: 1
+          items: { type: string }
+          description: |
+            The profile SET. Order is irrelevant — composition is a semilattice
+            join, so any permutation yields a byte-identical artifact.
+    CacheKeyInputs:
+      type: object
+      description: |
+        What the artifact was built from, echoed so a stale entry is detectable.
+        Note what is NOT sufficient on its own: profile ids and block
+        majors, neither of which changes when a mount is edited.
+      required: [tenantId, compilerFormatVersion, mountTableDigest]
+      properties:
+        tenantId: { type: string }
+        compilerFormatVersion: { type: string }
+        mountTableDigest:
+          type: string
+          description: Canonical digest of the effective mount table, incl. profile/mount revisions.
+        blockVersionContentHashes:
+          type: array
+          items: { type: string }
+    ResolveResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [contentHash, artifact, cacheKeyInputs]
+          properties:
+            contentHash: { type: string }
+            cacheKeyInputs: { $ref: '#/components/schemas/CacheKeyInputs' }
+            artifact:
+              type: object
+              additionalProperties: true
+              description: |
+                A JSON Schema 2020-12 document: `$defs` + `$ref`, one entry per
+                block, `"_block": {"const": "namespace@major"}` per entry, root
+                mounts via `allOf`, and mount-site closure placed as a `$ref` sibling.
+                Carries `x-medialake-capabilities` keyed `(blockId, fieldId)`.
+        meta: { $ref: '#/components/schemas/Meta' }
+    ValidateRequest:
+      type: object
+      additionalProperties: false
+      required: [profileIds, instance]
+      properties:
+        profileIds:
+          type: array
+          minItems: 1
+          items: { type: string }
+        instance: { type: object, additionalProperties: true }
+    ValidateResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [valid, errors]
+          properties:
+            valid: { type: boolean }
+            contentHash: { type: string }
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, rule, message]
+                properties:
+                  field: { type: string }
+                  rule: { type: string }
+                  message: { type: string }
+                  block:
+                    type: string
+                    description: |
+                      The `_block` stamp of the offending object, so N mount-path
+                      errors aggregate as one block problem instead of N
+                      unrelated ones.
+        meta: { $ref: '#/components/schemas/Meta' }
+    CapabilitiesResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [keys]
+          properties:
+            keys:
+              type: object
+              description: |
+                Keyed `(blockId, fieldId)` as `"{blockId}:{fieldId}"`. A block
+                mounted twice yields ONE entry.
+              additionalProperties: { $ref: '#/components/schemas/CapabilityKey' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    CapabilityKey:
+      allOf:
+        - $ref: '#/components/schemas/Capability'
+        - type: object
+          properties:
+            blockId: { type: string }
+            fieldId: { type: string }
+            name:
+              type: string
+              description: Wire name from the block's field reference at the resolved major.
+            fieldType: { $ref: '#/components/schemas/FieldType' }
+            rung:
+              type: string
+              enum: [residual, flat, bound]
+              description: |
+                Which physical rung the field sits on. `flat` forces
+                `filterable`/`sortable` false; promotion to `bound` adds a typed
+                sibling path on the search plane and requires a reindex.
+    DependentsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [mounts]
+          properties:
+            mounts:
+              type: array
+              description: Mounts pinning this block, from the visible profiles.
+              items:
+                type: object
+                properties:
+                  mountId: { type: string }
+                  profileId: { type: string }
+                  major: { type: integer }
+                  path: { type: string }
+            fieldNames:
+              type: array
+              description: |
+                System-block reports only: the system-origin field names on the
+                latest published major. Tenant-origin names are never disclosed.
+              items: { type: string }
+        meta: { $ref: '#/components/schemas/Meta' }

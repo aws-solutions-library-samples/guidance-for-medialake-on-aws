@@ -1,0 +1,31 @@
+{
+    "preset_id": "diarization-to-metadata",
+    "name": "Diarization → Asset Metadata",
+    "description": "Writes the external speech-diarization result into the asset's 'processing' metadata namespace. Pairs with the external-sfn-step 'ibc26-speech-diarization' preset: it reads {{nodes.external_state_machine.output.external_result.data.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'.",
+    "icon": "database-edit",
+    "tags": [
+        "diarization",
+        "metadata",
+        "processing",
+        "ibc26"
+    ],
+    "version": "1.0.0",
+    "node_version_range": ">=1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "diarization",
+        "metadata": {
+            "diarization_status": "completed",
+            "diarization_speaker_count": "{{nodes.external_state_machine.output.external_result.data.num_global_speakers}}",
+            "diarization_sentence_count": "{{nodes.external_state_machine.output.external_result.data.num_sentences}}",
+            "diarization_output_bucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
+            "diarization_output_uri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
+            "diarization_transcript_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_key}}",
+            "diarization_transcript_vtt_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_vtt}}",
+            "diarization_speakers_key": "{{nodes.external_state_machine.output.external_result.data.global_speakers.global_speakers_key}}"
+        },
+        "fail_on_invalid": false
+    }
+}

@@ -1,0 +1,203 @@
+{
+  "node_id": "shot-detect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Shot Detect",
+  "description": "Folds the embedding fan-out into the video.shots lane (PersonaIdentity).",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "write_scope": "read_only",
+  "parameters": [
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Map Manifest URI",
+      "description": "The map-items manifest listing every shot-embed chunk artifact. A manifest with zero chunks is a wiring fault and fails: shot-plan never emits an empty plan, so publishing a single-shot lane for a two-hour programme would be worse than failing.",
+      "face": true
+    },
+    {
+      "name": "frameStride",
+      "type": "number",
+      "label": "Frame Stride",
+      "description": "Coarse-grid stride from shot-plan, used to convert coarse indices back to source frame numbers. Carried through rather than re-derived from the rate — deriving it twice is where an off-by-one lives, and a one-frame shift on every boundary is invisible in review.",
+      "face": true,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "sourceFps",
+      "type": "number",
+      "label": "Source Frame Rate",
+      "description": "Source frame rate from shot-plan. Required with frameStride: both are needed to place the lane on the asset's own timebase.",
+      "face": true,
+      "min": 0.1
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset these shots belong to. Needed ONLY to store the centroids — it becomes the vector key's subject axis and the scope 'Store Embeddings' clears before writing. The lane write does not use it. Leave empty when the centroids are not being stored; store-embeddings refuses a payload with no asset id by name, so a missing value fails at the step that needs it rather than failing shot detection.",
+      "default": "",
+      "placeholder": "{{trigger.output.asset_id}}",
+      "face": false
+    }
+  ],
+  "tags": [
+    "shots",
+    "detection",
+    "segments",
+    "aggregate",
+    "analysis"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "embed_manifest",
+        "kinds": [
+          "any"
+        ],
+        "label": "Embed Manifest",
+        "description": "The map-items manifest from the shot-embed fan-out, plus shot-plan's frame_stride and source_fps."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "shots",
+        "kinds": [
+          "data"
+        ],
+        "shape": "shot_lane",
+        "label": "Shots",
+        "description": "shots is the {uri, total_items, sha256} reference to the video.shots lane rows for update-asset-metadata's itemsSourceUri. centroids is the sibling 384-d embeddings artifact for store-embeddings. shot_boundaries is the comma-separated source frame numbers face-plan's shotBoundaries field already accepts, so the face pipeline consumes this lane with no adapter node.",
+        "output_schema": [
+          {
+            "path": "shots",
+            "type": "object",
+            "description": "The video.shots lane artifact reference. The BARE block, so `shots.uri` is addressable — the pipeline template reads it that way."
+          },
+          {
+            "path": "shots.uri",
+            "type": "string",
+            "description": "s3:// URI of the video.shots lane artifact manifest.",
+            "example": "s3://bucket/tenants/t-1/runs/run-1/artifacts/segments/manifest.json"
+          },
+          {
+            "path": "shots.total_items",
+            "type": "number",
+            "description": "Rows in the artifact."
+          },
+          {
+            "path": "shots.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest; carrying it is what makes the consumer's read verifiable."
+          },
+          {
+            "path": "shots.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "shots.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "centroids",
+            "type": "object",
+            "description": "The per-shot centroid artifact reference. The BARE block, so `centroids.uri` is addressable — the pipeline template reads it that way."
+          },
+          {
+            "path": "centroids.uri",
+            "type": "string",
+            "description": "s3:// URI of the per-shot centroid artifact manifest.",
+            "example": "s3://bucket/tenants/t-1/runs/run-1/artifacts/segments/manifest.json"
+          },
+          {
+            "path": "centroids.total_items",
+            "type": "number",
+            "description": "Rows in the artifact."
+          },
+          {
+            "path": "centroids.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest; carrying it is what makes the consumer's read verifiable."
+          },
+          {
+            "path": "centroids.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "centroids.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the lane describes."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "Always 'video'. Read by store-embeddings as the vector identity context.",
+            "example": "video"
+          },
+          {
+            "path": "shot_count",
+            "type": "number",
+            "description": "Shots detected. Rows in both artifacts."
+          },
+          {
+            "path": "namespace",
+            "type": "string",
+            "description": "The lane namespace the rows belong to.",
+            "example": "video.shots"
+          },
+          {
+            "path": "shot_boundaries",
+            "type": "string",
+            "description": "Shot-start SOURCE frame numbers, comma separated, in the form face-plan's shotBoundaries accepts — so the face pipeline can consume this lane with no adapter node. SOURCE frames, not coarse ones: a consumer comparing them against a frames artifact's own frame_index is comparing two different things.",
+            "example": "0,16,17,20,24"
+          },
+          {
+            "path": "anomalies",
+            "type": "array",
+            "description": "Single-frame artefacts healed during detection, each {frame, kind} with kind 'sync_pop' or 'flash_frame'. Reported rather than hidden: a programme with many is one whose boundaries deserve a look."
+          },
+          {
+            "path": "anomalies[].frame",
+            "type": "number",
+            "description": "Coarse frame index of the anomaly."
+          },
+          {
+            "path": "anomalies[].kind",
+            "type": "string",
+            "description": "'sync_pop' (monochrome-solid, low luma entropy) or 'flash_frame' (lightning, exposure flicker, a glitch).",
+            "example": "flash_frame"
+          }
+        ]
+      },
+      {
+        "name": "centroids",
+        "kinds": [
+          "data"
+        ],
+        "label": "Shot Centroids",
+        "description": "The per-shot 384-d centroid embeddings as a run-artifact reference, plus the asset id and modality, ready for 'Store Embeddings'. A separate handle from the lane because is explicit that a segment row is not a vector store. Rows are service-entry shaped and NOT pre-keyed, so store-embeddings builds the keys and all its input paths agree. Typed 'data' rather than a vector-specific type because store-embeddings' own embeddings input is 'data'.",
+        "required": false
+      }
+    ]
+  }
+}

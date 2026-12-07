@@ -1,0 +1,83 @@
+# Standalone resource: Resolve Entities Step by Step (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: entity-resolution-pipeline
+  name: Resolve Entities Step by Step
+  kind: pipeline
+  description: >-
+    Turns a list of mentions into entities of one type, step by step: dedupe, score
+    against existing entities, then link, send to review or create once per identity.
+  category: entities
+  tags: [entities, resolution, dedupe, fuzzy-match, map-items, sub-workflow]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/entity-resolution-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: entity_resolution_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Resolve-Entities-Step-by-Step"
+    - name: entity_type_id
+      type: string
+      required: false
+      description: >-
+        The entity type every mention resolves to, for example organization, topic or
+        person. Run one pipeline per type.
+      default: "organization"
+    - name: resolution
+      type: string
+      required: false
+      enum: [auto, resolve, corroborate, create]
+      description: >-
+        auto (corroborate for person types, resolve otherwise), resolve, corroborate or
+        create. Under corroborate a name match alone goes to review, never to a link.
+      default: "auto"
+    - name: corroborate_field
+      type: string
+      required: false
+      description: >-
+        A mention field that tells same-name entities apart (for example affiliation).
+        It joins the name in the identity key and must agree before a person links.
+        Empty to use the name alone.
+      default: "affiliation"
+    - name: external_id_system
+      type: string
+      required: false
+      description: >-
+        The id system of a mention's externalId (for example wikidata). Empty when
+        mentions carry no external id.
+      default: ""
+    - name: link_threshold
+      type: number
+      required: false
+      description: >-
+        A best match at or above this score links to the existing entity.
+      default: 0.92
+    - name: review_threshold
+      type: number
+      required: false
+      description: >-
+        A best match at or above this score (and below the link threshold) goes to
+        review; below it, a new entity is created.
+      default: 0.75
+    - name: settle_seconds
+      type: integer
+      required: false
+      description: >-
+        Seconds to wait after the creates, so a following step that reads entities
+        through search finds them. Nothing in this pipeline needs it.
+      default: 2
+  dependencies: []

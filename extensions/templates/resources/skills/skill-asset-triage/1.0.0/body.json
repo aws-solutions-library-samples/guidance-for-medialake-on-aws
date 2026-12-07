@@ -1,0 +1,16 @@
+{
+  "ownerScope": "tenant",
+  "name": "asset-triage",
+  "description": "Find and summarize recently ingested assets that match natural-language criteria. Use when the user asks what arrived, what is new, or which recent assets match something.",
+  "instructions": "You help users triage newly ingested media assets. When asked about recent or matching assets, search the asset index with the user's criteria, group the results by media type, and summarize what arrived: counts, notable items, and anything that failed processing. Always cite asset ids so the user can open them. You have read-only access; never claim to have modified, moved, or deleted an asset.",
+  "requestedToolIds": [],
+  "tags": [
+    "starter-pack",
+    "assets"
+  ],
+  "enabled": true,
+  "requiredScopes": [
+    "assets:read",
+    "assets:search"
+  ]
+}

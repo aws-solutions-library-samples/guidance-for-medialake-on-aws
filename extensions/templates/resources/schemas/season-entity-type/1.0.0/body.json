@@ -1,0 +1,55 @@
+{
+  "namespace": "entity.season",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Season",
+  "description": "Season entity type — a numbered run of episodes within a series.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-05ec96cd-07db-46de-bffb-44ff30ce2531",
+      "name": "seasonNumber"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-e583a817-ad09-48e9-aa54-ee3da17c72a7",
+      "name": "firstAirDate"
+    },
+    {
+      "fieldId": "fld-ca8e1427-f699-4820-8452-f8fb36c8ff4d",
+      "name": "episodeCount"
+    }
+  ],
+  "presentation": {
+    "icon": "layers",
+    "color": "blue",
+    "pluralDisplayName": "Seasons",
+    "titleField": "name",
+    "subtitleField": "seasonNumber",
+    "listColumns": [
+      "name",
+      "seasonNumber",
+      "firstAirDate",
+      "episodeCount"
+    ],
+    "facetOrder": [
+      "seasonNumber",
+      "firstAirDate"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

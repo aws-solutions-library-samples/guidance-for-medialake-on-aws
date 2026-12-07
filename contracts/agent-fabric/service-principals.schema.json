@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-fabric/service-principals.schema.json",
+  "title": "ServicePrincipalsConfig",
+  "description": "The service callers of the agents service routes (Service principals). The routes are CUSTOM methods under /agents/{proxy+}: the shared custom authorizer's IAM strategy names the service from X-Source-Service on a SigV4 call and grants the route's capability only if that service's seeded ceiling holds it; the agents Lambda then checks the service id and the tenant. Open-content.",
+  "type": "object",
+  "required": ["service_routes", "principals"],
+  "properties": {
+    "service_routes": {
+      "type": "array",
+      "description": "The three agents service routes.",
+      "items": { "type": "string" }
+    },
+    "principals": {
+      "type": "object",
+      "description": "Keyed by the service id the custom authorizer emits. Each names the routes it may call, the capability its ceiling holds, where its tenant comes from, and the Lambda's extra check.",
+      "properties": {
+        "agents-run-contract": { "$ref": "#/$defs/principal" },
+        "pipeline-node": { "$ref": "#/$defs/principal" }
+      }
+    }
+  },
+  "$defs": {
+    "principal": {
+      "type": "object",
+      "required": ["routes", "capability", "tenant"],
+      "properties": {
+        "routes": { "type": "array", "items": { "type": "string" } },
+        "capability": { "type": "string", "description": "The route capability the service's seeded ceiling holds." },
+        "tenant": { "type": "string", "description": "Where the authorizer takes the call's tenant from." },
+        "installs": { "type": "string", "description": "The principal id the agents Lambda installs as the request context." },
+        "extra_check": { "type": "string" }
+      }
+    }
+  }
+}

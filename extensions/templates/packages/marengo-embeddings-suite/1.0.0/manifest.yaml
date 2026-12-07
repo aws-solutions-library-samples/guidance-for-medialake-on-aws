@@ -1,0 +1,64 @@
+# Template package: Marengo Embeddings Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: marengo-embeddings-suite
+  name: Marengo Embeddings Suite
+  description: >-
+    Semantic search over your media library: three pipelines that embed video, image and
+    audio assets with TwelveLabs Marengo Embed 3.0 through the Models Service and store
+    the vectors in the tenant's…
+  category: search
+  tags: [embeddings, vector, semantic-search, marengo, twelvelabs, bedrock,
+         video, image, audio, clips, timecode, suite, event-driven, proxy-triggered]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/marengo-embeddings-suite/1.0.0
+  availability:
+    # `pipelines` owns the graphs; `indexes` owns the vector indexes every store
+    # step writes into. Both must be deployed for the import to have anywhere to
+    # land.
+    required_capabilities: [pipelines, indexes]
+    min_platform_version: "2.0.0"
+  import_policy:
+    # The platform's only mode. It refuses a *subset* of this package — the three
+    # pipelines are validated together at this version, so "just the video one out
+    # of the package" is a different, unvalidated thing. It does NOT make the
+    # pipelines unavailable individually: each is also published as a standalone
+    # resource with its own import route, which is the sanctioned escape hatch for
+    # a tenant that only embeds stills.
+    mode: whole-package-only
+    # `none` rather than `require-bindings`: no resource declares an integration
+    # binding. Marengo is reached through Bedrock with the deployment's own IAM
+    # role, so there is no API key to store and nothing for an activation gate to
+    # wait on. What IS required — Bedrock model access for Marengo Embed 3.0, and
+    # a vector index per modality — is account configuration an import cannot
+    # verify, so it is stated in each pipeline's description instead of gated here.
+    activation: none
+  resources:
+    # Unordered with respect to each other: the three pipelines share no
+    # references and can be created in any sequence. Listed video-first because it
+    # is the modality the clip-scoped design exists for.
+    #
+    # `^1.1.0`, not `^1.0.0`: 1.1.0 is where each pipeline's trigger became the
+    # `RepresentationRegistered` service event. This package's description promises
+    # embedding that follows proxy creation, and a 1.0.x pipeline still carries a
+    # manual trigger — admitting one would satisfy the range while contradicting the
+    # documentation, and the tenant would sit waiting for vectors that only appear
+    # when somebody presses run.
+    - logical_id: pipeline.embeddings.video
+      kind: pipeline
+      resource_ref: asset-embeddings-video-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.embeddings.image
+      kind: pipeline
+      resource_ref: asset-embeddings-image-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.embeddings.audio
+      kind: pipeline
+      resource_ref: asset-embeddings-audio-pipeline
+      version_range: "^1.0.0"

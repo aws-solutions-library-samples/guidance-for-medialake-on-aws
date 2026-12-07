@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "organization",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "orgType",
+      "country"
+    ],
+    "badgeBindings": [
+      "orgType"
+    ],
+    "keyArt": true,
+    "aspect": "4:5",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "appearances",
+      "label": "Appearances & credits",
+      "chipLabel": "Appearances"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    },
+    {
+      "id": "related",
+      "label": "Related entities",
+      "chipLabel": "Related"
+    }
+  ],
+  "sections": [
+    {
+      "id": "profile",
+      "component": "metadata-table",
+      "label": "Profile",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "bio",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "appearances-table",
+      "component": "relationship-table",
+      "label": "Featured in",
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-organization",
+        "renderer": "table",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "role",
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    },
+    {
+      "id": "related-people",
+      "component": "relationship-list",
+      "label": "People",
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "affiliated-with",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "role"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "related"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

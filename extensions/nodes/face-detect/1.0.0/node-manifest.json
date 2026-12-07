@@ -1,0 +1,74 @@
+{
+  "node_id": "face-detect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Detect",
+  "description": "Detects faces across one window of frames, packing them into a single grid so DetectFaces is billed once per window instead of once per frame \u2014 3,600 sampled frames per content hour become about 120\u2026",
+  "icon": "scan-face",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "layers": [
+    "imaging-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "window",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_probe_window",
+        "label": "Probe Window",
+        "description": "One entry from face-plan's windows[], delivered by map-items: asset_id, bucket, frame_indices, frame_keys and frame_interval_sec."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "window_detections",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_detections",
+        "label": "Window Detections",
+        "description": "detections is the {uri, total_items, parts, sha256} reference to this window's immutable detect artifact \u2014 per-frame detection rows in source-frame coordinates plus the per-frame difference hashes. detection_count, detect_calls and truncation_retries describe what it cost."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Normally carried on the window from face-plan. Override only when driving this node directly.",
+      "face": true
+    },
+    {
+      "name": "windowIndex",
+      "type": "number",
+      "label": "Window Index",
+      "description": "Which window this invocation is processing. Carried on the window payload; it also discriminates concurrent Map iterations writing the same artifact stage, so two windows cannot overwrite each other's manifest.",
+      "integer": true,
+      "min": 0.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "detection",
+    "rekognition",
+    "grid",
+    "analysis"
+  ]
+}

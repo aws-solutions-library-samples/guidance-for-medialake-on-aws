@@ -1,0 +1,40 @@
+# Standalone resource: Default Transcription Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-transcription-pipeline
+  name: Default Transcription Pipeline
+  kind: pipeline
+  description: >-
+    On-demand speech transcription for any asset that carries audio — the companion to
+    the Default Video and Default Audio pipelines, which produce the essence it reads.
+  category: audio
+  tags: [audio, speech, transcript, transcription, segments, models, fal, whisper,
+         on-demand, metadata, governed, schema]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-transcription-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Transcription-Pipeline" when omitted.
+      default: Default-Transcription-Pipeline
+  dependencies:
+    # `ref` is the name the body uses (`{{ref:schema.transcript.summary}}`): an
+    # import of this pipeline, alone or in a package, plans the schema under that
+    # name, so the reference resolves to the schema's id.
+    - type: references
+      target: transcript-summary-schema
+      ref: schema.transcript.summary
+      version_range: "^1.0.0"

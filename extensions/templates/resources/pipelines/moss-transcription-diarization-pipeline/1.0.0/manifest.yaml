@@ -1,0 +1,67 @@
+# Standalone resource: MOSS Transcription & Diarization (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: moss-transcription-diarization-pipeline
+  name: MOSS Transcription & Diarization
+  kind: pipeline
+  description: >-
+    Long-form transcription and diarization with the self-hosted MOSS model, windowed with speaker linking, publishing captions, a rich transcript and speaker turns.
+  category: diarization
+  tags:
+    [diarization, speaker, transcript, voiceprint, pipeline, audio, moss, long-form, windowed, producer]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/moss-transcription-diarization-pipeline/1.0.0
+  declared_version: "1.0.0"
+  hydration:
+    auto: false
+    platform: false
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: diarization_pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: sent verbatim as the
+      # pipeline's name and `POST /pipelines` accepts only `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: MOSS-Transcription-and-Diarization
+      description: Display name for the MOSS Transcription & Diarization pipeline instance.
+    - name: window_seconds
+      type: number
+      required: false
+      default: 1800
+      # Default 30 min: the longest single pass measured to complete in testing (a
+      # 46-min episode in one pass stopped 11 min early; as 2 windows it was complete). Upper
+      # bound stays MOSS's 90-min claim for operators who opt in; a pass that stops early is
+      # reported as incomplete/early_stop. window + overlap must stay under the submit node's
+      # 5600 s per-call ceiling (maxContentSeconds / modelMaxInputSeconds).
+      validation:
+        minimum: 600
+        maximum: 5400
+      description: >-
+        Fixed window extent in seconds for plan-time-windows. An asset at or under this length
+        plans as one window (one MOSS call, nothing to stitch); longer assets are split.
+    - name: overlap_seconds
+      type: number
+      required: false
+      default: 120
+      validation:
+        minimum: 30
+        maximum: 180
+      description: >-
+        Overlap in seconds between adjacent windows. Must match the stitch node's overlapSeconds
+        so the seam cut (next window start + overlap/2) and the speaker-linking window agree.
+    - name: language
+      type: string
+      required: false
+      default: en
+      validation:
+        pattern: "^[a-z]{2}$"
+      description: ISO 639-1 language code requested of the model for every window.
+  node_requirements: []
+  dependencies: []

@@ -1,0 +1,238 @@
+# Standalone resource: Scene Extraction — Episodic (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# WHAT THIS IS
+#
+# Native scene extraction. It re-detects shots in its own run rather than consuming the
+# `video.shots` lane, because `shot-window-plan` needs the shot lane as an ARTIFACT and the
+# artifact that produced a published lane belonged to the run that published it. Detection is
+# cheap next to the vision calls, so the duplication buys self-containment; a future version
+# drops the whole front half once a node can read a segment lane back into a run.
+#
+# WHY THE GRAPH IS A SINGLE CHAIN
+#
+# ANY `map-items` in the graph forces the ASL generator down the sequential path, and
+# sequential emission gives each state ONE `Next` — so a node with two outbound edges has its
+# second successor silently orphaned, and `CreateStateMachine` then refuses the whole state
+# machine as unreachable. Every node here reads its real inputs from `{{nodes.*.output.*}}`
+# expressions, so the edges only order them: `write_shots -> window_plan` is an ordering edge,
+# not a data edge.
+#
+# THE PERSON CORRELATION IS NOT WIRED IN 1.0.0. READ THIS BEFORE EXPECTING IT.
+#
+# `assemble-scenes` correlates scenes to people BY TIME OVERLAP against already-resolved
+# `personId`s, and it takes them as an `appearances.people` ARTIFACT. This pipeline supplies
+# none, so every scene is published naming nobody and the `has-participant` edge — declared
+# on `materialize_scene`, with the right shape — never fires. `assemble_scenes` reports
+# `appearances_source: none` so a run says so rather than looking like a programme with no
+# identified people in it.
+#
+# WHY. The natural source is `appearances.people` at production — durable asset state a prior
+# `person-identity-pipeline` run landed. A node cannot read it: AR-5 reserves the scope
+# owner's segment plane to the dedicated metadata nodes, enforced by
+# `extensions/nodes/tests/test_metadata_write_exclusivity.py`, and no node in this repository
+# reads a lane. The alternative is to carry the eleven-node face branch here, but the Map
+# history budget is validated PER MAP and consumed per EXECUTION: four fan-outs already put
+# the worst case at 17,990 of the 25,000-event quota, and three more would not fit.
+#
+# So the correlation needs one of two decisions that are NOT this pipeline's to make: a
+# sanctioned lane-read capability in the middleware, or a combined pipeline with a
+# re-budgeted history. Until then the scene lane, the scene entities and the asset -> scene
+# edges are what this delivers, and they are complete.
+#
+# PREREQUISITES, AND WHAT HAPPENS WITHOUT THEM
+#
+# A `proxy/viewing` representation (the default video pipeline registers it) — without it
+# `frame-extract-plan` has nothing to extract from and fails by name.
+#
+# The imported schemas `scene-entity-type`, `contains-scene-relationship-type` and
+# `has-participant-relationship-type` >= 1.4.0 are what make the entity half writable.
+# `has-participant` before 1.4.0 does not admit `scene` as a source, and an endpoint naming a
+# type the route does not admit is refused at link time. It is imported now, ahead of the
+# edge that needs it, because that edge is already declared.
+#
+# NOT AUTO-DEPLOYED
+#
+# `spec.hydration.auto` is deliberately absent: a run makes one vision call per window and
+# publishes entities, so starting it is a deployer's decision.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: episodic-scene-extraction-pipeline
+  name: Scene Extraction — Episodic
+  kind: pipeline
+  description: >-
+    Finds scene boundaries by reading whole windows of consecutive shots with a vision
+    model, publishes the structure.scenes lane, and makes each scene an entity linked to
+    the asset.
+  category: content-analysis
+  tags:
+    [
+      scenes,
+      shots,
+      boundaries,
+      episodic,
+      vision,
+      multi-image,
+      structure,
+      entities,
+      people,
+      timeline,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/episodic-scene-extraction-pipeline/1.0.4
+  declared_version: "1.0.4"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: scene_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in a package declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Scene-Extraction-Episodic
+      description: Display name for the instantiated pipeline.
+    - name: coarse_fps
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 30
+      description: >-
+        Frames extracted per second. 4 is the rate every shot-detection distance threshold
+        was measured at; lowering it de-calibrates the detector, which then over-cuts
+        without erroring. It is ALSO the grid the window planner turns a time into an S3
+        key on, which is why ONE variable feeds the extractor, the detector and the
+        planner — two values that disagreed would address the wrong pictures, and a
+        boundary judged on the wrong evidence looks exactly like one judged on the right
+        evidence.
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: >-
+        Content seconds per extraction invocation. Sized against the DECODE budget rather
+        than the frame count: the HEAVY profile allows 900 s, and five minutes of content
+        plus its uploads finishes with wide margin even if a proxy decodes only at real time.
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows extract in parallel. Each is a HEAVY (4 GB) function doing
+        sustained decode, so this is the knob that decides how much of the account's Lambda
+        concurrency one asset consumes.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many shot-embed batches run in parallel. Capped well below the Map ceiling
+        because every parallel batch is concurrent inference load on a shared function.
+    - name: shot_centroid_route_alias
+      type: string
+      required: false
+      default: video-visual-segment-shot
+      description: >-
+        Vector route alias the per-shot centroids are written into. PINNED rather than
+        resolved: a shot centroid is 384-dimensional while the default video route is 512,
+        so resolving by selector would hand back a route that rejects the width.
+    # The provider model ID ONLY, not a model reference.
+    #
+    # 1.0.3 declared `scene_vision_model` as a `type: string` whose default was the whole
+    # reference serialised as JSON, and the body read `"model": "${scene_vision_model}"`.
+    # A string variable can only ever produce a string, and `ModelsClient._model_field`
+    # short-circuits on `isinstance(model, str)` and forwards the value VERBATIM as a
+    # model NAME — so the Models Service looked up a model literally called
+    # `{"kind":"providerModel",...}` and every window of the first real run died with
+    # `Model reference '…' not found`. The reference is therefore assembled in the body as
+    # an object, which is what all 161 other shipped bodies do, and only the id is a knob.
+    - name: scene_vision_model_id
+      type: string
+      required: false
+      default: anthropic.claude-sonnet-4-5-20250929-v1:0
+      description: >-
+        Bedrock provider model id for the vision pass, as the Models Service CATALOG holds
+        it. No cross-region inference prefix: the catalog row is
+        `PROVIDER_MODEL#bedrock#anthropic.claude-sonnet-4-5-20250929-v1:0` and it contains
+        no `us.`-prefixed ids at all, so `us.anthropic…` resolves to nothing. The model
+        MUST accept image input — the Models Service checks the declared modalities before
+        the call and refuses a text-only model by name. This is the single largest cost in
+        the pipeline: measured at ~1780 input tokens per 1080p frame across two full runs,
+        so a 22-image window is ~38k input tokens.
+    - name: window_shot_target
+      type: number
+      required: false
+      default: 16
+      validation:
+        minimum: 1
+        maximum: 64
+      description: >-
+        Upper bound on shots per window. The count floats DOWNWARD from this when long
+        shots stack up, never above it. Bigger windows give the model more context for a
+        boundary judgement and cost more per call; smaller ones lean harder on the single
+        carried-forward context shot.
+    - name: window_image_budget
+      type: number
+      required: false
+      default: 36
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        Upper bound on frames per window, and the real cost knob. The ceiling of 40 is what
+        `shot-window-enrichment-prompt` declares as label/image_ref segment pairs; a larger
+        budget is refused at plan time rather than silently truncated at the model, because
+        a dropped frame does not error — it produces a plausible boundary judgement made on
+        evidence nobody knows was missing.
+    - name: window_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows are read in parallel. Each is one synchronous multi-image vision
+        call, so this is concurrent inference load on a shared function AND concurrent
+        provider throughput — the first thing to lower on a throttling error.
+    - name: scene_person_min_overlap
+      type: number
+      required: false
+      default: 0.5
+      validation:
+        minimum: 0
+        maximum: 60
+      description: >-
+        How long an appearance must overlap a scene, in seconds, before the person is
+        listed on it. A face visible for three frames as someone crosses the background is
+        not a participant, and 0 would make every scene boundary a membership change.
+    - name: entity_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many scenes are materialised in parallel. Each iteration writes one scene
+        entity and its edges, which is safe to parallelise precisely because the person
+        targets are addressed by a KNOWN entity id: a name-resolved target would be
+        find-or-create, and concurrent iterations would all read "not linked" and all
+        create it.

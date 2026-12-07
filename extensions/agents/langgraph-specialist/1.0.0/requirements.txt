@@ -1,0 +1,20 @@
+# LangGraph specialist container dependencies — EXACT pins, for the reason the
+# interface agent's requirements.txt gives: the image resolves at build time, so a
+# floor makes the deployed agent depend on the build date.
+#
+# Resolved together in a clean Python 3.13 venv on 2026-11-11 (the newest
+# langgraph that installs beside the runtime's AgentCore and boto3 pins).
+# Bump deliberately, in its own commit, with a live run afterwards.
+
+# AgentCore Runtime service contract (GET /ping, POST /invocations on 8080).
+# The interface agent's pin; see its requirements.txt for the release notes read.
+bedrock-agentcore==1.25.0
+
+# Bedrock Converse, SigV4 for the C2 routes, Secrets Manager for the machine
+# client. The interface agent's pin.
+boto3==1.43.118
+
+# The framework under test. 1.2.20 brings langgraph-checkpoint 4.3.1 and
+# langchain-core 1.8.0; nothing here uses a checkpointer (a run is one graph
+# invocation and a resume is a fresh session that fetches the context).
+langgraph==1.2.20

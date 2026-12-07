@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcribes and diarizes audio or video from the asset's analysis WAV inside
+  Media Lake, publishing durable managed WebVTT captions and a rich JSON transcript, then the
+  speaker-turn summary.

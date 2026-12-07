@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medialake.local/model-runtime-drivers/lambda-container/1.schema.json",
+  "title": "lambda-container driver config (major 1)",
+  "description": "The only definition of the lambda-container driver's knobs. A package, profile or catalog entry supplies defaults; a placement member may override only properties marked placementOverridable. Ceilings come from the driver's registry capabilities.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["memory_mb", "timeout_seconds"],
+  "properties": {
+    "memory_mb": {
+      "description": "Function memory; CPU scales with it.",
+      "type": "integer",
+      "minimum": 128,
+      "maximum": 10240,
+      "placementOverridable": true
+    },
+    "ephemeral_storage_mb": {
+      "description": "/tmp size, for bundles read at start.",
+      "type": "integer",
+      "minimum": 512,
+      "maximum": 10240
+    },
+    "timeout_seconds": {
+      "description": "Function timeout; at most the driver's maxRuntimeSeconds (900).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 900
+    },
+    "reserved_concurrency": {
+      "description": "Reserved concurrency for the function, or absent for the unreserved pool.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "architecture": {
+      "description": "Function architecture; must be one the entry's image_contract declares.",
+      "type": "string",
+      "enum": ["amd64", "arm64"]
+    }
+  }
+}

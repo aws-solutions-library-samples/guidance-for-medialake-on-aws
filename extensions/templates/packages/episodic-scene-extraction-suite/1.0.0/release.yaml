@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Native scene extraction: the window-enrichment prompt, the Scene ontology and
+  lane schema, the pipeline that reads whole windows of shots with a vision model, and the page
+  a scene is read on.

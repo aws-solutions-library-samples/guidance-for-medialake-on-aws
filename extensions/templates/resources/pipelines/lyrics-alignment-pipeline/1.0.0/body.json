@@ -1,0 +1,175 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "purpose": "analysis/audio",
+        "fallbackPurposes": [],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "audio-analysis-submit",
+      "alias": "align_submit",
+      "label": "Submit Lyric Alignment",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 220
+      },
+      "configuration": {
+        "analysis": "align-lyrics",
+        "model": "${alignment_model}",
+        "language": "${language}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "audioUri": "{{nodes.resolve_audio.output.uri}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_alignment",
+      "label": "Await Lyric Alignment",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1500,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_collect",
+      "nodeType": "audio-analysis-collect",
+      "alias": "align_collect",
+      "label": "Collect Lyric Lines",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write",
+      "nodeType": "update-asset-metadata",
+      "alias": "lyrics_lane",
+      "label": "Write Lyrics Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.lyrics",
+        "itemsSourceUri": "{{nodes.align_collect.output.items_uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_resolve",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_collect",
+      "targetHandle": "completion_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_write",
+      "source": "n_collect",
+      "sourceHandle": "analysis",
+      "target": "n_write",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_align_submit",
+      "source": "n_media_info",
+      "sourceHandle": "presigned",
+      "target": "n_submit",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

@@ -1,0 +1,95 @@
+{
+  "node_id": "ensure-analysis-representation",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "asset_operations",
+  "title": "Ensure Analysis Representation",
+  "description": "Decides whether a speech-analysis derivative (16 kHz mono PCM, purpose analysis/speech) already exists for this asset, so a pipeline can skip re-reading the master. The derivative is…",
+  "icon": "history",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node or trigger. Supplies asset_id when 'assetId' is not configured (inputs.data.detail.asset_id, then inputs.data.asset_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "decision",
+        "kinds": [
+          "data",
+          "reference"
+        ],
+        "shape": "representation",
+        "label": "Decision",
+        "description": "output.status ('reused' | 'produce'), output.reused (boolean), output.representation_id (the deterministic id: the existing representation on a hit, the id to publish under on a miss), output.asset_id, output.purpose, output.profile. On a hit also output.uri / output.bucket / output.key, output.version_id, output.content_hash, output.derived_from_representation_id, output.size_bytes, output.duration_seconds. On a miss, output.reason names which check failed.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to check. Supports {{nodes.*}} / {{assets.*}} expressions. If blank, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "sourceRepresentationId",
+      "type": "text",
+      "label": "Source representation",
+      "description": "The representation the derivative must have been made FROM — normally {{nodes.<presign>.output.representation_id}}. When set, an existing derivative whose lineage names a different source (an older master version, a proxy) is not reused. Leave empty to accept any lineage.",
+      "default": "",
+      "placeholder": "{{nodes.presign_source.output.representation_id}}",
+      "face": true
+    },
+    {
+      "name": "purpose",
+      "type": "select",
+      "label": "Purpose",
+      "description": "The purpose the derivative must carry.",
+      "default": "analysis/speech",
+      "options": [
+        {
+          "value": "analysis/speech",
+          "label": "Speech analysis audio"
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "type": "text",
+      "label": "Technical profile",
+      "description": "The technical.profile the derivative must declare. audio-normalize publishes its ASR derivative as 'wav-16000-1ch'.",
+      "default": "wav-16000-1ch",
+      "min_length": 1
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "tags": [
+    "representation",
+    "reuse",
+    "idempotent",
+    "analysis",
+    "speech",
+    "audio",
+    "asset"
+  ]
+}

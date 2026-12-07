@@ -1,0 +1,181 @@
+{
+ "source": {
+  "note": "n_normalize_partition items of the original run (analyze-text job job-0001, prompt 1.1.0, Claude Sonnet 5.5, reasoning low), trimmed.",
+  "job": "job-0001"
+ },
+ "items": [
+  {
+   "kind": "programme_frame",
+   "start_time": "00:00:02.126",
+   "end_time": "00:00:44.246",
+   "subject": "Programme opening headlines",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "monologue",
+   "start_time": "00:01:01.358",
+   "end_time": "00:02:54.791",
+   "subject": "Markets overview",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "monologue",
+   "start_time": "00:02:57.424",
+   "end_time": "00:04:13.348",
+   "subject": "Asia markets update",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:04:14.308",
+   "end_time": "00:08:47.891",
+   "subject": "Calloway pressure and Ashby NUC speech",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    },
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:08:47.891",
+   "end_time": "00:12:42.347",
+   "subject": "Fed and ECB outlook",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    },
+    {
+     "speaker_id": "SPEAKER_03",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:12:42.347",
+   "end_time": "00:14:44.516",
+   "subject": "Netflix results",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    },
+    {
+     "speaker_id": "SPEAKER_05",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "programme_frame",
+   "start_time": "00:14:44.516",
+   "end_time": "00:14:57.947",
+   "subject": "Tease before break",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:15:16.256",
+   "end_time": "00:19:51.176",
+   "subject": "Middle East: Corsanis, Kerrah crossing",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    },
+    {
+     "speaker_id": "SPEAKER_06",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:19:51.196",
+   "end_time": "00:23:53.306",
+   "subject": "UK net zero ambitions",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    },
+    {
+     "speaker_id": "SPEAKER_07",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "programme_frame",
+   "start_time": "00:24:19.541",
+   "end_time": "00:24:58.791",
+   "subject": "Second-hour headlines",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "monologue",
+   "start_time": "00:24:58.791",
+   "end_time": "00:28:24.307",
+   "subject": "Markets recap and Calloway pressure",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "interview",
+   "start_time": "00:28:24.307",
+   "end_time": "00:35:42.576",
+   "subject": "Ashby speech analysis",
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": null,
+     "name_as_spoken": null
+    }
+   ],
+   "mentioned_people": []
+  },
+  {
+   "kind": "programme_frame",
+   "start_time": "00:35:42.576",
+   "end_time": "00:36:34.984",
+   "subject": "Tease",
+   "participants": [],
+   "mentioned_people": []
+  },
+  {
+   "kind": "monologue",
+   "start_time": "00:36:34.984",
+   "end_time": "00:47:04.116",
+   "subject": "Remaining",
+   "participants": [],
+   "mentioned_people": []
+  }
+ ]
+}

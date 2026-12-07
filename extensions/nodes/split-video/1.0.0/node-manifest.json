@@ -1,0 +1,168 @@
+{
+  "node_id": "split-video",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "media_processing",
+  "title": "Split Video",
+  "description": "Cuts a video longer than a model can read (Pegasus on Bedrock: 2 h) into overlapping parts by stream copy, and passes a shorter one through as one part.",
+  "icon": "video-transcode",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "ephemeral_mb": 10240,
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": true,
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "tags": [
+    "video",
+    "split",
+    "chunk",
+    "parts",
+    "pegasus",
+    "ffmpeg",
+    "stream-copy"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Video",
+        "description": "The video to split: 'sourceUri', or the upstream output's output_location.uri (a MediaConvert finalize) or uri."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "parts",
+        "kinds": [
+          "data"
+        ],
+        "label": "Parts",
+        "description": "output.parts: one entry per part, in order, each with the part's s3 uri, its offset on the source and the span it keeps. One part (the source itself) when the video is short enough.",
+        "output_schema": [
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The video that was split."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "The source's duration, in seconds."
+          },
+          {
+            "path": "split",
+            "type": "boolean",
+            "description": "True when parts were cut; false when the source passed through as one part."
+          },
+          {
+            "path": "part_count",
+            "type": "number",
+            "description": "How many parts there are."
+          },
+          {
+            "path": "parts",
+            "type": "array",
+            "description": "The parts, in order."
+          },
+          {
+            "path": "parts[].uri",
+            "type": "string",
+            "description": "s3:// URI of the part (the source itself when not split)."
+          },
+          {
+            "path": "parts[].offsetSec",
+            "type": "number",
+            "description": "Where the part starts on the source, in seconds: a time t in the part is offsetSec + t on the source."
+          },
+          {
+            "path": "parts[].durationSec",
+            "type": "number",
+            "description": "The part's duration, in seconds."
+          },
+          {
+            "path": "parts[].keepFromSec",
+            "type": "number",
+            "description": "Start of the span this part is responsible for, on the source."
+          },
+          {
+            "path": "parts[].keepToSec",
+            "type": "number",
+            "description": "End of the span this part is responsible for, on the source."
+          },
+          {
+            "path": "parts[].index",
+            "type": "number",
+            "description": "The part's position, from 0."
+          },
+          {
+            "path": "parts[].bucket",
+            "type": "string",
+            "description": "Bucket holding the part."
+          },
+          {
+            "path": "parts[].key",
+            "type": "string",
+            "description": "Key of the part."
+          },
+          {
+            "path": "parts[].sizeBytes",
+            "type": "number",
+            "description": "Size of a cut part, in bytes (absent when the source passed through)."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "s3:// URI of the video, usually {{nodes.<finalize>.output.output_location.uri}}. Blank: the upstream output's output_location.uri, then uri.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Duration (seconds)",
+      "description": "The video's duration when the caller knows it, for example {{nodes.<finalize>.output.technical.duration_seconds}}. Blank: read from the file.",
+      "default": null,
+      "face": false
+    },
+    {
+      "name": "splitAboveSeconds",
+      "type": "number",
+      "label": "Split Above (seconds)",
+      "description": "Videos at or under this length pass through as one part. Default 7200, Amazon Bedrock's Pegasus file limit.",
+      "default": 7200,
+      "face": false
+    },
+    {
+      "name": "maxPartSeconds",
+      "type": "number",
+      "label": "Max Part (seconds)",
+      "description": "Longest part to cut. Parts are equal, so a 2 h 6 min video at the default 6600 becomes two parts of about 63 min. Max part plus overlap must stay 30 s under 7200.",
+      "default": 6600,
+      "face": false
+    },
+    {
+      "name": "overlapSeconds",
+      "type": "number",
+      "label": "Overlap (seconds)",
+      "description": "How much earlier than its kept span each part after the first starts, so something across a cut is seen whole by one part.",
+      "default": 60,
+      "face": false
+    }
+  ]
+}

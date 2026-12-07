@@ -1,0 +1,62 @@
+{
+  "node_id": "echo-rs",
+  "version": "1.0.0",
+  "runtime": "provided.al2023",
+  "build": {
+    "strategy": "rust",
+    "architecture": "x86_64",
+    "handler": "bootstrap",
+    "source_path": "."
+  },
+  "category": "flow",
+  "title": "Echo (Rust)",
+  "description": "Reference Rust pipeline node (ZIP).",
+  "icon": "code",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any JSON payload; echoed back unchanged."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The input payload plus its canonical digest."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the input is not a JSON object (contract error)."
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "reference",
+    "rust",
+    "echo",
+    "example"
+  ]
+}

@@ -1,0 +1,187 @@
+{
+ "source": "Hand-labelled ground truth for the synthetic fixture: rows 1-7 in full; rows 8-11 spans and titles only, plus Melody Garland as a participant of row 10.",
+ "file": "SampleShowEp07 (viewing).mp4",
+ "asset_id": "0000000000c7_0000000000c7",
+ "rule": "A person who is announced but does not speak is not a participant; at most a mention.",
+ "tolerance_seconds": 15,
+ "interview_target": 11,
+ "mention_target": 43,
+ "spans": [
+  {
+   "row": 1,
+   "start": "01:01",
+   "end": "02:54",
+   "title": "Morning markets overview and Asia markets update",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Tessa Holden"
+   ],
+   "participants_complete": true,
+   "not_participants": [
+    "Avril Tang"
+   ],
+   "mentions": [
+    "Clarisse Valdermoor"
+   ],
+   "organizations": [
+    "Northwind"
+   ]
+  },
+  {
+   "row": 2,
+   "start": "02:57",
+   "end": "04:13",
+   "title": "Asia markets: stocks, currencies, Ashby speech impact on FX",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Avril Tang"
+   ],
+   "participants_complete": true,
+   "mentions": []
+  },
+  {
+   "row": 3,
+   "start": "04:14",
+   "end": "06:16",
+   "title": "Edmund Calloway facing pressure to drop presidential bid; Progressives calling on him to step aside",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Tessa Holden",
+    "Priti Mehra"
+   ],
+   "participants_complete": true,
+   "mentions": [
+    "Edmund Calloway",
+    "Barnaby Hargrove",
+    "Nadine Castellan",
+    "Chet Shuman",
+    "Hakan Jefferson"
+   ]
+  },
+  {
+   "row": 4,
+   "start": "06:16",
+   "end": "08:47",
+   "title": "National Unity Convention: Ashby accepts nomination and delivers first speech since rally stage collapse",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Tessa Holden",
+    "Priti Mehra",
+    "Warren Ashby"
+   ],
+   "participants_complete": true,
+   "not_mentions": [
+    "Warren Ashby"
+   ],
+   "mentions": [
+    "Elias Mott",
+    "R.T. Kessler"
+   ]
+  },
+  {
+   "row": 5,
+   "start": "08:47",
+   "end": "12:42",
+   "title": "Fed and ECB rate cut outlook for September",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Tessa Holden",
+    "Mack Cadwell",
+    "Clarisse Valdermoor"
+   ],
+   "participants_complete": true,
+   "mentions": null
+  },
+  {
+   "row": 6,
+   "start": "12:42",
+   "end": "14:44",
+   "title": "Netflix Q2 results: subscriber growth and outlook",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Arabella Groulers",
+    "Tessa Holden"
+   ],
+   "participants_complete": true,
+   "mentions": null
+  },
+  {
+   "row": 7,
+   "start": "15:16",
+   "end": "19:38",
+   "title": "Middle East: Corsani drone attack on Port Selin; Valdoria considering transferring Kerrah crossing control; Navon's Washington visit",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Toumanna Dercetche",
+    "Tessa Holden"
+   ],
+   "participants_complete": true,
+   "mentions": null
+  },
+  {
+   "row": 8,
+   "start": "20:30",
+   "end": "23:54",
+   "title": "Presenter introduces Northwind NRG analyst to discuss UK Alliance's green energy policy",
+   "kinds": [
+    "interview"
+   ],
+   "participants": null,
+   "mentions": null
+  },
+  {
+   "row": 9,
+   "start": "26:45",
+   "end": "29:31",
+   "start_window": [
+    "26:28",
+    "27:00"
+   ],
+   "title": "Presenter returns to top story: Calloway candidacy pressure and Ashby NUC speech",
+   "kinds": [
+    "interview"
+   ],
+   "participants": null,
+   "mentions": null
+  },
+  {
+   "row": 10,
+   "start": "29:31",
+   "end": "35:57",
+   "title": "Presenter introduces conflict resolution expert Melody Garland for deeper political analysis",
+   "kinds": [
+    "interview"
+   ],
+   "participants": [
+    "Melody Garland"
+   ],
+   "participants_complete": false,
+   "mentions": null
+  },
+  {
+   "row": 11,
+   "start": "38:26",
+   "end": "40:47",
+   "title": "Presenter wraps Reeder clip and introduces clip of UK Minister for EU Relations Nils Thorne-Symonds",
+   "kinds": [
+    "interview"
+   ],
+   "participants": null,
+   "mentions": null
+  }
+ ]
+}

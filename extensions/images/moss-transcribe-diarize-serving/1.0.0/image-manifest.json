@@ -1,0 +1,14 @@
+{
+  "image_id": "moss-transcribe-diarize-serving",
+  "version": "1.0.0",
+  "name": "MOSS-Transcribe-Diarize Serving",
+  "description": "MOSS-Transcribe-Diarize 0.9B transcription + native diarization for the self-hosted speech-models SageMaker async GPU path (phase 1). Same /ping + /invocations contract as demucs-serving.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

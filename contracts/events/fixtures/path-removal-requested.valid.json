@@ -1,0 +1,20 @@
+{
+  "detail-type": "PathRemovalRequested",
+  "source": "media-lake.schema",
+  "detail": {
+    "tenant_id": "t-acme",
+    "profile_id": "prf-7d1c3b2a-5e64-4f0b-9a8e-2c4d6f8a0b1c",
+    "mount_id": "mnt-3a9f1e20-8b7c-4d65-a1f2-0e9d8c7b6a54",
+    "block_id": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "major": 2,
+    "profile_revision": 7,
+    "removed_paths": [
+      { "path": "editorial.dateline", "disposition": "removed" }
+    ],
+    "reindex_required": false,
+    "event_id": "evt-01J8Z4K2QX",
+    "timestamp": "2026-12-01T10:15:00Z",
+    "performed_by": "user-123",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

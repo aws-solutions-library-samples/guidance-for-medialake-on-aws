@@ -1,0 +1,44 @@
+# ONNX Runtime, CPU build. Pinned EXACTLY, not floored.
+#
+# A minor bump can change kernel selection and operator fusion, which moves
+# embedding values in the last decimals. Those values are compared against
+# committed reference vectors by a tolerance derived from the reference
+# implementation's own run-to-run noise — so an unpinned
+# runtime turns that acceptance test into something that can fail on a rebuild
+# that changed no code. When this pin is bumped, the reference vectors are
+# re-measured in the same change or the tolerance is meaningless.
+#
+# The manylinux aarch64 wheel is what matters here: the image is built
+# --platform linux/arm64 and the Dockerfile's post-install `import onnxruntime`
+# check exists so a wheel that installed but cannot load fails the BUILD rather
+# than the first cold start in a deployed account.
+onnxruntime==1.26.0
+
+# numpy is a hard dependency of onnxruntime's Python API (inputs and outputs are
+# ndarrays) and is also what the preprocessing path uses. Pinned to the version
+# already proven on this repo's ARM64 container builds (see
+# extensions/nodes/model-proxy) rather than a newer one, because an ABI mismatch
+# between numpy and onnxruntime's compiled extension surfaces as an import-time
+# failure with a message that names neither package usefully.
+numpy==2.2.6
+
+
+# ── Image decoding ────────────────────────────────────────────────────────────
+# The JPEG decoder and the resampler for the preprocessing path. Not optional:
+# the inference handler is given S3 references to frames and there is no
+# decoder in the standard library, so without this the container can load a model
+# and cannot read an input.
+#
+# 1.0.0 pinned the version the REFERENCE implementation uses (Media2Cloud
+# shot-segmentation alpha.20260807c, Pillow 11.1.0). The letterbox geometry
+# resamples with `Image.LANCZOS`, and a resampler implementation change moves
+# embedding values — which are compared against committed reference vectors by a
+# tolerance derived from run-to-run noise. Bumping it means re-measuring
+# in the same change.
+#
+# 1.1.0 moves to 13.0.0 for the Pillow 13 security fixes. Re-measured: letterbox
+# tensors are bit-identical to 11.1.0 for landscape, portrait and square JPEG frames
+# (see release.yaml), and the onnx-inference reference-equivalence suite passes.
+# Pillow 13 changed portrait resampling slightly, so `squeeze` on a
+# portrait frame is NOT identical — it was never calibrated.
+Pillow==13.0.0

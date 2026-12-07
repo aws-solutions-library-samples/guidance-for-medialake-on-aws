@@ -1,0 +1,136 @@
+{
+  "node_id": "blend-to-glb",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Blend to GLB (Blender)",
+  "description": "Converts a Blender .blend scene to GLB (binary glTF 2.0) via headless Blender.",
+  "icon": "box",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 840
+  },
+  "max_retries": 2,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source .blend",
+        "description": "The original/source Blender scene to convert. Resolved from the upstream ingest payload (detail.uri / location.uri / s3_uri / bucket+key) or an explicit Source URI."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "glb",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "model",
+        "label": "Converted GLB",
+        "description": "Binary glTF 2.0 conversion of the scene (execution artifact) + forwarded source_uri for chaining into model-proxy.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The converted GLB \u2014 what Model Proxy reads next."
+          },
+          {
+            "path": "blend_source_uri",
+            "type": "string",
+            "description": "The original .blend file."
+          },
+          {
+            "path": "glb",
+            "type": "object",
+            "description": "The converted model."
+          },
+          {
+            "path": "glb.uri",
+            "type": "string",
+            "description": "S3 URI of the GLB."
+          },
+          {
+            "path": "glb.size_bytes",
+            "type": "number",
+            "description": "Size of the GLB in bytes."
+          },
+          {
+            "path": "glb.format",
+            "type": "string",
+            "description": "Always 'glb'.",
+            "example": "glb"
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the scene cannot be converted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source .blend. Leave blank to auto-resolve from the upstream payload (detail.uri / location.uri / s3_uri / bucket+key, or the canonical asset path).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/scene.blend",
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the conversion belongs to (used for downstream registration). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "conversion_timeout_seconds",
+      "type": "number",
+      "label": "Conversion Timeout (s)",
+      "description": "Maximum time allowed for the headless Blender subprocess.",
+      "default": 720,
+      "integer": true,
+      "min": 60.0,
+      "max": 840.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "3d",
+    "model",
+    "blend",
+    "blender",
+    "glb",
+    "gltf",
+    "convert"
+  ]
+}

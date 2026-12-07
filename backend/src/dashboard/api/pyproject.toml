@@ -1,0 +1,26 @@
+[project]
+name = "dashboard-api"
+version = "1.0.0"
+description = "Dashboard Service API - personal dashboards, governance tiers, widget definitions"
+requires-python = ">=3.13"
+
+[tool.poetry]
+name = "dashboard-api"
+version = "1.0.0"
+description = "Dashboard Service API Lambda"
+authors = ["MediaLake Team"]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+aws-lambda-powertools = {extras = ["parser", "validation"], version = "^2.0.0"}
+pydantic = "^2.0.0"
+boto3 = "^1.34.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+pytest-cov = "^4.0.0"
+moto = "^5.0.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

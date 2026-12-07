@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Takes one frame from a video with ffmpeg and makes it an asset's poster
+  (still/thumbnail), once per asset by default, under a stable representation id that new
+  frames supersede.

@@ -1,0 +1,59 @@
+# Runtime dependencies of the Python node middleware itself.
+#
+# WHY THIS FILE EXISTS
+#
+# The middleware is pure source and ships two ways:
+#
+#   * ZIP-packaged nodes attach it as a Lambda layer, and also attach the
+#     shared-utilities layer, which bundles `requests`. Nothing is missing.
+#   * CONTAINER-packaged nodes cannot attach layers at all. Their Dockerfiles
+#     COPY `node_middleware` / `medialake_node_core` into LAMBDA_TASK_ROOT, so
+#     they get the middleware's CODE and none of its dependencies.
+#
+# That asymmetry stayed invisible for as long as the middleware only reached for
+# `requests` when a node explicitly used `ctx.http`. Subject resolution changed
+# that: the middleware now resolves a declared `consumes.subject` over HTTP on
+# every invocation of a subject-declaring node, so a container node that never
+# makes an HTTP call of its own still needs `requests` — and 8 of the 12
+# subject-declaring nodes are containers. Every one of them failed with
+# "The 'requests' library is not installed" at the first pipeline run.
+#
+# Keeping the list HERE, beside the code that imports it, is what makes the two
+# packaging modes agree: a new middleware dependency is added once and both paths
+# pick it up, instead of being remembered separately in 13 Dockerfiles.
+#
+# Only list what the Lambda Python base image does NOT already provide. boto3 and
+# botocore are present — but NOT new enough: the EventsV2 client (`eventbridgev2`)
+# first appears in botocore 1.44.0, and both the managed runtime and the container
+# base images lag PyPI. The floor is pinned below so a node never publishes its
+# lineage through an SDK that cannot reach the EventsV2 bus.
+#
+# WHY aws-lambda-powertools IS REQUIRED HERE (it previously was not)
+#
+# The middleware imports Powertools inside a try/except and degrades to stdlib
+# logging when it is absent, so for a long time omitting it here looked free:
+# ZIP nodes got Powertools from the shared-utilities layer, container nodes fell
+# back, and the only visible difference was log formatting.
+#
+# The ecs_fargate tier made that fallback load-bearing. Container logs go to ONE
+# shared node log group, so a step's logs are not addressable by log group alone
+# — the step-logs API finds them with a CloudWatch filter pattern on the
+# structured `node_run_id` key (get_step_logs.build_filter_pattern), and
+# execution log search additionally filters on `execution_id`. The stdlib
+# fallback emits plain text with NO structured keys, so both queries match
+# nothing: verified live, where a succeeded container step's stream held three
+# real log lines while the API reported zero and rendered "no logs for this
+# step". Structured logging is therefore a functional requirement of the
+# container tier, not a formatting preference.
+#
+# Constraint matches layers/shared-utilities/pyproject.toml so a node cannot
+# resolve a different Powertools because of how it happens to be packaged.
+aws-lambda-powertools>=3.0.0
+#
+# Constraint matches layers/shared-utilities/pyproject.toml on purpose — a node
+# must not resolve a different `requests` because of how it happens to be packaged.
+requests>=2.32.0,<3.0.0
+#
+# EventsV2 (NodeRun lineage onto the Custom Event Bus). Matches the floor in
+# layers/shared-utilities/pyproject.toml.
+boto3>=1.44.0

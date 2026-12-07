@@ -1,0 +1,146 @@
+{
+ "probe": "fal_text_to_speech",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"prompt\": \"Your media is ready. Three new assets were added to the library.\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status",
+    "user_queue_position": 0,
+    "user_queued_count": 1
+   },
+   "response_headers": {
+    "content-length": "470",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/american-english?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "424",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "424",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000",
+    "status": "COMPLETED",
+    "status_url": "https://queue.fal.run/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "441",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "audio": {
+     "content_type": "audio/wav",
+     "file_name": "gHbuHhDybzu0TC2o1KguK_TVoiSFUO.wav",
+     "file_size": null,
+     "url": "https://v3b.fal.media/files/generated/output"
+    }
+   },
+   "response_headers": {
+    "content-length": "186",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": "<225030 bytes audio/wav>",
+   "response_headers": {
+    "content-length": "225030",
+    "content-type": "audio/wav"
+   },
+   "status": 200,
+   "url": "https://v3b.fal.media/files/generated/output"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 225030,
+    "content_type": "audio/wav",
+    "host": "v3b.fal.media",
+    "status": 200
+   }
+  ],
+  "final_state": "COMPLETED",
+  "polls": 43,
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "response_url_host": "queue.fal.run",
+  "response_url_path": "/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000",
+  "result": {
+   "audio": {
+    "content_type": "audio/wav",
+    "file_name": "gHbuHhDybzu0TC2o1KguK_TVoiSFUO.wav",
+    "file_size": null,
+    "url": "https://v3b.fal.media/files/generated/output"
+   }
+  },
+  "result_status": 200,
+  "result_url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue",
+  "status_url": "https://router.huggingface.co/fal-ai/fal-ai/kokoro/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+ }
+}

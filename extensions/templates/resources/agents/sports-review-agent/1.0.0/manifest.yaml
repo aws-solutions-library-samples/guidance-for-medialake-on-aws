@@ -1,0 +1,29 @@
+# Standalone resource: Sports Review Agent (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: sports-review-agent
+  name: Sports Review Agent
+  kind: agent
+  description: Agent that reviews sports footage and emits output matching the review schema.
+  category: review-suite
+  tags: [review, agent, sports]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/agents/sports-review-agent/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: agent_model_profile_id
+      type: string
+      required: false
+      default: sonnet-4-6
+      description: >-
+        Agent model profile id (Agents → Models) the agent's first version defaults to.
+        A profile id, not a Bedrock model id; the review pipeline's model is set separately.
+  dependencies: []

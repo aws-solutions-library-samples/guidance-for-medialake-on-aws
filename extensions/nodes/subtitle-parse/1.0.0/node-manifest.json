@@ -1,0 +1,936 @@
+{
+  "node_id": "subtitle-parse",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Parse & Validate Subtitles",
+  "description": "Parses a delivered subtitle/caption file (srt, vtt, ttml, itt, dfxp, sbv, lrc, scc, smi, ass, ssa, sub) into normalized cues with speakers preserved (WebVTT <v> voices, TTML/ITT ttm:agent, SSA Name,…",
+  "icon": "closed-caption",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Subtitle",
+        "description": "The subtitle file to parse. Resolved from the run's subject (source/original) or an explicit Source URI.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "segments",
+        "kinds": [
+          "data"
+        ],
+        "label": "Cue Lane (artifact)",
+        "description": "output.segments is the {uri, total_items, sha256} artifact reference to the text.subtitles lane rows, for update-asset-metadata's itemsSourceUri. Staged rather than inline because a broadcast episode is thousands of cues, which neither Step Functions state nor the segments route's 1,000-item cap will carry in one call.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The subtitle file that was parsed."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "srt"
+          },
+          {
+            "path": "proxy_source_uri",
+            "type": "string",
+            "description": "What to build the viewing proxy from: the source for text formats, the normalized WebVTT for binary ones (EBU STL)."
+          },
+          {
+            "path": "proxy_format",
+            "type": "string",
+            "description": "Format of proxy_source_uri: the source format, or vtt for a binary source."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "A STAGED artifact reference, not the rows — a 70-minute episode is ~1,700 cues, which does not belong in Step Functions state."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "S3 URI of the staged segments artifact."
+          },
+          {
+            "path": "validation",
+            "type": "object",
+            "description": "What the parser accepted and what it had to repair."
+          },
+          {
+            "path": "webvtt",
+            "type": "object",
+            "description": "The normalised WebVTT rendition, as a registerable component."
+          },
+          {
+            "path": "webvtt.representation_id",
+            "type": "string",
+            "description": "The caption representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id so the record and its storage key agree."
+          },
+          {
+            "path": "webvtt.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "webvtt.components",
+            "type": "array",
+            "description": "Registerable components for the WebVTT file — hand to Representation Register."
+          },
+          {
+            "path": "webvtt.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the WebVTT file."
+          },
+          {
+            "path": "webvtt.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the WebVTT file in bytes."
+          },
+          {
+            "path": "webvtt.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "webvtt.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers, snake_case, for a branch or a notification; summary_metadata is the same facts shaped for the catalog block."
+          },
+          {
+            "path": "summary.format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "itt"
+          },
+          {
+            "path": "summary.language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "summary.cue_count",
+            "type": "number",
+            "description": "Cues parsed from the source."
+          },
+          {
+            "path": "summary.segment_count",
+            "type": "number",
+            "description": "Rows written to the lane (a two-speaker cue becomes two rows)."
+          },
+          {
+            "path": "summary.duration_ms",
+            "type": "number",
+            "description": "End of the last cue, in milliseconds."
+          },
+          {
+            "path": "summary.speakers",
+            "type": "array",
+            "description": "Distinct speaker names from the lane rows, sorted."
+          },
+          {
+            "path": "summary.speaker_count",
+            "type": "number",
+            "description": "Distinct speakers."
+          },
+          {
+            "path": "summary.validation_status",
+            "type": "string",
+            "description": "ok, warnings or errors.",
+            "example": "warnings"
+          },
+          {
+            "path": "summary.error_count",
+            "type": "number",
+            "description": "Validation findings of error severity."
+          },
+          {
+            "path": "summary.warning_count",
+            "type": "number",
+            "description": "Validation findings of warning severity."
+          },
+          {
+            "path": "summary_metadata",
+            "type": "object",
+            "description": "The subtitle.summary namespace value, camelCase, for update-asset-metadata at grain=asset with sourcePath=summary_metadata."
+          }
+        ]
+      },
+      {
+        "name": "validation",
+        "kinds": [
+          "data"
+        ],
+        "label": "Validation Report",
+        "description": "output.validation — {status: ok|warnings|errors, error_count, warning_count, findings[{severity, code, cue, at_ms, message}]}.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The subtitle file that was parsed."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "srt"
+          },
+          {
+            "path": "proxy_source_uri",
+            "type": "string",
+            "description": "What to build the viewing proxy from: the source for text formats, the normalized WebVTT for binary ones (EBU STL)."
+          },
+          {
+            "path": "proxy_format",
+            "type": "string",
+            "description": "Format of proxy_source_uri: the source format, or vtt for a binary source."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "A STAGED artifact reference, not the rows — a 70-minute episode is ~1,700 cues, which does not belong in Step Functions state."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "S3 URI of the staged segments artifact."
+          },
+          {
+            "path": "validation",
+            "type": "object",
+            "description": "What the parser accepted and what it had to repair."
+          },
+          {
+            "path": "webvtt",
+            "type": "object",
+            "description": "The normalised WebVTT rendition, as a registerable component."
+          },
+          {
+            "path": "webvtt.representation_id",
+            "type": "string",
+            "description": "The caption representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id so the record and its storage key agree."
+          },
+          {
+            "path": "webvtt.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "webvtt.components",
+            "type": "array",
+            "description": "Registerable components for the WebVTT file — hand to Representation Register."
+          },
+          {
+            "path": "webvtt.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the WebVTT file."
+          },
+          {
+            "path": "webvtt.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the WebVTT file in bytes."
+          },
+          {
+            "path": "webvtt.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "webvtt.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers, snake_case, for a branch or a notification; summary_metadata is the same facts shaped for the catalog block."
+          },
+          {
+            "path": "summary.format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "itt"
+          },
+          {
+            "path": "summary.language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "summary.cue_count",
+            "type": "number",
+            "description": "Cues parsed from the source."
+          },
+          {
+            "path": "summary.segment_count",
+            "type": "number",
+            "description": "Rows written to the lane (a two-speaker cue becomes two rows)."
+          },
+          {
+            "path": "summary.duration_ms",
+            "type": "number",
+            "description": "End of the last cue, in milliseconds."
+          },
+          {
+            "path": "summary.speakers",
+            "type": "array",
+            "description": "Distinct speaker names from the lane rows, sorted."
+          },
+          {
+            "path": "summary.speaker_count",
+            "type": "number",
+            "description": "Distinct speakers."
+          },
+          {
+            "path": "summary.validation_status",
+            "type": "string",
+            "description": "ok, warnings or errors.",
+            "example": "warnings"
+          },
+          {
+            "path": "summary.error_count",
+            "type": "number",
+            "description": "Validation findings of error severity."
+          },
+          {
+            "path": "summary.warning_count",
+            "type": "number",
+            "description": "Validation findings of warning severity."
+          },
+          {
+            "path": "summary_metadata",
+            "type": "object",
+            "description": "The subtitle.summary namespace value, camelCase, for update-asset-metadata at grain=asset with sourcePath=summary_metadata."
+          }
+        ]
+      },
+      {
+        "name": "webvtt",
+        "kinds": [
+          "text"
+        ],
+        "shape": "document",
+        "label": "Normalized WebVTT",
+        "description": "output.webvtt.uri — execution-scoped normalized WebVTT (with <v Speaker> spans) for a downstream copy/register as a text/caption representation.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The subtitle file that was parsed."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "srt"
+          },
+          {
+            "path": "proxy_source_uri",
+            "type": "string",
+            "description": "What to build the viewing proxy from: the source for text formats, the normalized WebVTT for binary ones (EBU STL)."
+          },
+          {
+            "path": "proxy_format",
+            "type": "string",
+            "description": "Format of proxy_source_uri: the source format, or vtt for a binary source."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "A STAGED artifact reference, not the rows — a 70-minute episode is ~1,700 cues, which does not belong in Step Functions state."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "S3 URI of the staged segments artifact."
+          },
+          {
+            "path": "validation",
+            "type": "object",
+            "description": "What the parser accepted and what it had to repair."
+          },
+          {
+            "path": "webvtt",
+            "type": "object",
+            "description": "The normalised WebVTT rendition, as a registerable component."
+          },
+          {
+            "path": "webvtt.representation_id",
+            "type": "string",
+            "description": "The caption representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id so the record and its storage key agree."
+          },
+          {
+            "path": "webvtt.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "webvtt.components",
+            "type": "array",
+            "description": "Registerable components for the WebVTT file — hand to Representation Register."
+          },
+          {
+            "path": "webvtt.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the WebVTT file."
+          },
+          {
+            "path": "webvtt.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the WebVTT file in bytes."
+          },
+          {
+            "path": "webvtt.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "webvtt.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers, snake_case, for a branch or a notification; summary_metadata is the same facts shaped for the catalog block."
+          },
+          {
+            "path": "summary.format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "itt"
+          },
+          {
+            "path": "summary.language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "summary.cue_count",
+            "type": "number",
+            "description": "Cues parsed from the source."
+          },
+          {
+            "path": "summary.segment_count",
+            "type": "number",
+            "description": "Rows written to the lane (a two-speaker cue becomes two rows)."
+          },
+          {
+            "path": "summary.duration_ms",
+            "type": "number",
+            "description": "End of the last cue, in milliseconds."
+          },
+          {
+            "path": "summary.speakers",
+            "type": "array",
+            "description": "Distinct speaker names from the lane rows, sorted."
+          },
+          {
+            "path": "summary.speaker_count",
+            "type": "number",
+            "description": "Distinct speakers."
+          },
+          {
+            "path": "summary.validation_status",
+            "type": "string",
+            "description": "ok, warnings or errors.",
+            "example": "warnings"
+          },
+          {
+            "path": "summary.error_count",
+            "type": "number",
+            "description": "Validation findings of error severity."
+          },
+          {
+            "path": "summary.warning_count",
+            "type": "number",
+            "description": "Validation findings of warning severity."
+          },
+          {
+            "path": "summary_metadata",
+            "type": "object",
+            "description": "The subtitle.summary namespace value, camelCase, for update-asset-metadata at grain=asset with sourcePath=summary_metadata."
+          }
+        ]
+      },
+      {
+        "name": "summary",
+        "kinds": [
+          "data"
+        ],
+        "label": "Summary",
+        "description": "output.summary — format, language, cue_count, duration_ms, speakers[], validation_status and counts, for the asset-grain metadata write.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The subtitle file that was parsed."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "srt"
+          },
+          {
+            "path": "proxy_source_uri",
+            "type": "string",
+            "description": "What to build the viewing proxy from: the source for text formats, the normalized WebVTT for binary ones (EBU STL)."
+          },
+          {
+            "path": "proxy_format",
+            "type": "string",
+            "description": "Format of proxy_source_uri: the source format, or vtt for a binary source."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "A STAGED artifact reference, not the rows — a 70-minute episode is ~1,700 cues, which does not belong in Step Functions state."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "S3 URI of the staged segments artifact."
+          },
+          {
+            "path": "validation",
+            "type": "object",
+            "description": "What the parser accepted and what it had to repair."
+          },
+          {
+            "path": "webvtt",
+            "type": "object",
+            "description": "The normalised WebVTT rendition, as a registerable component."
+          },
+          {
+            "path": "webvtt.representation_id",
+            "type": "string",
+            "description": "The caption representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id so the record and its storage key agree."
+          },
+          {
+            "path": "webvtt.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "webvtt.components",
+            "type": "array",
+            "description": "Registerable components for the WebVTT file — hand to Representation Register."
+          },
+          {
+            "path": "webvtt.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the WebVTT file."
+          },
+          {
+            "path": "webvtt.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the WebVTT file in bytes."
+          },
+          {
+            "path": "webvtt.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "webvtt.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers, snake_case, for a branch or a notification; summary_metadata is the same facts shaped for the catalog block."
+          },
+          {
+            "path": "summary.format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "itt"
+          },
+          {
+            "path": "summary.language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "summary.cue_count",
+            "type": "number",
+            "description": "Cues parsed from the source."
+          },
+          {
+            "path": "summary.segment_count",
+            "type": "number",
+            "description": "Rows written to the lane (a two-speaker cue becomes two rows)."
+          },
+          {
+            "path": "summary.duration_ms",
+            "type": "number",
+            "description": "End of the last cue, in milliseconds."
+          },
+          {
+            "path": "summary.speakers",
+            "type": "array",
+            "description": "Distinct speaker names from the lane rows, sorted."
+          },
+          {
+            "path": "summary.speaker_count",
+            "type": "number",
+            "description": "Distinct speakers."
+          },
+          {
+            "path": "summary.validation_status",
+            "type": "string",
+            "description": "ok, warnings or errors.",
+            "example": "warnings"
+          },
+          {
+            "path": "summary.error_count",
+            "type": "number",
+            "description": "Validation findings of error severity."
+          },
+          {
+            "path": "summary.warning_count",
+            "type": "number",
+            "description": "Validation findings of warning severity."
+          },
+          {
+            "path": "summary_metadata",
+            "type": "object",
+            "description": "The subtitle.summary namespace value, camelCase, for update-asset-metadata at grain=asset with sourcePath=summary_metadata."
+          }
+        ]
+      },
+      {
+        "name": "summary_metadata",
+        "kinds": [
+          "data"
+        ],
+        "label": "Summary (subtitle.summary)",
+        "description": "output.summary_metadata — the subtitle.summary namespace value shaped to the catalog block (sourceFormat, language, validationStatus, errorCount, warningCount, cueCount, durationMs, speakerCount, speakers, findings[{severity, code, cue, atMs, message}]) for update-asset-metadata at grain=asset.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The subtitle file that was parsed."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "srt"
+          },
+          {
+            "path": "proxy_source_uri",
+            "type": "string",
+            "description": "What to build the viewing proxy from: the source for text formats, the normalized WebVTT for binary ones (EBU STL)."
+          },
+          {
+            "path": "proxy_format",
+            "type": "string",
+            "description": "Format of proxy_source_uri: the source format, or vtt for a binary source."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "object",
+            "description": "A STAGED artifact reference, not the rows — a 70-minute episode is ~1,700 cues, which does not belong in Step Functions state."
+          },
+          {
+            "path": "segments.uri",
+            "type": "string",
+            "description": "S3 URI of the staged segments artifact."
+          },
+          {
+            "path": "validation",
+            "type": "object",
+            "description": "What the parser accepted and what it had to repair."
+          },
+          {
+            "path": "webvtt",
+            "type": "object",
+            "description": "The normalised WebVTT rendition, as a registerable component."
+          },
+          {
+            "path": "webvtt.representation_id",
+            "type": "string",
+            "description": "The caption representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id so the record and its storage key agree."
+          },
+          {
+            "path": "webvtt.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "webvtt.components",
+            "type": "array",
+            "description": "Registerable components for the WebVTT file — hand to Representation Register."
+          },
+          {
+            "path": "webvtt.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the WebVTT file."
+          },
+          {
+            "path": "webvtt.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the WebVTT file in bytes."
+          },
+          {
+            "path": "webvtt.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "webvtt.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "The run's headline numbers, snake_case, for a branch or a notification; summary_metadata is the same facts shaped for the catalog block."
+          },
+          {
+            "path": "summary.format",
+            "type": "string",
+            "description": "Detected subtitle format.",
+            "example": "itt"
+          },
+          {
+            "path": "summary.language",
+            "type": "string",
+            "description": "Language tag of the cues.",
+            "example": "en-US"
+          },
+          {
+            "path": "summary.cue_count",
+            "type": "number",
+            "description": "Cues parsed from the source."
+          },
+          {
+            "path": "summary.segment_count",
+            "type": "number",
+            "description": "Rows written to the lane (a two-speaker cue becomes two rows)."
+          },
+          {
+            "path": "summary.duration_ms",
+            "type": "number",
+            "description": "End of the last cue, in milliseconds."
+          },
+          {
+            "path": "summary.speakers",
+            "type": "array",
+            "description": "Distinct speaker names from the lane rows, sorted."
+          },
+          {
+            "path": "summary.speaker_count",
+            "type": "number",
+            "description": "Distinct speakers."
+          },
+          {
+            "path": "summary.validation_status",
+            "type": "string",
+            "description": "ok, warnings or errors.",
+            "example": "warnings"
+          },
+          {
+            "path": "summary.error_count",
+            "type": "number",
+            "description": "Validation findings of error severity."
+          },
+          {
+            "path": "summary.warning_count",
+            "type": "number",
+            "description": "Validation findings of warning severity."
+          },
+          {
+            "path": "summary_metadata",
+            "type": "object",
+            "description": "The subtitle.summary namespace value, camelCase, for update-asset-metadata at grain=asset with sourcePath=summary_metadata."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the source is missing, oversized, or not a recognisable subtitle format. Validation findings are NOT failures.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the subtitle file. Leave blank to auto-resolve from the run's subject (source/original).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/episode_en.itt",
+      "face": true
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the cues belong to. Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "format",
+      "type": "text",
+      "label": "Format Override",
+      "description": "Optional format token (srt, vtt, ttml, itt, dfxp, sbv, lrc, scc, smi, ass, ssa, sub). Defaults to the source extension, corrected by a byte sniff.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language Override",
+      "description": "BCP-47 language tag for the cues. Defaults to the file's own declaration (TTML xml:lang) when present.",
+      "default": "",
+      "placeholder": "en-US",
+      "face": true
+    },
+    {
+      "name": "max_chars_per_second",
+      "type": "number",
+      "label": "Reading Speed Ceiling (cps)",
+      "description": "Cues above this many characters per second are flagged as a reading-speed warning. 20 is the common broadcast guideline.",
+      "default": 20,
+      "min": 5,
+      "max": 60,
+      "face": false
+    },
+    {
+      "name": "min_cue_duration_ms",
+      "type": "number",
+      "label": "Minimum Cue Duration (ms)",
+      "description": "Cues shorter than this are flagged as too short to read.",
+      "default": 800,
+      "integer": true,
+      "min": 100,
+      "max": 5000,
+      "face": false
+    },
+    {
+      "name": "max_source_bytes",
+      "type": "number",
+      "label": "Max Source Bytes",
+      "description": "Refuse sources above this size. A subtitle file is small by nature.",
+      "default": 16777216,
+      "integer": true,
+      "min": 1024,
+      "max": 104857600,
+      "face": false
+    }
+  ],
+  "tags": [
+    "subtitle",
+    "caption",
+    "timed_text",
+    "vtt",
+    "srt",
+    "ttml",
+    "itt",
+    "validation",
+    "segments"
+  ]
+}

@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1c86b763bb9e33052c6d6f433ee6509de2e13826be0c4791e6a29036f3a03024",
+  "claims": [
+    {
+      "id": "claim_7e25375669e64ef2b17e4c79a2252ed8",
+      "statement": "publish_lineage redacts the detail and publishes through _put_entry_checked.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/events.py#L508-L525",
+          "version": "repo-lines-v1:sha256:979bd01e1343eed2e3a120365be48d7eca5814772278fa43d11858d6cd6f7791:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0OWJjOTg4NWI2ZDU2ZDMyNzVjYjNjNDZmOTcyNzk3YmRjMDYzZTEyZGJjZjMwNjBmODQ0OGViMTBlZGQxODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmMzliYjEzYjJjOTExN2EzNDc3M2RmYTI3ZWI3YmY5NDA2NzI1M2RiOGMxMGQ4MzIwM2JkYTBlMTNhN2JiYTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwYWNhNzljZDVhNmZiNjFhNzUxOWI1OTBjYjQ0MzdkMjIwZDEwYWVlZTJkZTE2OWFhNjViMzM3ODg1MTc1OGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2MzdmNjEwZThkOWE0NGYxMmNhNThiZTJiMmUzYWZjYTUxMWY2NGZiZWQxMmNiYzY5Y2UxMTY3ZmY1Nzk5NjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3e4105310c8f4eab8e61884b277fa4bc",
+      "statement": "_publish_lineage_event catches Exception and logs, never raising.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/node_middleware/decorator.py#L528-L554",
+          "version": "repo-lines-v1:sha256:d948fab728984886d0ac3eeea0bf746a2e7413fc6b770b82acff69cf9f1f18ff:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MGUxYWY5YTc2OWIxNDBkZmI5MjIxOTQyNWU2NDc0MGNkYWVkN2U2ZjY3MmEzMjg3MzQ5NDNkODc4YjliMDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4MjY3NmM4ODhjMWE0ZDlmYTc3MmZjZGMzMDJmNzczYmM3MjkwZWViZmY5ZGEzNmEzOWY0NGMzMjExOTgzODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjMGY0ZDU0YzhlMDA2MWVlNGVlNTQ4NGZiMWNmYjczMTEwNmI1ZGY2MmIzNmVlNzBlNDlmMGJiNGVhNWZkMmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_317a31e5e6f74fc4a6e047b8690c5c99",
+      "statement": "_check_buffered_completion retries get_object up to _BUFFER_CHECK_ATTEMPTS times, returns None on NoSuchKey, and re-raises the last error.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/node_middleware/async_wait.py#L294-L349",
+          "version": "repo-lines-v1:sha256:c375c32350518d36c10e95fcdd2d69386962273904e604bb994c3711aee11055:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3MDI5MjY3YzU1YTFhMWZlZTUxMmUwNTUxYWM2MzY3OGMxYTJlMjc5NzhlZTBhY2ViM2M2MzY0ZTEyMmUzNzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4OTU4MDYyYTY3MTI4NDMxMGQ5MTNhNGM5ODRmODNiZjZjYWIzMGNlMTNmNjkzM2YwODUyYTg4MzlhMmFhZmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiY2UyNTQ3YWY3M2VjMzRmN2E2ZmY3ZmVhMDU3ZDk3NTU3MjY0N2NmM2VkNjFlZDIwNThjYTdmM2UzMThkYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJlNzc4OTQzYmU4N2U0NDIyNTExMmFhMTNmYzAwZWNhYjA5Njc5MjRjZTU0MmJiMTkwMjQ5NTE2MjAxMDY0OTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a8ae4359ae054a0cb49265fc566c5889",
+      "statement": "The per-run metadata dict contains instance/node/version/correlation/run id, duration, artifact count/list and status, and no metered_units key.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/node_middleware/decorator.py#L2734-L2744",
+          "version": "repo-lines-v1:sha256:52b6a980216eab4695eaa82c86fb2ea767866ae148318b3c8f163f4fe157b947:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NWY3MmNhZTRlYjMzYjQxMjMzYzcxMDNkZjk4YTg5YzcyMGNmYmI4YmU4ZDJmZWE5OWVhNzViN2QyNGQzYzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4ZjU5MjA0YzFjM2RmMzlkNGY5ZDVlN2E5N2Q5N2E4NTU1MDExYzM0YTg2MzIxMjQ3YTE3MWQyMzhkOTFmNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4YmI0NGUwOTViNDg4M2IxNjU1Mzk5YmJlMTQ3ZmVmNzlmMGNjNjNiYjMxODdkMDI4YzNhNmVlYmM5ZWFhMTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3fbb242275334265b8571c7fc4db5870",
+      "statement": "The Java and Rust middlewares check FailedEntryCount on the PutEvents response.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-java/src/main/java/com/medialake/node/middleware/NodeHandler.java#L301-L301",
+          "version": "repo-lines-v1:sha256:c21707090514c3e86eda81cebba2185e7bd896335ac2c9ab6e7451791a8eecd4:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzIxNzA3MDkwNTE0YzNlODZlZGE4MWNlYmJhMjE4NWU3YmQ4OTYzMzVhYzJjOWFiNmU3NDUxNzkxYThlZWNkNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzIxNzA3MDkwNTE0YzNlODZlZGE4MWNlYmJhMjE4NWU3YmQ4OTYzMzVhYzJjOWFiNmU3NDUxNzkxYThlZWNkNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjhlY2FhNDkwOWViNGM5ZTU2YWEwM2Q2MDM3MWU2MTEwZWRmZjQzMDRkN2RkZTQzNGZlMWU4NzljZGRlZGNmOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDQ1NDYxNzlmNDQ1YzRkOWIwZTc2NDAxY2I5YTYxODc5ZWIzM2Y4MDY5MzUwZThlMDBkMGYzYTA0NzJjZTA2MyJ9"
+        },
+        {
+          "resource": "repo://layers/node-middleware-rust/src/decorator.rs#L289-L289",
+          "version": "repo-lines-v1:sha256:8d42b38dd939dd0558172c9562101049f1ff4632159e4612073007b2145f8e27:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0MmIzOGRkOTM5ZGQwNTU4MTcyYzk1NjIxMDEwNDlmMWZmNDYzMjE1OWU0NjEyMDczMDA3YjIxNDVmOGUyNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ0MmIzOGRkOTM5ZGQwNTU4MTcyYzk1NjIxMDEwNDlmMWZmNDYzMjE1OWU0NjEyMDczMDA3YjIxNDVmOGUyNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGU4OWFmOGU2MGE0YmFhZmI5NWU0NDFlNDlmNjkzZGE5NTA0ZWFmNGRiOTE0Y2QwOWVmOTg5NTMyZTA3MjVjMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjViNGQyZWI1NDcxYTYzMmE4NjJkMzdjYmZlN2E3ZjdlNTJhMjIyNjhhNWQ5NjgxOTEzYmUyYmRmNjY3OWUwYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_53a9a0d375594ca3923133b75c5eec1f",
+      "statement": "Both generic `EventPublisher.publish` and lineage publication use `_put_entry_checked`, which retries transport failures and rejected entries (classic `FailedEntryCount`, or an EventsV2 entry `ErrorCode`) and raises after the bounded attempt budget.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/events.py#L484-L574",
+          "version": "repo-lines-v1:sha256:168ad682d4ae545c0d09abeee228d319ba4aaa0caec5a1c11dabf92ade760033:eyJzZWxlY3RlZExpbmVDb3VudCI6OTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3NjJlNGY4YWY3MmVlOTk3M2FkMWYxN2ExMTE4NDg1NTUzMWVlYTRkZDNhM2YzYjMxYjk2MmU0NmUwMjNmNjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhYTBlZGIwNDIzYTQ0MmI4YmI1YTJmMGZjYWJiMzllZDg3Njg2OTU3MjAwOTYzMTRmYTYxNTgwNzk2M2YyNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9c8cf4c91b1c42c4babbfce0f8cfd5fb",
+      "statement": "Generic Python EventPublisher publication inspects the PutEvents verdict as well as transport exceptions: FailedEntryCount on the classic bus, the per-entry ErrorCode on an EventsV2 bus (DEDUPLICATED counts as accepted). It retries within a bounded budget and raises after the final rejected attempt.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/events.py#L527-L574",
+          "version": "repo-lines-v1:sha256:ed0a4df736215214caadb45f062275caa453692baa83b9bd2957df593da9afdd:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiYzlhMmUwOGYzOWUyZjRiY2VlY2E5ZDlkMmJhMmUxNDIyZjlkZDc3NjcyNDY3NWQ0Njc5MjhiOTNmMjE1N2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwYWNhNzljZDVhNmZiNjFhNzUxOWI1OTBjYjQ0MzdkMjIwZDEwYWVlZTJkZTE2OWFhNjViMzM3ODg1MTc1OGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d28f06f3fc10497e971c4f6abdd22854",
+      "statement": "AssetAccessor.register_representation preserves best-effort pending-tag cleanup by default but lets managed-output registrars require successful clearance; in strict mode only a managed-root location that remains lifecycle-pending raises a retryable error.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/assets.py#L756-L791",
+          "version": "repo-lines-v1:sha256:525b45018cb0cb330253828e20637f9c7882654dab273f4daae554f22251de63:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NzMxNmJhNzFhZTY0MDMzMGUzODRmOGE2Yjg0N2E2YzRjMDJjZmE3ZDg0M2JhYzk1ZTZkZmVlNzYyMDkxZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1YTAzMTdiMmZhYTQzNjEyZmVlMjY0YjJkZTE5ODE2ZjE1YjRhZTEzNDg3ZTFhMjdmNDljZGY0MDJiZDA3ZjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY4YWNjNjkzNzg0MjNiY2M5Y2Q1NDY0OGY3YmNmMmQyMDRjMzcxNDM1MDkxMDc0ODdmMTdmOTQ0NDJkMTVhOTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2ODg3N2U5M2Y1NzVkYTgzY2U2YjlmMjJkMTgyNDcyYzZjMTUzN2U2MDEyZmJhYjM0MDkwMzY0MDI0YmMxZmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc5671c08b1043cd9b0ce84a19f7b710",
+      "statement": "medialake_node_core.entity_batch provides EntityBatchClient, which nodes use to write entities through POST /entities/batch; submit raises EntityBatchFailed for a rejection with an input code, EntityBatchRetryable when every rejection is a service failure, and EntityBatchIncomplete for operations not attempted, each carrying per-operation outcomes.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/entity_batch.py#L161-L224",
+          "version": "repo-lines-v1:sha256:6d87f72bed4a0de4ef590371d6da26921a044d0f4d9ff99d304f9ffd402b10cf:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlNTc4YjA3NjA5MDY5MjM3OGQ1MGEyZGRiNzIzYzhlNTBkMmFjMTk3M2M1NDg0MGQwY2MxNWQ4NDMxZjZiZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxMWQ3YjQ3ODQ0NjA2YTI0OGYzOWE1Y2EwNzg4YTIzOTcyNmJhMzQ1ZTJlMWE1ZTUxYTBhYjllNWZmYjMyNDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwODQzY2E1NDQ5MDU5OGMzMmYxN2IwMGNkZmQ3MTJiMDMzZDFmNDFiNmQwNTQwNGYxYmIyZjJhZDk3NjY3ZmUifQ"
+        },
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/entity_batch.py#L319-L355",
+          "version": "repo-lines-v1:sha256:5b0a14650a20fba6f89d231c2129562e1981180fc3250fcb9276275d45a72ba2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwOWM0NmI4OTJjNWI1ZjExYjFiNThjNTI0ZGYzMGVmMjEzODY3OTk5ZDUyMGJmNWIwYzMxZDM4OWYzYTJhZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwNjc2NGU0MzNhOWU1MWYwYjE3OTVmYTBiNGFlNTg2MmY3ZDU1OGE2ODgxYWI0NzQ4MjQ3NzQxNjYyYTFhZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzYTkzMmUwM2VlNjFhMjExZGRjOTI1M2RlYzEwYjU0YzlkYjAxZGQxYzRiZDFiYjZiYzlmZmIxNDkyOTA0YzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2ODExMDc3NTkxZDA3OGRmM2JjYmY5ZDIwMzJjOGI2ZDgzY2JhNjJiNjZiMmZlNGIyMjAxMDczODUxODA0MjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9833d6ce5e654cc28b9172521f7b873a",
+      "statement": "The container-node pass writes a base-image pin file, hashes it and the node middleware requirements.txt, materializes the pinned bases before docker build and runs verify-built-on after it.",
+      "evidence": [
+        {
+          "resource": "repo://layers/build_config/buildspec-pipeline-node-images.yml#L530-L539",
+          "version": "repo-lines-v1:sha256:082f1365920207fa4f9a2c44e7b8f8752b6256ce917362e3094274cb5e2bdb1f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwNTk0ZWZiZDc5YWJlMzg3ODI4NjJlOTk4MjJlNmFkNGVjODBjMTNhZjBiMDA1Y2MzNzQyNzc0MThmMDE0ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiNmZmOWU1YTM0NTgwYzg1MDU5Y2Y5NmRkOTk2YWY4M2VhMTdjOThkZWRjN2U3N2JjODZhNDM4NWRjNTk2NjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5ZTNiN2U1MmIzNDQ1MzA3YzllYjc5ZmU3NzRiMmY4NzIxYjgzYTBlNTk1MzZmN2Y5YzQ0NTk0MDkzMzcwYjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2NzQyYTA0MjM5YzgzNzViYzliNmQzMjRlZWY0YjNjZmQ0MTIyOWU4MDJjMWYzMDc0MmNmNTlmMmI3MWIwNWMifQ"
+        },
+        {
+          "resource": "repo://layers/build_config/buildspec-pipeline-node-images.yml#L582-L595",
+          "version": "repo-lines-v1:sha256:7ab3c14f7f4450940f6b324d1108b3066890e85742720be3bb39e0039291860b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2MjRkYmFiMDYzOTU5OGY4NDI3Nzg5NjlhYjBiNmExM2I0NjhjMTk5YjU3OWNiMmVjYzFiYjI5YjFlYTBjY2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2NDkzMzcxNjZkM2Y4ZTlmNWMzYzk3MzFhZmJkODA1YzZiNWM5YTQyNTQxNzM0ZDMxNDM5MjBlODI1MGRkNmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3YWI3MDUyYTFlNGZiNDhiN2Q5NjI2NWJkZTQ4MmE1OWMxYjljOTIyNDBmYTExMTQ4NWQ1ODZhZGVlNTJhODMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVhMmY2NzE3Nzc4MGRjMTEyZWRiMGYzMzhmYzcxZWEzY2RiNWQ3YmE5MTYxM2Y3NjJlZjQ1MDM2MTk4Y2NkMzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4861619c9aaf4f2ea59f45f7342a073f",
+      "statement": "verify_built_on fails unless the built image's RootFS layers start with the pinned base's layers.",
+      "evidence": [
+        {
+          "resource": "repo://layers/build_config/base_image_lock.py#L329-L345",
+          "version": "repo-lines-v1:sha256:8506083d2f14c40216e0b3693df7eb2dea1f3ea5105e013aed6885a1e22c239c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwOTQ3NjczZGQ2ZjM1MDRlMmIyYTg2MTY1Mjc4ZThlZDMxZjg3NzZjN2JlZDViYzg1MjRmZjUzZDE2NmQ5YTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhMzBmZTI1MjYxNWYwZGM5ZDM1OGE5ZjYwMTI4NGE0Nzk2OWQxMTM4ZmFkMzNlODkyNGM5MzE2MzRiYjA4MzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwNGIyMjZkMDY5ODBlYjIxNzdhYjhhNjYwYmFkOGM5MTc1ZDZlYzkzNmUyODU4ZTY5ZjMxMTQwNzRhMmUwOWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9bbe06aea50c48aeac1c722fd880337f",
+      "statement": "The agent image build hash is sha256 of the source asset hash plus the pin lines, and the default image tag is src-<build hash>.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/domain/agent_image_build.py#L160-L172",
+          "version": "repo-lines-v1:sha256:358170d18c209cbdca3b9bed9095d29355e1d3f6f5bafd6d99df519bc2720d9c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNzY1M2U1MGZlMGQ0YWRmYmJmNWVjZTkzNDE4ZGMwYzQ4N2ZhMDczMDM2MDRiOTAzZjkzMTRkOTM3MmY3MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3YWFiNjlkODZlOWM4ZjZkMGIzZGE3ZGMwYTg1ZGU1ZDY5OTQ0ZjM2ZjQzMWE3NGQxYmM4Yjg4MzI3NGQ5ZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3MDFjN2E2YzdkODg5MGZkMGY5Y2Y5ODM5YzY5Yzc3NjNmOWM2ODBjY2Y0YjA4NzNlYTc2Mzc1NTU2OWEyODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1OTkzY2U1ZDgzMDFhNzVjNzAyNzFlOWE1MDE3YTQ0YjYzNDBiN2JlNTUxZTczZTY5ZGVjZDY1MDg0ODc4MDYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_705f4b43fc2e4514abb41da3c21333de",
+      "statement": "The node-middleware storage helpers map an Asset Service 4xx answer to StorageTierRefusedError carrying the service's error code and details, and keep a 5xx answer a plain RuntimeError so the step stays retryable.",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/assets.py#L1211-L1233",
+          "version": "repo-lines-v1:sha256:1159d9312e5ee7f4e8a5eff650bc5b10145081e4c21d055c567b88039c4feed1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjMjQzMTg3NDhhOTkyNzJhYWFkMjRkMGU0NDVlMjhmOWY5Y2Y2MjRiM2Q1NjViZGMyMmE2M2U5Yzk1NzQ0N2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4ZWIwNTNmMjQxNzgzNTA5YTYzNzA1OWZjMGJkNDMzZTQ0M2Y0N2NhOTA3ZjA4MDAxNTI5NzFlMDdjNGM3MjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1MjY2NWU1YTczZWE4YjZkMzZiYTViYWE1ZGZhNmY0ZjQ0MDJjZDFhZGY3ZWFiZjIzYzAxMTRjMzVmYWVkNjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0919063685c04eb1899dbfe2feb626c3",
+      "statement": "AssetAccessor.ensure_readable returns readable=True for a representation whose readability is readable or retrieved, and otherwise posts a retrieval and returns readable=False with the request (readable=True again when the service answers already_readable).",
+      "evidence": [
+        {
+          "resource": "repo://layers/node-middleware-python/python/medialake_node_core/assets.py#L1328-L1361",
+          "version": "repo-lines-v1:sha256:dc3643fe4f55f531f159b1e7830c9f3d8a5863f245b38e9e986f8e2a362c1216:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1ZmMzMjA1NjE5ZGFkMjM0MDczNGVjMmJhMzc2MzRiMmU4YzNmNmU1N2E5YzIwMWUyMGY3ZmU0NzVhNWY4ZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5M2RiMTAzZTMwZmM5MjYxMDBiZDNjOTM5NjU2Mjk5NjFkNGZlZTgzMWM0ZmE1ZDIxYmY5ZjM1ZjRlM2M1YjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFlZTM2NjAzNzk4NTlmN2JkN2MzNmE1ZmVmNzQzYWRlM2FlOGQxNDRjZjdkMDkyNTM1NjQzOTUyYjAzZTg0YzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b8ac4d1d693744f9a56966582512c176",
+      "statement": "Retrieve Offline Media parks an offline representation with submit_async_job under job type media-lake.assets keyed by the retrieval request id, and the async-job router correlates that source on detail.request_id, succeeding on ArchiveRetrievalCompleted and failing on StorageTierRequestFailed.",
+      "evidence": [
+        {
+          "resource": "repo://backend/src/pipelines/workers/async_job_router/correlation.py#L28-L105",
+          "version": "repo-lines-v1:sha256:de15704edca35004421b75f8b6a7cb69bec0dde718de15f91a6ee80b54f9fe88:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhMGEyNTJhMzdkYjdmMjQzM2I5NmNhZGI5ZGM4ZDgwNzE5OTg3ZmFkMDM4NTYwYzVhNWVjOGNiNzBhMWM5ODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjViN2Q3NDYxNjM0NGVmOTFhODRjNWZlOGRiMTEwM2FiZTQ2YzA1NGM5MWMwZTY2NThhZjQ0YjZjZDlhYjEzZDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyYmVhM2NkYzcwMDY3MGIzMzJjNWQ5ZjhlNjBkMmMxOWIwMTUwZDM1MGRjMWI1YjVkMDIwN2E5OWIyZTExZjgifQ"
+        },
+        {
+          "resource": "repo://extensions/nodes/retrieve-offline-media/1.0.0/src/handler.py#L238-L246",
+          "version": "repo-lines-v1:sha256:f89d05f0d4bc44f31a2e7518eece21c021aaac56ad45dae7ae415198140bd50e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzBjMWYxODhmMTQyZWQ3YTgyNDY4MGIyMDcxNzJjNTUxOWJjNjE0YTQ4ZmRhN2NmMTY3ZWRiOGRkZjc5OTU2YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZmZTE4ZjE0NzQzNmExOWYxOTdhMGJjNTM2Nzk3MjcxM2NjMzZkZWNiNzMyN2JkNGIzZjNjZmQ3OWNhNzRlMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzExYzYyZmNlMjEyN2QwZWYxYWM1ZTkwNDA5ZGY3NmU2MWFmNmEwNGUzOTllYzE3MDY3OTYyOTJjZGQyZjM4OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDNkMzkzYWY5YmI5NzNiMDUyMzU0MzYyMDcxZDFiNzk4ODYzYTc0NDE1Y2VkODdiNjdlM2ViM2ExNTkzYTkwYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_21fd8940e13d44c4807752f90ffd7c26",
+      "statement": "Set Storage Tier derives its bulk requestId from the execution id and node instance id (sst- plus a SHA-256 prefix), so a retried step re-presents the same bulk placement request.",
+      "evidence": [
+        {
+          "resource": "repo://extensions/nodes/set-storage-tier/1.0.0/src/handler.py#L95-L103",
+          "version": "repo-lines-v1:sha256:000b8b30b52b6143d32b54b029fce240bad352d704acf6d6e51469dd19d773fb:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzQ0ZmZiMzUwODhkYjU0N2RmMjIxNTk4YzRjNzU4OTYzMjI1YmEyZDRjNzBhMDBiNzljMTcxNWVmMDdjOTMzNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2M5OTU0YWE4YjZhYjA1MTc0MDQyZGZiYmEwZmM5ZGFjZjJkNGUzNWRlYjM5ZGMxMmI4NzJkOGY0MjQ1NGY1OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzk0YWY2MzYxNjgyNzEzMGVlYmI2N2Q0NmU2YTc4NDgwOTE4ODRmNmVlYWRmNzQ2Y2MwNDM0N2ExMmU4Y2QyZiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.1",
+    "at": "2026-12-04T00:33:33.769Z"
+  }
+}

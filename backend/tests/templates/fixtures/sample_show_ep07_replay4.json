@@ -1,0 +1,780 @@
+{
+ "source": {
+  "replay": 4,
+  "job_id": "replay-job-1",
+  "replays_job": "job-0001",
+  "model": "anthropic.claude-sonnet-5-5",
+  "max_tokens": 40000,
+  "reasoning_effort": "medium",
+  "prompt": "1.2.0 final",
+  "prompt_file": "prompt-1.2.0/body.yaml",
+  "finish_reason": "stop",
+  "latency_ms": 35694,
+  "output_tokens": 6761,
+  "cost_usd": 0.1784
+ },
+ "segments": [
+  {
+   "start_time": "00:00:02.126",
+   "end_time": "00:00:44.246",
+   "subject": "Programme headlines",
+   "kind": "programme_frame",
+   "boundary_reason": "Opening billboard",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:01:01.358",
+   "end_time": "00:02:54.791",
+   "subject": "Morning markets overview",
+   "kind": "interview",
+   "boundary_reason": "Welcome and market rundown, hand to Singapore",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name": "Clarisse Valdermoor",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:02:01.641"
+    },
+    {
+     "name_as_spoken": "Averill Tang",
+     "name_evidence_sentence_id": 0,
+     "name": "Averill Tang",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:04:14.978"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Markets, Fed and ECB expectations, commodities"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:02:57.424",
+   "end_time": "00:04:13.348",
+   "subject": "Asia markets update",
+   "kind": "interview",
+   "boundary_reason": "Correspondent reports on Asia markets",
+   "participants": [
+    {
+     "name_as_spoken": "Averill Tang",
+     "name_evidence_sentence_id": null,
+     "name": "Averill Tang",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:04:14.978"
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Asian stocks and currencies"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:04:14.308",
+   "end_time": "00:08:47.891",
+   "subject": "Calloway pressure and Ashby NUC speech",
+   "kind": "interview",
+   "boundary_reason": "Turn to US politics",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Priti Mehra",
+     "name_evidence_sentence_id": null,
+     "name": "Priti Mehra",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:04:37.767"
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_02",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Edmund Calloway",
+     "name_evidence_sentence_id": 0,
+     "name": "Edmund Calloway",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:01:12.137"
+    },
+    {
+     "name_as_spoken": "President Hargrove",
+     "name_evidence_sentence_id": 0,
+     "name": "Hargrove",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:05:06.378"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Calloway candidacy, Ashby nomination speech"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:08:47.891",
+   "end_time": "00:12:42.347",
+   "subject": "Fed and ECB rate outlook",
+   "kind": "interview",
+   "boundary_reason": "Turn to Fed story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Mack Cadwell",
+     "name_evidence_sentence_id": null,
+     "name": "Mack Cadwell",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_03",
+     "role": "executive editor",
+     "affiliation": "Market Hour",
+     "name_evidence_start_time": "00:09:00.076"
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_04",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name": "Clarisse Valdermoor",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:10:49.530"
+    },
+    {
+     "name_as_spoken": "Mara Daley",
+     "name_evidence_sentence_id": 0,
+     "name": "Mara Daley",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:09:10.055"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Fed and ECB rate cuts"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:12:42.347",
+   "end_time": "00:14:44.516",
+   "subject": "Netflix results",
+   "kind": "interview",
+   "boundary_reason": "Turn to corporate story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Arabella Jewlers",
+     "name_evidence_sentence_id": null,
+     "name": "Arabella Jewlers",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_05",
+     "role": "tech reporter",
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:12:53.111"
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [
+    {
+     "name_as_spoken": "Netflix",
+     "name_evidence_start_time": "00:12:44.338",
+     "name": "Netflix",
+     "name_spelling_corrected": false
+    },
+    {
+     "name_as_spoken": "Northwind Insight",
+     "name_evidence_start_time": "00:13:30.005",
+     "name": "Northwind Insight",
+     "name_spelling_corrected": false
+    }
+   ],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Netflix subscriber numbers and guidance"
+    }
+   ],
+   "locations": [
+    {
+     "name": "Hong Kong",
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:12:53.111",
+     "quote": "who's with us in Hong Kong"
+    }
+   ]
+  },
+  {
+   "start_time": "00:14:44.516",
+   "end_time": "00:14:57.947",
+   "subject": "Tease for Middle East",
+   "kind": "programme_frame",
+   "boundary_reason": "Tease before break",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:15:16.256",
+   "end_time": "00:19:38.162",
+   "subject": "Valdoria-Ostrel war, Kerrah crossing, Corsanis",
+   "kind": "interview",
+   "boundary_reason": "Middle East news",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Tumana Duseci",
+     "name_evidence_sentence_id": null,
+     "name": "Tumana Duseci",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_06",
+     "role": "Crossroads Gulf and Africa anchor",
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:15:54.911"
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Navon",
+     "name_evidence_sentence_id": 0,
+     "name": "Navon",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:17:24.082"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Conflict, war and peace",
+     "description": "Kerrah crossing, ceasefire talks"
+    }
+   ],
+   "locations": [
+    {
+     "name": "Port Selin",
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:15:18.169",
+     "quote": "targeted Port Selin"
+    }
+   ]
+  },
+  {
+   "start_time": "00:19:38.162",
+   "end_time": "00:20:25.676",
+   "subject": "Tease and Reeder clip",
+   "kind": "programme_frame",
+   "boundary_reason": "Tease and soundbite before break",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:20:29.152",
+   "end_time": "00:23:53.306",
+   "subject": "UK Alliance green ambitions",
+   "kind": "interview",
+   "boundary_reason": "New topic: net zero",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Ella Champlin",
+     "name_evidence_sentence_id": null,
+     "name": "Ella Champlin",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_07",
+     "role": "Head of Regional Energy Transitions",
+     "affiliation": "Northwind NRG",
+     "name_evidence_start_time": "00:20:51.621"
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Environment",
+     "description": "Net zero targets"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:24:19.541",
+   "end_time": "00:24:58.791",
+   "subject": "Second-hour headlines",
+   "kind": "programme_frame",
+   "boundary_reason": "Rebillboard",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:25:00.151",
+   "end_time": "00:26:28.213",
+   "subject": "Markets recap",
+   "kind": "monologue",
+   "boundary_reason": "Market recap",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Markets recap"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:26:28.213",
+   "end_time": "00:35:56.860",
+   "subject": "Calloway pressure, Ashby speech analysis",
+   "kind": "interview",
+   "boundary_reason": "Top story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Priti Mehra",
+     "name_evidence_sentence_id": null,
+     "name": "Priti Mehra",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:26:44.919"
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_02",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Melody Garland",
+     "name_evidence_sentence_id": null,
+     "name": "Melody Garland",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_08",
+     "role": "Associate Professor in Conflict Resolution and International Security",
+     "affiliation": "Kingsbridge College London",
+     "name_evidence_start_time": "00:29:42.797"
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Barnaby Hargrove",
+     "name_evidence_sentence_id": 0,
+     "name": "Barnaby Hargrove",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:26:48.560"
+    },
+    {
+     "name_as_spoken": "Kip Darrow",
+     "name_evidence_sentence_id": 0,
+     "name": "Kip Darrow",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:35:42.576"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Calloway, Ashby, US election"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:35:56.860",
+   "end_time": "00:36:11.121",
+   "subject": "Tease for Reeder interview",
+   "kind": "programme_frame",
+   "boundary_reason": "Tease before break",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:36:32.957",
+   "end_time": "00:38:28.319",
+   "subject": "Rhona Reeder interview",
+   "kind": "interview",
+   "boundary_reason": "Chancellor interview",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Rhona Reeder",
+     "name_evidence_sentence_id": null,
+     "name": "Rhona Reeder",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_04",
+     "role": "UK Chancellor",
+     "affiliation": null,
+     "name_evidence_start_time": "00:38:28.319"
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Marianne Delcroix",
+     "name_evidence_sentence_id": 0,
+     "name": "Marianne Delcroix",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:36:41.835"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "UK public finances"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:38:28.319",
+   "end_time": "00:40:47.105",
+   "subject": "UK EU relations minister",
+   "kind": "interview",
+   "boundary_reason": "New interview: EU relations",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    },
+    {
+     "name_as_spoken": "Nils Thorne-Simmons",
+     "name_evidence_sentence_id": null,
+     "name": "Nils Thorne-Simmons",
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_09",
+     "role": "Minister for EU Relations",
+     "affiliation": null,
+     "name_evidence_start_time": "00:38:34.861"
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_03",
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": null
+    }
+   ],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Owen Crookes",
+     "name_evidence_sentence_id": 0,
+     "name": "Owen Crookes",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": "Northwind",
+     "name_evidence_start_time": "00:38:49.137"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "UK-EU relations"
+    }
+   ],
+   "locations": [
+    {
+     "name": "Ashgrove House",
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:38:49.137",
+     "quote": "Ashgrove House"
+    }
+   ]
+  },
+  {
+   "start_time": "00:40:47.105",
+   "end_time": "00:41:39.934",
+   "subject": "ECB Mollar comments",
+   "kind": "monologue",
+   "boundary_reason": "ECB breaking lines",
+   "participants": [],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Mattis Moller",
+     "name_evidence_sentence_id": 0,
+     "name": "Mattis Moller",
+     "name_spelling_corrected": false,
+     "role": "governor of the Bank of Norland",
+     "affiliation": null,
+     "name_evidence_start_time": "00:41:00.668"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB rates"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:41:39.934",
+   "end_time": "00:42:54.534",
+   "subject": "Other news: France, Meta, Broadcom",
+   "kind": "monologue",
+   "boundary_reason": "News roundup",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [
+    {
+     "name_as_spoken": "Meta",
+     "name_evidence_start_time": "00:42:05.535",
+     "name": "Meta",
+     "name_spelling_corrected": false
+    },
+    {
+     "name_as_spoken": "Broadcom",
+     "name_evidence_start_time": "00:42:27.995",
+     "name": "Broadcom",
+     "name_spelling_corrected": false
+    }
+   ],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Corporate and French political news"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:43:16.286",
+   "end_time": "00:44:48.154",
+   "subject": "Paris World Games legacy",
+   "kind": "monologue",
+   "boundary_reason": "World Games report",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "Paris World Games regeneration"
+    }
+   ],
+   "locations": [
+    {
+     "name": "Paris",
+     "evidence_sentence_id": 0,
+     "evidence_start_time": "00:43:16.286",
+     "quote": "north of Paris"
+    }
+   ]
+  },
+  {
+   "start_time": "00:44:48.154",
+   "end_time": "00:45:29.469",
+   "subject": "World Games cost overruns",
+   "kind": "monologue",
+   "boundary_reason": "Chart on World Games costs",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "World Games costs"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:45:29.469",
+   "end_time": "00:47:04.116",
+   "subject": "ECB pricing and sign-off",
+   "kind": "monologue",
+   "boundary_reason": "Turn to ECB, then sign-off",
+   "participants": [],
+   "mentioned_people": [
+    {
+     "name_as_spoken": "Clarisse Valdermoor",
+     "name_evidence_sentence_id": 0,
+     "name": "Clarisse Valdermoor",
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_evidence_start_time": "00:45:41.844"
+    }
+   ],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB rate path"
+    }
+   ],
+   "locations": []
+  }
+ ]
+}

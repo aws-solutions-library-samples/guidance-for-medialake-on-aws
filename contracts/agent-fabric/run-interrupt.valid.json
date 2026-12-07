@@ -1,0 +1,14 @@
+{
+  "interruptId": "int-01",
+  "runId": "run-01",
+  "kind": "approval",
+  "toolCallId": "tc-9",
+  "message": "Approve destructive delete of 3 assets?",
+  "responseSchema": null,
+  "url": "https://console.example.com/interrupts/int-01",
+  "approverRule": "the run's actor",
+  "expiresAt": "2026-08-26T10:15:00Z",
+  "status": "open",
+  "relayedFrom": null,
+  "x_extension_field": "unknown fields are ignored"
+}

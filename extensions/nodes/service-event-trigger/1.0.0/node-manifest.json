@@ -1,0 +1,256 @@
+{
+  "node_id": "service-event-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Service Event Trigger",
+  "description": "Triggers the pipeline when Media Lake service events occur, such as asset updates, schema changes, or pipeline completions, or once per item another pipeline's Publish Event per Item step announces.",
+  "icon": "server",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Event",
+        "description": "Emitted when a matching service event occurs",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/3"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject's owning asset id when the event names an asset — the field almost every downstream config reads. Also resolves as asset_id. Absent for an entity-subject run.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "entityId",
+            "type": "string",
+            "description": "The subject's entity id when the event names an entity. Absent for an asset-subject run.",
+            "example": "ent_7f3a"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject as a platform reference: {kind, assetId | entityId, extent?, provenance?, metadata?}."
+          },
+          {
+            "path": "subject.kind",
+            "type": "string",
+            "description": "'asset', 'asset_segment' (with subjectExpansion=segment_rows) or 'entity'."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The owning asset id (asset and asset_segment subjects)."
+          },
+          {
+            "path": "subject.extent",
+            "type": "object",
+            "description": "asset_segment only: the extent, e.g. {kind: 'time_range', timeRange: {start_time, duration}} in OTIO rational time."
+          },
+          {
+            "path": "subject.provenance",
+            "type": "array",
+            "description": "asset_segment only: the rows the segment came from, [{namespace, version, rowId}]."
+          },
+          {
+            "path": "subject.metadata.versions",
+            "type": "object",
+            "description": "Lane production versions pinned when the run started, {namespace: version}."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order. One per run except for a fan-out, which starts one run per subject."
+          },
+          {
+            "path": "subjects[].kind",
+            "type": "string",
+            "description": "A subject's reference kind."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's owning asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "'service-event'."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "'<source>/<detail-type>' of the domain event that started the run."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Empty for a domain event. For a Fan-out Item: item and fan_out."
+          },
+          {
+            "path": "params.item",
+            "type": "object",
+            "description": "Fan-out Items only: the announced item, as the publishing step's Item Data shaped it."
+          },
+          {
+            "path": "params.item.*",
+            "type": "any",
+            "description": "A field of the announced item."
+          },
+          {
+            "path": "params.fan_out",
+            "type": "object",
+            "description": "Fan-out Items only: where the item came from."
+          },
+          {
+            "path": "params.fan_out.topic",
+            "type": "string",
+            "description": "The publishing step's topic."
+          },
+          {
+            "path": "params.fan_out.fan_out_group_id",
+            "type": "string",
+            "description": "Shared by every item one publishing step announced."
+          },
+          {
+            "path": "params.fan_out.fan_out_item_id",
+            "type": "string",
+            "description": "This item's id; the run is named from it."
+          },
+          {
+            "path": "params.fan_out.fan_out_index",
+            "type": "number",
+            "description": "The item's position in the list, from 0."
+          },
+          {
+            "path": "params.fan_out.fan_out_total",
+            "type": "number",
+            "description": "How many items the step announced."
+          },
+          {
+            "path": "params.fan_out.execution_id",
+            "type": "string",
+            "description": "The publishing execution."
+          },
+          {
+            "path": "params.fan_out.pipeline_id",
+            "type": "string",
+            "description": "The publishing pipeline."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "service",
+      "type": "select",
+      "label": "Service",
+      "description": "The Media Lake service to listen for events from. Fan-out Items are the per-item events a Publish Event per Item step publishes; narrow them to one topic with Detail Filter, e.g. {\"topic\": [\"speaker-clips\"]}. The item arrives as params.item.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "media-lake.assets",
+          "label": "Assets"
+        },
+        {
+          "value": "media-lake.connectors",
+          "label": "Connectors"
+        },
+        {
+          "value": "media-lake.collections",
+          "label": "Collections"
+        },
+        {
+          "value": "media-lake.entities",
+          "label": "Entities"
+        },
+        {
+          "value": "media-lake.schema",
+          "label": "Schema"
+        },
+        {
+          "value": "media-lake.pipelines",
+          "label": "Pipelines"
+        },
+        {
+          "value": "media-lake.search",
+          "label": "Search"
+        },
+        {
+          "value": "media-lake.audit",
+          "label": "Audit"
+        },
+        {
+          "value": "media-lake.users",
+          "label": "Users"
+        },
+        {
+          "value": "media-lake.fanout",
+          "label": "Fan-out Items"
+        }
+      ]
+    },
+    {
+      "name": "event_types",
+      "type": "multiselect",
+      "label": "Event Types",
+      "description": "Service event types to listen for. Options are populated based on the selected service.",
+      "required": true,
+      "default": [],
+      "face": true,
+      "options_source": "catalog",
+      "depends_on": "service",
+      "min_items": 1
+    },
+    {
+      "name": "detail_filter",
+      "type": "json",
+      "label": "Detail Filter",
+      "description": "Advanced EventBridge detail filter for fine-grained matching. Uses EventBridge content filter syntax.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "subjectExpansion",
+      "type": "select",
+      "label": "Subject expansion",
+      "description": "How a matching event becomes run subjects. 'none' (default): one run on the asset or entity the event names. 'segment_rows': for a MetadataAliasUpdated with grain=segment, one run PER ROW of the published lane version, each on an asset segment carrying the row's extent, the row as provenance and every lane's production version pinned. Refused (TriggerRejected) past the deployment's max_segment_row_fanout.",
+      "required": false,
+      "default": "none",
+      "face": false,
+      "options": [
+        {
+          "value": "none",
+          "label": "One run per event"
+        },
+        {
+          "value": "segment_rows",
+          "label": "One run per segment row"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "trigger",
+    "service",
+    "event"
+  ]
+}

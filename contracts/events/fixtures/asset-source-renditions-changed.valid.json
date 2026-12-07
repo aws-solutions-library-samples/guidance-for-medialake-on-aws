@@ -1,0 +1,29 @@
+{
+  "detail-type": "AssetSourceRenditionsChanged",
+  "source": "media-lake.assets",
+  "detail": {
+    "event_id": "0b7a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+    "timestamp": "2026-11-10T18:00:00.000Z",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "asset_id": "01a170d2c29c_969b46229897",
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "source_ref": "33333333-3333-4333-8333-333333333333",
+    "provider": "tams",
+    "observed_at": "2026-11-10T17:59:52Z",
+    "revision": 1,
+    "representation_count": 2,
+    "added": [
+      "rep-rend-3c1e0a9b8c7d6e5f4a3b",
+      "rep-rend-9a8b7c6d5e4f3a2b1c0d"
+    ],
+    "updated": [],
+    "removed": [],
+    "restored": [],
+    "purged": [],
+    "playing_external_id": "44444444-4444-4444-8444-444444444444",
+    "previous_playing_external_id": null,
+    "identity_representation_id": "rep-rend-3c1e0a9b8c7d6e5f4a3b",
+    "retired_representation_id": "rep-0b4297d8",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

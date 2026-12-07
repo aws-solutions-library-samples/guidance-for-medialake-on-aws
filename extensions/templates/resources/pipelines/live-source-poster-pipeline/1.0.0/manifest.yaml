@@ -1,0 +1,32 @@
+# Standalone resource: Live Source Posters (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: live-source-poster-pipeline
+  name: Live Source Posters
+  kind: pipeline
+  description: >-
+    Gives a live video source and each asset derived from it a poster: the first window placed
+    on an asset becomes that asset's poster, and the source asset's newest one.
+  category: live
+  tags: [live, live-source, window, poster, thumbnail, frame, ffmpeg, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/live-source-poster-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: poster_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Live-Source-Posters" when omitted.
+      default: Live-Source-Posters
+  dependencies: []

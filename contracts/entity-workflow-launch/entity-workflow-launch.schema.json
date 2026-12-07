@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-workflow-launch/entity-workflow-launch.schema.json",
+  "title": "EntityWorkflowLaunchInput",
+  "description": "The entity-context payload a Workflow-Trigger action slot sends when a reader launches it from an entity page. This is the value of `input` on POST /v1/pipelines/{workflowId}/executions -- it is NOT the request envelope and NOT an event: the pipelines trigger worker passes `input` through, so this document is what a workflow author's pipeline actually receives. Producer = the entity page renderer (the browser, using the reader's own JWT, so the reader's `pipelines:execute` claim AND the per-pipeline `trigger` grant both apply); consumer = the launched pipeline. CLOSED shape so a pipeline can branch on `placement` without guarding against fields that appear later. The payload carries IDENTIFIERS and never resolved content: a pipeline runs asynchronously and must read current state through the platform's own APIs rather than trusting a snapshot taken at click time, and a payload carrying entity field values would also hand a workflow data the reader could see but the workflow's execution role may not.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "slotId",
+    "placement",
+    "entity",
+    "view"
+  ],
+  "properties": {
+    "source": {
+      "type": "string",
+      "const": "entity-view",
+      "description": "Constant discriminator. A pipeline may be triggered manually, by an event rule, or from an entity page, and only the last carries this document -- so a pipeline that branches on entity context can recognise it without inferring from the presence of other keys."
+    },
+    "slotId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The `actionSlots[].slotId` the reader activated, echoed for traceability: `{placement}:{index}` over the resolved definition's raw `actions` index. NOT a capability token and never trusted as one -- the pipelines domain authorizes the launch on the caller's own claims and grants."
+    },
+    "placement": {
+      "type": "string",
+      "enum": [
+        "header",
+        "section",
+        "row",
+        "selection"
+      ],
+      "description": "Which slot placement launched this run. It determines which of `target` / `assetIds` is present, and it is the field a pipeline should branch on rather than testing for those keys."
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entityId"
+      ],
+      "description": "The PAGE entity -- present for every placement, including `row` and `selection`, because the page entity is the context the author placed the action in. A row action on a person's filmography names both the person and the row's counterpart; dropping the person would leave the workflow unable to tell which page it was launched from.",
+      "properties": {
+        "entityId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entityTypeId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The page entity's type slug. Explicitly nullable: loose V1 entity records carry no type and those pages still resolve (to the generic fallback view), so a workflow must be able to receive a typeless entity rather than the launch being blocked."
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "version"
+      ],
+      "description": "WHICH definition placed the slot -- the `{scope, version}` echo from the same context-summary response the action set came from. Recorded so a run can be attributed to the definition that offered it: a view republished between page load and click changes the action set, and without this a workflow author auditing an unexpected run cannot tell which version's slot fired. Both are explicitly nullable for the fallback rung, which places no slots but must not make this block un-representable.",
+      "properties": {
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "platform",
+            "tenant",
+            null
+          ]
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "sectionId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The owning section id. REQUIRED for `section`, `row` and `selection`, forbidden for `header` (see allOf) -- the same rule the evaluated action set carries, so a launch cannot describe a placement the offer did not."
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "description": "The single row the action was launched from. `row` placement ONLY. `kind` distinguishes the two things a row can name so a pipeline does not have to guess from the id's shape: a relationship table's row names a counterpart ENTITY, an asset table's row names an ASSET.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "entity",
+            "asset"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The counterpart entity id or asset inventory id."
+        },
+        "relationshipId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The edge the row was rendered from. Present because a row IS a relationship in both tables and the same counterpart may be linked twice under different relationship types -- so the counterpart id alone does not identify the row the reader clicked."
+        },
+        "relationshipType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The edge's relationship type slug, when the row carries one."
+        }
+      }
+    },
+    "assetIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "The reader's multi-selection. `selection` placement ONLY, and non-empty: an empty selection has nothing to act on, so the renderer disables the selection toolbar rather than sending an empty array a pipeline would have to read as either 'none' or 'all'.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "placement": {
+            "const": "header"
+          }
+        },
+        "required": [
+          "placement"
+        ]
+      },
+      "then": {
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "sectionId"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "assetIds"
+              ]
+            }
+          }
+        ],
+        "$comment": "AC: header = entity. The page's own slot names no section and no row."
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "placement": {
+            "const": "section"
+          }
+        },
+        "required": [
+          "placement"
+        ]
+      },
+      "then": {
+        "required": [
+          "sectionId"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "assetIds"
+              ]
+            }
+          }
+        ],
+        "$comment": "AC: section = entity. The section is context, not a target."
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "placement": {
+            "const": "row"
+          }
+        },
+        "required": [
+          "placement"
+        ]
+      },
+      "then": {
+        "required": [
+          "sectionId",
+          "target"
+        ],
+        "not": {
+          "required": [
+            "assetIds"
+          ]
+        },
+        "$comment": "AC: row = entity + target ref."
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "placement": {
+            "const": "selection"
+          }
+        },
+        "required": [
+          "placement"
+        ]
+      },
+      "then": {
+        "required": [
+          "sectionId",
+          "assetIds"
+        ],
+        "not": {
+          "required": [
+            "target"
+          ]
+        },
+        "$comment": "AC: selection = entity + asset ids. Selection is asset-sections-only (ENTITYVIEW-017), so the ids are always assets."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Decodes a RED .R3D camera original with REDline on the AWS Batch GPU tier
+  (CUDA) into an Apple ProRes mezzanine and reads its RED camera metadata. REDline is
+  bring-your-own.

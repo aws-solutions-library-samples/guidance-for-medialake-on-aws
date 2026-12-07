@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes the description of each live interview that becomes final and the
+  summary of each live story that gains a part or goes final, and proposes possibly-same-
+  story links.

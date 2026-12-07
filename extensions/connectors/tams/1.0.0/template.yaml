@@ -1,0 +1,306 @@
+# TAMS Connector Configuration Template (version: see `version` below and release.yaml)
+#
+# Watches many Sources in one Time-addressable Media Store. Each watched Source becomes
+# one ordinary asset (registered through the Assets API with the TAMS location) that
+# plays live while the Source grows and on demand once nothing new has arrived for
+# `completeAfterSeconds`; new media reopens it. Any range of a Source is read through
+# the platform's generic read route, which this worker serves. The watched Sources are
+# managed through the connector's sources API, not through these settings.
+#
+# The worker receives, translates and publishes; the TAMS pipelines process
+# (see the design notes). With `ingestMode: webhook` the store's own webhook posts to a
+# connector endpoint on the hooks API, the ingress verifies the connector's key and
+# queues a hint on the connector's FIFO queue, and the worker publishes each delivery at
+# once as a TAMS event (TamsFlowSegmentsAdded, TamsFlowCreated, ...), one per delivery
+# and watched source. In poll mode the tick reads each source and publishes what that
+# poll saw. Either way the tick also publishes TamsSourceIdle and
+# TamsRenditionsRefreshDue and keeps the store webhook healthy. The Default TAMS Pipeline
+# and the TAMS Webhook Pipeline (the "TAMS Default Pipelines" package in the templates
+# catalog, installed by an administrator) write the source's timeline, its renditions,
+# the derived assets and, with `createDerivedAssetSources` on, each derived asset's own
+# Source and Flows in the store.
+
+name: tams-connector
+version: 1.0.0
+# What the wizard shows for this type: the catalog is the only source of a type's label.
+display_name: TAMS media store
+description: Watch the sources of a Time-addressable Media Store, live and on demand
+
+# Per-source settings (derivation rules, analysis window) and the live-source metric set need
+# the current shared-utilities layer. Derived assets can get their own Source and Flows in the
+# store (createDerivedAssetSources, off by default). Webhook-triggered ingest (ingestMode, off
+# by default: poll) and the "available from" mark are included. The worker publishes TAMS
+# events and leaves the processing to the TAMS pipelines: without the "TAMS Default
+# Pipelines" package nothing writes the timeline or the derived assets.
+breaking: true
+
+# The connector's settings, in the platform's parameter language. The connectors
+# service validates them, stores them verbatim as the connector's `config` and gives
+# them to the worker as CONNECTOR_CONFIG.
+parameters:
+  - name: integrationId
+    type: integration_reference
+    label: Store
+    description: The TAMS integration holding the store's endpoint and client credentials.
+    required: true
+    # What the integration must be. The wizard narrows its picker to these and the
+    # connectors service refuses any other (INTEGRATION_MISMATCH). Which credential
+    # fields the store needs (endpoint, scopes) is this connector's own check when it
+    # reads the secret (platform_api.tams_config).
+    integration_type: storage_connector
+    provider: tams
+    auth_methods: [oauth2_client_credentials]
+  - name: completeAfterSeconds
+    type: number
+    label: Complete after (seconds)
+    description: >-
+      A source with no new media for this long is complete and plays on demand. New
+      media reopens it.
+    integer: true
+    min: 60
+    max: 604800
+    default: 3600
+  # How new media is found (backend/src/connectors/domain/ingest_mode.py, the platform
+  # acts on it): poll, the default, or the store's webhook. Webhook mode needs the write
+  # integration (integration_checks below); the connectors service activates it off the
+  # request path and the worker keeps polling until the subscription is committed.
+  - name: ingestMode
+    type: select
+    label: CONNECTOR_PARAMETERS.TAMS.INGEST_MODE.LABEL
+    description: CONNECTOR_PARAMETERS.TAMS.INGEST_MODE.DESCRIPTION
+    options:
+      - value: poll
+        label: CONNECTOR_PARAMETERS.TAMS.INGEST_MODE.POLL
+      - value: webhook
+        label: CONNECTOR_PARAMETERS.TAMS.INGEST_MODE.WEBHOOK
+    default: poll
+  # The safety sweep in webhook mode: the tick's interval once the subscription is
+  # committed. Every watched source is read this often anyway (the missed-segment sweep),
+  # and the store webhook is checked and repaired.
+  - name: reconcileIntervalMinutes
+    type: number
+    label: CONNECTOR_PARAMETERS.TAMS.RECONCILE_INTERVAL.LABEL
+    description: CONNECTOR_PARAMETERS.TAMS.RECONCILE_INTERVAL.DESCRIPTION
+    integer: true
+    min: 1
+    max: 60
+    default: 5
+    visible_when:
+      field: ingestMode
+      equals: webhook
+  # A setting the platform acts on itself (backend/src/connectors/domain/poll_interval.py):
+  # it schedules this connector's tick from it in poll mode.
+  - name: pollIntervalMinutes
+    type: number
+    label: Check every (minutes)
+    description: >-
+      How often the store is checked for new media on every watched source. Longer
+      saves store requests; new media takes up to this long to appear.
+    integer: true
+    min: 1
+    max: 1440
+    default: 1
+    visible_when:
+      field: ingestMode
+      equals: poll
+  # How often each source's renditions are read again when nothing announced a change
+  # (the tick publishes TamsRenditionsRefreshDue). No default: unset means 60 minutes in
+  # webhook mode and 10 when polling (src/config.py). Changes the store announces are
+  # read at once.
+  - name: renditionRefreshMinutes
+    type: number
+    label: CONNECTOR_PARAMETERS.TAMS.RENDITION_REFRESH.LABEL
+    description: CONNECTOR_PARAMETERS.TAMS.RENDITION_REFRESH.DESCRIPTION
+    integer: true
+    min: 5
+    max: 1440
+  # Create TAMS sources for derived assets: done by the Default TAMS Pipeline's
+  # derived-source-write node, which reads this setting. The labels are i18n keys
+  # (frontend common namespace, EN and FR), so the setting reads in the user's language.
+  - name: createDerivedAssetSources
+    type: boolean
+    label: CONNECTOR_PARAMETERS.TAMS.CREATE_DERIVED_ASSET_SOURCES.LABEL
+    description: CONNECTOR_PARAMETERS.TAMS.CREATE_DERIVED_ASSET_SOURCES.DESCRIPTION
+    default: false
+  # The credential that may write to the store: an app client with the read and write
+  # scopes (webhook mode) plus delete (derived asset sources), and never admin. The read
+  # integration above stays read-only. Always shown, since both features use it. Not
+  # declared required in the parameter language: integration_checks below makes the
+  # connectors API refuse a missing, equal, other-store or failing one when a feature
+  # that needs it is on, and the worker still refuses a bad one
+  # (WRITE_INTEGRATION_REQUIRED / _INVALID) before any write.
+  - name: writeIntegrationId
+    type: integration_reference
+    label: CONNECTOR_PARAMETERS.TAMS.WRITE_INTEGRATION.LABEL
+    description: CONNECTOR_PARAMETERS.TAMS.WRITE_INTEGRATION.DESCRIPTION_WITH_WEBHOOK
+    integration_type: storage_connector
+    provider: tams
+    auth_methods: [oauth2_client_credentials]
+
+# A different store is a different connector: its sources, assets and credentials
+# belong to that store.
+immutable_parameters:
+  - integrationId
+
+# Checked by the connectors API on create, and on update when the switch turns on or
+# the write integration changes: required while the switch is on, a different
+# integration from the read one, on the same store host, and passing the integrations
+# service's connection test for writing (read, write and delete scopes, never admin).
+# A refusal is 400 WRITE_INTEGRATION_INVALID on writeIntegrationId. Webhook mode adds a
+# second check on the same integration, purpose webhook (read and write, never admin,
+# delete not needed), required while ingestMode is webhook. Each runs only while its
+# own required_when holds.
+integration_checks:
+  - parameter: writeIntegrationId
+    purpose: write
+    required_when:
+      field: createDerivedAssetSources
+      equals: true
+    distinct_from: integrationId
+    same_endpoint_as: integrationId
+  - parameter: writeIntegrationId
+    purpose: webhook
+    required_when:
+      field: ingestMode
+      equals: webhook
+    distinct_from: integrationId
+    same_endpoint_as: integrationId
+
+# Each watched source's own settings (PUT /connectors/{id}/sources/{ref} body `config`),
+# validated by the connectors service and read by the worker from the SOURCE# row. These
+# are the names every live-source type declares (shared_utilities.live_sources
+# .DERIVATION_SOURCE_PARAMETERS); the worker applies them with the shared derivation
+# module, so a second type gets the same behaviour from the same four settings.
+source_parameters:
+  - name: derivationMethod
+    type: select
+    label: Divide into assets
+    description: >-
+      How this source's timeline becomes assets of its own: not at all (the source is
+      the one asset), or one asset per fixed interval.
+    options:
+      - value: none
+        label: Do not divide
+      - value: interval
+        label: Every fixed interval
+    default: none
+  - name: derivationEverySeconds
+    type: number
+    label: Interval (seconds)
+    description: The length of each derived asset. 3600 cuts one asset per hour.
+    integer: true
+    min: 60
+    max: 86400
+    default: 3600
+  - name: derivationAnchorSeconds
+    type: number
+    label: Interval anchor (seconds past midnight)
+    description: >-
+      Where the intervals start within each day of the source's timeline. 0 starts
+      them on the day boundary (hourly cuts on the hour).
+    integer: true
+    min: 0
+    max: 86399
+    default: 0
+  - name: windowSeconds
+    type: number
+    label: Analysis window (seconds)
+    description: >-
+      How much new media is announced for analysis at a time. Shorter windows surface
+      results sooner and cost more runs.
+    integer: true
+    min: 10
+    max: 600
+    default: 60
+
+# What the worker answers (the closed list in backend/src/connectors/domain/declaration.py):
+# a scheduled tick, the sources API, the generic read route; with notify, the
+# hooks-queue batches (webhook mode) and the store webhook's lifecycle actions
+# (webhook_activate, webhook_deactivate, webhook_rotate, webhook_pause, webhook_resume);
+# with publish_events, the TAMS events on the platform bus (the worker role gains
+# events:PutEvents for them, and the watch check, check_watchable); with source_preview,
+# the store's Sources can be previewed before a connector exists (the media service's
+# preview surface). The derived assets' own store Sources are the pipelines' work, so
+# This version no longer declares create_derived_asset_sources.
+capabilities:
+  - poll
+  - sources
+  - read_range
+  - notify
+  - publish_events
+  - source_preview
+
+# How the connector is built (ConnectorBuildStack). The runtime gets the shared
+# utilities as the platform's Lambda LAYER, never in handler.zip; this connector's
+# tests import that source (shared_utilities.tams), so the CodeBuild context is the
+# repository narrowed to this directory plus the canonical layer source.
+build:
+  shared_utilities: true
+
+# Lambda configuration
+lambda:
+  runtime: python3.13
+  architecture: arm64
+  memory_mb: 512
+  # read_range answers synchronously behind API Gateway's 29 s limit; a registration
+  # reads one snapshot (about a dozen requests). One minute covers both with room for a
+  # cold start.
+  timeout_seconds: 60
+  # Every watched source is reconciled by its own asynchronous invocation.
+  reserved_concurrency: null
+
+# Required environment variables
+environment:
+  required:
+    - CONNECTOR_ID
+    - TENANT_ID
+    # The connectors table and this connector's partition in it (SOURCE# and
+    # SOURCESTATE# rows).
+    - CONNECTORS_TABLE
+    - CONNECTOR_STATE_PK
+    # The platform API (assets, integrations), called with the signed service identity.
+    - PLATFORM_API_BASE_URL
+    # The validated settings above, as JSON.
+    - CONNECTOR_CONFIG
+    # This deployment's identifier ({resource_prefix}-{environment}): how the worker
+    # recognises the store Sources this deployment wrote for derived assets.
+    - DEPLOYMENT_NAME
+    # The platform bus the TAMS events are published to (publish_events).
+    - EVENT_BUS_NAME
+  optional:
+    - DEPLOYED_VERSION
+    # Webhook mode only, set by the provisioning worker while the subscription exists:
+    # the connector's hooks FIFO queue, its webhook key secret and its endpoint URL.
+    - HOOKS_QUEUE_URL
+    - WEBHOOK_KEY_SECRET_ARN
+    - WEBHOOK_ENDPOINT_URL
+
+# IAM permissions the connector's role is granted by the provisioner.
+permissions:
+  # SOURCE# rows (read), SOURCESTATE# rows (conditional UpdateItem) and the WEBHOOK# row
+  # (PutItem), in this connector's partition only.
+  - dynamodb:Query
+  - dynamodb:GetItem
+  - dynamodb:PutItem
+  - dynamodb:UpdateItem
+  # The TAMS events, on the platform bus only, with source media-lake.connectors and the
+  # eleven TAMS detail types only.
+  - events:PutEvents
+  # The TAMS integrations' secrets (read and write), named by the integrations resolve
+  # route.
+  - secretsmanager:GetSecretValue
+  # POST /integrations/{id}/resolve, POST /assets, GET /assets/by-location.
+  - execute-api:Invoke
+  # The tick invokes this function asynchronously, once per watched source.
+  - lambda:InvokeFunction
+  # Webhook mode: its own hooks queue (consumed by the event source mapping, fed by the
+  # tick's check and the webhook control actions) and its own webhook key secret (read,
+  # rotated). The provisioner fixes the resources (its own queue and secret only).
+  - sqs:ReceiveMessage
+  - sqs:DeleteMessage
+  - sqs:GetQueueAttributes
+  - sqs:ChangeMessageVisibility
+  - sqs:SendMessage
+  - secretsmanager:PutSecretValue
+  - secretsmanager:DescribeSecret
+  - secretsmanager:GetRandomPassword

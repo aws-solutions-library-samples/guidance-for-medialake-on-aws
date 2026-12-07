@@ -1,0 +1,89 @@
+{
+  "node_id": "derived-source-purge",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Derived Source Purge",
+  "description": "Deletes a purged TAMS derived asset's own store Source and Flows, only those this deployment tagged for that asset.",
+  "icon": "trash-2",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "TAMS Event",
+        "required": true,
+        "description": "AssetPermanentlyDeleted for a TAMS derived asset: event_params declare asset_id, connector_id, source_asset_id and connector_type."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "purged",
+        "label": "Purged",
+        "kinds": [
+          "data"
+        ],
+        "description": "What was deleted.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The purged derived asset."
+          },
+          {
+            "path": "derived_source_id",
+            "type": "string",
+            "description": "Its own store Source, or null when there was none."
+          },
+          {
+            "path": "deleted",
+            "type": "number",
+            "description": "Flows deleted."
+          },
+          {
+            "path": "refused",
+            "type": "number",
+            "description": "Flows left in place because their tags name another asset or deployment."
+          },
+          {
+            "path": "missing",
+            "type": "boolean",
+            "description": "The Source did not exist."
+          },
+          {
+            "path": "skipped",
+            "type": "string",
+            "description": "connector_deleted or no_write_integration."
+          },
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector whose derived asset was purged."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "tams",
+    "live",
+    "derived-asset",
+    "purge"
+  ]
+}

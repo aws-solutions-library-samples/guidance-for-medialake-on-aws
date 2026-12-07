@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Ingests any audio asset from any connector, extracts technical media info
+  (with write-back onto the asset), and produces a standardized MP3 listening proxy via ffmpeg —
+  registered as the…

@@ -1,0 +1,33 @@
+{
+  "version": "0",
+  "id": "1a6ccab3-d1f9-3824-1f22-a0eb3f953473",
+  "detail-type": "Object Multipart Upload Part Created",
+  "source": "aws.s3",
+  "account": "111122223333",
+  "time": "2026-11-19T21:24:22Z",
+  "region": "ca-central-1",
+  "resources": [
+    "arn:aws:s3:::s3pe-tmp-1795123417"
+  ],
+  "detail": {
+    "version": "0",
+    "event-version": "1.3",
+    "bucket": {
+      "name": "s3pe-tmp-1795123417"
+    },
+    "object": {
+      "key": "mp/complete.bin",
+      "sequencer": "006AFF6905DB25A99A"
+    },
+    "multipart-upload-event-data": {
+      "upload-id": "XdfxW1FUCUU0yCjW93rQsRjuTz0EqUiaAkSj3P99bEmXSgU_.M90ebWY.IltBPduBnLpOhr2p1tEh0.Ocij.i22gm8SdB0Sg99i0H8cNlOdDLlc943QUy63p3t8N5.cK5Kjv9sCg6lf6nojHasBYc3PTUXpDSKZNkPvGxvC0_Yg-",
+      "part-number": 2,
+      "part-size": 1048576,
+      "part-etag": "e97514de642d37989fe8bd3dbe75d22d"
+    },
+    "request-id": "KSKPCV5A3D0N5FWY",
+    "requester": "111122223333",
+    "source-ip-address": "192.0.2.10",
+    "reason": "UploadPart"
+  }
+}

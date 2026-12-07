@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "location",
+  "scope": "platform",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "badgeBindings": [
+      "locationType",
+      "country"
+    ],
+    "keyArt": true,
+    "aspect": "16:10",
+    "breadcrumb": true
+  },
+  "sections": [
+    {
+      "id": "map",
+      "component": "map",
+      "label": "Map & coordinates",
+      "placement": {
+        "zone": "a"
+      },
+      "bindings": {
+        "fields": [
+          "coordinates",
+          "address",
+          "timezone"
+        ]
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "zone": "a"
+      },
+      "style": {
+        "aspect": "16:9"
+      },
+      "savedFilters": [
+        {
+          "label": "Floorplans",
+          "assetType": "image",
+          "predicate": {
+            "field": "tags",
+            "value": "floorplan"
+          }
+        }
+      ]
+    },
+    {
+      "id": "activity",
+      "component": "relationship-table",
+      "label": "Related activity",
+      "placement": {
+        "zone": "b",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "shot-at",
+        "renderer": "table",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "startDate",
+          "endDate"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "shows",
+      "component": "relationship-list",
+      "label": "Shows",
+      "placement": {
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "featured-in",
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "based-here",
+      "component": "relationship-list",
+      "label": "People based here",
+      "placement": {
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "based-in",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "locationRole"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "mentioned-in",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "placement": {
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "zone": "b"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

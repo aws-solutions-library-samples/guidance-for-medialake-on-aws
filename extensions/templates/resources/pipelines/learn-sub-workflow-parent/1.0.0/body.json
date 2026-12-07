@@ -1,0 +1,86 @@
+{
+  "name": "Learn: Sub-workflow Parent",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "version": "1.0.0",
+      "alias": "manual_trigger",
+      "label": "Run",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "payload": {}
+      }
+    },
+    {
+      "instanceId": "n_invoke",
+      "nodeType": "invoke-pipeline",
+      "version": "1.0.0",
+      "alias": "invoke_child",
+      "label": "Invoke the child and wait",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 320,
+        "y": 220
+      },
+      "configuration": {
+        "target_pipeline_id": "${child_pipeline_id}",
+        "target_environment": "production",
+        "input_mapping": {
+          "asset_id": "{{nodes.manual_trigger.output.asset_id}}"
+        },
+        "propagate_abort": true,
+        "targetPipelineName": "${child_name}"
+      }
+    },
+    {
+      "instanceId": "n_settle",
+      "nodeType": "delay",
+      "version": "1.0.0",
+      "alias": "settle",
+      "label": "Settle",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 220
+      },
+      "configuration": {
+        "flow_type": "wait",
+        "seconds": 1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_invoke",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_invoke",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_invoke_echo",
+      "source": "n_invoke",
+      "sourceHandle": "result",
+      "target": "n_settle",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 300,
+    "maxConcurrentExecutions": 5
+  }
+}

@@ -1,0 +1,40 @@
+# Standalone resource: Dialogue Interview Extraction (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: dialogue-interview-extraction-prompt
+  # Verified free before choosing: the reference environment already holds
+  # `Interview Extraction`, `News Interview Extraction`, `Northwind Interview
+  # Extraction` and `Northwind Interview Extraction (legacy)`, and those names can
+  # never be released.
+  name: Dialogue Interview Extraction
+  kind: prompt
+  description: >-
+    Extracts every interview from a diarized transcript, where an interview is any
+    exchange between two or more speakers — no sub-typing and no interviewer/interviewee
+    determination.
+  category: interview-extraction
+  tags:
+    [
+      interview,
+      prompt,
+      extraction,
+      transcript,
+      diarization,
+      iptc,
+      topics,
+      locations,
+      participants,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/dialogue-interview-extraction-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

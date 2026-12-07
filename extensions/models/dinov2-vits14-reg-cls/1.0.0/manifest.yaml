@@ -1,0 +1,49 @@
+# DINOv2 ViT-S/14 registers (CLS). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: dinov2-vits14-reg-cls
+  version: 1.0.0
+  name: DINOv2 ViT-S/14 registers (CLS)
+  description: DINOv2 ViT-S/14 with registers, CLS image embedding (384 dims), ONNX on CPU in Lambda.
+  capability: embed
+  license: Apache-2.0
+  source:
+    type: https
+    url: https://github.com/facebookresearch/dinov2
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 4096
+        timeout_seconds: 900
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-inference/1.0.0
+  weights:
+  - path: dinov2_vits14_reg_cls.onnx
+    upstream:
+      type: https
+      url: https://dx2y1cac29mt3.cloudfront.net/opensource_models/dino_v2/vits14_reg/model.tar.gz
+    member: dinov2_vits14_reg_cls.onnx
+    sha256: 44aebf2e6aa33074c3263fbb39daa79df66d5802c5325f73a49f26ec9b256095
+  embedding:
+    input_name: pixel_values
+    input_shape:
+    - null
+    - 3
+    - 224
+    - 224
+    output_name: cls_embedding
+    output_dim: 384
+  billing:
+    basis: invocation_duration

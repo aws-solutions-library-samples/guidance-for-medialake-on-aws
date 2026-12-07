@@ -1,0 +1,32 @@
+# Standalone resource: TAMS Webhook Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: tams-webhook-pipeline
+  name: TAMS Webhook Pipeline
+  kind: pipeline
+  description: >-
+    Keeps a watched TAMS source's renditions in step with the store's catalogue, and moves
+    where its media starts when the store deletes segments.
+  category: live
+  tags: [tams, live, live-source, rendition, snapshot, retention, ordered, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/tams-webhook-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: tams_webhook_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "TAMS-Webhook-Pipeline" when omitted.
+      default: TAMS-Webhook-Pipeline
+  dependencies: []

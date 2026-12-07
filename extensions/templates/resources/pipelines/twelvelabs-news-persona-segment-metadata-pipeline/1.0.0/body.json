@@ -1,0 +1,243 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_submit",
+      "nodeType": "analyze-video",
+      "alias": "analyze_video",
+      "label": "Log News with Pegasus (submit)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "model": "${pegasus_model}",
+        "prompt": {
+          "promptId": "news-persona-segment-metadata",
+          "alias": "latest"
+        },
+        "async": true,
+        "purpose": "proxy/viewing",
+        "temperature": 0,
+        "maxTokens": 98304,
+        "minSegmentDurationSec": 5,
+        "payloadMapping": {},
+        "labelField": "headline",
+        "failOnMissing": true,
+        "labelFieldByDefinition": {
+          "news_story": "headline",
+          "interview": "headline",
+          "speaker_turn": "speaker"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_analysis",
+      "label": "Wait For Pegasus Task",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 10800,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze_collect",
+      "nodeType": "analyze-video",
+      "alias": "analyze_collect",
+      "label": "Read News Timelines",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "model": "${pegasus_model}",
+        "prompt": {
+          "promptId": "news-persona-segment-metadata",
+          "alias": "latest"
+        },
+        "async": true,
+        "purpose": "proxy/viewing",
+        "temperature": 0,
+        "maxTokens": 98304,
+        "minSegmentDurationSec": 5,
+        "payloadMapping": {},
+        "labelField": "headline",
+        "failOnMissing": true,
+        "labelFieldByDefinition": {
+          "news_story": "headline",
+          "interview": "headline",
+          "speaker_turn": "speaker"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_story_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "story_lane",
+      "label": "Write Story Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 120
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.analyze_collect.output.asset_id}}",
+        "segmentsNamespace": "${persona_story_lane}",
+        "itemsSourcePath": "segment_items_by_definition.news_story",
+        "skipIfEmpty": true,
+        "publishMode": "${persona_publish_mode}",
+        "producerLabel": "${persona_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_interview_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "interview_lane",
+      "label": "Write Interview Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 300
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.analyze_collect.output.asset_id}}",
+        "segmentsNamespace": "${persona_interview_lane}",
+        "itemsSourcePath": "segment_items_by_definition.interview",
+        "skipIfEmpty": true,
+        "publishMode": "${persona_publish_mode}",
+        "producerLabel": "${persona_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_speaker_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "speaker_lane",
+      "label": "Write Speaker Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 480
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.analyze_collect.output.asset_id}}",
+        "segmentsNamespace": "${persona_speaker_lane}",
+        "itemsSourcePath": "segment_items_by_definition.speaker_turn",
+        "skipIfEmpty": true,
+        "publishMode": "${persona_publish_mode}",
+        "producerLabel": "${persona_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_submit",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_analyze_submit",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_analyze_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_analyze_collect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_story_lane",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_interview_lane",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_interview_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_speaker_lane",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_speaker_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 14400,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

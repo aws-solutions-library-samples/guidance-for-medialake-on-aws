@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-flow-segments-added.schema.json",
+  "title": "TamsFlowSegmentsAdded",
+  "description": "New media on one of the watched source's playing flows: a flows/segments_added delivery, a poll, or the webhook-mode missed-segment sweep (at most one per source per poll). head is the newest end the connector has seen over the source's playing flows, cumulative (never lowered); head_moved says whether this event raised it. segment_timerange is the delivery's segment, absent after a poll or sweep. available_from is the same cumulative value TamsFlowSegmentsDeleted carries. Shares the envelope of tams-event-envelope.schema.json (asset_id, event_group_id and deduplication_id required). Delivery is at-least-once; consumers are idempotent. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsFlowSegmentsAdded"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "tams-event-envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "tams_event_type": {
+              "const": "flows/segments_added"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "flow_id": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/tamsId"
+        },
+        "segment_timerange": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/timerange"
+        },
+        "head": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+        },
+        "head_moved": {
+          "type": "boolean",
+          "description": "True when this event raised head."
+        },
+        "available_from": {
+          "oneOf": [
+            {
+              "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "segments_updated": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_interval": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/reportInterval"
+        },
+        "reprocess_from": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/ns",
+          "description": "Only on an operator's republish (observed_by republish, \"Process again from\"): the timeline node rebuilds the derived ranges from here instead of from its stored head."
+        }
+      },
+      "required": [
+        "flow_id",
+        "head",
+        "head_moved"
+      ]
+    }
+  }
+}

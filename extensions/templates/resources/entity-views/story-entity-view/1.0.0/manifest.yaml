@@ -1,0 +1,50 @@
+# Standalone resource: Story Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# 2.0.0 is the page of a LIVE story, installed by the
+# live-source-interviews package 2.5.0. `scope: tenant` for the same reason the interview
+# page gives: a `scope: platform` definition routes into the reserved SYSTEM partition,
+# which only the deploy-time installer may write, and the import engine signs on the
+# initiating user's behalf. No `spec.hydration.auto` for the same reason.
+#
+# The composition, sections without labels so each takes its default translated heading:
+#
+# * header        — name, status and start; key art is the story's first hour, its hero
+#                   player marking the story's range with the parts inside;
+# * `summary`     — the story summary (`field-group`);
+# * `parts`       — `part-of-story`, renderer `parts`: the interviews and monologues in
+#                   time order, each linking to the player at its time;
+# * `key-people`, `key-organizations` — `has-key-entity`, cards, one counterpart type each;
+# * `topics`, `places` — `has-key-entity`, chips;
+# * `proposals`   — `possibly-same-story`, renderer `proposals`: review suggestions with
+#                   Open and Dismiss;
+# * `entities`    — the inline neighbourhood.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: story-entity-view
+  name: Story Entity View
+  kind: entity-view
+  description: >-
+    Entity Page for Story — summary, the story's interviews and monologues in time order with play links, key people, organizations, topics and places, review proposals and the relationship graph.
+  category: entity-view
+  tags: [entity-view, default-entity-page, story, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/story-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies:
+    - type: references
+      target: story-entity-type
+    - type: references
+      target: part-of-story-relationship-type
+    - type: references
+      target: has-key-entity-relationship-type
+    - type: references
+      target: possibly-same-story-relationship-type

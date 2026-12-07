@@ -1,0 +1,155 @@
+{
+  "_generatedFrom": "extensions/models/huggingface-catalog.yaml",
+  "recommendedDownstream": {
+    "version": 1,
+    "images": [
+      "fal-ai",
+      "together"
+    ],
+    "video": [
+      "fal-ai",
+      "replicate"
+    ],
+    "speech": [
+      "fal-ai",
+      "deepinfra"
+    ]
+  },
+  "taskGroups": {
+    "images": [
+      "text-to-image",
+      "image-to-image"
+    ],
+    "video": [
+      "text-to-video",
+      "image-to-video"
+    ],
+    "speech": [
+      "automatic-speech-recognition",
+      "text-to-speech"
+    ]
+  },
+  "downstreams": {
+    "deepinfra": {
+      "company": "Deep Infra, Inc.",
+      "trainsOnInput": "false",
+      "retention": "Inputs and outputs are held in memory only during inference and not stored; image generation outputs are kept for a short period.",
+      "sources": [
+        "https://docs.deepinfra.com/account/data-privacy"
+      ],
+      "reviewedAt": "2026-11-10"
+    },
+    "fal-ai": {
+      "company": "Features & Labels, Inc. (fal)",
+      "trainsOnInput": "false",
+      "retention": "Request inputs and outputs kept 90 days in request history by default (the X-Fal-Store-IO: 0 header opts out); generated media stays on the fal CDN with a configurable expiry. Models marked \"Pending Enterprise Ready\" are excluded from the no-training commitment.",
+      "sources": [
+        "https://fal.ai/legal/api-services",
+        "https://fal.ai/docs/documentation/model-apis/media-expiration"
+      ],
+      "reviewedAt": "2026-11-10"
+    },
+    "hf-inference": {
+      "company": "Hugging Face, Inc.",
+      "trainsOnInput": "false",
+      "retention": "Hugging Face does not store request bodies or responses and does not use them for training; debugging logs without user data are kept up to 30 days.",
+      "sources": [
+        "https://huggingface.co/docs/inference-providers/en/security"
+      ],
+      "reviewedAt": "2026-11-10"
+    },
+    "replicate": {
+      "company": "Replicate, LLC",
+      "trainsOnInput": "unknown",
+      "retention": "API prediction inputs, outputs, files and logs are deleted after one hour by default. The terms license customer data to provide the service and build customer derivative models, and state no API training policy.",
+      "sources": [
+        "https://replicate.com/docs/topics/predictions/data-retention",
+        "https://replicate.com/terms"
+      ],
+      "reviewedAt": "2026-11-10"
+    },
+    "together": {
+      "company": "Together Computer, Inc. (Together AI)",
+      "trainsOnInput": "false",
+      "retention": "Training on customer data is opt-in and off by default. Prompts and responses are stored by default for product improvement unless the organization enables zero data retention.",
+      "sources": [
+        "https://docs.together.ai/docs/privacy-and-security"
+      ],
+      "reviewedAt": "2026-11-10"
+    },
+    "wavespeed": {
+      "company": "WaveSpeedAI PTE. LTD.",
+      "trainsOnInput": "unknown",
+      "retention": "unknown",
+      "sources": [
+        "https://wavespeed.ai/static/privacy"
+      ],
+      "reviewedAt": "2026-11-10"
+    }
+  },
+  "remote": [
+    {
+      "repo": "openai/whisper-large-v3",
+      "task": "automatic-speech-recognition",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "Qwen/Qwen-Image-Edit",
+      "task": "image-to-image",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "Wan-AI/Wan2.2-I2V-A14B",
+      "task": "image-to-video",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "Qwen/Qwen-Image",
+      "task": "text-to-image",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "Tongyi-MAI/Z-Image-Turbo",
+      "task": "text-to-image",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "black-forest-labs/FLUX.1-schnell",
+      "task": "text-to-image",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "ResembleAI/chatterbox",
+      "task": "text-to-speech",
+      "license": "MIT",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "hexgrad/Kokoro-82M",
+      "task": "text-to-speech",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    },
+    {
+      "repo": "Wan-AI/Wan2.1-T2V-14B",
+      "task": "text-to-video",
+      "license": "Apache-2.0",
+      "trust": "reviewed",
+      "reviewedAt": "2026-11-10"
+    }
+  ]
+}

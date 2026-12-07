@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Forced alignment of an existing English transcript to word timings with a
+  wav2vec2 CTC model, int8 ONNX exported in the staging build.

@@ -1,0 +1,34 @@
+{
+  "label": "whisper-small int8 greedy",
+  "note": "See README.md. Every entry carries referenceKind; only ground_truth yields a WER. No ground_truth entry exists yet — obtaining one is a procurement decision (licensed lyrics or paid transcription), not a coding task.",
+  "model": {
+    "modelId": "whisper-small-onnx",
+    "quantisation": "int8",
+    "decoding": "greedy",
+    "beams": 1,
+    "graphOptimizationLevel": "ORT_ENABLE_BASIC"
+  },
+  "entries": [
+    {
+      "id": "music-clip-120s",
+      "referenceKind": "machine_pin",
+      "platform": "lambda-arm64",
+      "audioUri": "s3://<derived-bucket>/tenant/default/assets/<asset-id>/representations/<rep-id>/v1/asr-16k-mono.wav",
+      "language": "en",
+      "durationSeconds": 120.010688,
+      "expected": {
+        "cueCount": 29,
+        "characterCount": 58,
+        "text": "See you next time! Bye! Bye! Bye! Bye! Bye! Bye! Bye! Bye!",
+        "quality": {
+          "score": 0.257882,
+          "avgLogprob": -1.355252,
+          "noSpeechProb": null,
+          "compressionRatio": 3.647436,
+          "probableLoop": true
+        }
+      },
+      "caveat": "This transcript contains a REAL decode loop (probableLoop true, compressionRatio 3.65, 'Bye!' repeated eight times). That repetition is part of what is pinned. Do not tidy it — the quality signals correctly detect it, and a cleaned pin would stop detecting the same drift. Published copy: the pinned text is cut to its decode-loop tail so the bundle carries no song lyrics, and the clip itself is not distributed. cueCount and quality describe the full original decode."
+    }
+  ]
+}

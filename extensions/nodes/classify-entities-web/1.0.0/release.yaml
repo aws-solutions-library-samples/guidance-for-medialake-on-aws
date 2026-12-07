@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Checks each named person and organisation in an analysis with AgentCore Web
+  Search, then corrects its spelling and type and records the cited sources before entities are
+  created.

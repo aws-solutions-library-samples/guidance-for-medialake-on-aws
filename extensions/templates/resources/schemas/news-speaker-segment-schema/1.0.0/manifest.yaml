@@ -1,0 +1,24 @@
+# Standalone resource: Speakers (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-speaker-segment-schema
+  name: Speakers
+  kind: schema
+  description: >-
+    Speaker turns over the timeline: who is speaking, their role (anchor, correspondent,
+    interviewer, interviewee, analyst…), title and on-camera presence.
+  category: ontology
+  tags: [segment, ontology, timeline, editorial, news, people]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/news-speaker-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

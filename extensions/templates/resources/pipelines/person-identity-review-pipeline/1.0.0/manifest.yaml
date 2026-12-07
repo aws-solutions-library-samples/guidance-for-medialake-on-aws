@@ -1,0 +1,173 @@
+# Standalone resource: Person Identity — Review-Gated (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: person-identity-review-pipeline
+  name: Person Identity — Review-Gated
+  kind: pipeline
+  description: >-
+    Identifies the people in a video and asks a person to confirm each one: the
+    appearance chain runs first, then every clustered person is searched against the
+    tenant's face collection and a typed…
+  category: person-identity
+  tags:
+    [face, faces, identity, people, entities, recognition, video, rekognition, collection]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/person-identity-review-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: identity_review_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in the suite declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name. See the video appearance pipeline's
+      # manifest.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Person-Identity-Review
+      description: Display name for the instantiated pipeline.
+
+    - name: frame_fps
+      type: number
+      required: false
+      default: 1
+      validation:
+        minimum: 0.1
+        maximum: 10
+      description: >-
+        How often the video is sampled, in frames per second. Stated as a RATE rather
+        than an interval because that is what the extractor takes, and it is stated
+        ONCE: `frame-extract-plan` publishes the matching interval as
+        `frame_interval_seconds`, and the plan, tracking and naming steps all read it
+        from there. They used to take a separately configured interval, which is two
+        values that must agree — sample at one rate while the consumers believe another
+        and every appearance lands at a multiple of its real timestamp, with nothing
+        failing anywhere.
+
+        Sub-second rates are now reachable. The old whole-seconds floor was not a
+        modelling choice, it was MediaConvert's: `frame_sequence.interval_seconds` is an
+        integer with a minimum of 1. Frames now come from ffmpeg against the asset's
+        existing viewing proxy, which has no such floor. Raising the rate costs roughly
+        linearly and catches briefer appearances; the Rekognition call cost is stated
+        at 1 fps.
+
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: >-
+        Content seconds per extraction invocation. Sized against the DECODE budget
+        rather than the frame count: the HEAVY profile allows 900 s, and five minutes of
+        content plus its uploads finishes with wide margin even if the proxy decodes
+        only at real time. Raising it toward the ceiling risks the single failure this
+        fan-out exists to remove; lowering it only adds invocations.
+
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many extraction windows run in parallel. Lower than the detection
+        concurrency on purpose: each window is a HEAVY (4 GB) function doing sustained
+        decode, so this is the knob that decides how much of the account's Lambda
+        concurrency one asset consumes.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        How many probe windows are detected in parallel. This governs the DETECTION
+        fan-out only; the review fan-out has its own knob, because the thing it saturates
+        is a queue of people rather than a Lambda concurrency limit.
+
+    - name: enable_celebrity_naming
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Whether to run the RecognizeCelebrities plurality vote over each cluster's best
+        frames. It pre-fills a name; it does not decide an identity, and with it off
+        collection matching and minting are unaffected.
+
+    - name: review_type
+      type: string
+      required: false
+      default: identity
+      description: >-
+        The Review Service review type id the identity review is created under. It
+        constrains the allowed decision verbs and supplies the default SLA and priority.
+        The default, identity, is the built-in naming type, whose reviews go to the
+        Identity queue.
+
+    - name: review_queue_id
+      type: string
+      required: false
+      default: ''
+      description: >-
+        The queue the reviews go to. Empty uses the review type's default queue (Identity
+        for the identity type). Reviews wait there unassigned until a member of the queue
+        claims one, which is what identity triage needs: assigning every "who is this?" to
+        one person's inbox makes the work stop when they are on leave, and one asset can
+        open several reviews at once. An admin adds the members, people or teams, under
+        Review settings.
+
+    - name: review_timeout_hours
+      type: number
+      required: false
+      default: 72
+      validation:
+        minimum: 1
+        maximum: 720
+      description: >-
+        Hours before a review's primary timeout fires. The timeout action is pinned to
+        'fail' and is not a variable: auto-approving an unanswered "who is this?" would put
+        a name onto content nobody looked at, which is the one outcome this pipeline exists
+        to prevent. A timed-out run fails and can be re-driven. Keep
+        It also sets the Step Functions heartbeat the compiler derives as SLA + 1 hour, so
+        raising it extends the safety net with it rather than against it.
+
+    - name: review_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 25
+      description: >-
+        How many identity reviews are open at once for one asset. Separate from
+        max_concurrency because what this saturates is a queue of PEOPLE: raising it does
+        not make the work finish sooner if one team is answering, it only puts more
+        simultaneous "who is this?" items in front of them, and every open review holds a
+        suspended task token. Reviews beyond this limit queue, and a queued candidate's SLA
+        starts when the Map admits it rather than when the run started.
+
+    - name: max_reviews_per_run
+      type: number
+      required: false
+      default: 40
+      validation:
+        minimum: 1
+        maximum: 200
+      description: >-
+        The most candidates one run will review; the Map refuses a plan larger than this
+        rather than truncating it, so a crowded archive fails loudly instead of silently
+        naming the first forty people. The ceiling is set by the execution-history quota:
+        a BLOCKING iteration costs ~12 history events against a validated ceiling of 20,000
+        (25,000 with a 20% margin), so even the maximum of 200 uses roughly 3,400 and the
+        cap here is a queue-sanity limit rather than a platform one. Re-running the pipeline
+        reviews whoever is still unnamed.

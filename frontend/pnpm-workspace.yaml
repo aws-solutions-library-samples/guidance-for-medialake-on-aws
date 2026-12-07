@@ -1,0 +1,79 @@
+# This file uses pnpm 11 settings syntax (allowBuilds, blockExoticSubdeps,
+# overrides here rather than in package.json), and pnpm 10 rejects it outright
+# with "packages field missing or empty". package.json therefore pins
+# packageManager to pnpm@11.12.0 so corepack resolves the right version per
+# directory — backend/src/shared-node pins pnpm@10.0.0, and CI activates that
+# one globally, which this workspace would otherwise inherit.
+
+allowBuilds:
+  '@byomakase/omakase-player': true
+  esbuild: true
+
+# @byomakase/omakase-player@1.2.1 depends on smp-imsc via a git spec (the
+# npm package was unpublished in 2024, so upstream pins the official
+# bbc/imscJS repo). pnpm 11's blockExoticSubdeps default rejects any
+# git-resolved transitive dep with no per-package allowlist yet
+# (pnpm/pnpm#11799) — so it is disabled here, scoped to this workspace.
+# Re-enable once blockExoticSubdepsExclude ships.
+blockExoticSubdeps: false
+
+minimumReleaseAgeExclude:
+  - '@ag-ui/client@0.0.59'
+  - '@ag-ui/core@0.0.59'
+  - '@ag-ui/encoder@0.0.59'
+  - '@ag-ui/proto@0.0.59'
+  - '@assistant-ui/core@0.3.16'
+  - '@assistant-ui/react-ag-ui@0.0.57'
+  - '@assistant-ui/react-generative-ui@0.0.16'
+  - '@assistant-ui/react-markdown@0.14.13'
+  - '@assistant-ui/react@0.15.17'
+  - '@assistant-ui/store@0.3.11'
+  - '@assistant-ui/tap@0.9.15'
+  - assistant-cloud@0.1.42
+  - assistant-stream@0.3.40
+  - safe-content-frame@0.0.28
+  - solid-js@1.9.18
+  - '@byomakase/omakase-player@1.3.1'
+
+# Pin the one exotic subdep to the exact official tag so the graph can
+# never silently resolve smp-imsc from a different source or ref.
+overrides:
+  smp-imsc: github:bbc/imscJS#v1.0.11-9
+  # Security floors for transitive deps with published CVEs.
+  # Each stays inside the major its parent asks for; most are inside the
+  # parent's declared range and only stop the lockfile holding a stale pick.
+  # Drop an entry once every parent resolves the fixed version on its own.
+  #
+  # seroval fromJSON RCE/DoS (fixed 1.6.8). solid-js (peer of the router
+  # devtools, >=1.9.5) moved to seroval ~1.6.11 in 1.9.18; router-core
+  # accepts ^1.4.1. `~` keeps both inside solid-js's own tilde range.
+  solid-js: ^1.9.18
+  seroval: ~1.6.12
+  seroval-plugins: ~1.6.12
+  # fast-xml-parser XSS/entity-expansion (fixed 4.5.5). @aws-sdk/core@3.621.0
+  # (via aws-amplify) pins 4.4.1 exactly; 4.5.x is the same API.
+  fast-xml-parser@4: ^4.5.7
+  # DOMPurify sanitizer bypasses (fixed 3.4.17). monaco-editor 0.55.1 pins
+  # 3.2.7 exactly; later monaco releases ship 3.4.x.
+  dompurify@3: ^3.4.17
+  # In-range floors the lockfile was holding below the fix.
+  browserslist: ^4.28.7
+  baseline-browser-mapping: ^2.11.0
+  yaml@2: ^2.8.3
+  uuid@11: ^11.1.1
+  # uuid buffer-bounds check in v3/v5/v6 with a caller-supplied buffer (fixed
+  # 11.1.1). The only uuid 9 consumer, @smithy/middleware-retry@3.0.34 (via
+  # aws-amplify's @aws-sdk/*@3.621.0), calls only v4(), which uuid 11 exports.
+  uuid@9: ^11.1.1
+
+# Local patch for the Omakase player (1.3.1, the latest release): abort a
+# main-media load once the player is destroyed, and ignore alerts raised after
+# AlertsManager.destroy(). Without it a card torn down mid-load throws
+# ObjectUnsubscribedError from inside RxJS (14 per rapid-search burst). It
+# also drops the forced hls.js `startPosition = 0` in
+# anchorTimelineAtFirstFragment, so a live TAMS load starts at the live edge
+# instead of fetching the window's first segment and then seeking. Re-port
+# on upgrade; src/shared/player/__tests__/omakasePatch.guard.test.ts fails
+# when the installed dist no longer carries it.
+patchedDependencies:
+  '@byomakase/omakase-player@1.3.1': patches/@byomakase__omakase-player@1.3.1.patch

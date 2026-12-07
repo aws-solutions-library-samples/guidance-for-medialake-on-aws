@@ -1,0 +1,11 @@
+{
+  "PK": "TENANT#t-acme#RUN#run-01",
+  "tenantId": "t-acme",
+  "actor": { "type": "user", "id": "user-aria" },
+  "runKind": "chat",
+  "status": "running",
+  "cap": null,
+  "teams": ["team-ops"],
+  "expiresAt": "2026-08-26T10:15:00Z",
+  "x_extension_field": "ignored"
+}

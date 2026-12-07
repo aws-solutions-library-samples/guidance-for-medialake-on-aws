@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. The inference handler. One image serving every model — the artifact location,
+  digest and calling convention arrive as env vars from SSM, and the model is downloaded to /tmp
+  on cold start. Frames…

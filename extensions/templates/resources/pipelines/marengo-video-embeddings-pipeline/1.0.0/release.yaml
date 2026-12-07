@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Embeds a video ONCE with TwelveLabs Marengo Embed 3.0 and stores the three
+  families it returns — visual, audio and transcript — in three separate vector indexes, each
+  clip carrying its own time range.

@@ -1,0 +1,28 @@
+# CodeBuild buildspec: replicate ONE ArtifactSet into ONE location.
+#
+# Started by the home location worker
+# (`{prefix}-{env}-modelctl-locations`) with REPLICA_REQUEST, a JSON document naming the images
+# (by digest), the bundle objects (by version ID) and the location's repository, bucket and key.
+# The project's static role `{prefix}-{env}-modelctl-replicator-build` reads home's images and
+# bundle objects, writes the location's artifact bucket (granted by that bucket and key only),
+# and pushes images through a replicate-image session on the location's model location role.
+# scripts/model_runtime/replicate.py writes models-staging/replicas/<runId>/result.json.
+version: 0.2
+
+env:
+  variables:
+    PYTHONUNBUFFERED: "1"
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - python -m pip install --quiet --no-cache-dir -r scripts/model_runtime/requirements.txt
+  build:
+    commands:
+      - |
+        set -e
+        if [ -z "$REPLICA_REQUEST" ]; then echo "ERROR: REPLICA_REQUEST is unset"; exit 1; fi
+        cd scripts/model_runtime
+        python replicate.py

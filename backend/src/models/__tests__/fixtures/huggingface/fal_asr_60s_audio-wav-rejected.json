@@ -1,0 +1,81 @@
+{
+ "probe": "fal_asr_60s",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"audio_url\": \"data:audio/wav;base64,UklGRiRMHQBXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQBMHQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//////////////////////////////7///////7//v/+//7//v/+//7//v/+//7//v/+//3//v/+//7//v/9//3//f/9//3//f/9//3//f/9//3//f/8//z//P/8//z//P/8//z//P/8//z//P/8//v//P/8//v/+//7//v/+//7//v/+//7//v/+//7//v/+v/6//r/+v/6//r/+v/6//r/+v/6//r/+v/5//r/+v/6//n/+f/5//n/+v/5//n/+f/5//n/+f/\u2026",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status",
+    "user_queue_position": 0,
+    "user_queued_count": 1
+   },
+   "response_headers": {
+    "content-length": "473",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+    "status": "COMPLETED",
+    "status_url": "https://queue.fal.run/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "444",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "detail": "Unsupported data URL"
+   },
+   "response_headers": {
+    "content-length": "33",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 422,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue"
+  }
+ ],
+ "summary": {
+  "final_state": "COMPLETED",
+  "polls": 1,
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "response_url_host": "queue.fal.run",
+  "response_url_path": "/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000",
+  "result": {
+   "chunk_example": null,
+   "chunks": 0,
+   "keys": [
+    "detail"
+   ],
+   "text_head": ""
+  },
+  "result_status": 422,
+  "result_url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue",
+  "status_url": "https://router.huggingface.co/fal-ai/fal-ai/whisper/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+ }
+}

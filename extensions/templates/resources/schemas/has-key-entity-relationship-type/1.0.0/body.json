@@ -1,0 +1,31 @@
+{
+  "namespace": "relationship.has-key-entity",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Key Entities",
+  "description": "A story's key person, organization, topic or location.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "story"
+    ],
+    "targetTypes": [
+      "person",
+      "organization",
+      "topic",
+      "location"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Key for",
+    "allowCircular": false
+  }
+}

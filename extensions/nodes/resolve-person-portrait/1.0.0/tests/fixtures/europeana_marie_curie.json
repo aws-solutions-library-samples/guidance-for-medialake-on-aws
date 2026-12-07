@@ -1,0 +1,158 @@
+{
+ "_fixture_note": "Captured live 2026-09-24; trimmed to the fields the parser reads. Public demo key. Includes a rose cultivar named 'Marie Curie' and a group portrait.",
+ "success": true,
+ "totalResults": 5,
+ "items": [
+  {
+   "id": "/9200579/f794z77h",
+   "title": [
+    "Portrait of Marie Curie and her daughters, 1908"
+   ],
+   "dcDescription": [
+    "Portrait of Marie Curie, and her two daughters, Eve and Irene, in 1908"
+   ],
+   "rights": [
+    "http://creativecommons.org/licenses/by/4.0/"
+   ],
+   "dcCreator": null,
+   "guid": "https://www.europeana.eu/item/9200579/f794z77h?utm_source=api&utm_medium=api&utm_campaign=api2demo",
+   "edmIsShownBy": [
+    "https://iiif.wellcomecollection.org/image/L0001758.jpg/full/512,/0/default.jpg"
+   ],
+   "edmPreview": [
+    "https://api.europeana.eu/thumbnail/v2/url.json?uri=https%3A%2F%2Fiiif.wellcomecollection.org%2Fimage%2FL0001758.jpg%2Ffull%2F500%2C%2F0%2Fdefault.jpg&type=IMAGE"
+   ],
+   "edmIsShownAt": [
+    "https://wellcomecollection.org/works/f794z77h"
+   ],
+   "year": null,
+   "dataProvider": [
+    "Wellcome Collection"
+   ],
+   "provider": [
+    "Wellcome Collection"
+   ],
+   "type": "IMAGE"
+  },
+  {
+   "id": "/9200579/nbpjwgzw",
+   "title": [
+    "Portrait of Marie Curie and her daughter Irene"
+   ],
+   "dcDescription": [
+    "Photograph: portrait of Marie Curie and her daughter, Irene; anon., 1925."
+   ],
+   "rights": [
+    "http://creativecommons.org/licenses/by/4.0/"
+   ],
+   "dcCreator": null,
+   "guid": "https://www.europeana.eu/item/9200579/nbpjwgzw?utm_source=api&utm_medium=api&utm_campaign=api2demo",
+   "edmIsShownBy": [
+    "https://iiif.wellcomecollection.org/image/L0001759.jpg/full/512,/0/default.jpg"
+   ],
+   "edmPreview": [
+    "https://api.europeana.eu/thumbnail/v2/url.json?uri=https%3A%2F%2Fiiif.wellcomecollection.org%2Fimage%2FL0001759.jpg%2Ffull%2F500%2C%2F0%2Fdefault.jpg&type=IMAGE"
+   ],
+   "edmIsShownAt": [
+    "https://wellcomecollection.org/works/nbpjwgzw"
+   ],
+   "year": null,
+   "dataProvider": [
+    "Wellcome Collection"
+   ],
+   "provider": [
+    "Wellcome Collection"
+   ],
+   "type": "IMAGE"
+  },
+  {
+   "id": "/9200579/kj3bb5yj",
+   "title": [
+    "Portrait of Marie Curie [1867 - 1934], Polish chemist, wife of Pierre Curie"
+   ],
+   "dcDescription": null,
+   "rights": [
+    "http://creativecommons.org/licenses/by/4.0/"
+   ],
+   "dcCreator": null,
+   "guid": "https://www.europeana.eu/item/9200579/kj3bb5yj?utm_source=api&utm_medium=api&utm_campaign=api2demo",
+   "edmIsShownBy": [
+    "https://iiif.wellcomecollection.org/image/V0026232.jpg/full/512,/0/default.jpg"
+   ],
+   "edmPreview": [
+    "https://api.europeana.eu/thumbnail/v2/url.json?uri=https%3A%2F%2Fiiif.wellcomecollection.org%2Fimage%2FV0026232.jpg%2Ffull%2F500%2C%2F0%2Fdefault.jpg&type=IMAGE"
+   ],
+   "edmIsShownAt": [
+    "https://wellcomecollection.org/works/kj3bb5yj"
+   ],
+   "year": null,
+   "dataProvider": [
+    "Wellcome Collection"
+   ],
+   "provider": [
+    "Wellcome Collection"
+   ],
+   "type": "IMAGE"
+  },
+  {
+   "id": "/9200579/qw4k8fkx",
+   "title": [
+    "Portrait of Marie Curie [1867 - 1934], Polish chemist, wife of Pierre Curie"
+   ],
+   "dcDescription": null,
+   "rights": [
+    "http://creativecommons.org/licenses/by/4.0/"
+   ],
+   "dcCreator": null,
+   "guid": "https://www.europeana.eu/item/9200579/qw4k8fkx?utm_source=api&utm_medium=api&utm_campaign=api2demo",
+   "edmIsShownBy": [
+    "https://iiif.wellcomecollection.org/image/V0026231.jpg/full/512,/0/default.jpg"
+   ],
+   "edmPreview": [
+    "https://api.europeana.eu/thumbnail/v2/url.json?uri=https%3A%2F%2Fiiif.wellcomecollection.org%2Fimage%2FV0026231.jpg%2Ffull%2F500%2C%2F0%2Fdefault.jpg&type=IMAGE"
+   ],
+   "edmIsShownAt": [
+    "https://wellcomecollection.org/works/qw4k8fkx"
+   ],
+   "year": null,
+   "dataProvider": [
+    "Wellcome Collection"
+   ],
+   "provider": [
+    "Wellcome Collection"
+   ],
+   "type": "IMAGE"
+  },
+  {
+   "id": "/11628/_FOTO_AM_UNITS_ITALY_104639",
+   "title": [
+    "Rosa 'Marie Curie ®'",
+    "Rosa 'Marie Curie ®'",
+    "Rosa “Marie Curie®”"
+   ],
+   "dcDescription": null,
+   "rights": [
+    "http://creativecommons.org/licenses/by-sa/3.0/"
+   ],
+   "dcCreator": null,
+   "guid": "https://www.europeana.eu/item/11628/_FOTO_AM_UNITS_ITALY_104639?utm_source=api&utm_medium=api&utm_campaign=api2demo",
+   "edmIsShownBy": [
+    "http://dryades.units.it/dryades/plants/foto/TS114563.jpg"
+   ],
+   "edmPreview": [
+    "https://api.europeana.eu/thumbnail/v2/url.json?uri=http%3A%2F%2Fdryades.units.it%2Fdryades%2Fplants%2Ffoto%2FTS114563.jpg&type=IMAGE"
+   ],
+   "edmIsShownAt": [
+    "http://dryades.units.it/dryades/viewer.php?image=TS114563.jpg"
+   ],
+   "year": null,
+   "dataProvider": [
+    "Department of Life Sciences, University of Trieste"
+   ],
+   "provider": [
+    "OpenUp!"
+   ],
+   "type": "IMAGE"
+  }
+ ]
+}

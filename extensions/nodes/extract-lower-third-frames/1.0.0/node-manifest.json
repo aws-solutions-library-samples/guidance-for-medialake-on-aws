@@ -1,0 +1,457 @@
+{
+  "node_id": "extract-lower-third-frames",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "media_processing",
+  "title": "Extract Lower-Third Frames (ffmpeg)",
+  "description": "Grabs targeted still frames from a source video with ffmpeg — several settled frames per speaker turn — cropped to the lower band where a broadcaster's name card (lower third) sits, for reading…",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Transcript / Turns",
+        "description": "Upstream payload carrying the diarization turns (segments with a start time and a speaker id) used to pick which timecodes to grab. Typically load-output's transcript.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "frames",
+        "kinds": [
+          "data"
+        ],
+        "label": "Frames",
+        "description": "List of {time, speaker_id, frameUri} — one per selected frame (filmstrip mode adds targetTime). Fan out with map-items into analyze-image (imageUri: {{item.frameUri}}).",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the frames belong to."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "Decode: the s3:// video the frames were grabbed from. Filmstrip: the s3:// index VTT read, or null when the asset has no filmstrip."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "The selected frames, in time order."
+          },
+          {
+            "path": "frames[].time",
+            "type": "number",
+            "description": "Seconds on the asset's timeline: the grab time (decode) or the captured frame's time (filmstrip)."
+          },
+          {
+            "path": "frames[].speaker_id",
+            "type": "string",
+            "description": "The speaker the frame was selected for; read-lower-thirds joins on it."
+          },
+          {
+            "path": "frames[].frameUri",
+            "type": "string",
+            "description": "s3:// URI of the JPEG: a staged crop (decode) or the filmstrip's managed frames.ocr object (filmstrip)."
+          },
+          {
+            "path": "frames[].targetTime",
+            "type": "number",
+            "description": "Filmstrip only: the time the selection asked for, before matching to the nearest captured frame."
+          },
+          {
+            "path": "frame_count",
+            "type": "number",
+            "description": "Frames emitted."
+          },
+          {
+            "path": "frame_source",
+            "type": "string",
+            "description": "decode or filmstrip.",
+            "example": "filmstrip"
+          },
+          {
+            "path": "frame_selection",
+            "type": "string",
+            "description": "nearest_turn, every, every_nth or every_seconds.",
+            "example": "nearest_turn"
+          },
+          {
+            "path": "target_count",
+            "type": "number",
+            "description": "Targets selected before the cap."
+          },
+          {
+            "path": "dropped_no_frame",
+            "type": "number",
+            "description": "Filmstrip: targets with no captured frame within the tolerance."
+          },
+          {
+            "path": "dropped_no_speaker",
+            "type": "number",
+            "description": "Filmstrip: frames no transcript segment or nearby turn assigns a speaker to."
+          },
+          {
+            "path": "capped_count",
+            "type": "number",
+            "description": "Targets removed by maxFramesPerWindow and maxFrames under capStrategy."
+          },
+          {
+            "path": "out_of_range_count",
+            "type": "number",
+            "description": "Targets outside fromMs/toMs, removed before the caps (0 when no range is set)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when source resolution or frame extraction fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source video. Leave blank to auto-resolve from the upstream payload (detail.uri / location.uri / s3_uri / bucket+key).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.mp4"
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the frames belong to (used for the step-folder key). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": ""
+    },
+    {
+      "name": "sourceAccepts",
+      "type": "array",
+      "label": "Source Preference",
+      "description": "Ordered representation purposes handed to the Asset Service resolver: the first entry with an eligible representation wins. Default [\"proxy/viewing\", \"source/original\"] reads the viewing proxy when one exists and the original when it does not. Per-frame cost tracks the SOURCE BITRATE, not the programme's length, because each grab reads a GOP — measured, a 45-minute 50 Mbps MXF master hit the 900 s guard without finishing 270 frames while a 95-minute 1.28 Mbps deliverable finished 588 in 274 s, and the same 45-minute asset is 17.7 GB as a master against ~395 MB as a proxy. Set [\"source/original\"] to read the master instead, for graphics that do not survive the proxy encode. Ignored when 'source_uri' is set.",
+      "default": [
+        "proxy/viewing",
+        "source/original"
+      ],
+      "min_items": 1,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      }
+    },
+    {
+      "name": "sourceRepresentationId",
+      "type": "text",
+      "label": "Source representation (pin)",
+      "description": "Read frames from EXACTLY this representation instead of resolving by preference. Normally {{nodes.<trigger>.output.conditions.proxy.representationId}} from an Asset Conditions Trigger. Leave empty to resolve by 'sourceAccepts'.",
+      "default": "",
+      "placeholder": "{{nodes.asset_ready.output.conditions.proxy.representationId}}",
+      "nullable": true
+    },
+    {
+      "name": "sourceVersionId",
+      "type": "text",
+      "label": "Source version id (pin)",
+      "description": "With 'sourceRepresentationId': the version the trigger observed ({{nodes.<trigger>.output.conditions.proxy.versionId}}). If the representation has since moved to another version the node refuses rather than reading bytes the run was not triggered on — the trigger starts a new generation for the new version.",
+      "default": "",
+      "placeholder": "{{nodes.asset_ready.output.conditions.proxy.versionId}}",
+      "nullable": true
+    },
+    {
+      "name": "segmentsPath",
+      "type": "text",
+      "label": "Segments Path",
+      "description": "Dot-path into the input data to the list of turns (each with a start time and speaker id). Blank walks the input itself; a transcript object is unwrapped via its segments/sentences key.",
+      "default": ""
+    },
+    {
+      "name": "startField",
+      "type": "text",
+      "label": "Start Field",
+      "description": "Field on each segment carrying its start time in seconds.",
+      "default": "start"
+    },
+    {
+      "name": "speakerField",
+      "type": "text",
+      "label": "Speaker Field",
+      "description": "Field on each segment carrying the speaker label; a change in this value marks a new turn.",
+      "default": "speaker_id"
+    },
+    {
+      "name": "offsetsSeconds",
+      "type": "text",
+      "label": "Settle Offsets (seconds)",
+      "description": "Comma-separated seconds after a turn's start to grab frames — several per turn. A broadcaster cycles the story headline and the name card through the same lower-third slot, so one offset often misses the card; sampling a few (e.g. 3,7,12) catches whichever beat it is on. Offsets that would spill into the next speaker's turn are dropped. Falls back to the single Settle Offset if unset.",
+      "default": "3,7,12",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        }
+      }
+    },
+    {
+      "name": "offsetSeconds",
+      "type": "number",
+      "label": "Settle Offset (seconds)",
+      "description": "Legacy single settle offset, used only when Settle Offsets is unset. A name card is mid-animation at ~1.5s and settled by ~3s.",
+      "default": 3,
+      "min": 0.0,
+      "max": 30.0
+    },
+    {
+      "name": "cropBottomFraction",
+      "type": "number",
+      "label": "Bottom Crop Fraction",
+      "description": "Fraction of frame height, from the bottom, to keep — the band a lower third occupies. 0 disables cropping (full frame).",
+      "default": 0.33,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "concurrency",
+      "type": "number",
+      "label": "Concurrency",
+      "description": "How many frames to grab at once. Extraction is I/O bound on ranged reads of the source, so overlapping them is what keeps a long programme inside the Lambda timeout: measured 0.713 s/frame serially, a 3-hour source needs ~1170 frames (~836 s) against a 900 s hard ceiling that cannot be raised. Clamped to 1..16, and never more workers than frames. Set 1 to grab serially.",
+      "default": 8,
+      "min": 1.0,
+      "max": 16.0
+    },
+    {
+      "name": "maxFrames",
+      "type": "number",
+      "label": "Max Frames",
+      "description": "Upper bound on the number of frames grabbed per asset.",
+      "default": 40,
+      "integer": true,
+      "min": 1.0,
+      "max": 1600.0
+    },
+    {
+      "name": "frameSource",
+      "type": "select",
+      "label": "Frame Source",
+      "description": "'Decode' grabs frames from the video with ffmpeg (1.3.0 behaviour). 'Filmstrip' reads no video: it chooses frames already captured into the asset's still/filmstrip (a live hour's, from append-window-filmstrip) and emits their lower-third crops in place.",
+      "default": "decode",
+      "face": true,
+      "options": [
+        {
+          "value": "decode",
+          "label": "Decode"
+        },
+        {
+          "value": "filmstrip",
+          "label": "Filmstrip"
+        }
+      ]
+    },
+    {
+      "name": "filmstripRepresentationId",
+      "type": "text",
+      "label": "Filmstrip Representation",
+      "description": "Filmstrip mode: the filmstrip to read. Empty resolves the asset's still/filmstrip.",
+      "default": "",
+      "nullable": true,
+      "visible_when": {
+        "field": "frameSource",
+        "equals": "filmstrip"
+      }
+    },
+    {
+      "name": "filmstripComponentRole",
+      "type": "text",
+      "label": "Filmstrip Frames Component",
+      "description": "Filmstrip mode: the frames component that supplies frameUri, under the same file name as the index's scrub frame. The default is the 960 px lower-third crop; the scrub frames are too small to read a name card from.",
+      "default": "frames.ocr",
+      "visible_when": {
+        "field": "frameSource",
+        "equals": "filmstrip"
+      }
+    },
+    {
+      "name": "filmstripToleranceSeconds",
+      "type": "number",
+      "label": "Filmstrip Tolerance (seconds)",
+      "description": "Filmstrip mode: a target with no captured frame this close is dropped; also how near a turn must start to name a frame's speaker when no segment covers it.",
+      "default": 1.5,
+      "min": 0.1,
+      "max": 10.0,
+      "visible_when": {
+        "field": "frameSource",
+        "equals": "filmstrip"
+      }
+    },
+    {
+      "name": "frameSelection",
+      "type": "select",
+      "label": "Frame Selection",
+      "description": "Filmstrip mode: 'Nearest each turn' matches every settle offset of every speaker turn to the nearest captured frame. 'Every frame', 'Every Nth frame' and 'Every T seconds' choose captured frames directly; each takes the speaker of the transcript segment covering it (else the nearest turn within the tolerance) and is dropped when it has none.",
+      "default": "nearest_turn",
+      "options": [
+        {
+          "value": "nearest_turn",
+          "label": "Nearest each turn"
+        },
+        {
+          "value": "every",
+          "label": "Every frame"
+        },
+        {
+          "value": "every_nth",
+          "label": "Every Nth frame"
+        },
+        {
+          "value": "every_seconds",
+          "label": "Every T seconds"
+        }
+      ],
+      "visible_when": {
+        "field": "frameSource",
+        "equals": "filmstrip"
+      }
+    },
+    {
+      "name": "selectionEveryN",
+      "type": "number",
+      "label": "Every Nth",
+      "description": "N for 'Every Nth frame': frames 0, N, 2N, … in time order.",
+      "default": 5,
+      "integer": true,
+      "min": 1.0,
+      "max": 100.0,
+      "visible_when": {
+        "field": "frameSelection",
+        "equals": "every_nth"
+      }
+    },
+    {
+      "name": "selectionEverySeconds",
+      "type": "number",
+      "label": "Every T Seconds",
+      "description": "T for 'Every T seconds': the first captured frame at or after each multiple of T on the asset's timeline.",
+      "default": 10,
+      "min": 1.0,
+      "max": 600.0,
+      "visible_when": {
+        "field": "frameSelection",
+        "equals": "every_seconds"
+      }
+    },
+    {
+      "name": "capStrategy",
+      "type": "select",
+      "label": "Cap Strategy",
+      "description": "How maxFrames is applied to the time-ordered targets: 'First' keeps the first maxFrames (1.3.0); 'Even' keeps maxFrames spread evenly over all of them, so a long programme's later turns are read too.",
+      "default": "first",
+      "options": [
+        {
+          "value": "first",
+          "label": "First"
+        },
+        {
+          "value": "even",
+          "label": "Even"
+        }
+      ]
+    },
+    {
+      "name": "fromMs",
+      "type": "text",
+      "label": "From (ms)",
+      "description": "Keep only targets at or after this point, in ms on the asset's timeline. Blank: from the start. The live-hour incremental pipeline passes the start of the stretch a run analyses.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.from_ms}}"
+    },
+    {
+      "name": "toMs",
+      "type": "text",
+      "label": "To (ms)",
+      "description": "Keep only targets before this point, in ms on the asset's timeline. Blank: to the end.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.to_ms}}"
+    },
+    {
+      "name": "maxFramesPerWindow",
+      "type": "number",
+      "label": "Most Frames Per Window",
+      "description": "Caps the targets of each window (Window Length) with the cap strategy, so the cap follows the analysed stretch instead of the whole asset. 0 turns it off; Most Frames still bounds the run.",
+      "default": 0,
+      "integer": true,
+      "min": 0,
+      "max": 400
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Window Length (seconds)",
+      "description": "The window grid Most Frames Per Window caps on, from the timeline start. 60 is a live source's window.",
+      "default": 60,
+      "min": 1,
+      "max": 3600
+    },
+    {
+      "name": "frameWidth",
+      "type": "number",
+      "label": "Frame Width (px)",
+      "description": "Width to scale each grabbed frame to (aspect preserved). 0 keeps the source width.",
+      "default": 960,
+      "integer": true,
+      "min": 128.0,
+      "max": 3840.0
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty",
+      "description": "Fail the node when no segments are found. Off by default: the transcript lane still works even if no frames are produced.",
+      "default": false
+    }
+  ],
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "tags": [
+    "video",
+    "frame",
+    "ffmpeg",
+    "lower-third",
+    "vision",
+    "persona",
+    "streaming"
+  ]
+}

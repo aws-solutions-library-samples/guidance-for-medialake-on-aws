@@ -1,0 +1,2367 @@
+{
+  "description": "Interviews of a live hour analysed and written as the hour is transcribed, not once at its end. Each committed transcript window starts a short run grouped by the derived hour asset (one run per hour at a time): it partitions only the hour's unsettled tail with the live interview prompt, reads the name cards of the new stretch only, and reconciles the result into the hour's pipeline state, where settled segments stay fixed. An interview is created when it ends, final, with its participants, organizations, topics and mentions linked and a description of a few sentences written by one summary call (live_interview_summaries; its participants get one sentence each on their page); while it runs, the hour's interview lane shows it in progress. Hour speakers follow the tenant's voiceprint switch; every speaker turn is written to the hour's audio.speaker-turns lane as soon as it is known and rewritten by range when a later window merges or renames a speaker, and under the switch persistent voices carry tenant-wide global speaker ids. audio.transcript is never rewritten. The hour's completion settles the rest, seals the filmstrip and compares the hour with one whole-hour partition (report only). An hourly sweep re-drives hours whose completion never finalized them and closes, without a model, an hour whose source stalled or whose finalize kept failing. From 1.6.0 the hour's interviews and monologues are grouped into stories that carry across hours (live_stories): each story is an entity with its parts, key people, organizations, topics and places, a summary written when it gains parts and when it goes final, an editorial.stories lane band, and possibly-same-story proposals to matching stories; a story goes final after live_story_idle_seconds without a new part. An interview's guest start is recorded. With live_hour_shadow on, nothing but voice evidence is written. A validation-only live_hour_fault_injection variable (empty by default) can drop one hour's completion, kill a run at a chosen point, fail its finalize or refuse chosen actions. From 1.7.0 the hour's faces are tracked too (person-faces): each run detects, tracks and clusters the faces of the hour's new 1280 px faces frames in a registered transient collection, decides who is on screen (the hour's appearances.people lane, rewritten by range) and which face is evidence for each hour speaker under the co-occurrence rule, and under the tenant's face switch persistent resolves them to tenant-wide face clusters; the hour's close deletes the hour collection and redacts the faces document. 1.8.0: the window run's independent steps run in parallel stages (settings.parallelBranches); the previous run's summaries and writes are applied beside the speaker steps; the faces seal and validate-hour run in a post-close run the hourly sweep starts. 1.8.4: one window's partition reads at most live_partition_max_tail_seconds of transcript (600 s by default): the open part of a long interview before that is given to the prompt as context and joined back to the interview, so a long interview no longer slows every window; validate-hour retries its reference at high effort.",
+  "nodes": [
+    {
+      "instanceId": "n_window_commit",
+      "nodeType": "service-event-trigger",
+      "alias": "window_commit",
+      "label": "Transcript Window Committed",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": -1400,
+        "y": 120
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "AssetMetadataUpdated"
+        ],
+        "detail_filter": {
+          "grain": [
+            "segment"
+          ],
+          "namespace": [
+            "audio.transcript"
+          ]
+        }
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "namespace": "namespace",
+        "grain": "grain"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_hour_complete",
+      "nodeType": "service-event-trigger",
+      "alias": "hour_complete",
+      "label": "Live Hour Complete",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": -1400,
+        "y": 360
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "AssetMediaTimelineChanged"
+        ],
+        "detail_filter": {
+          "state": [
+            "complete"
+          ],
+          "derived": [
+            true
+          ]
+        }
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "source_asset_id": "source_asset_id",
+        "connector_id": "connector_id",
+        "start": "start",
+        "end": "end",
+        "derived": "derived",
+        "state": "state"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_finalize_sweep",
+      "nodeType": "schedule-trigger",
+      "alias": "finalize_sweep",
+      "label": "Hourly Finalize Sweep",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": -1400,
+        "y": 360
+      },
+      "configuration": {
+        "cron_expression": "cron(20 * * * ? *)",
+        "timezone": "UTC",
+        "payload_override": {},
+        "max_concurrent_executions": 0,
+        "enabled": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_redrive",
+      "nodeType": "requeue-self",
+      "alias": "redrive",
+      "label": "Re-drive Each Stale Hour",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -1100,
+        "y": 600
+      },
+      "configuration": {
+        "items": "{{nodes.classify.output.stale}}",
+        "max_items": 500,
+        "requireOrigin": "schedule",
+        "runOrigin": "{{nodes.window_commit.output.origin.kind}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_classify",
+      "nodeType": "live-hour-advance-prepare",
+      "alias": "classify",
+      "label": "Which Hour, Is There Work, Or Which Hours To Re-drive",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -1120,
+        "y": 240
+      },
+      "configuration": {
+        "mode": "classify",
+        "namespace": "audio.transcript",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources"
+        },
+        "stallCloseSeconds": "${live_hour_stall_close_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "faultInjection": "${live_hour_fault_injection}",
+        "windowRoute": "window"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_coverage",
+      "nodeType": "await-lane-coverage",
+      "alias": "coverage",
+      "label": "Wait For The Hour's End (Finalize Only)",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -840,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "namespace": "audio.transcript",
+        "targetMs": "{{nodes.classify.output.target_ms}}",
+        "maxWaitSeconds": "${live_hour_max_wait_seconds}",
+        "pollSeconds": 20,
+        "onTimeout": "proceed"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_prepare",
+      "nodeType": "live-hour-advance-prepare",
+      "alias": "prepare",
+      "label": "Cut The New Stretch",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -560,
+        "y": 240
+      },
+      "configuration": {
+        "mode": "prepare",
+        "namespace": "audio.transcript",
+        "coverageReady": "{{nodes.coverage.output.ready ?? null}}",
+        "maxTailSeconds": "${live_partition_max_tail_seconds}",
+        "settledContext": 2,
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources"
+        },
+        "faultInjection": "${live_hour_fault_injection}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_faces_detect",
+      "nodeType": "face-window-detect",
+      "alias": "faces_detect",
+      "label": "Faces Of The New Frames (detect, track, cluster in the hour)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -420,
+        "y": 60
+      },
+      "configuration": {
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "headMs": "{{nodes.prepare.output.head_ms ?? null}}",
+        "intervalSeconds": 2,
+        "minBoxHeightPx": "${face_min_box_height_px}",
+        "cropsPerTrack": "${face_crops_per_track}",
+        "state_documents": {
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_speakers_plan",
+      "nodeType": "assign-hour-speakers",
+      "alias": "speakers_plan",
+      "label": "Which Speaker Mode (tenant voiceprint switch)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -320,
+        "y": 240
+      },
+      "configuration": {
+        "step": "plan",
+        "speakers": "${live_hour_speaker_mode}",
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "transcript": "{{nodes.prepare.output.transcript}}",
+        "fromMs": "{{nodes.prepare.output.from_ms}}",
+        "toMs": "{{nodes.prepare.output.to_ms}}",
+        "maxUtterances": 200
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice_stage",
+      "nodeType": "stage-media-range",
+      "alias": "voice_stage",
+      "label": "Stage The New Stretch's Audio (16 kHz WAV)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": -80,
+        "y": 80
+      },
+      "configuration": {
+        "stage": "audio",
+        "audioFormat": "wav",
+        "alignAudioToRange": true,
+        "rangeSeconds": "{{nodes.speakers_plan.output.range_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice_submit",
+      "nodeType": "voice-embed-submit",
+      "alias": "voice_submit",
+      "label": "Submit Voiceprints",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 160,
+        "y": 80
+      },
+      "configuration": {
+        "audioUri": "{{nodes.voice_stage.output.audio.uri}}",
+        "utterances": "{{nodes.speakers_plan.output.sentences}}",
+        "overlapRegions": [],
+        "exclude_overlap": true,
+        "min_embedding_duration_sec": 0.75
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "voice_wait",
+      "label": "Wait For Voiceprints",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 400,
+        "y": 80
+      },
+      "configuration": {
+        "timeout_seconds": 900,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice",
+      "nodeType": "voice-embed",
+      "alias": "voice",
+      "label": "Collect Voiceprints",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 80
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_speakers",
+      "nodeType": "assign-hour-speakers",
+      "alias": "speakers",
+      "label": "Hour Speakers (one id per voice)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 240
+      },
+      "configuration": {
+        "step": "assign",
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "mode": "{{nodes.speakers_plan.output.mode}}",
+        "voicePersistence": "{{nodes.speakers_plan.output.voice_persistence}}",
+        "utterances": "{{nodes.speakers_plan.output.utterances}}",
+        "embeddings": "{{nodes.voice.output.embeddings_artifact ?? null}}",
+        "transcript": "{{nodes.prepare.output.transcript}}",
+        "segments": "{{nodes.prepare.output.segments}}",
+        "priorReadings": "{{nodes.prepare.output.prior_readings}}",
+        "hourSpeakers": "{{nodes.prepare.output.hour_speakers}}",
+        "similarityThreshold": 0.6,
+        "mergeThreshold": 0.75,
+        "storeMinSeconds": 2.0,
+        "policyRef": "live-hour-interviews",
+        "sourceAssetId": "{{nodes.classify.output.source_asset_id}}",
+        "finalize": "{{nodes.prepare.output.finalize ?? false}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice_match",
+      "nodeType": "assign-hour-speakers",
+      "alias": "voice_match",
+      "label": "Match Untagged Speakers Across Hours",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 80
+      },
+      "configuration": {
+        "step": "match",
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "probes": "{{nodes.speakers.output.probes}}",
+        "routeAlias": "audio-speaker-segment",
+        "vectorIndexId": "vidx-audio-speaker-segment",
+        "k": 25,
+        "minScore": 0.8
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_extract_frames",
+      "nodeType": "extract-lower-third-frames",
+      "alias": "extract_frames",
+      "label": "Frames Of The New Stretch",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1640,
+        "y": 420
+      },
+      "configuration": {
+        "source_uri": "",
+        "asset_id": "{{nodes.prepare.output.hour_asset_id}}",
+        "segmentsPath": "segments",
+        "startField": "start",
+        "speakerField": "speaker_id",
+        "offsetsSeconds": [
+          3,
+          7,
+          12
+        ],
+        "cropBottomFraction": 0.33,
+        "maxFrames": "${live_lower_third_max_frames_per_run}",
+        "frameWidth": 960,
+        "failOnEmpty": false,
+        "concurrency": 16,
+        "frameSource": "filmstrip",
+        "frameSelection": "${live_lower_third_frame_selection}",
+        "selectionEveryN": "${live_lower_third_every_n}",
+        "selectionEverySeconds": "${live_lower_third_every_seconds}",
+        "capStrategy": "even",
+        "fromMs": "{{nodes.prepare.output.from_ms}}",
+        "toMs": "{{nodes.prepare.output.to_ms}}",
+        "maxFramesPerWindow": "${live_lower_third_frames_per_window}",
+        "windowSeconds": 60
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_map_read",
+      "nodeType": "map-items",
+      "alias": "map_read",
+      "label": "Fan Out Over Frames",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1740,
+        "y": 420
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "frames",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 20,
+        "max_iterations": 400,
+        "processor": {
+          "node_instance_id": "n_analyze_frame"
+        },
+        "failure_policy": {
+          "mode": "tolerate",
+          "tolerate_percent": 100
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "initial_jitter_ms": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_frame",
+      "nodeType": "analyze-image",
+      "alias": "analyze_frame",
+      "label": "Read One Lower Third",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1740,
+        "y": 600
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.lower_third.extraction_live}}",
+          "alias": "latest"
+        },
+        "assetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "imageUri": "{{items.0.frameUri}}",
+        "slots": {},
+        "imageSlot": "image_url",
+        "maxTokens": 2048,
+        "hedgeAfterSeconds": 15,
+        "reasoningEffort": "low"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_read_lower_thirds",
+      "nodeType": "read-lower-thirds",
+      "alias": "read_lower_thirds",
+      "label": "Read Lower Thirds",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1900,
+        "y": 420
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.lower_third.extraction_live}}",
+          "alias": "latest"
+        },
+        "framesPath": "frames",
+        "frameUriField": "frameUri",
+        "imageSlot": "image_url",
+        "maxTokens": 2048,
+        "failOnError": false,
+        "mapManifestUri": "{{nodes.map_read.output.manifest_uri ?? null}}",
+        "reasoningEffort": "low"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_faces",
+      "nodeType": "assign-hour-faces",
+      "alias": "faces",
+      "label": "Hour Faces (on screen, and speaker evidence)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2020,
+        "y": 420
+      },
+      "configuration": {
+        "step": "assign",
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "sourceAssetId": "{{nodes.classify.output.source_asset_id}}",
+        "transcript": "{{nodes.speakers.output.transcript ?? null}}",
+        "speakerMap": "{{nodes.speakers.output.speaker_map ?? null}}",
+        "speakerMerges": "{{nodes.speakers.output.merges ?? null}}",
+        "globalSpeakers": "{{nodes.speakers.output.global_speakers ?? null}}",
+        "celebrityEvidence": "${face_celebrity_evidence}",
+        "policyRef": "${face_pipeline_policy_ref}",
+        "intervalSeconds": 2,
+        "state_documents": {
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_partition",
+      "nodeType": "analyze-text",
+      "alias": "partition",
+      "label": "Partition The Tail (submit)",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2060,
+        "y": 240
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction_live}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 40000,
+        "slots": {
+          "transcript": "{{nodes.speakers.output.transcript}}",
+          "chunk_start_time": "{{nodes.prepare.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.prepare.output.chunk_end_time}}",
+          "total_duration": "{{nodes.prepare.output.total_duration}}",
+          "transcript_duration": "{{nodes.prepare.output.transcript_duration}}",
+          "settled_segments": "{{nodes.prepare.output.settled_segments}}",
+          "open_stories": "{{nodes.prepare.output.open_stories}}",
+          "hour_speakers": "{{nodes.speakers.output.hour_speakers}}"
+        },
+        "async": true,
+        "reasoningEffort": "low"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_partition_guard",
+      "nodeType": "guard-partition-output",
+      "alias": "partition_guard",
+      "label": "Read And Check The Partition",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2540,
+        "y": 240
+      },
+      "configuration": {
+        "retryOnDegenerate": "${live_partition_retry_enabled}",
+        "maxRetries": "${live_partition_max_retries}",
+        "minCoverageFraction": 0.5,
+        "cues": "{{nodes.speakers.output.transcript}}",
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction_live}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "slots": {
+          "transcript": "{{nodes.speakers.output.transcript}}",
+          "chunk_start_time": "{{nodes.prepare.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.prepare.output.chunk_end_time}}",
+          "total_duration": "{{nodes.prepare.output.total_duration}}",
+          "transcript_duration": "{{nodes.prepare.output.transcript_duration}}",
+          "settled_segments": "{{nodes.prepare.output.settled_segments}}",
+          "open_stories": "{{nodes.prepare.output.open_stories}}",
+          "hour_speakers": "{{nodes.speakers.output.hour_speakers}}"
+        },
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "${live_partition_retry_reasoning_effort}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_normalize_partition",
+      "nodeType": "normalize-partition",
+      "alias": "normalize_partition",
+      "label": "Snap The Partition To Cues",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2700,
+        "y": 240
+      },
+      "configuration": {
+        "cues": "{{nodes.speakers.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "segments",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {
+          "kind": "untyped",
+          "subject": "",
+          "boundary_reason": "Inserted to close a hole the partition left; nothing was extracted here.",
+          "participants": [],
+          "topics": [],
+          "locations": []
+        },
+        "speakerField": "speaker_id",
+        "participantsPath": "participants"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "transcript-segments",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_names",
+      "nodeType": "merge-onscreen-names",
+      "alias": "names",
+      "label": "Bind On-Screen Names Over The Hour",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2860,
+        "y": 240
+      },
+      "configuration": {
+        "analysisPath": "",
+        "segmentsPath": "items",
+        "participantsPath": "participants",
+        "participantSpeakerField": "speaker_id",
+        "framesPath": "frames",
+        "frameSpeakerField": "speaker_id",
+        "frameAnalysisField": "analysis",
+        "nameCardField": "nameCard",
+        "nameField": "name",
+        "namePromoteThreshold": 0.55,
+        "verbatimField": "verbatimText",
+        "crossTurnThreshold": 0.72,
+        "roleField": "role",
+        "orgField": "organization",
+        "writeNameField": "name_on_screen",
+        "onScreenSpeakersField": "on_screen_speakers",
+        "itemStartField": "start_time",
+        "itemEndField": "end_time",
+        "frameTimeField": "time",
+        "priorReadings": "{{nodes.speakers.output.prior_readings}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_entities",
+      "nodeType": "collect-entities",
+      "alias": "entities",
+      "label": "Resolve The Named People, Organizations, Topics And Places",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2780,
+        "y": 400
+      },
+      "configuration": {
+        "collect": [
+          {
+            "key": "person",
+            "entityTypeId": "person",
+            "itemsPath": "participants",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken",
+              "name_on_screen",
+              "name_on_screen_verbatim"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}",
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "nameReviewNote": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            },
+            "entityEdges": [
+              {
+                "relationshipType": "affiliated-with",
+                "targetKey": "organization",
+                "targetNamePath": "affiliation",
+                "metadata": {
+                  "evidenceModality": "text"
+                },
+                "metadataPaths": {
+                  "role": "role"
+                }
+              }
+            ]
+          },
+          {
+            "key": "mentionedPerson",
+            "entityTypeId": "person",
+            "itemsPath": "mentioned_people",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}",
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            },
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "nameReviewNote": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            }
+          },
+          {
+            "key": "onScreenSpeaker",
+            "entityTypeId": "person",
+            "itemsPath": "on_screen_speakers",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_on_screen",
+              "name_on_screen_verbatim"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}",
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            }
+          },
+          {
+            "key": "topic",
+            "entityTypeId": "topic",
+            "itemsPath": "topics",
+            "namePath": "category",
+            "metadataPaths": {
+              "description": "description"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "organization",
+            "entityTypeId": "organization",
+            "itemsPath": "participants",
+            "namePath": "affiliation",
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "location",
+            "entityTypeId": "location",
+            "itemsPath": "locations",
+            "namePath": "name",
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "storyPerson",
+            "entityTypeId": "person",
+            "itemsPath": "story.key_people",
+            "namePath": "name",
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}",
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            }
+          },
+          {
+            "key": "storyOrganization",
+            "entityTypeId": "organization",
+            "itemsPath": "story.key_organizations",
+            "namePath": "name",
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "storyLocation",
+            "entityTypeId": "location",
+            "itemsPath": "story.key_locations",
+            "namePath": "name",
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          }
+        ],
+        "sourcePath": "",
+        "listPath": "items",
+        "pageSize": 50,
+        "failOnEmpty": false,
+        "resolveOnly": "${live_hour_shadow}",
+        "assetId": "{{nodes.classify.output.hour_asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_decide",
+      "nodeType": "reconcile-live-partition",
+      "alias": "decide",
+      "label": "Reconcile Into The Hour And Decide The Interview Writes",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3020,
+        "y": 240
+      },
+      "configuration": {
+        "mode": "decide",
+        "itemsPath": "items",
+        "headMs": "{{nodes.prepare.output.head_ms ?? null}}",
+        "tailCutMs": "{{nodes.prepare.output.tail_cut_ms ?? null}}",
+        "finalize": "{{nodes.prepare.output.finalize ?? false}}",
+        "framesPath": "frames",
+        "partitionAttempts": "{{nodes.partition_guard.output.attempts ?? 0}}",
+        "settleK": 2,
+        "provisional": "on_close",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "speakers": "{{nodes.speakers.output.mode ?? null}}",
+        "voicePersistence": "{{nodes.speakers.output.voice_persistence ?? null}}",
+        "speakerMap": "{{nodes.speakers.output.speaker_map ?? null}}",
+        "speakerMerges": "{{nodes.speakers.output.merges ?? null}}",
+        "voiceCandidates": "{{nodes.speakers.output.voice_candidates ?? null}}",
+        "voiceMatches": "{{nodes.voice_match.output.matches ?? null}}",
+        "partitionSpeakerMap": "{{nodes.partition_guard.output.analysis ?? null}}",
+        "tagMinScore": 0.85,
+        "tagLead": 0.05,
+        "proposalMinScore": 0.8,
+        "storeMinSeconds": 2.0,
+        "vectorIndexId": "vidx-audio-speaker-segment",
+        "shadow": "${live_hour_shadow}",
+        "summarizeInterviews": "${live_interview_summaries}",
+        "transcript": "{{nodes.speakers.output.transcript ?? null}}",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "storiesClose": "{{nodes.classify.output.stories_close ?? false}}",
+        "lookup": "{{nodes.entities.output.lookup ?? null}}",
+        "faultInjection": "${live_hour_fault_injection}",
+        "speakerFaces": "{{nodes.faces.output.faces_assign.speaker_faces ?? null}}",
+        "facePeople": "{{nodes.faces.output.faces_assign.face_people ?? null}}",
+        "speakerAssignmentId": "{{nodes.speakers.output.assignment_id ?? null}}",
+        "policyRef": "${face_pipeline_policy_ref}",
+        "frames": "{{nodes.relabel.output.frames ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_voice_store",
+      "nodeType": "store-embeddings",
+      "alias": "voice_store",
+      "label": "Store The Selected Voiceprints",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3260,
+        "y": 400
+      },
+      "configuration": {
+        "routes": [
+          {
+            "representation": "speaker",
+            "granularity": "segment",
+            "routeAlias": "audio-speaker-segment"
+          }
+        ],
+        "onUnmapped": "fail",
+        "replaceAssetVectors": false,
+        "modelId": "wespeaker-voxceleb-resnet34-lm-onnx",
+        "modelVersion": "1.0.0",
+        "failOnEmpty": false,
+        "carryProducerMetadata": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_summarize",
+      "nodeType": "summarize-live-interview",
+      "alias": "summarize",
+      "label": "Summarize The Hour's Finished Interviews And Stories",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3100,
+        "y": 900
+      },
+      "configuration": {
+        "enabled": "${live_interview_summaries}",
+        "storySummaries": "${live_story_summaries}",
+        "actions": "{{nodes.apply_pending.output.pending_actions}}",
+        "transcript": null,
+        "prompt": {
+          "promptId": "{{ref:prompt.interview.summary_titled_live}}",
+          "alias": "latest"
+        },
+        "storyPrompt": {
+          "promptId": "{{ref:prompt.story.summary_live}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 16000,
+        "reasoningEffort": "medium",
+        "retryReasoningEffort": "high",
+        "maxRetries": 1,
+        "state_documents": {
+          "stories": "stories"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_materialize",
+      "nodeType": "materialize-entity-graph",
+      "alias": "materialize",
+      "label": "Apply The Hour's Interview, Story, Summary And Voice Actions",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3420,
+        "y": 900
+      },
+      "configuration": {
+        "mode": "actions",
+        "actions": "{{nodes.summarize.output.pending_actions}}",
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "policyRef": "live-hour-interviews",
+        "faultInjection": "${live_hour_fault_injection}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "lane",
+      "label": "Interview Lane (the range this run changed)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3140,
+        "y": 680
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "segmentsNamespace": "${lower_third_interview_lane}",
+        "itemsSourcePath": "lane_items",
+        "sliceStartSeconds": "{{nodes.decide.output.lane_from_seconds ?? null}}",
+        "sliceEndSeconds": "{{nodes.decide.output.lane_to_seconds ?? null}}",
+        "skipIfEmpty": true,
+        "publishMode": "publish",
+        "producerLabel": "${lower_third_producer_label}",
+        "passThroughInput": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_story_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "story_lane",
+      "label": "Story Lane (the stories this run's parts joined)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3020,
+        "y": 520
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "segmentsNamespace": "editorial.stories",
+        "itemsSourcePath": "story_lane_items",
+        "sliceStartSeconds": "{{nodes.decide.output.story_lane_from_seconds ?? null}}",
+        "sliceEndSeconds": "{{nodes.decide.output.story_lane_to_seconds ?? null}}",
+        "skipIfEmpty": true,
+        "publishMode": "publish",
+        "producerLabel": "${lower_third_producer_label}",
+        "passThroughInput": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_turns",
+      "nodeType": "assign-hour-speakers",
+      "alias": "turns",
+      "label": "Speaker Turns (the range whose labels changed)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3620,
+        "y": 640
+      },
+      "configuration": {
+        "step": "turns",
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}",
+        "mode": "{{nodes.speakers.output.mode ?? null}}",
+        "voicePersistence": "{{nodes.speakers_plan.output.voice_persistence ?? null}}",
+        "speakerMap": "{{nodes.speakers.output.speaker_map ?? null}}",
+        "globalSpeakers": "{{nodes.speakers.output.global_speakers ?? null}}",
+        "assignmentId": "{{nodes.speakers.output.assignment_id ?? null}}",
+        "headMs": "{{nodes.prepare.output.head_ms ?? null}}",
+        "closeHeadMs": "{{nodes.classify.output.head_ms ?? null}}",
+        "closeHourEndMs": "{{nodes.classify.output.hour_end_ms ?? null}}",
+        "finalize": "{{nodes.prepare.output.finalize ?? false}}",
+        "shadow": "${live_hour_shadow}",
+        "policyRef": "live-hour-interviews"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_turns_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "turns_lane",
+      "label": "Speaker-Turns Lane (the range whose labels changed)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3740,
+        "y": 760
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "segmentsNamespace": "audio.speaker-turns",
+        "itemsSourcePath": "items",
+        "sliceStartSeconds": "{{nodes.turns.output.slice_start_seconds ?? null}}",
+        "sliceEndSeconds": "{{nodes.turns.output.slice_end_seconds ?? null}}",
+        "skipIfEmpty": true,
+        "publishMode": "publish",
+        "producerLabel": "${lower_third_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_faces_appearances",
+      "nodeType": "assign-hour-faces",
+      "alias": "faces_appearances",
+      "label": "Who Is On Screen (the range whose labels changed)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3860,
+        "y": 760
+      },
+      "configuration": {
+        "step": "appearances",
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}",
+        "headMs": "{{nodes.prepare.output.head_ms ?? null}}",
+        "closeHeadMs": "{{nodes.classify.output.head_ms ?? null}}",
+        "shadow": "${live_hour_shadow}",
+        "intervalSeconds": 2,
+        "state_documents": {
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_appearances_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "appearances_lane",
+      "label": "Appearances Lane (the range whose labels changed)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3980,
+        "y": 880
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.classify.output.hour_asset_id}}",
+        "segmentsNamespace": "appearances.people",
+        "itemsSourcePath": "items",
+        "sliceStartSeconds": "{{nodes.faces_appearances.output.slice_start_seconds ?? null}}",
+        "sliceEndSeconds": "{{nodes.faces_appearances.output.slice_end_seconds ?? null}}",
+        "skipIfEmpty": true,
+        "publishMode": "publish",
+        "producerLabel": "${lower_third_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_ack",
+      "nodeType": "reconcile-live-partition",
+      "alias": "ack",
+      "label": "Acknowledge (finalize or route the close)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3740,
+        "y": 240
+      },
+      "configuration": {
+        "mode": "ack",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "voiceRouteAlias": "audio-speaker-segment",
+        "deferFinal": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_story_summarize",
+      "nodeType": "summarize-live-interview",
+      "alias": "story_summarize",
+      "label": "Summarize What Is Left Before Final",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3380,
+        "y": 960
+      },
+      "configuration": {
+        "enabled": "${live_interview_summaries}",
+        "storySummaries": "${live_story_summaries}",
+        "actions": [
+          "{{nodes.ack.output.pending_actions ?? null}}",
+          "{{nodes.decide.output.pending_actions ?? null}}"
+        ],
+        "transcript": null,
+        "prompt": {
+          "promptId": "{{ref:prompt.interview.summary_titled_live}}",
+          "alias": "latest"
+        },
+        "storyPrompt": {
+          "promptId": "{{ref:prompt.story.summary_live}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 16000,
+        "reasoningEffort": "medium",
+        "retryReasoningEffort": "high",
+        "maxRetries": 1,
+        "state_documents": {
+          "stories": "stories"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_story_materialize",
+      "nodeType": "materialize-entity-graph",
+      "alias": "story_materialize",
+      "label": "Apply What Is Left Before Final (or the stories-only run)",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3560,
+        "y": 960
+      },
+      "configuration": {
+        "mode": "actions",
+        "actions": "{{nodes.story_summarize.output.pending_actions}}",
+        "assetId": null,
+        "policyRef": "live-hour-interviews",
+        "faultInjection": "${live_hour_fault_injection}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_story_ack",
+      "nodeType": "reconcile-live-partition",
+      "alias": "story_ack",
+      "label": "Acknowledge, And Commit Final (or the stories-only run)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3740,
+        "y": 960
+      },
+      "configuration": {
+        "mode": "ack",
+        "applied": "{{nodes.story_materialize.output.applied ?? null}}",
+        "failed": "{{nodes.story_materialize.output.failed ?? null}}",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "storiesClose": "{{nodes.classify.output.stories_close ?? false}}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "summarizedActions": "{{nodes.story_summarize.output.pending_actions ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_validate",
+      "nodeType": "validate-hour",
+      "alias": "validate",
+      "label": "Compare With One Whole-Hour Partition (report only)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3980,
+        "y": 240
+      },
+      "configuration": {
+        "reference": "partition",
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "high",
+        "maxRetries": "${live_partition_max_retries}",
+        "minCoverageFraction": 0.5,
+        "transcriptLane": "audio.transcript",
+        "countTolerance": 1,
+        "minIoU": 0.9,
+        "startToleranceSeconds": 30,
+        "state_documents": {
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_faces_seal",
+      "nodeType": "assign-hour-faces",
+      "alias": "faces_seal",
+      "label": "Seal The Hour's Faces (final resolve)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 4100,
+        "y": 240
+      },
+      "configuration": {
+        "step": "seal",
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}",
+        "sourceAssetId": "{{nodes.classify.output.source_asset_id}}",
+        "policyRef": "${face_pipeline_policy_ref}",
+        "intervalSeconds": 2,
+        "state_documents": {
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_seal",
+      "nodeType": "append-window-filmstrip",
+      "alias": "seal",
+      "label": "Seal The Hour's Filmstrip",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 4220,
+        "y": 240
+      },
+      "configuration": {
+        "mode": "seal",
+        "assetId": "{{nodes.classify.output.hour_asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_pending",
+      "nodeType": "reconcile-live-partition",
+      "alias": "pending",
+      "label": "Pass The Stretch On (the apply run claims the actions)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2820,
+        "y": 80
+      },
+      "configuration": {
+        "mode": "pending",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "claim": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_relabel",
+      "nodeType": "assign-hour-speakers",
+      "alias": "relabel",
+      "label": "Frame Readings To Hour Speakers",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 440
+      },
+      "configuration": {
+        "step": "relabel",
+        "hourAssetId": "{{nodes.prepare.output.hour_asset_id}}",
+        "speakerMap": "{{nodes.speakers.output.speaker_map ?? null}}",
+        "speakerMerges": "{{nodes.speakers.output.merges ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_post_ack",
+      "nodeType": "reconcile-live-partition",
+      "alias": "post_ack",
+      "label": "Post-Close: Drop The Hour's Entry",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3740,
+        "y": 480
+      },
+      "configuration": {
+        "mode": "post_close",
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}",
+        "sourceAssetId": "{{nodes.classify.output.source_asset_id}}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_apply_pending",
+      "nodeType": "reconcile-live-partition",
+      "alias": "apply_pending",
+      "label": "Claim The Hour's Pending Actions",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2820,
+        "y": 900
+      },
+      "configuration": {
+        "mode": "pending",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_apply_ack",
+      "nodeType": "reconcile-live-partition",
+      "alias": "apply_ack",
+      "label": "Acknowledge The Applied Actions",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3740,
+        "y": 900
+      },
+      "configuration": {
+        "mode": "ack",
+        "liveStories": "${live_stories}",
+        "storyMaxGapSeconds": "${live_story_max_gap_seconds}",
+        "storyIdleSeconds": "${live_story_idle_seconds}",
+        "state_documents": {
+          "open_hours": "open-hours",
+          "stories": "stories",
+          "open_story_sources": "open-story-sources",
+          "faces": "hour-faces"
+        },
+        "voiceRouteAlias": "audio-speaker-segment",
+        "deferFinal": true,
+        "applied": "{{nodes.materialize.output.applied ?? null}}",
+        "failed": "{{nodes.materialize.output.failed ?? null}}",
+        "hourAssetId": "{{nodes.classify.output.hour_asset_id}}",
+        "summarizedActions": "{{nodes.summarize.output.pending_actions ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_apply_sweep",
+      "nodeType": "schedule-trigger",
+      "alias": "apply_sweep",
+      "label": "Apply Sweep (every minute)",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": -1400,
+        "y": 480
+      },
+      "configuration": {
+        "cron_expression": "cron(* * * * ? *)",
+        "timezone": "UTC",
+        "payload_override": {
+          "sweep": "apply"
+        },
+        "max_concurrent_executions": 0,
+        "enabled": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "n_window_commit-trigger-n_classify-upstream_result",
+      "source": "n_window_commit",
+      "sourceHandle": "trigger",
+      "target": "n_classify",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_hour_complete-trigger-n_classify-upstream_result",
+      "source": "n_hour_complete",
+      "sourceHandle": "trigger",
+      "target": "n_classify",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-go-n_coverage-upstream_result",
+      "source": "n_classify",
+      "sourceHandle": "go",
+      "target": "n_coverage",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_coverage-coverage-n_prepare-upstream_result",
+      "source": "n_coverage",
+      "sourceHandle": "coverage",
+      "target": "n_prepare",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_speakers_plan-voice-n_voice_stage-trigger",
+      "source": "n_speakers_plan",
+      "sourceHandle": "voice",
+      "target": "n_voice_stage",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_voice_stage-staged-n_voice_submit-utterances",
+      "source": "n_voice_stage",
+      "sourceHandle": "staged",
+      "target": "n_voice_submit",
+      "targetHandle": "utterances",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_voice_submit-output-n_voice_wait-job_handle",
+      "source": "n_voice_submit",
+      "sourceHandle": "output",
+      "target": "n_voice_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_voice_wait-completion_result-n_voice-job",
+      "source": "n_voice_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_voice",
+      "targetHandle": "job",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_speakers_plan-direct-n_speakers-input",
+      "source": "n_speakers_plan",
+      "sourceHandle": "direct",
+      "target": "n_speakers",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_voice-output-n_speakers-input",
+      "source": "n_voice",
+      "sourceHandle": "output",
+      "target": "n_speakers",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_extract_frames-frames-n_map_read-input",
+      "source": "n_extract_frames",
+      "sourceHandle": "frames",
+      "target": "n_map_read",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_map_read-output-n_read_lower_thirds-frames",
+      "source": "n_map_read",
+      "sourceHandle": "output",
+      "target": "n_read_lower_thirds",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_extract_frames-frames-n_read_lower_thirds-frames",
+      "source": "n_extract_frames",
+      "sourceHandle": "frames",
+      "target": "n_read_lower_thirds",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_partition_guard-analysis-n_normalize_partition-analysis",
+      "source": "n_partition_guard",
+      "sourceHandle": "analysis",
+      "target": "n_normalize_partition",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_normalize_partition-normalized-n_names-analysis",
+      "source": "n_normalize_partition",
+      "sourceHandle": "normalized",
+      "target": "n_names",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_names-analysis-n_entities-analysis",
+      "source": "n_names",
+      "sourceHandle": "analysis",
+      "target": "n_entities",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_entities-lookup-n_decide-partition",
+      "source": "n_entities",
+      "sourceHandle": "lookup",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_finalize_sweep-trigger-n_classify-upstream_result",
+      "source": "n_finalize_sweep",
+      "sourceHandle": "trigger",
+      "target": "n_classify",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-sweep-n_redrive-trigger",
+      "source": "n_classify",
+      "sourceHandle": "sweep",
+      "target": "n_redrive",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-close-n_decide-partition",
+      "source": "n_classify",
+      "sourceHandle": "close",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_classify-stories-n_decide-partition",
+      "source": "n_classify",
+      "sourceHandle": "stories",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_prepare-close-n_decide-partition",
+      "source": "n_prepare",
+      "sourceHandle": "close",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_turns-write-n_turns_lane-upstream_result",
+      "source": "n_turns",
+      "sourceHandle": "write",
+      "target": "n_turns_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_faces_appearances-output-n_appearances_lane-upstream_result",
+      "source": "n_faces_appearances",
+      "sourceHandle": "output",
+      "target": "n_appearances_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_appearances_lane-metadata_updated-n_ack-partition",
+      "source": "n_appearances_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_decide-stories-n_story_summarize-input",
+      "source": "n_decide",
+      "sourceHandle": "stories",
+      "target": "n_story_summarize",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_summarize-summarized-n_story_materialize-item",
+      "source": "n_story_summarize",
+      "sourceHandle": "summarized",
+      "target": "n_story_materialize",
+      "targetHandle": "item",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_materialize-materialized-n_story_ack-partition",
+      "source": "n_story_materialize",
+      "sourceHandle": "materialized",
+      "target": "n_story_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_prepare-go-n_pending-partition",
+      "source": "n_prepare",
+      "sourceHandle": "go",
+      "target": "n_pending",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_pending-output-n_faces_detect-input",
+      "source": "n_pending",
+      "sourceHandle": "output",
+      "target": "n_faces_detect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_pending-output-n_speakers_plan-input",
+      "source": "n_pending",
+      "sourceHandle": "output",
+      "target": "n_speakers_plan",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_pending-output-n_extract_frames-transcript",
+      "source": "n_pending",
+      "sourceHandle": "output",
+      "target": "n_extract_frames",
+      "targetHandle": "transcript",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_speakers-output-n_partition-input",
+      "source": "n_speakers",
+      "sourceHandle": "output",
+      "target": "n_partition",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_speakers-output-n_voice_match-input",
+      "source": "n_speakers",
+      "sourceHandle": "output",
+      "target": "n_voice_match",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_speakers-output-n_relabel-input",
+      "source": "n_speakers",
+      "sourceHandle": "output",
+      "target": "n_relabel",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_speakers-output-n_faces-input",
+      "source": "n_speakers",
+      "sourceHandle": "output",
+      "target": "n_faces",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_read_lower_thirds-frames-n_relabel-input",
+      "source": "n_read_lower_thirds",
+      "sourceHandle": "frames",
+      "target": "n_relabel",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_read_lower_thirds-frames-n_faces-input",
+      "source": "n_read_lower_thirds",
+      "sourceHandle": "frames",
+      "target": "n_faces",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_faces_detect-output-n_faces-input",
+      "source": "n_faces_detect",
+      "sourceHandle": "output",
+      "target": "n_faces",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_relabel-output-n_names-frames",
+      "source": "n_relabel",
+      "sourceHandle": "output",
+      "target": "n_names",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_relabel-output-n_decide-frames",
+      "source": "n_relabel",
+      "sourceHandle": "output",
+      "target": "n_decide",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_voice_match-output-n_decide-partition",
+      "source": "n_voice_match",
+      "sourceHandle": "output",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_faces-output-n_decide-partition",
+      "source": "n_faces",
+      "sourceHandle": "output",
+      "target": "n_decide",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_decide-live-n_story_lane-upstream_result",
+      "source": "n_decide",
+      "sourceHandle": "live",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_decide-shadow-n_story_lane-upstream_result",
+      "source": "n_decide",
+      "sourceHandle": "shadow",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_decide-done-n_story_lane-upstream_result",
+      "source": "n_decide",
+      "sourceHandle": "done",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_decide-skip-n_story_lane-upstream_result",
+      "source": "n_decide",
+      "sourceHandle": "skip",
+      "target": "n_story_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_voice_store-stored-n_ack-partition",
+      "source": "n_voice_store",
+      "sourceHandle": "stored",
+      "target": "n_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_turns_lane-metadata_updated-n_ack-partition",
+      "source": "n_turns_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_turns-skip-n_ack-partition",
+      "source": "n_turns",
+      "sourceHandle": "skip",
+      "target": "n_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_ack-apply-n_story_summarize-input",
+      "source": "n_ack",
+      "sourceHandle": "apply",
+      "target": "n_story_summarize",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_ack-finalized-n_seal-window",
+      "source": "n_ack",
+      "sourceHandle": "finalized",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_ack-closed-n_seal-window",
+      "source": "n_ack",
+      "sourceHandle": "closed",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_ack-finalized-n_seal-window",
+      "source": "n_story_ack",
+      "sourceHandle": "finalized",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_ack-closed-n_seal-window",
+      "source": "n_story_ack",
+      "sourceHandle": "closed",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-post_close-n_faces_seal-input",
+      "source": "n_classify",
+      "sourceHandle": "post_close",
+      "target": "n_faces_seal",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_faces_seal-output-n_post_ack-partition",
+      "source": "n_faces_seal",
+      "sourceHandle": "output",
+      "target": "n_post_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_post_ack-finalized-n_validate-upstream_result",
+      "source": "n_post_ack",
+      "sourceHandle": "finalized",
+      "target": "n_validate",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_apply_sweep-trigger-n_classify-upstream_result",
+      "source": "n_apply_sweep",
+      "sourceHandle": "trigger",
+      "target": "n_classify",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-apply-n_apply_pending-partition",
+      "source": "n_classify",
+      "sourceHandle": "apply",
+      "target": "n_apply_pending",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_apply_pending-output-n_summarize-input",
+      "source": "n_apply_pending",
+      "sourceHandle": "output",
+      "target": "n_summarize",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_summarize-summarized-n_materialize-item",
+      "source": "n_summarize",
+      "sourceHandle": "summarized",
+      "target": "n_materialize",
+      "targetHandle": "item",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_materialize-materialized-n_apply_ack-partition",
+      "source": "n_materialize",
+      "sourceHandle": "materialized",
+      "target": "n_apply_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_apply_ack-finalized-n_seal-window",
+      "source": "n_apply_ack",
+      "sourceHandle": "finalized",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_apply_ack-closed-n_seal-window",
+      "source": "n_apply_ack",
+      "sourceHandle": "closed",
+      "target": "n_seal",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_classify-window-n_prepare-upstream_result",
+      "source": "n_classify",
+      "sourceHandle": "window",
+      "target": "n_prepare",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_lane-metadata_updated-n_lane-upstream_result",
+      "source": "n_story_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_lane-metadata_updated-n_voice_store-embeddings",
+      "source": "n_story_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_voice_store",
+      "targetHandle": "embeddings",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_lane-metadata_updated-n_turns-input",
+      "source": "n_story_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_turns",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_story_lane-metadata_updated-n_faces_appearances-input",
+      "source": "n_story_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_faces_appearances",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_lane-metadata_updated-n_ack-partition",
+      "source": "n_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_ack",
+      "targetHandle": "partition",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_partition-job_handle-n_partition_guard-analysis",
+      "source": "n_partition",
+      "sourceHandle": "job_handle",
+      "target": "n_partition_guard",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "retryAttempts": 2,
+    "timeout": 1800,
+    "maxConcurrentExecutions": "${live_hour_incremental_max_concurrent_executions}",
+    "state": {
+      "epoch": 1,
+      "partitions": 8,
+      "groupKey": "{{trigger.subject.assetId}}",
+      "groupKeyByOrigin": {
+        "schedule": null,
+        "spawned": "{{trigger.params.group}}"
+      },
+      "singleFlight": true,
+      "scopes": {
+        "pipeline": {
+          "ttlDays": 7,
+          "maxDocumentBytes": 4194304
+        },
+        "step": {
+          "ttlDays": 2,
+          "maxDocumentBytes": 1048576
+        }
+      },
+      "coalesce": {
+        "eventTypes": [
+          "AssetMetadataUpdated"
+        ]
+      }
+    },
+    "parallelBranches": true
+  },
+  "variables": {}
+}

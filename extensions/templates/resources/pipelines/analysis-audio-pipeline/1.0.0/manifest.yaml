@@ -1,0 +1,34 @@
+# Standalone resource: Analysis Audio Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: analysis-audio-pipeline
+  name: Analysis Audio Pipeline
+  kind: pipeline
+  description: >-
+    Makes each asset's analysis WAV (48 kHz, 16-bit, stereo PCM) once, when its audio proxy is
+    registered or on request, and registers it as analysis/audio for every audio analysis.
+  category: audio
+  tags: [audio, analysis, analysis-audio, wav, normalize, representations, fargate]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/analysis-audio-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: analysis_audio_pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$. Named per resource
+      # rather than `pipeline_name` because this pipeline ships in packages beside
+      # pipelines that use `pipeline_name`, and package variables share one scope.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Analysis-Audio-Pipeline
+      description: Display name for the instantiated pipeline.
+  # No schema dependency: the pipeline writes a representation, not a lane.
+  dependencies: []

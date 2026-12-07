@@ -1,0 +1,134 @@
+{
+  "node_id": "separation-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Separation Collect",
+  "description": "Reads a finished source-separation job and turns its result manifest into per-region, per-stem copy/register instructions plus the vocal-stem list the lyrics path transcribes.",
+  "icon": "layers",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completion Result",
+        "description": "Output of Wait For Async Job for the separation submission (carries the job handle whose metadata holds the asset id and regions)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "stems",
+        "kinds": [
+          "any"
+        ],
+        "label": "Stems",
+        "description": "output.stem_items (one per region\u00d7stem, shaped for S3 Copy + Representation Register, each carrying the producer, jobId and runScoped flag Register Stem builds its identity from), output.vocal_stems for the lyrics path, output.stems_manifest_uri for structure analysis, output.missing_stems for the targets the provider failed, and output.diarization for speaker separation.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the stems belong to."
+          },
+          {
+            "path": "stem_items",
+            "type": "array",
+            "description": "One row per region\u00d7stem, shaped for S3 Copy then Representation Register. Each row carries producer (null for the internal Demucs endpoint), jobId and runScoped (true for speaker tracks such as speaker_01)."
+          },
+          {
+            "path": "vocal_stems",
+            "type": "array",
+            "description": "Just the vocal stems, for the lyrics path."
+          },
+          {
+            "path": "vocal_stem_count",
+            "type": "number",
+            "description": "How many vocal stems there are (one per region); 0 when separation was skipped."
+          },
+          {
+            "path": "stems_manifest_uri",
+            "type": "string",
+            "description": "S3 URI of the manifest listing every stem \u2014 what structure analysis reads."
+          },
+          {
+            "path": "separation",
+            "type": "object",
+            "description": "The collected separation result, as one record. Null when separation was skipped upstream."
+          },
+          {
+            "path": "primary_vocal_uri",
+            "type": "string",
+            "description": "S3 URI of the dominant vocal stem. Null when there is none."
+          },
+          {
+            "path": "primary_vocal_region_start_ms",
+            "type": "number",
+            "description": "Where the dominant vocal region starts, ms from the clip start."
+          },
+          {
+            "path": "missing_stems",
+            "type": "array",
+            "description": "Separation targets the provider reported as failed, as {model, regionIndex, error}. A job succeeds when at least one target completed, so this can be non-empty on a successful run; empty when every target completed, when the provider reports no per-target status (internal Demucs) and when separation was skipped."
+          },
+          {
+            "path": "diarization",
+            "type": "object",
+            "description": "The first region's speaker diarization ({segments: [{speaker, start, end}], numSpeakers, confidence, resultsUri}, as written by a multi_voice separation) plus that region's regionIndex, region_start_ms and region_end_ms \u2014 segment times are relative to the region. Null when the separation produced none."
+          },
+          {
+            "path": "skipped",
+            "type": "object",
+            "description": "Present only when separation was skipped upstream (no music detected): {reason, detail}. Every other key is then empty or null."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job failed or its result manifest is unreadable."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the stems belong to. Defaults to the asset id carried on the job handle.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "derivedFromRepresentationId",
+      "type": "text",
+      "label": "Derived From Representation Id",
+      "description": "Representation id the stems were separated FROM \u2014 the analysis master. Stamped into every emitted stem item as derivedFrom so the registering node can record lineage. Threaded through the item rather than read by that node from its own configuration because the register step runs as a map-items PROCESSOR, and the compiler's ItemSelector puts only {chunk_index, context, map} in scope inside a Map \u2014 so $.nodes, and therefore any {{nodes.*}} reference, cannot resolve there. This node is an ordinary DAG node and can resolve it, so it does. Typically {{nodes.<register-master-alias>.output.representation_id}}.",
+      "input_mode": "wired",
+      "default": "",
+      "face": false
+    }
+  ],
+  "tags": [
+    "audio",
+    "music",
+    "separation",
+    "stems",
+    "collect",
+    "async",
+    "audioshake"
+  ]
+}

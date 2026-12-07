@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Renders the first page of a source PDF via pdfium (pypdfium2) into a WebP
+  preview (bounded by the max dimension) plus a square WebP thumbnail.

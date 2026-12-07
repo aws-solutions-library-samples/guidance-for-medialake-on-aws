@@ -1,0 +1,8 @@
+{
+  "name": "Découper en phrases (asynchrone)",
+  "description": "Soumet le découpage en phrases sur les mots alignés, attend et récupère les phrases.",
+  "members.m1.label": "Soumettre le découpage en phrases",
+  "members.m2.label": "Attendre le découpage en phrases",
+  "members.m3.label": "Découper en phrases",
+  "release.notes": "Version initiale. Soumet le découpage en phrases sur les mots alignés, attend et récupère les phrases."
+}

@@ -1,0 +1,11 @@
+{
+  "image_id": "intent-router",
+  "version": "1.0.0",
+  "name": "Intent Router",
+  "description": "llama.cpp serving one small GGUF, answering which search channels matter for a query as a grammar-constrained emphasis object. Declares NO base_image on purpose: it has a single consumer, so a…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64"
+  }
+}

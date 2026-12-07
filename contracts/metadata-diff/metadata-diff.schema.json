@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/metadata-diff/metadata-diff.schema.json",
+  "title": "MetadataDiff",
+  "description": "A two-version diff of one metadata namespace. Producers = Asset and Entity write paths (GET .../metadata/{ns}/diff?from=&to=); consumer = the metadata panel's version-aware inline-editing UI. The document carries field VALUES, so the read is gated behind the namespace write/promote/rollback grant — plain readers get version metadata only. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["namespace", "fromVersion", "toVersion", "changes"],
+  "properties": {
+    "namespace": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The metadata namespace the two versions belong to."
+    },
+    "fromVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The base MetaVersion number."
+    },
+    "toVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The compared MetaVersion number."
+    },
+    "changes": {
+      "type": "array",
+      "description": "One entry per field that differs between the two versions.",
+      "items": {
+        "type": "object",
+        "required": ["field", "change"],
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The field name that changed (dotted path for nested)."
+          },
+          "change": {
+            "type": "string",
+            "enum": ["added", "removed", "modified"],
+            "description": "added: present only in toVersion. removed: present only in fromVersion. modified: present in both with differing values."
+          },
+          "oldValue": {
+            "description": "The fromVersion value. Present for removed + modified; absent for added."
+          },
+          "newValue": {
+            "description": "The toVersion value. Present for added + modified; absent for removed."
+          }
+        }
+      }
+    }
+  }
+}

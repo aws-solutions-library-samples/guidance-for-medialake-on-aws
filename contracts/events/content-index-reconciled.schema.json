@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/content-index-reconciled.schema.json",
+  "title": "ContentIndexReconciled",
+  "description": "One reconcile run of one per-tenant content index family finished. Emitted by the indexes service at the end of every run that reached its last step, even when nothing changed, so a consumer that missed one is healed by the next 15-minute sweep. `paths_added` are mapped and still backfilling; a mapped path absent from it is ready. `flagged_paths` lets search derive its bindings without a schema call. `revision` is the row's write counter and the ordering field per (tenant_id, family). The detail is at most 1 MiB. Open-content.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "ContentIndexReconciled" },
+    "source": { "const": "media-lake.indexes" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "family", "state", "revision", "paths_added", "paths_ready", "flagged_paths"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "family": { "enum": ["assets", "entities", "vectors"] },
+        "state": { "enum": ["active", "pending-schemas", "refused-capacity"] },
+        "revision": { "type": "integer", "minimum": 0 },
+        "mapped_fields": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index's total-fields count after the run; 0 when the run measured nothing."
+        },
+        "paths_added": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "paths_ready": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "flagged_paths": {
+          "type": "object",
+          "description": "{namespace.path: {field_id, kind, type, searchable, filterable, sortable}} for every flagged block path. field_id is the catalog field the path declares; search binds by it.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "field_id": { "type": "string", "minLength": 1 },
+              "kind": { "enum": ["asset", "segment", "entity"] },
+              "type": { "type": "string" },
+              "searchable": { "type": "boolean" },
+              "filterable": { "type": "boolean" },
+              "sortable": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

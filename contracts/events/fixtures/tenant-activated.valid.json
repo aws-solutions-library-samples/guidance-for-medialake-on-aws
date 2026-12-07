@@ -1,0 +1,11 @@
+{
+  "detail-type": "TenantActivated",
+  "source": "media-lake.tenants",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "provisioning_done": ["assets-index", "entities-index", "vectors-index"],
+    "event_id": "evt-01J8Z4K2QZ",
+    "timestamp": "2026-12-03T10:16:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

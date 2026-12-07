@@ -1,0 +1,117 @@
+{
+  "node_id": "select-interview",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Select Interview",
+  "description": "Picks ONE item (by 1-based position) out of a list inside an upstream LLM analysis and flattens it so the entity nodes can address each value with a plain dot-path.",
+  "icon": "list-filter",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 1,
+  "deterministic": true,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "Output of the upstream LLM node. The analysis is read from 'sourcePath' (default 'analysis') and may be a JSON string or an object."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "selected",
+        "kinds": [
+          "data"
+        ],
+        "label": "Selected Interview",
+        "description": "The chosen interview flattened: name, start_time, end_time, conversation_type, sentiment, tone, external_id, source_asset_id, topics[], key_points[], named_entities[], participants[], the indexed keys (participant_1, participant_1_name, topic_1, named_entity_1, ...), plus index and interview_count.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the analysis cannot be parsed, no list is found at the configured paths, or the index is out of range.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "index",
+      "type": "number",
+      "label": "Interview Number",
+      "description": "Which interview to work on, 1-based (1 = the first, 2 = the second, ...). Out-of-range fails with the actual count so you know the valid range.",
+      "required": true,
+      "default": 1,
+      "face": true,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "sourcePath",
+      "type": "text",
+      "label": "Analysis Source Path",
+      "description": "Dot-path into the upstream payload holding the analysis. Defaults to 'analysis' (what analyze-text emits). A JSON string is parsed automatically.",
+      "default": "analysis",
+      "placeholder": "analysis",
+      "face": true
+    },
+    {
+      "name": "listPath",
+      "type": "text",
+      "label": "List Path",
+      "description": "Dot-path inside the parsed analysis to the array to select from. Leave blank if the analysis itself is the array.",
+      "default": "interviews",
+      "placeholder": "interviews",
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset the interview came from; used for source_asset_id and the deterministic external_id. Pre-filled for a trigger aliased 'manual_trigger' \u2014 point it at your own trigger alias if it differs. Leaving it empty yields an empty external_id, so the interview cannot be de-duplicated on a re-run. Falls back to inputs.data.asset_id then inputs.data.detail.asset_id.",
+      "default": "{{nodes.manual_trigger.output.asset_id}}",
+      "placeholder": "asset id, or a {{nodes.<alias>.output.asset_id}} reference",
+      "face": true
+    },
+    {
+      "name": "nameTemplate",
+      "type": "text",
+      "label": "Name Template",
+      "description": "Template composing the interview entity's name (the model output carries no name). Tokens: {index}, {start_time}, {end_time}, {conversation_type}, {asset_id}, {first_topic}, {topic_1}.",
+      "default": "Interview {index} \u2014 {start_time}",
+      "placeholder": "Interview {index} \u2014 {start_time}",
+      "face": false
+    },
+    {
+      "name": "failOnMissing",
+      "type": "boolean",
+      "label": "Fail When List Missing",
+      "description": "Treat 'no list found at the configured paths' as a failure. Turn off to skip the step instead so a run that also does other work can continue.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "analysis",
+    "interview",
+    "select",
+    "entity",
+    "knowledge-graph",
+    "conversation"
+  ]
+}

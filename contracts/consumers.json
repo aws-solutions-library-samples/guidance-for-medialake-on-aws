@@ -1,0 +1,961 @@
+{
+  "version": 1,
+  "description": "Registry of every component that consumes a shared contract surface. CI change-control: when any watched contract changes, scripts/validate-consumers.sh runs every registered consumer's conformance command. Adding a consumer without registering it here is a contract violation.",
+  "watch": [
+    "contracts/events/**",
+    "contracts/errors/**",
+    "contracts/pipeline-state/**",
+    "contracts/health/**",
+    "contracts/context-payload/**",
+    "contracts/source-asset-location/**",
+    "contracts/webhooks/**",
+    "contracts/schema/**",
+    "contracts/indexes/**",
+    "contracts/agent-fabric/**",
+    "contracts/agent-runtime/**",
+    "contracts/agent-message-parts/**",
+    "contracts/agent-gateway/**",
+    "contracts/teams/**",
+    "contracts/auth/**",
+    "docs/api/schema.yaml",
+    "docs/api/agents.yaml",
+    "layers/shared-utilities/python/shared_utilities/tams/**",
+    "layers/shared-utilities/tests/fixtures/tams-client.json",
+    "layers/shared-utilities/tests/fixtures/tams-http-client.json",
+    "contracts/diarization-transcript/**",
+    "extensions/nodes/build-diarization-output/*/src/transcript.py",
+    "extensions/nodes/load-output/*/presets/diarization-json.json",
+    "scripts/diarization_parity.py",
+    "contracts/speech-transcript/**",
+    "extensions/nodes/stitch-diarized-windows/*/src/**",
+    "extensions/nodes/link-speakers-by-voiceprint/*/src/**",
+    "extensions/connectors/tams/*/src/notify.py",
+    "extensions/connectors/tams/*/src/handler.py",
+    "contracts/node-conditions/**"
+  ],
+  "consumers": [
+    {
+      "id": "node-middleware-python",
+      "name": "Python node middleware (medialake_node_core + Lambda tier)",
+      "path": "layers/node-middleware-python/python",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "node-run-started",
+          "node-run-completed",
+          "asset-metadata-updated",
+          "entity-metadata-updated",
+          "metadata-alias-updated",
+          "representation-registered"
+        ],
+        "errors": true
+      },
+      "role": "producer+consumer",
+      "notes": "Emits NodeRunStarted/NodeRunCompleted (medialake_node_core.events); classifies + raises the six error classes at the node boundary (medialake_node_core.errors). Conformance: emissions validated against the schemas + classification matrix kept in lockstep with error-classes.json.",
+      "conformance": {
+        "cwd": "layers/node-middleware-python",
+        "command": "uv run --no-project --with-requirements requirements-test.txt python -m pytest tests/test_lineage_events.py tests/test_error_classification.py tests/test_state.py::test_keys_match_the_shared_vectors -q"
+      }
+    },
+    {
+      "id": "node-middleware-js",
+      "name": "JS node middleware",
+      "path": "layers/node-middleware-js/nodejs/node_middleware",
+      "runtime": "node",
+      "validator": "ajv@8 (Ajv2020 — one draft per instance, no $dynamicRef/$vocabulary)",
+      "consumes": {
+        "events": [
+          "node-run-started",
+          "node-run-completed",
+          "asset-metadata-updated",
+          "entity-metadata-updated",
+          "metadata-alias-updated",
+          "representation-registered"
+        ],
+        "errors": true
+      },
+      "role": "producer+consumer",
+      "notes": "Emits NodeRunStarted/NodeRunCompleted from exactly one path — the nodeHandler wrapper, which every nodejs pipeline node runs inside. Conformance runs the whole JS suite, which validates REAL emissions against these schemas and additionally pins the JS middleware against the Python one field-for-field (runtime_parity.test.mjs parses the Python source and compares). An earlier command only ran contracts/tests/schema-validation.test.mjs, which never exercises the JS emitter at all, so a malformed JS emission could not fail this gate.",
+      "conformance": {
+        "cwd": "layers/node-middleware-js/nodejs/node_middleware",
+        "command": "(cd ../../../../contracts && npm install --no-audit --no-fund --silent) && node --experimental-strip-types --test *.test.mjs"
+      }
+    },
+    {
+      "id": "entities-projector",
+      "name": "Entities graph projector",
+      "path": "backend/src/entities/workers/lineage_projector",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "node-run-started",
+          "node-run-completed",
+          "asset-metadata-updated",
+          "entity-metadata-updated",
+          "metadata-alias-updated",
+          "representation-registered",
+          "entity-created"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Sole graph projector. Joins created_by_run_id / produced_by.nodeRunId to NodeRun (== node_run_id) to materialize PRODUCED_BY / GENERATED edges; projects production-aliased metadata only. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "health-vocabulary-python",
+      "name": "Python health vocabulary binding (shared_utilities.health)",
+      "path": "layers/shared-utilities/python/shared_utilities/health.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "health": true
+      },
+      "role": "consumer",
+      "notes": "Hardcodes the four bands + five lifecycle states because a Lambda layer cannot read the contract at runtime; the conformance test diffs the enums, rollup ranks, severities, aliases and lifecycle flags against health-bands.json. Every Python service reports health through this binding.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv sync --extra dev --quiet && uv run python -m pytest tests/test_health.py -q"
+      }
+    },
+    {
+      "id": "health-vocabulary-node",
+      "name": "Node health vocabulary binding (@medialake/utilities)",
+      "path": "backend/src/shared-node/utilities/src/health.ts",
+      "runtime": "node",
+      "validator": "ajv@8 (Ajv2020) for schemas; vitest for the vocabulary conformance diff",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "health": true
+      },
+      "role": "consumer",
+      "notes": "Replaces the models service's healthStatus: 'healthy'|'degraded'|'unhealthy'. Duplicated from the Python binding by necessity (separate runtimes, no shared module); the conformance test is what keeps them identical.",
+      "conformance": {
+        "cwd": "backend/src/shared-node/utilities",
+        "command": "pnpm install --silent && pnpm exec vitest run tests/health.test.ts"
+      }
+    },
+    {
+      "id": "health-vocabulary-frontend",
+      "name": "Frontend health vocabulary binding (@/shared/types/health)",
+      "path": "frontend/src/shared/types/health.ts",
+      "runtime": "node",
+      "validator": "ajv@8 (Ajv2020) for schemas; vitest for the vocabulary conformance diff",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "health": true
+      },
+      "role": "consumer",
+      "notes": "Replaces DlqHealthStatus (green|yellow|red) and FleetHealthBand, and removes the need for features/connectors/utils/fleetHealth.ts to translate between vocabularies. Accepts legacy strings on input via aliases so unconverted surfaces still render during the rollout.",
+      "conformance": {
+        "cwd": "frontend",
+        "command": "pnpm vitest run src/shared/types/__tests__/health.test.ts"
+      }
+    },
+    {
+      "id": "sfn-generator",
+      "name": "Pipelines SFN definition generator",
+      "path": "backend/src/pipelines/infra/sfn_generator.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "node-run-completed"
+        ],
+        "errors": true
+      },
+      "role": "consumer",
+      "notes": "Derives per-node SFN Retry blocks from contracts/errors/error-classes.json (retryable + backoff parameters); catches the non-retryable classes into DLQ/failure routing.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "interface-agent-runtime",
+      "name": "Interface agent runtime (context-payload consumer)",
+      "path": "extensions/agents/interface-agent/1.0.0",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "contextPayload": true,
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Renders the frontend's context payload into the agent prompt (server._summarize_context). Registered because its conformance suite validated BOTH fixtures with pytest.importorskip('jsonschema'), which skipped silently wherever jsonschema was absent — a contract test that cannot fail is not a gate. The command below supplies the validator explicitly, matching entities-projector.",
+      "conformance": {
+        "cwd": "extensions/agents/interface-agent/1.0.0",
+        "command": "uv run --no-project --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' --with 'boto3>=1.34' --with 'httpx>=0.27.1,<1.0.0' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "tams-client-interface",
+      "name": "Shared TAMS client package",
+      "path": "layers/shared-utilities/python/shared_utilities/tams",
+      "runtime": "python",
+      "validator": "runtime-checkable Protocol plus normalized fixture conformance",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "tamsClient": true
+      },
+      "role": "producer+consumer",
+      "notes": "Defines and implements hand-off 1 for connector, media and analysis code. The focused suite pins the protocol, normalized TAMS timestamps/ranges, Cognito token refresh, complete pagination, opaque URL selection, webhook CRUD and no-retained-secret behavior (get_webhook, and an update_webhook that always sends the key and the tags because the store's PUT replaces the whole webhook), the fake store's webhook rules (full-replace PUT, error to disabled refused, created re-enables, per-resource-type matching), and the connection-probe surface: credential parsing (tams_config_from_credentials), the shared write-credential rules (write_credential_problem with its write and webhook purposes, WEBHOOK_SCOPES, scope_problem, store_host), CognitoTokenProvider.fetch_grant with granted scopes, StaticTokenProvider and TamsHttpClient.get_service. The source asset location (hand-off 4) is the platform-wide contract under contracts/source-asset-location; what TAMS puts in it lives in the TAMS connector package, not here.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv run --extra dev python -m pytest tests/test_tams_client.py tests/test_tams_http_client.py tests/test_tams_credentials.py tests/test_tams_webhooks.py -q"
+      }
+    },
+    {
+      "id": "diarization-transcript",
+      "name": "Diarization transcript document (m2cv6 final_transcript.json)",
+      "path": "extensions/nodes/build-diarization-output",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "diarizationTranscript": true
+      },
+      "role": "producer+consumer",
+      "notes": "Producer: build-diarization-output transcript.py (every version), which emits the shape read off a real Media2Cloud V6 run so the native subgraph is a drop-in. Readers: load-output's diarization-json preset (every version) and every shipped body that configures load-output against the diarization or speech.diarization namespace; the parity scorer's REQUIRED fields. Conformance validates both reference artefacts, the producer's builder output, and every reader's field mapping against the one schema.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_diarization_transcript.py -q"
+      }
+    },
+    {
+      "id": "reviews-agent-events",
+      "name": "Reviews agent-events consumer (AgentHumanReviewNeeded)",
+      "path": "backend/src/reviews/workers/reviews_events",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "agent-human-review-needed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes AgentHumanReviewNeeded (source media-lake.agents) and maps it to a review through _command_from_agent_event. Conformance is a golden test: the AgentHumanReviewNeeded fixture is fed through the consumer and title, agent_id, agent_execution_id and on_behalf_of must reach the created review (not merely that the event is accepted). agent_execution_id carries the run id, under the key the consumer reads.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/reviews/test_agent_human_review_needed_consumer.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "reviews-identity-proposal-events",
+      "name": "Reviews identity proposal consumer (IdentityProposalOpened, IdentityProposalClosed, IdentityProposalApplyFailed)",
+      "path": "backend/src/reviews/workers/reviews_events",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "identity-proposal-opened",
+          "identity-proposal-closed",
+          "identity-proposal-apply-failed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes the entities proposal outbox (source media-lake.entities, person-faces spec section 4.3): one identity.proposal review item per tenant, kind and proposal id; a close cancels an open item; proposal_gone cancels it and any other apply failure opens a retry item. Conformance feeds each event through the worker.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/reviews/test_identity_proposal_queue.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "templates-lineage-events",
+      "name": "Templates lineage consumer (AgentDeleted, SkillDeleted)",
+      "path": "backend/src/templates/workers/lineage_events",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "agent-deleted",
+          "skill-deleted"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes AgentDeleted and SkillDeleted. Its lifecycle table reads only agent_id and skill_id, which stays on DetailBase (performed_by replaces today's deleted_by). Conformance validates the two event schemas and their fixtures through the contracts suite; nothing in the lineage table shape changes with .",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "agents-task-callback",
+      "name": "Agents task-callback worker (AgentTaskCompleted)",
+      "path": "backend/src/agents/workers/task_callback",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "agent-task-completed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes AgentTaskCompleted and answers the Step Functions task token with payload_uri, status, runId, outputRef and verdict. Conformance validates the AgentTaskCompleted schema and its fixtures through the contracts suite.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "notifications-agent-bridge",
+      "name": "Notifications bridge (AgentInterruptOpened)",
+      "path": "backend/src/notifications/agent_execution_bridge_handler.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "agent-interrupt-opened"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes AgentInterruptOpened and turns it into NotificationRequested for the approvers, using the interrupt url (which carries no token). Conformance validates the AgentInterruptOpened schema and its fixtures through the contracts suite.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "audit-agent-events",
+      "name": "Audit domain (AgentAuditRecorded)",
+      "path": "backend/src/audit",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "agent-audit-recorded"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes AgentAuditRecorded, dropping events lacking tenant_id. The envelope carries run_content_read among its audit_type values and never carries tokens or secrets. Conformance validates the AgentAuditRecorded schema and its fixtures through the contracts suite.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "auth-run-auth-projection",
+      "name": "Custom authorizer run-auth projection consumer",
+      "path": "backend/src/auth/custom_authorizer",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "runAuthProjection": true,
+        "accessResolverReads": true,
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "The custom authorizer's GatewayClientStrategy reads the run-auth projection (contracts/agent-fabric/run-auth-projection.schema.json) through the run lookup, and resolves effective permissions via the resolver reads (contracts/auth/access-resolver-reads.schema.json). It no longer reads any teams row. Conformance validates both schemas and their fixtures through the contracts suite.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "agents-cross-domain-reads",
+      "name": "Agents service cross-domain reads (resolver, teams)",
+      "path": "backend/src/agents",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "accessResolverReads": true,
+        "teamKeys": true,
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "The agents API Lambda reads the resolver rows (shared_utilities.access.resolve_effective_access) and the teams key shapes (shared_utilities.access.keep_tenant_teams, is_team_admin). Conformance validates contracts/auth/access-resolver-reads.schema.json and contracts/teams/team-keys.schema.json with their fixtures through the contracts suite.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_agent_fabric_schemas.py -q"
+      }
+    },
+    {
+      "id": "agents-prompt-projection",
+      "name": "Agents SkillRegistry prompt projection",
+      "path": "backend/src/agents",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "prompt-version-published",
+          "prompt-version-deprecated",
+          "prompt-archived",
+          "prompt-restored"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "The prompt_projection worker folds the four events into PromptTemplateRef rows (domain.prompt_projection.apply_event), deduplicated on event_id. It reads tenant_id, prompt_id, event_id, version, name, content_digest, category and timestamp, and ignores unknown fields. Publish copies a selectable version's content after checking content_digest.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/agents/unit/test_prompt_projection.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "stitch-diarized-windows",
+      "name": "Stitch Diarized Windows node",
+      "path": "extensions/nodes/stitch-diarized-windows",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) in the contract suite; contracts/speech-transcript/validate.py for semantic invariants",
+      "consumes": {
+        "speechTranscript": true
+      },
+      "role": "producer+consumer",
+      "notes": "Reader: fetches each window's result.output.transcriptUri (a speech-transcript.v1 window document) and validates it with contracts/speech-transcript/validate.py. Producer: writes a stitched speech-transcript.v1 document (seam de-duplication, overlap speaker linking) to the execution prefix. Conformance runs the node's own suite, which builds hand-made window documents, runs the handler's pure logic, and asserts the emitted document holds the contract's semantic invariants.",
+      "conformance": {
+        "cwd": ".",
+        "command": "scripts/ci/node-suites.sh stitch-diarized-windows"
+      }
+    },
+    {
+      "id": "link-speakers-by-voiceprint",
+      "name": "Link Speakers By Voiceprint node",
+      "path": "extensions/nodes/link-speakers-by-voiceprint",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) in the contract suite; contracts/speech-transcript/validate.py for semantic invariants",
+      "consumes": {
+        "speechTranscript": true
+      },
+      "role": "producer+consumer",
+      "notes": "Reader: fetches the stitched speech-transcript.v1 document named by transcriptRef plus voice-embed embeddings, and validates the transcript with contracts/speech-transcript/validate.py. Producer: writes a NEW relinked speech-transcript.v1 document (voiceprint fallback linking) to the execution prefix, never overwriting the stitch node's. Conformance runs the node's own suite over accept/reject/same-window-guard fixtures and asserts the emitted document holds the contract's semantic invariants.",
+      "conformance": {
+        "cwd": ".",
+        "command": "scripts/ci/node-suites.sh link-speakers-by-voiceprint"
+      }
+    },
+    {
+      "id": "schema-path-removal",
+      "name": "Schema path_removal worker",
+      "path": "backend/src/schema/workers/path_removal",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "path-removal-requested"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Records one PATHREMOVAL# row per mount removal from tenant_id, profile_id, mount_id, profile_revision (the idempotency key), block_id, major, removed_paths[] and reindex_required. Does not edit an index; the content-index reconciler owns path withdrawal. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "entities-project-schema-types",
+      "name": "Entities project_schema_types worker (entity and relationship type catalogs)",
+      "path": "backend/src/entities/workers/project_schema_types",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "block-version-published",
+          "block-presentation-updated",
+          "block-deprecated",
+          "block-archived",
+          "block-version-deprecated",
+          "block-version-archived"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Projects entity- and relationship-scope blocks into the type catalogs: BlockVersionPublished writes the type row and resolvable_major, BlockPresentationUpdated re-labels it conditionally on updated_at, the deprecate/archive events withdraw or demote it. Keys on tenant_id (SYSTEM for the platform catalog) and namespace. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "config-project-binding-revision",
+      "name": "Config project_binding_revision worker",
+      "path": "backend/src/config/workers/project_binding_revision",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "projection-revision-activated"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Refreshes the tenant's binding-projection copy from `detail.bindings[]`; keys on tenant_id + projection, orders on `revision` and must ignore a lower revision than it holds. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "search-derive-bindings",
+      "name": "Search derive_bindings worker",
+      "path": "backend/src/search/workers/derive_bindings",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "content-index-reconciled"
+        ],
+        "errors": false
+      },
+      "produces": {
+        "events": [
+          "projection-revision-activated"
+        ]
+      },
+      "role": "producer+consumer",
+      "notes": "Consumer: reads tenant_id, family, state and flagged_paths ({path: {field_id, kind, ...}}); binds only an active assets or entities run, and only the paths its read alias maps. Producer of ProjectionRevisionActivated (handler.py::_project_kind), one per kind whose bindings changed. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "integrations-tams-probe",
+      "name": "Integrations service TAMS connection probe",
+      "path": "backend/src/integrations/infra/probes",
+      "runtime": "python",
+      "validator": "runtime-checkable Protocol implementation (TamsHttpClient) driven by scripted HttpClient doubles and the shared TAMS HTTP fixture's GET /service sample",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "tamsClient": true
+      },
+      "role": "consumer",
+      "notes": "Uses tams_config_from_credentials, scope_problem, store_host, the READ/WRITE/ADMIN scope constants, CognitoTokenProvider.fetch_grant, StaticTokenProvider and TamsHttpClient.get_service to test a TAMS integration's credential (token grant, granted scopes, GET /service) for POST /integrations/{id}/test. A change to the shared TAMS surface reruns its suite.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/integrations/test_tams_probe.py -q --no-cov"
+      }
+    },
+    {
+      "id": "connector-notification-contract",
+      "name": "Connector hooks-queue message contract",
+      "path": "contracts/webhooks",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "connectorNotification": true
+      },
+      "role": "producer+consumer",
+      "notes": "The message on a connector's hooks FIFO queue for webhook-triggered ingest on live TAMS sources: tams.notification (sent by the webhooks ingress after it verified the store's key on a connector endpoint; tenant and connector from the endpoint record) and the worker's own sweep, check, rotate, pause and resume. The suite validates the schema's draft and open content, one valid example per kind and per subscribed store event, and an invalid example per rule. Its producer (webhooks-connector-ingress) and its consumer (tams-connector-translator) register their own conformance suites below.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_connector_notification.py -q"
+      }
+    },
+    {
+      "id": "webhooks-connector-ingress",
+      "name": "Webhooks ingress, connector endpoints (producer of tams.notification)",
+      "path": "backend/src/webhooks",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
+      "consumes": {
+        "events": ["WebhookReceived"],
+        "errors": false,
+        "connectorNotification": true
+      },
+      "role": "producer",
+      "notes": "The connector branch of the hooks ingress (domain/ingress.py, domain/connector_notification.py) sends one tams.notification per verified store delivery to the connector's hooks FIFO queue. The suite drives one delivery per subscribed store event, built from the TAMS sample's publishing code, through the real IngressService and validates the message it sends against the schema; it also keeps the WebhookReceived conformance the ingress already had.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/webhooks/test_contracts.py -q --no-cov"
+      }
+    },
+    {
+      "id": "tams-connector-translator",
+      "name": "TAMS connector worker (consumer of the hooks queue, producer of the TAMS store events)",
+      "path": "extensions/connectors/tams/1.0.0",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker and a referencing registry",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "connectorNotification": true
+      },
+      "role": "producer+consumer",
+      "notes": "Consumer: the translator (src/translator.py) reads every message of the connector's hooks FIFO queue; the suite parses every valid example of the hooks-queue contract. Producer: the translator, the poller, the tick, the watch registration, release and republish publish the eleven TAMS store events (tams-*.schema.json) through publish_ordered_events; the suite's recording publisher validates every event it publishes against copies of those schemas in tests/contract/events, which the contracts suite keeps byte-identical to the originals. Conformance runs the connector's own suite.",
+      "conformance": {
+        "cwd": ".",
+        "command": "scripts/ci/connector-suites.sh tams/1.0.0"
+      }
+    },
+    {
+      "id": "ref-key-python",
+      "name": "shared_utilities.refs — platform reference and canonical key (Python)",
+      "path": "layers/shared-utilities/python/shared_utilities/refs.py",
+      "runtime": "python",
+      "validator": "pydantic v2 (typed parser) + golden vectors (ref-key.golden.json)",
+      "consumes": {
+        "defs": [
+          "ref",
+          "extent",
+          "provenance",
+          "metadataSelection",
+          "subjectInput"
+        ],
+        "fixtures": [
+          "ref-key.golden.json"
+        ],
+        "typedParser": true
+      },
+      "role": "consumer",
+      "notes": "Implements common.defs $defs/ref and ref_key. Every vector in events/fixtures/ref-key.golden.json must parse and key to the recorded string; the TypeScript and node-core twins assert the same file, so a change to a vector or a $def runs all three.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv sync --extra dev --quiet && uv run python -m pytest tests/test_refs.py -q"
+      }
+    },
+    {
+      "id": "ref-key-node-core",
+      "name": "medialake_node_core.refs — node-side twin of the platform reference",
+      "path": "layers/node-middleware-python/python/medialake_node_core/refs.py",
+      "runtime": "python",
+      "validator": "stdlib typed parser + golden vectors (ref-key.golden.json) + parity with shared_utilities.refs",
+      "consumes": {
+        "defs": [
+          "ref",
+          "extent",
+          "provenance",
+          "metadataSelection",
+          "subjectInput"
+        ],
+        "fixtures": [
+          "ref-key.golden.json"
+        ],
+        "typedParser": true
+      },
+      "role": "consumer",
+      "notes": "Duplicated rather than imported (node Lambdas are not guaranteed the shared-utilities layer). Parity with the shared implementation is asserted on the golden vectors and a generated grid.",
+      "conformance": {
+        "cwd": "layers/node-middleware-python",
+        "command": "uv run --no-project --with-requirements requirements-test.txt --with 'pydantic>=2.5' python -m pytest tests/test_refs.py -q"
+      }
+    },
+    {
+      "id": "ref-key-frontend",
+      "name": "frontend shared/types/ref — platform reference and canonical key (TypeScript)",
+      "path": "frontend/src/shared/types/ref.ts",
+      "runtime": "node",
+      "validator": "zod v4 (typed parser) + golden vectors (ref-key.golden.json), BigInt exact arithmetic",
+      "consumes": {
+        "defs": [
+          "ref",
+          "extent",
+          "provenance",
+          "metadataSelection",
+          "subjectInput"
+        ],
+        "fixtures": [
+          "ref-key.golden.json"
+        ],
+        "typedParser": true
+      },
+      "role": "consumer",
+      "notes": "Must produce byte-identical keys to the Python implementations for every golden vector.",
+      "conformance": {
+        "cwd": "frontend",
+        "command": "pnpm vitest run src/shared/types/__tests__/ref.test.ts"
+      }
+    },
+    {
+      "id": "connectors-lifecycle-producer",
+      "name": "Connectors domain lifecycle events",
+      "path": "backend/src/connectors",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "connector-created",
+          "connector-updated",
+          "connector-enabled",
+          "connector-disabled",
+          "connector-deleted"
+        ],
+        "errors": false
+      },
+      "role": "producer",
+      "notes": "Records ConnectorCreated/Updated/Enabled/Disabled/Deleted in its transactional outbox (backend/src/connectors/infra/connector_outbox.py). Conformance: every event built as the API records it is validated against its schema.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/connectors/domain/test_lifecycle_events_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "assets-storage-root-projection",
+      "name": "Assets domain storage-root projection",
+      "path": "backend/src/assets/workers/project_storage_roots",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "connector-created",
+          "connector-updated",
+          "connector-enabled",
+          "connector-disabled",
+          "connector-deleted"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Projects each connector's storage identity into an assets-owned storage root (backend/src/assets/domain/storage_roots.py), applying an event only when its config_rev is newer. Conformance: samples are validated against the schemas, then read by the projection.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/domain/test_storage_roots_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-search-indexer",
+      "name": "Entity search indexer (entity documents)",
+      "path": "backend/src/entities/workers/index_entities",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-created",
+          "entity-trashed",
+          "entity-restored",
+          "entity-purging",
+          "entity-purged",
+          "entity-merged",
+          "entity-metadata-updated",
+          "metadata-alias-updated"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Reconciles every lifecycle event against the entity's CORE row: live entities get the full document, Trash a minimal one (status, deleted_at, purge_at, no embedding), purging or absent entities none, and EntityPurged deletes it. Conformance feeds each valid fixture through logic.process_event against a real entity row and asserts the projection each event must leave, and that the invalid fixtures are refused by the schema. Metadata writes and alias moves (entity scope) reindex the entity, so its metadata_fields rows follow every value change; asset-scope alias moves are ignored.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_search_indexer.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-embedding-worker",
+      "name": "Entity embedding worker (entity vectors)",
+      "path": "backend/src/entities/workers/update_entity_embedding",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-trashed",
+          "entity-restored",
+          "entity-purging",
+          "entity-purged",
+          "entity-merged"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Deletes the vector on Trashed, Purging and Purged (and on the EntityDeleted trigger), re-syncs from the row on Restored and Merged. Never embeds a deleted or purging entity. Conformance feeds each valid fixture through the SQS record path.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_embedding.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-graph-sync",
+      "name": "Entities graph sync worker (Neptune)",
+      "path": "backend/src/entities/workers/graph_sync",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-merged"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Consumes EntityMerged (rewire and delete the loser's vertex) and EntityDeleted as the vertex-removal trigger. A late EntityCreated/EntityUpdated never recreates the vertex of a trashed, purging or absent entity where the stack opts in. Conformance feeds the merged fixture through the real handler.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_graph_sync.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-read-plane",
+      "name": "Entities read-plane projector (relationship and asset-link documents)",
+      "path": "backend/src/entities/workers/project_read_plane",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-trashed",
+          "entity-restored",
+          "entity-purging",
+          "entity-merged"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Stamps the counterpart's lifecycle on link displays: trashed reads 'In trash', purging or absent reads gone, restored clears it, all without Activity. Conformance feeds each fixture through process_event.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_read_plane.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-activity-purge",
+      "name": "Entity Activity purge (Activity index documents)",
+      "path": "backend/src/entities/workers/activity_relay/purge.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-purged"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Deletes an entity's Activity documents on EntityPurged and refuses any other event or a detail without ids. Conformance feeds the purged fixture through the handler.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_activity_purge.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "assets-entity-link-indexers",
+      "name": "Asset and segment indexers (entity-link denormalisation)",
+      "path": "backend/src/assets/workers/index_assets",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "entity-trashed",
+          "entity-restored",
+          "entity-purging",
+          "entity-merged"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Both media indexers reindex the assets linked to an entity on lifecycle events, naming the right entity ids: the merged and canonical ids for EntityMerged, the entity id for the rest. Conformance feeds each fixture to both indexers' endpoint resolvers.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/workers/test_contract_lifecycle_entity_links.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "node-conditions-python",
+      "name": "Python node condition evaluator (shared_utilities.node_conditions)",
+      "path": "layers/shared-utilities/python/shared_utilities/node_conditions.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "nodeConditions": true
+      },
+      "role": "consumer",
+      "notes": "Parses and evaluates required_when, applies_when, derived rules and fires_when for the nodes domain models, the extlint gates and the pipelines service. Runs every case of fixtures/cases.json and validates each valid condition, and the stored dump of one, against condition.schema.json.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv sync --extra dev --quiet && uv run python -m pytest tests/test_node_conditions.py -q"
+      }
+    },
+    {
+      "id": "node-conditions-frontend",
+      "name": "Frontend node condition evaluator (workflow-canvas/utils/nodeConditions.ts)",
+      "path": "frontend/src/features/workflow-canvas/utils/nodeConditions.ts",
+      "runtime": "node",
+      "validator": "vitest over the shared fixture table; no ajv@8 here, because node-conditions-python validates every fixture condition against the schema",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "nodeConditions": true
+      },
+      "role": "consumer",
+      "notes": "The node settings panel's evaluator: which fields are required or apply, derived values and which output ports fire. Duplicated from the Python binding by necessity (separate runtimes); the shared fixture table keeps them identical.",
+      "conformance": {
+        "cwd": "frontend",
+        "command": "pnpm vitest run src/features/workflow-canvas/utils/__tests__/nodeConditions.test.ts"
+      }
+    },
+    {
+      "id": "assets-storage-tiering-producer",
+      "name": "Assets domain storage-tiering events",
+      "path": "backend/src/assets",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "storage-tier-requested",
+          "storage-tier-changed",
+          "storage-tier-request-failed",
+          "storage-tier-bulk-completed",
+          "archive-retrieval-started",
+          "archive-retrieval-completed",
+          "archive-retrieval-expired",
+          "effective-storage-class-changed",
+          "asset-storage-class-changed"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "Publishes the placement / retrieval lifecycle (backend/src/assets/domain/events.py) from the tier and retrieve routes, the Location PATCH follow-ups and the storage-tier sweep; consumes the S3 connector Worker's AssetStorageClassChanged PATCH path. The audit service records every one, the notifications bridge (backend/src/notifications/downloads_bridge_handler.py) turns completions and failures into the requester's bell, and the pipelines async-job router correlates request_id for the Retrieve Offline Media node. Conformance: every dataclass the code publishes is validated against its schema, and every schema's fixture against the schema.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/domain/test_tiering_events_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "indexes-content-index-reconcile",
+      "name": "Indexes content-index reconciler",
+      "path": "backend/src/indexes/workers/content_index_reconcile",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "block-version-published",
+          "tenant-created",
+          "tenant-deletion-requested"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "The router reads tenant_id, scope and plane of BlockVersionPublished (asset scope maps onto asset or segment documents by plane, entity scope onto entity documents, every other scope maps nothing; tenant_id SYSTEM fans out over the family's CONTENTINDEX rows) and tenant_id of TenantCreated, TenantReactivated and TenantDeletionRequested. Produces content-index-reconciled and tenant-data-erased. Creates every index from contracts/indexes/{family}.baseline.json, which tests/test_index_baselines.py validates against mapping.schema.json and the family BASELINE_RESERVE. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "tenants-activate-tenant",
+      "name": "Tenants activate_tenant worker",
+      "path": "backend/src/tenants/workers/activate_tenant",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "content-index-reconciled"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Reads tenant_id, family and state of ContentIndexReconciled; a run whose state is active records the family's step (assets-index, entities-index, vectors-index) on the tenant row, and the third step moves a provisioning tenant to active and produces tenant-activated once. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    }
+  ]
+}

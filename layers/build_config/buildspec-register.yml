@@ -1,0 +1,171 @@
+version: 0.2
+
+# Lambda Layer Registration Specification
+# This buildspec registers a built layer with AWS Lambda Layers service
+#
+# Required environment variables:
+# - LAYER_NAME: Logical layer name (registry keys + S3 artifact paths)
+# - LAYER_FULL_NAME: Fully-qualified AWS layer name following the
+#   {resource_prefix}-{environment}-layer-{name}-py{ver}-{arch} convention.
+#   REQUIRED — the published AWS Lambda layer name is never the bare
+#   LAYER_NAME (no prefix-less fallback exists).
+# - LAYER_VERSION: Semantic version string
+# - ARCHITECTURE: Target architecture (x86_64 or arm64)
+# - ARTIFACT_BUCKET: S3 bucket containing layer artifact
+# - LAYER_TABLE: DynamoDB table for layer metadata
+#
+
+phases:
+  install:
+    commands:
+      - echo "=== Installing dependencies ==="
+      - pip install boto3
+
+  pre_build:
+    commands:
+      - echo "=== Layer Registration Starting ==="
+      - echo "Registering layer: $LAYER_NAME v$LAYER_VERSION ($ARCHITECTURE)"
+
+  build:
+    commands:
+      - echo "=== Creating Lambda Layer Version ==="
+      - |
+        python3 << 'PYTHON_SCRIPT'
+        import boto3
+        import os
+        import json
+        import time
+        from botocore.exceptions import ClientError
+
+        # Get environment variables
+        layer_name = os.environ['LAYER_NAME']
+        # The PUBLISHED layer name must carry the {prefix}-{env}-layer-...
+        # convention. Required — raises KeyError if unset (no bare fallback).
+        layer_full_name = os.environ['LAYER_FULL_NAME']
+        version = os.environ['LAYER_VERSION']
+        architecture = os.environ['ARCHITECTURE']
+        s3_bucket = os.environ['ARTIFACT_BUCKET']
+        table_name = os.environ['LAYER_TABLE']
+        region = os.environ.get('AWS_REGION', 'us-east-1')
+
+        # Construct S3 key
+        s3_key = f"layers/{layer_name}/{version}/{architecture}/layer.zip"
+
+        print(f"Layer: {layer_name}")
+        print(f"Published layer name: {layer_full_name}")
+        print(f"Version: {version}")
+        print(f"Architecture: {architecture}")
+        print(f"S3 Location: s3://{s3_bucket}/{s3_key}")
+
+        # Initialize clients
+        lambda_client = boto3.client('lambda', region_name=region)
+        dynamodb = boto3.resource('dynamodb', region_name=region)
+        s3_client = boto3.client('s3', region_name=region)
+
+        try:
+            # Verify S3 object exists
+            s3_client.head_object(Bucket=s3_bucket, Key=s3_key)
+            print(f"✓ S3 object verified: s3://{s3_bucket}/{s3_key}")
+
+            # Get object size
+            response = s3_client.head_object(Bucket=s3_bucket, Key=s3_key)
+            zip_size_bytes = response['ContentLength']
+            print(f"  ZIP size: {zip_size_bytes} bytes")
+
+            # Publish Lambda Layer Version
+            response = lambda_client.publish_layer_version(
+                LayerName=layer_full_name,
+                Description=f"Layer {layer_name} v{version} ({architecture})",
+                Content={
+                    'S3Bucket': s3_bucket,
+                    'S3Key': s3_key,
+                },
+                CompatibleRuntimes=['python3.13'],
+                CompatibleArchitectures=[architecture],
+            )
+
+            layer_arn = response['LayerVersionArn']
+            layer_version_number = response['Version']
+
+            print(f"✓ Created layer version: {layer_arn}")
+            print(f"  Version number: {layer_version_number}")
+
+            # Store metadata in DynamoDB
+            table = dynamodb.Table(table_name)
+            timestamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+            # Store version entity
+            table.put_item(
+                Item={
+                    'PK': f'LAYER#{layer_name}',
+                    'SK': f'VERSION#{version}#{architecture}',
+                    'layer_name': layer_name,
+                    'version': version,
+                    'architecture': architecture,
+                    'layer_arn': layer_arn,
+                    'layer_version_number': layer_version_number,
+                    's3_key': s3_key,
+                    's3_bucket': s3_bucket,
+                    'zip_size_bytes': zip_size_bytes,
+                    'compatible_runtimes': ['python3.13'],
+                    'timestamp': timestamp,
+                    'status': 'ACTIVE',
+                    # GSI1 keys for architecture queries
+                    'GSI1PK': f'ARCH#{architecture}',
+                    'GSI1SK': f'TIMESTAMP#{timestamp}',
+                }
+            )
+
+            print(f"✓ Registered in DynamoDB")
+            print(f"  PK: LAYER#{layer_name}")
+            print(f"  SK: VERSION#{version}#{architecture}")
+
+            # Output result
+            result = {
+                'layer_name': layer_name,
+                'version': version,
+                'architecture': architecture,
+                'layer_arn': layer_arn,
+                'layer_version_number': layer_version_number,
+                'status': 'SUCCESS',
+            }
+            print(json.dumps(result, indent=2))
+
+        except ClientError as e:
+            print(f"✗ Error registering layer: {e}")
+
+            # Store failed status in DynamoDB
+            try:
+                table = dynamodb.Table(table_name)
+                timestamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+                table.put_item(
+                    Item={
+                        'PK': f'LAYER#{layer_name}',
+                        'SK': f'VERSION#{version}#{architecture}',
+                        'layer_name': layer_name,
+                        'version': version,
+                        'architecture': architecture,
+                        'timestamp': timestamp,
+                        'status': 'FAILED',
+                        'error_message': str(e),
+                    }
+                )
+            except Exception as db_error:
+                print(f"✗ Error storing failure status: {db_error}")
+
+            raise
+
+        PYTHON_SCRIPT
+
+  post_build:
+    commands:
+      - echo "=== Layer registration completed ==="
+
+env:
+  variables:
+    LAYER_NAME: ""
+    LAYER_FULL_NAME: ""
+    LAYER_VERSION: ""
+    ARCHITECTURE: ""
+    ARTIFACT_BUCKET: ""
+    LAYER_TABLE: ""

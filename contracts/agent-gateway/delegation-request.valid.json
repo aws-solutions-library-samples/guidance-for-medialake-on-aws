@@ -1,0 +1,8 @@
+{
+  "capability": "asset-triage",
+  "task": "Triage the flagged clip and summarise findings",
+  "inputs": { "assetId": "ast-01" },
+  "requestedToolIds": ["tool-search"],
+  "deadlineSeconds": 300,
+  "x_extension_field": "ignored"
+}

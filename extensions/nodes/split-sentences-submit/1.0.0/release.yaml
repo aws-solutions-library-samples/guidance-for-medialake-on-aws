@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Joins the ASR word list into one string and submits it to SaT
+  (segment-any-text) for sentence segmentation, handing a job handle to a Wait For Async Job
+  step. Pair it with Split Sentences.

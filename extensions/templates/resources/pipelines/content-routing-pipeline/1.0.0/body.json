@@ -1,0 +1,421 @@
+{
+  "description": "Labels every video with its content type, programme form and production stage. Starts when the asset has both its filmstrip and its analysis WAV (`analysis/audio`, made once per asset by the Analysis Audio Pipeline), resolves exactly that WAV first, and on escalation makes the 16 kHz copy it transcribes from the WAV — or reuses the one Transcription & Diarization registered from it — instead of decoding the original itself.",
+  "nodes": [
+    {
+      "instanceId": "n_asset_ready",
+      "nodeType": "asset-conditions-trigger",
+      "alias": "asset_ready",
+      "label": "Filmstrip + Analysis WAV Ready",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": -300,
+        "y": 240
+      },
+      "configuration": {
+        "conditions": [
+          {
+            "id": "filmstrip",
+            "kind": "representation",
+            "purposes": [
+              "still/filmstrip"
+            ]
+          },
+          {
+            "id": "wav",
+            "kind": "representation",
+            "purposes": [
+              "analysis/audio"
+            ]
+          }
+        ],
+        "pairing": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_resolve_audio",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "representationId": "{{nodes.asset_ready.output.conditions.wav.representationId}}",
+        "representationVersionId": "{{nodes.asset_ready.output.conditions.wav.versionId}}",
+        "purpose": "analysis/audio",
+        "fallbackPurposes": [],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_evidence",
+      "nodeType": "content-routing-evidence",
+      "alias": "routing_evidence",
+      "label": "Select Evidence Frames",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "windowSeconds": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_first",
+      "nodeType": "content-routing-classify",
+      "alias": "routing_first_pass",
+      "label": "Classify (First Pass)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 600,
+        "y": 240
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-sonnet-5-5"
+        },
+        "tier": "first_pass",
+        "reasoningEffort": "low",
+        "escalationThreshold": 0.95,
+        "evidenceNode": "routing_evidence",
+        "prompt": {
+          "promptId": "{{ref:prompt.content_routing.first_pass}}",
+          "alias": "latest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_branch",
+      "nodeType": "conditional-branch",
+      "alias": "routing_branch",
+      "label": "Confident?",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 240
+      },
+      "configuration": {
+        "branches": [
+          {
+            "id": "confident",
+            "label": "Confident",
+            "field": "routed_to",
+            "operator": "eq",
+            "value": "accept",
+            "value_type": "string"
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_meta_first",
+      "nodeType": "update-asset-metadata",
+      "alias": "routing_meta_first",
+      "label": "Record Routing (First Pass)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 80
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "grain": "asset",
+        "namespace": "{{ref:schema.content.routing}}",
+        "sourcePath": "routing",
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_audio",
+      "nodeType": "audio-normalize",
+      "alias": "routing_audio",
+      "label": "Make 16 kHz Speech Copy (from the analysis WAV)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 400
+      },
+      "configuration": {
+        "asset_id": "{{nodes.asset_ready.output.assetId}}",
+        "source_uri": "{{nodes.resolve_audio.output.uri}}",
+        "source_representation_id": "{{nodes.resolve_audio.output.representation_id}}",
+        "sample_rate": 48000,
+        "channels": 2,
+        "emit_analysis_master": false,
+        "emit_asr_derivative": true,
+        "reuse_existing_asr": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_tsubmit",
+      "nodeType": "transcribe-speech-submit",
+      "alias": "routing_transcribe_submit",
+      "label": "Transcribe Audio Samples",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 400
+      },
+      "configuration": {
+        "model": "internal/whisper-large-v3-turbo-ct2",
+        "audioS3Uri": "{{nodes.routing_audio.output.asr_derivative.uri}}",
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "language": "",
+        "translate": false,
+        "durationSeconds": "{{nodes.routing_evidence.output.duration_seconds}}",
+        "regions": "{{nodes.routing_evidence.output.audio_regions}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_twait",
+      "nodeType": "wait-for-async-job",
+      "alias": "routing_transcribe_wait",
+      "label": "Await Transcription",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1800,
+        "y": 400
+      },
+      "configuration": {
+        "timeout_seconds": 3600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_tread",
+      "nodeType": "transcribe-speech",
+      "alias": "routing_transcript",
+      "label": "Read Transcript",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 400
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "durationSeconds": "{{nodes.routing_evidence.output.duration_seconds}}",
+        "regionCount": "{{nodes.routing_transcribe_submit.output.region_count}}",
+        "failOnEmpty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "alias": "routing_contact_sheets",
+      "label": "Build Contact Sheets",
+      "category": "media_processing",
+      "configuration": {
+        "frames": "{{nodes.routing_evidence.output.sheet_frames}}",
+        "rows": 4,
+        "cols": 4
+      },
+      "executionPattern": "lambda",
+      "instanceId": "n_sheets",
+      "nodeType": "contact-sheet",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_second",
+      "nodeType": "content-routing-classify",
+      "alias": "routing_second_tier",
+      "label": "Classify (Second Tier)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2400,
+        "y": 400
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-sonnet-5-5"
+        },
+        "tier": "second_tier",
+        "reasoningEffort": "medium",
+        "escalationThreshold": 0.95,
+        "evidenceNode": "routing_evidence",
+        "prompt": {
+          "promptId": "{{ref:prompt.content_routing.second_tier}}",
+          "alias": "latest"
+        },
+        "sheetNode": "routing_contact_sheets"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_meta_second",
+      "nodeType": "update-asset-metadata",
+      "alias": "routing_meta_second",
+      "label": "Record Routing (Second Tier)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2700,
+        "y": 400
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "grain": "asset",
+        "namespace": "{{ref:schema.content.routing}}",
+        "sourcePath": "routing",
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_asset_ready_resolve_audio",
+      "source": "n_asset_ready",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_audio",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_audio_evidence",
+      "source": "n_resolve_audio",
+      "sourceHandle": "presigned",
+      "target": "n_evidence",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_evidence_first",
+      "source": "n_evidence",
+      "sourceHandle": "evidence",
+      "target": "n_first",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_first_branch",
+      "source": "n_first",
+      "sourceHandle": "decision",
+      "target": "n_branch",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_branch_meta_first",
+      "source": "n_branch",
+      "sourceHandle": "branch_confident",
+      "target": "n_meta_first",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_branch_audio",
+      "source": "n_branch",
+      "sourceHandle": "default",
+      "target": "n_audio",
+      "targetHandle": "source",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_audio_tsubmit",
+      "source": "n_audio",
+      "sourceHandle": "normalized",
+      "target": "n_tsubmit",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_tsubmit_twait",
+      "source": "n_tsubmit",
+      "sourceHandle": "job_handle",
+      "target": "n_twait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_twait_tread",
+      "source": "n_twait",
+      "sourceHandle": "completion_result",
+      "target": "n_tread",
+      "targetHandle": "completion_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_second_meta",
+      "source": "n_second",
+      "sourceHandle": "decision",
+      "target": "n_meta_second",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_tread_sheets",
+      "source": "n_tread",
+      "sourceHandle": "transcript",
+      "target": "n_sheets",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_sheets_second",
+      "source": "n_sheets",
+      "sourceHandle": "sheets",
+      "target": "n_second",
+      "targetHandle": "sheets",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ]
+}

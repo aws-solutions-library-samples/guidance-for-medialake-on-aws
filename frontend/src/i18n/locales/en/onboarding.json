@@ -1,0 +1,798 @@
+{
+  "ACTIONS": {
+    "SKIP": "Skip for now",
+    "START_TOUR": "Take the tour",
+    "NEXT": "Next",
+    "BACK": "Back",
+    "DONE": "Done",
+    "CLOSE": "Close",
+    "CANCEL": "Cancel",
+    "OPEN_GUIDE": "Open the guide"
+  },
+  "ENGINE": {
+    "STEP_OF": "Step {{current}} of {{total}}",
+    "PROGRESS": "Tour progress",
+    "END_TOUR": "End tour",
+    "SKIP_STEP": "Skip this step",
+    "YOUR_TURN": "Your turn — do it on the page to continue.",
+    "NOT_ON_SCREEN": "This part of the page isn't showing right now (it may need a permission you don't have, or the page is still loading). You can continue the tour.",
+    "PAUSED": "Tour paused. Resume it any time from your menu → Tours."
+  },
+  "WELCOME": {
+    "TITLE": "Welcome to Media Lake",
+    "DESC": "Media Lake keeps your media, its metadata, and the automations that process it in one place. Pick where to start — you can come back to any of these from Help.",
+    "DESC_ADMIN": "You can set this workspace up, learn your way around, or both. Pick where to start — everything here stays available from Help.",
+    "TOUR_TITLE": "Learn the basics",
+    "TOUR_DESC": "A 3-minute interactive tour: you click through the real app while it explains what you're looking at.",
+    "SETUP_TITLE": "Set up this workspace",
+    "SETUP_DESC": "A checklist on the Setup page that ticks itself off as you connect storage, add people, and create a first pipeline.",
+    "SETUP_ACTION": "Open the checklist",
+    "SAMPLE_TITLE": "Explore with sample data",
+    "SAMPLE_DESC": "Adds a few sample records and a collection so there is something to search and organise. Remove them with one click when you're done.",
+    "GUIDE_TITLE": "Read the user guide",
+    "GUIDE_DESC": "Task-by-task chapters for everything in Media Lake, searchable from the ? in the top bar.",
+    "LATER_HINT": "Tours, setup, and the guide are always under the ? in the top bar and in your menu."
+  },
+  "CHECKLIST": {
+    "PROGRESS": "{{done}} of {{total}} done",
+    "ALL_DONE": "All set — everything required is done. You can hide this card.",
+    "RECOMMENDED": "Recommended",
+    "DO_IT": "Do it",
+    "REVIEW": "Review",
+    "SHOW_ME": "Show me",
+    "MARK_DONE": "Mark done",
+    "UNMARK": "Mark not done",
+    "STATUS_DONE": "done",
+    "STATUS_TODO": "not done yet"
+  },
+  "CHECKLISTS": {
+    "PLATFORM_SETUP": {
+      "TITLE": "Set up the platform",
+      "DESC": "One-time setup for the whole deployment: where it runs, who its tenants are, and how they are governed.",
+      "ITEMS": {
+        "REGIONS": {
+          "TITLE": "Review regions",
+          "DESC": "Check which AWS regions this deployment uses and add any satellite regions you need."
+        },
+        "TENANTS": {
+          "TITLE": "Create a tenant",
+          "DESC": "Tenants keep each team's or customer's media, users, and settings separate. Ticks itself off once a second tenant exists."
+        },
+        "TENANT_CONFIG": {
+          "TITLE": "Set tenant defaults",
+          "DESC": "Decide the features and limits new tenants start with."
+        },
+        "OBSERVABILITY": {
+          "TITLE": "Look over observability",
+          "DESC": "Know where to see service health, failed events, and cost before you need to."
+        },
+        "ONBOARDING_POLICY": {
+          "TITLE": "Decide on onboarding",
+          "DESC": "Choose whether new users are greeted with the welcome and tour prompts (Settings → General)."
+        }
+      }
+    },
+    "TENANT_SETUP": {
+      "TITLE": "Set up this workspace",
+      "DESC": "Get this tenant ready for your team. Items tick themselves off as the work is done.",
+      "ITEMS": {
+        "STORAGE": {
+          "TITLE": "Connect storage",
+          "DESC": "Add a connector (for example an S3 bucket) so Media Lake can ingest and manage your media."
+        },
+        "INTEGRATIONS": {
+          "TITLE": "Add service credentials",
+          "DESC": "Connect the services your pipelines and agents call — AI providers, Slack, and others."
+        },
+        "TEAM": {
+          "TITLE": "Invite your team",
+          "DESC": "Add people and give them roles. Ticks itself off once someone else has joined."
+        },
+        "PIPELINE": {
+          "TITLE": "Create your first pipeline",
+          "DESC": "Start from a template — the learning pack runs in minutes — or build one on the canvas."
+        },
+        "FIRST_ASSET": {
+          "TITLE": "Bring in media",
+          "DESC": "Upload a file or drop media into connected storage. No media yet? Load sample data to look around — sample records don't count towards this step."
+        },
+        "BRANDING": {
+          "TITLE": "Make it yours",
+          "DESC": "Add your logo and colours so the workspace is recognisable."
+        },
+        "BASICS_TOUR": {
+          "TITLE": "Take the basics tour",
+          "DESC": "Three minutes, clicking through the real app."
+        }
+      }
+    }
+  },
+  "OFFER": {
+    "LABEL": "Tour available: {{tour}}",
+    "TITLE": "New here? {{tour}}",
+    "START": "Start ({{minutes}} min)",
+    "NO_THANKS": "No thanks",
+    "DISMISS": "Dismiss"
+  },
+  "HUB": {
+    "TITLE": "Setup",
+    "DESC": "Every guided tour and setup checklist available to you. You've taken {{done}} of {{total}} tours.",
+    "SETUP": "Setup",
+    "CATEGORY": {
+      "BASICS": "Start here",
+      "SETUP": "Setting up",
+      "SERVICE": "Tours by area"
+    },
+    "MINUTES_one": "About {{count}} minute",
+    "MINUTES_other": "About {{count}} minutes",
+    "DONE": "Done",
+    "IN_PROGRESS": "In progress",
+    "UPDATED": "Updated since you took it",
+    "START": "Start",
+    "RESUME": "Resume",
+    "RESTART": "Start over",
+    "REPLAY": "Replay"
+  },
+  "HELP_PANEL": {
+    "LAUNCHER": "Help",
+    "TITLE": "Help",
+    "SEARCH_TITLE": "Search the guide",
+    "SEARCH_PLACEHOLDER": "e.g. connect storage, deploy, review",
+    "NO_RESULTS": "No guide pages match. Try fewer or different words.",
+    "TOURS_HERE": "Tours for this page",
+    "NO_TOURS_HERE": "There's no tour for this page yet.",
+    "BASICS_AGAIN": "Take the basics tour",
+    "GUIDE_HERE": "About this page",
+    "NEW_TAB": "(opens in a new tab)",
+    "SETUP": "Setup checklists",
+    "ALL_TOURS": "All tours",
+    "OPEN_GUIDE": "Open the user guide",
+    "LAUNCHER_HINT": "Help — tours and guide for this page (?)"
+  },
+  "SAMPLE": {
+    "TITLE": "Sample data",
+    "DESC": "A small starter set — a collection, four catalogue records (image, video, audio, document), and two entities — so there's something to search and organise. The records have no media files, so previews show a placeholder. By default deployed pipelines don't run on them. Removing them deletes exactly what was added here.",
+    "LOAD": "Load sample data",
+    "LOADING": "Loading sample data…",
+    "LOADED": "Sample data added",
+    "LOADED_DESC": "Look for the \"Sample: Getting started\" collection. Remove it any time from User Guide & Setup → Setup.",
+    "LOAD_FAILED": "Couldn't add all of the sample data. Anything that was added can still be removed.",
+    "PRESENT": "{{count}} sample items loaded",
+    "REMOVE": "Remove sample data",
+    "REMOVE_TITLE": "Remove sample data?",
+    "REMOVE_BODY": "This deletes the {{assets}} sample records, {{collections}} sample collection and {{entities}} sample entities you added. Nothing else is touched.",
+    "REMOVE_CONFIRM": "Remove",
+    "REMOVING": "Removing…",
+    "REMOVED": "Sample data removed",
+    "REMOVE_PARTIAL": "{{count}} sample items couldn't be removed. Try again in a moment.",
+    "REMOVE_FAILED": "Couldn't remove the sample data. Try again in a moment.",
+    "COLLECTION_NAME": "Sample: Getting started",
+    "COLLECTION_DESC": "Sample records added from onboarding. Safe to remove.",
+    "ASSETS": {
+      "HARBOUR_AT_DAWN": "Sample – Harbour at dawn.jpg",
+      "PRODUCT_LAUNCH_TEASER": "Sample – Product launch teaser.mp4",
+      "INTERVIEW_TAKE_03": "Sample – Interview take 03.wav",
+      "BRAND_GUIDELINES": "Sample – Brand guidelines.pdf"
+    },
+    "LOAD_TITLE": "Load sample data?",
+    "LOAD_BODY": "This adds a \"Sample: Getting started\" collection, four catalogue records and two entities to this workspace. The records have no media files, so previews show a placeholder. You can remove everything with one click.",
+    "LOAD_CONFIRM": "Load sample data",
+    "RUN_PIPELINES": "Let pipelines process the sample records",
+    "RUN_PIPELINES_OFF": "Pipelines won't start for these records. Recommended: they have no media, so a pipeline would start and fail.",
+    "RUN_PIPELINES_ON": "Deployed pipelines whose triggers match will start — and are likely to fail, because the records have no media files.",
+    "PIPELINES_WILL_RUN": "Deployed pipelines whose triggers match these records will start and are likely to fail, because the records have no media files. Turning that off needs permission to register assets without starting pipelines."
+  },
+  "MENU": {
+    "HELP": "Help & onboarding",
+    "GUIDE_AND_SETUP": "User Guide & Setup",
+    "TOURS": "Tours"
+  },
+  "ADMIN": {
+    "TITLE": "Onboarding",
+    "DESCRIPTION": "Control the welcome and guided-tour prompts users see in this workspace.",
+    "TENANT_ENABLE_LABEL": "Greet new users in this workspace",
+    "TENANT_ENABLE_DESC": "When off, nobody in this workspace sees the welcome dialog or first-visit tour prompts. Tours, Setup and the guide stay available from the menu and the ? button.",
+    "PLATFORM_OFF_NOTE": "Onboarding is switched off for the whole platform, so this setting has no effect right now.",
+    "SAVE_FAILED": "Couldn't save the onboarding setting. Try again.",
+    "ENABLE_LABEL": "Greet new users across the platform",
+    "ENABLE_DESC": "Platform-wide switch. When off, no tenant greets new users automatically, whatever its own setting.",
+    "RESET_LABEL": "Reset platform setup",
+    "RESET_DESC": "Mark the platform setup checklist as not yet completed for the deployment.",
+    "RESET_ACTION": "Reset",
+    "RESET_DONE": "Platform setup reset"
+  },
+  "TOURS": {
+    "BASICS": {
+      "TITLE": "Media Lake basics",
+      "DESC": "Find your way around: navigation, search, uploads, your library, collections, and automation.",
+      "STEPS": {
+        "WELCOME": {
+          "TITLE": "Let's take a quick look around",
+          "BODY": "This tour points at the real app. Some steps ask you to click something — when they do, go ahead; the tour follows you. Press Esc or the × any time to stop."
+        },
+        "SIDEBAR": {
+          "TITLE": "Everything starts here",
+          "BODY": "The rail on the left takes you to each area: your assets, collections, entities and schema, reviews, workflows, and settings. Areas you don't have access to are simply not shown."
+        },
+        "SEARCH": {
+          "TITLE": "Search everything",
+          "BODY": "Find assets, collections and people from anywhere. Search understands meaning as well as words, and typing @ lets you add filters right in the box."
+        },
+        "UPLOAD": {
+          "TITLE": "Bring in media",
+          "BODY": "Upload files here. Media Lake stores them, then pipelines extract metadata, generate previews, and index them for search automatically."
+        },
+        "GO_ASSETS": {
+          "TITLE": "Open your library",
+          "BODY": "Click Assets in the rail."
+        },
+        "ASSETS_PAGE": {
+          "TITLE": "Your assets",
+          "BODY": "Every file Media Lake manages lives here. Filter and sort the list, select several to act on them together, or open one to see its preview, metadata, versions, and comments."
+        },
+        "GO_COLLECTIONS": {
+          "TITLE": "Organise with collections",
+          "BODY": "Click Collections in the rail."
+        },
+        "COLLECTIONS_PAGE": {
+          "TITLE": "Collections",
+          "BODY": "Collections group assets for a project, a delivery, or a team — without moving files. They can nest, be shared, and be filled automatically by pipelines."
+        },
+        "GO_WORKFLOWS": {
+          "TITLE": "Automate with workflows",
+          "BODY": "Click Workflows in the rail."
+        },
+        "ASSISTANT": {
+          "TITLE": "Ask the assistant",
+          "BODY": "Ask in plain language — find footage, summarise a document, or get help with a pipeline. It works with what you have permission to see."
+        },
+        "HELP": {
+          "TITLE": "Help is always here",
+          "BODY": "Open Help for tours of the page you're on, guide chapters that explain it, and a search across the whole user guide."
+        },
+        "DONE": {
+          "TITLE": "You're ready",
+          "BODY": "Each area has its own short tour — you'll be offered it the first time you visit, or open them all from your menu → Tours."
+        }
+      }
+    },
+    "ASSETS": {
+      "TITLE": "Your assets",
+      "DESC": "Browse the library, change how it looks, pick assets for batch work, and see what an asset's page shows.",
+      "STEPS": {
+        "INTRO": {
+          "TITLE": "Every file, in one place",
+          "BODY": "This is your library: every asset Media Lake manages that you're allowed to see. New uploads and files found by connectors show up here once they're registered."
+        },
+        "VIEW_CONTROLS": {
+          "TITLE": "Make the list work for you",
+          "BODY": "Fields chooses which details each card shows, Sort orders the list, and Appearance switches between grid, compact grid, list and table and sets card size. These are your preferences — they don't change anything for anyone else."
+        },
+        "CARDS": {
+          "TITLE": "Act on a card",
+          "BODY": "Each card carries its own actions: add to favorites, add to a collection, download, share a link, add to the Bin. Details opens the asset; More actions holds whatever doesn't fit on the card."
+        },
+        "SELECT": {
+          "TITLE": "Pick several at once",
+          "BODY": "Cmd/Ctrl-click a card to select it, Shift-click to select a range. Selected assets go into the Bin in the top bar, where you can add them to a collection or run a pipeline on all of them together."
+        },
+        "OPEN_ASSET": {
+          "TITLE": "Open an asset",
+          "BODY": "Click any card to open its page. If your library is empty, skip this step."
+        },
+        "DETAIL_HEADER": {
+          "TITLE": "The asset's page",
+          "BODY": "The header has Back, previous/next when you came from a list, Download, and more actions. The layout buttons (or keys 1, 2, 3) switch between Balanced, Metadata focus and Theater; press ? for every shortcut."
+        },
+        "DETAIL_FILES": {
+          "TITLE": "Files and history",
+          "BODY": "Files lists every representation — the original, proxies, thumbnails — with versions you can view or restore. Embedded shows metadata read from the file, Pipelines the runs that touched it, Related its linked assets."
+        },
+        "DETAIL_METADATA": {
+          "TITLE": "What is known about it",
+          "BODY": "Metadata holds the title, description, tags and schema fields you can edit. Entities shows linked people, places and topics; Segments shows time-coded data such as transcripts; Comments & Reviews holds the discussion and review rounds."
+        }
+      }
+    },
+    "SEARCH": {
+      "TITLE": "Search",
+      "DESC": "Search by words or meaning, narrow results with filters, sort them, and save a search to run again.",
+      "STEPS": {
+        "BAR": {
+          "TITLE": "Start in the search bar",
+          "BODY": "Type and press Enter from any page — press / to jump here. When your search profile offers them, @ adds a field filter, / at the start lists commands, and # searches entities."
+        },
+        "SCOPE": {
+          "TITLE": "Choose what to search",
+          "BODY": "All shows matching entities first, then assets. Assets gives you a clean grid; Entities finds people, places and organisations by name."
+        },
+        "PROFILE": {
+          "TITLE": "Pick a search profile",
+          "BODY": "A profile decides how a query is answered — keyword, semantic or both. Default profile follows your workspace's choice; your pick is kept for the next search."
+        },
+        "OPEN_FILTERS": {
+          "TITLE": "Narrow the results",
+          "BODY": "Click the sliders button at the right of the search bar to open Filters."
+        },
+        "FILTERS": {
+          "TITLE": "Filter by what you know",
+          "BODY": "Pick values, set a range, or ask for assets that have — or lack — a field. Each choice becomes a chip above the results, and browser Back undoes it. Click Next when you're done."
+        },
+        "SORT": {
+          "TITLE": "Order the results",
+          "BODY": "Results are ranked by Relevance by default. Switch to Newest First or Oldest First — or a field your search profile makes sortable — when the order matters more than the match."
+        },
+        "SAVE": {
+          "TITLE": "Keep a search",
+          "BODY": "Save Search stores the query, its filters and the profile it ran with, so running it later gives the same search — not just the same words."
+        }
+      }
+    },
+    "COLLECTIONS": {
+      "TITLE": "Collections",
+      "DESC": "Find and filter collections, create one, and see what you can do inside it.",
+      "STEPS": {
+        "INTRO": {
+          "TITLE": "Group assets without moving them",
+          "BODY": "A collection points at assets; the files stay where they are. One asset can sit in many collections, and collections can nest inside each other."
+        },
+        "NEW": {
+          "TITLE": "Create a collection",
+          "BODY": "Create asks for a name and how membership works: Manual (you add assets), Smart (rules fill it) or Hybrid (both). That choice can't be changed later."
+        },
+        "SEARCH": {
+          "TITLE": "Find one by name",
+          "BODY": "Type to search collections. The count beside the box tells you how many match."
+        },
+        "OPEN_FILTERS": {
+          "TITLE": "Filter the list",
+          "BODY": "Click Filters."
+        },
+        "FILTERS": {
+          "TITLE": "Narrow by type, origin or depth",
+          "BODY": "Filter by collection type, by who created it — a person, a pipeline, an agent or a template — or show top-level collections only. The badge on Filters counts what's active. Click Next when you're done."
+        },
+        "BROWSE": {
+          "TITLE": "Browse and organise",
+          "BODY": "Every collection you can see is here, with the tree on the left for nesting. In the tree, the ⋯ menu on a row lets you rename it, add a sub-collection or delete it."
+        },
+        "OPEN_COLLECTION": {
+          "TITLE": "Open a collection",
+          "BODY": "Click any collection to open it. If there are none yet, skip this step."
+        },
+        "DETAIL_ACTIONS": {
+          "TITLE": "Work inside a collection",
+          "BODY": "Pin it, add a sub-collection, edit its details, manage rules on smart and hybrid collections, share it with people or teams, or delete it. Which buttons you see depends on your access to this collection."
+        }
+      }
+    },
+    "ENTITIES": {
+      "TITLE": "Entities and schema",
+      "DESC": "Browse the people, organizations and places linked to your media, and see how the schema decides what metadata assets can carry.",
+      "STEPS": {
+        "ENTITIES_INTRO": {
+          "TITLE": "Who and what is in your media",
+          "BODY": "Entities are the people, organizations, locations and other things your assets are about. Pipelines create them automatically and people add them by hand; each one links back to the assets it appears in."
+        },
+        "ENTITIES_TOOLBAR": {
+          "TITLE": "Narrow it, then shape the view",
+          "BODY": "Search by name, alias or external ID. On the right, filter by type and origin, then choose which fields cards show, the sort order, and the card appearance — including Group by Type."
+        },
+        "ENTITIES_TYPE_FILTER": {
+          "TITLE": "Filter by entity type",
+          "BODY": "Click Entity Types and tick the kinds you want to see. Your choice shows up as a chip you can remove later."
+        },
+        "ENTITIES_ADD": {
+          "TITLE": "Add an entity yourself",
+          "BODY": "Pick a type, give it a name and any aliases. For location types you can go straight on to setting an address and a map point."
+        },
+        "GO_SCHEMA": {
+          "TITLE": "Now the schema behind it",
+          "BODY": "Click Schema in the rail."
+        },
+        "SCHEMA_FIELDS": {
+          "TITLE": "Fields come first",
+          "BODY": "A field is a reusable, typed definition. Its capability floor — editable, searchable, filterable, sortable — is the most any later use may ask of it, so choose it carefully when you create one."
+        },
+        "GO_BLOCKS": {
+          "TITLE": "Fields are grouped into blocks",
+          "BODY": "Click Blocks in the lane."
+        },
+        "SCHEMA_BLOCKS": {
+          "TITLE": "Blocks, majors and profiles",
+          "BODY": "A block is a namespaced group of fields. You draft a major version of it and publish it; Profiles then mount published majors at paths. That order — field, block, major, profile — is the authoring order of the lane."
+        }
+      }
+    },
+    "REVIEW": {
+      "TITLE": "Content reviews",
+      "DESC": "Work through the reviews assigned to you, see where they come from, and decide them.",
+      "STEPS": {
+        "REVIEW_INTRO": {
+          "TITLE": "Your review desk",
+          "BODY": "Every formal approval of an asset lands here — requested by a person, a workflow or an agent. You approve, reject or ask for changes, with notes pinned to the media."
+        },
+        "REVIEW_NEXT": {
+          "TITLE": "Just give me the next one",
+          "BODY": "Next Review takes the most urgent review waiting in your queue and makes it yours for a while, so you never have to hunt and nobody else picks it up at the same time. If nothing is waiting, it tells you so. The keyboard shortcut works anywhere on this page."
+        },
+        "REVIEW_STATS": {
+          "TITLE": "The state of the pile",
+          "BODY": "Totals for the list you're looking at: everything, what's pending, what's approved and what's rejected. They count the whole list, not just the rows loaded so far."
+        },
+        "REVIEW_QUEUES": {
+          "TITLE": "Queues and filters",
+          "BODY": "Queues are where reviews wait: you see the ones you are a member of, with how many are waiting and overdue. Below them, filters are saved views: My Reviews is what is assigned to you, and Requested by me follows what you asked for."
+        },
+        "REVIEW_VIEW_MODE": {
+          "TITLE": "Waiting or assigned",
+          "BODY": "In a queue, switch between everything, the reviews waiting for someone, and the ones already being worked on."
+        },
+        "REVIEW_FILTERS": {
+          "TITLE": "Find a specific review",
+          "BODY": "Search a filter's reviews by text, or narrow your requests by type, status and priority. Save your own filters under Manage filters."
+        },
+        "REVIEW_REQUEST": {
+          "TITLE": "Where reviews start",
+          "BODY": "Open an asset, go to its Comments & Reviews tab and choose Request Review. Choose a review type and, if you want, a queue and the people to ask; with nobody named, the review waits in the queue for a member to take it. For video, audio and documents you can add segments to decide one by one."
+        },
+        "REVIEW_ADMIN": {
+          "TITLE": "Set up types and queues",
+          "BODY": "As an administrator you define review types (checklists, allowed decisions, SLA, default queue) and queues (members, how long a claim lasts, the grace after the due date) under Settings → Review."
+        }
+      }
+    },
+    "EDITOR": {
+      "TITLE": "Video editor",
+      "DESC": "Assemble clips on a timeline, trim and split them, and preview the result.",
+      "STEPS": {
+        "EDITOR_INTRO": {
+          "TITLE": "A blank editing session",
+          "BODY": "This editor starts empty and isn't tied to one asset. You build a timeline from videos you've already got in Media Lake."
+        },
+        "EDITOR_VIEWPORT": {
+          "TITLE": "Preview",
+          "BODY": "The player shows the timeline as it will play. Drag the slider under it to scrub; the timecodes show where you are and how long the sequence runs."
+        },
+        "EDITOR_BIN": {
+          "TITLE": "Clips come from the Bin",
+          "BODY": "Add videos to the Bin from your library, open the Bin from the top bar, then drag a video onto the timeline. Only video assets can be dropped."
+        },
+        "EDITOR_TIMELINE": {
+          "TITLE": "The timeline",
+          "BODY": "Drag a clip to move it, drag its edges to trim, and Shift-click to select more than one. Click the ruler to move the playhead."
+        },
+        "EDITOR_ZOOM": {
+          "TITLE": "Zoom in for precision",
+          "BODY": "Click Zoom in. You can also press + and − while the timeline has focus."
+        },
+        "EDITOR_TRANSPORT": {
+          "TITLE": "Play, split, undo",
+          "BODY": "Play and pause, jump to start or end, change the preview speed, split the clip under the playhead, or delete what's selected. Space, S and Delete do the same from the keyboard."
+        },
+        "EDITOR_SESSION": {
+          "TITLE": "Nothing is saved",
+          "BODY": "The editor works in your browser only: it doesn't write anything back to Media Lake, and leaving the page discards the session. Use it to try out a cut, not to store one."
+        }
+      }
+    },
+    "WORKFLOWS": {
+      "TITLE": "Workflows: pipelines and runs",
+      "DESC": "Find your pipelines, watch their executions, and start from a template instead of a blank canvas.",
+      "STEPS": {
+        "PIPELINES": {
+          "TITLE": "Your pipelines",
+          "BODY": "A pipeline is the automation that runs on your media: a trigger, then the steps that copy, transcribe, analyse or register what you uploaded. Everything your tenant automates is listed here."
+        },
+        "PIPELINES_LIST": {
+          "TITLE": "Status at a glance",
+          "BODY": "Search by name, or filter by Status and Triggers to find what you need. The status badge tells you whether a pipeline is a draft, deploying, deployed or paused. Open a row to edit it on the canvas."
+        },
+        "CREATE": {
+          "TITLE": "Start a new pipeline",
+          "BODY": "Create opens a blank canvas. If you are new to pipelines, a template is usually the faster start — the tour points at it in a moment."
+        },
+        "GO_EXECUTIONS": {
+          "TITLE": "See what ran",
+          "BODY": "Click Executions in the lane."
+        },
+        "EXECUTIONS": {
+          "TITLE": "Every run, step by step",
+          "BODY": "Each time a pipeline's trigger fires you get an execution. Filter by pipeline, status or start time, and open one to see each step's inputs, output, logs and error. Test runs are hidden until you switch on Show test runs under More."
+        },
+        "PRESETS": {
+          "TITLE": "Reusable settings",
+          "BODY": "Presets are named parameter sets for nodes, such as a proxy size. Save one once and pick it on the canvas instead of retyping the same values."
+        },
+        "GO_TEMPLATES": {
+          "TITLE": "Start from a template",
+          "BODY": "Click Templates in the lane."
+        },
+        "DONE": {
+          "TITLE": "That's the loop",
+          "BODY": "Import or build a pipeline, deploy it, then watch its executions. The guide's first-pipeline chapter walks the whole loop with a small learning pack."
+        }
+      }
+    },
+    "CANVAS": {
+      "TITLE": "Building on the canvas",
+      "DESC": "Place nodes from the palette, arrange them, then save, test and deploy your pipeline.",
+      "STEPS": {
+        "HEADER": {
+          "TITLE": "The pipeline you are editing",
+          "BODY": "Name the pipeline here and keep an eye on its version and deployment status. Draft changes means what is on screen differs from what is running."
+        },
+        "OPEN_PALETTE": {
+          "TITLE": "Open the node palette",
+          "BODY": "Click the arrow on the right edge of the canvas to open the palette."
+        },
+        "PALETTE": {
+          "TITLE": "Everything you can place",
+          "BODY": "Search or browse the nodes by category, hover one to see what it needs and gives, then drag it onto the canvas. A pipeline needs exactly one trigger and at least one other node."
+        },
+        "CONTROLS": {
+          "TITLE": "Find your way around",
+          "BODY": "Zoom, fit to view, undo and redo, auto-organize the layout, switch to compact view when a graph gets big, or lock the view so nothing moves by accident."
+        },
+        "SAVE": {
+          "TITLE": "Save checks the graph",
+          "BODY": "Save validates the whole pipeline against the node catalog. If something is wrong, the node is ringed in red and the notice tells you why — nothing is deployed by saving."
+        },
+        "TEST": {
+          "TITLE": "Try it without deploying",
+          "BODY": "Run Test saves the canvas and runs a throwaway copy on the assets you pick. It is the fastest way to check a change before anything goes live."
+        },
+        "DEPLOY": {
+          "TITLE": "Make it live",
+          "BODY": "Deploy builds the pipeline and arms its trigger. Editing a deployed pipeline changes nothing that runs until you deploy again."
+        },
+        "ASSISTANT": {
+          "TITLE": "Ask for help building",
+          "BODY": "Open the assistant and describe the change you want. It proposes nodes and connections as a card; you choose whether to apply them, and you still save and deploy yourself."
+        },
+        "DONE": {
+          "TITLE": "You're set to build",
+          "BODY": "The guide's canvas chapter covers ports, references between nodes, variables and the save errors you may meet."
+        }
+      }
+    },
+    "TEMPLATES": {
+      "TITLE": "Templates",
+      "DESC": "Browse ready-made pipelines and packages, import them, and follow each import to the end.",
+      "STEPS": {
+        "CATALOG": {
+          "TITLE": "Ready-made pipelines",
+          "BODY": "Templates are published pipelines and packages you can import into your tenant. Importing creates your own copy, so you get something working without building it from scratch."
+        },
+        "FEATURED": {
+          "TITLE": "Featured packages",
+          "BODY": "Packages bundle several pipelines with the prompts and schemas they need. The featured ones are a good place to start."
+        },
+        "CATALOG_GRID": {
+          "TITLE": "Search the whole catalog",
+          "BODY": "Search by name or description, or narrow by Content type, Category and Required integration. Click an entry to read its releases, what it creates, and the values it will ask you for."
+        },
+        "OPEN_IMPORTS": {
+          "TITLE": "Track your imports",
+          "BODY": "Click the Imports tab."
+        },
+        "IMPORTS": {
+          "TITLE": "Every import you started",
+          "BODY": "Each import is a job with its own page. The strip at the top counts what is running, awaiting input or needs recovery; filter by State and open a job to finish it or see what it created."
+        },
+        "DONE": {
+          "TITLE": "Import your first one",
+          "BODY": "Open an entry and press Import. Required values left empty, or a missing integration, park the job at awaiting_bindings until you supply them on the job page."
+        }
+      }
+    },
+    "AGENTS": {
+      "TITLE": "Agents and the assistant",
+      "DESC": "Agents, skills, prompts and AI models — and the assistant that uses them on your behalf.",
+      "STEPS": {
+        "AGENTS": {
+          "TITLE": "Agents",
+          "BODY": "An agent is a model with instructions, skills and tools. System agents ship with Media Lake; agents you create belong to your tenant and go live when you deploy them."
+        },
+        "AGENTS_LIST": {
+          "TITLE": "Find and check agents",
+          "BODY": "Search and filter by status, then open an agent to edit its configuration and see its invocations and cost. The Usage & cost tab shows which agents drive the spend."
+        },
+        "SKILLS": {
+          "TITLE": "Skills",
+          "BODY": "A skill is a reusable set of instructions and tools you assign to agents. Publish a new version to change it; agents can follow the latest or stay pinned."
+        },
+        "PROMPTS": {
+          "TITLE": "Prompts",
+          "BODY": "Prompts are versioned, reusable instructions for AI nodes and agents. Edit the draft, then publish an immutable version so what runs never changes under you."
+        },
+        "AI_MODELS": {
+          "TITLE": "AI models",
+          "BODY": "Aliases give callers a stable model name and decide which provider model answers. Providers, policy and usage live in the other tabs."
+        },
+        "OPEN_ASSISTANT": {
+          "TITLE": "Meet the assistant",
+          "BODY": "Click the assistant button in the top bar."
+        },
+        "ASSISTANT_PANEL": {
+          "TITLE": "Ask in plain language",
+          "BODY": "Start a new session or reopen an earlier one. The assistant knows the page you are on and your Bin selection. Gated actions wait for your approval and proposals arrive as cards you apply — it acts as you, with your permissions."
+        },
+        "DONE": {
+          "TITLE": "That's the AI side",
+          "BODY": "The guide's assistant and agents chapter explains approvals, action cards, and what to do when the assistant is unavailable."
+        }
+      }
+    },
+    "CONNECTORS": {
+      "TITLE": "Connect your storage",
+      "DESC": "Bring an S3 bucket into Media Lake, watch it ingest, and store the credentials your pipelines need.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Storage connectors",
+          "BODY": "A connector links one S3 bucket (optionally one prefix) to this workspace. New objects there become assets automatically — nothing is copied or changed in the bucket itself."
+        },
+        "LIST": {
+          "TITLE": "Your connectors",
+          "BODY": "Each card shows a connector's health, queue and DLQ depth; ones that need attention sort first. Open a card for Sync Now, Test Connectivity, the S3 Explorer and the Debug Console."
+        },
+        "MONITORING": {
+          "TITLE": "Watch ingestion",
+          "BODY": "Monitoring charts queue backlog, DLQ depth and errors across all connectors over a time window — the first place to look when files stop turning into assets."
+        },
+        "INTEGRATIONS": {
+          "TITLE": "Credentials live in Integrations",
+          "BODY": "API keys and other secrets for external services are stored here, not in pipelines. Create one, then pick it in any node that needs it; rotate it here without editing a pipeline."
+        },
+        "NEW_CONNECTOR": {
+          "TITLE": "Connect a bucket",
+          "BODY": "Click New Connector to open the wizard. Nothing is created until you press Create on the last step."
+        },
+        "WIZARD": {
+          "TITLE": "Four short steps",
+          "BODY": "Pick the provider, choose the bucket and a name, set deduplication and prefix filters if you need them, then review. Creating provisions the connector's queue, DLQ, event rule and its own scoped role for you."
+        },
+        "DONE": {
+          "TITLE": "That's storage",
+          "BODY": "Once a connector is Active, new objects arrive on their own; use Sync Now on its page to bring in what was already in the bucket."
+        }
+      }
+    },
+    "ACCESS": {
+      "TITLE": "Who can do what",
+      "DESC": "Invite people, group them into teams, and decide what each team may do with permission sets.",
+      "STEPS": {
+        "USERS": {
+          "TITLE": "Users",
+          "BODY": "Everyone with an account in this workspace. From a row you can disable someone, resend an invitation or send a password reset."
+        },
+        "INVITE": {
+          "TITLE": "Add a person",
+          "BODY": "Click Create User. It only opens the form — nothing is sent yet."
+        },
+        "INVITE_FORM": {
+          "TITLE": "Pick their team",
+          "BODY": "The team you choose is where their access comes from — with No team they get no access at all. Submitting creates the account and emails the invitation."
+        },
+        "TEAMS": {
+          "TITLE": "Teams",
+          "BODY": "Teams hold people and the permission sets they share. Change a team's sets once instead of editing every member, and name team admins to manage membership."
+        },
+        "PERMISSION_SETS": {
+          "TITLE": "Permission sets",
+          "BODY": "A permission set is a list of allowed actions per resource. Sets only ever grant — a person gets everything allowed by all their sets, and nothing else."
+        },
+        "COMPARE": {
+          "TITLE": "Compare two sets",
+          "BODY": "Click Compare to see two or more sets side by side — the quickest way to check why one team can do something another can't."
+        },
+        "ACTIVITY": {
+          "TITLE": "Activity",
+          "BODY": "The audit log records administrative and security-relevant events. Filter by severity, actor, event type or date to find who changed what."
+        },
+        "DONE": {
+          "TITLE": "Access is set up here",
+          "BODY": "Start from the built-in sets, add teams for how your people actually work, then invite. Each person can see the teams and sets they inherit on their own profile."
+        }
+      }
+    },
+    "SETTINGS": {
+      "TITLE": "Workspace settings",
+      "DESC": "Tour the settings for this workspace: configuration, appearance, API keys, search profiles and your own profile.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Settings at a glance",
+          "BODY": "Each card opens one area. You only see the ones you have access to, so this page is also a quick map of what you can change."
+        },
+        "GO_GENERAL": {
+          "TITLE": "Open General",
+          "BODY": "Click General in the lane."
+        },
+        "GENERAL": {
+          "TITLE": "Tenant configuration",
+          "BODY": "Your tenant's ID, its limits (users, storage, assets, collections) and which features are on. This page shows them; your platform administrator manages them."
+        },
+        "APPEARANCE": {
+          "TITLE": "Appearance",
+          "BODY": "Choose your theme and light or dark mode. Administrators also set the organization's default theme, hide themes, and manage branding here."
+        },
+        "API_KEYS": {
+          "TITLE": "API keys",
+          "BODY": "Keys let scripts and other systems call the Media Lake API. Each key carries only the actions you list; the secret is shown once, so copy it when you create it."
+        },
+        "SEARCH_PROFILES": {
+          "TITLE": "Search profiles",
+          "BODY": "A profile decides which fields free text searches, and which facets and sorts people see. Edit it, publish it, and make one the tenant default."
+        },
+        "PROFILE": {
+          "TITLE": "Your profile",
+          "BODY": "Your own details live in the user menu: display name, password, language, theme, notifications, and the teams and permission sets you have."
+        },
+        "DONE": {
+          "TITLE": "That's the tour",
+          "BODY": "Users, teams, connectors and permissions have their own tours — you'll be offered each the first time you open it."
+        }
+      }
+    },
+    "PLATFORM": {
+      "TITLE": "Run the platform",
+      "DESC": "Deployment-wide administration: tenants, their defaults, what tenant admins may change, regions, and platform health.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Platform administration",
+          "BODY": "Everything here spans all tenants. Tenant settings stay under Settings; this area is for running the deployment itself."
+        },
+        "GO_TENANTS": {
+          "TITLE": "Open Tenants",
+          "BODY": "Click Tenant Management in the lane."
+        },
+        "TENANTS": {
+          "TITLE": "Add a tenant",
+          "BODY": "Add Tenant creates an isolated workspace with its limits, features and a first administrator, who gets an invite email. Each row's menu edits, deactivates, suspends or opens its face indexes."
+        },
+        "TENANT_CONFIG": {
+          "TITLE": "Tenant defaults",
+          "BODY": "Features every new tenant starts with. Set them before you add tenants, so you don't have to edit each one afterwards."
+        },
+        "DELEGATION": {
+          "TITLE": "Delegation",
+          "BODY": "For each capability, choose whether the tenant admin may change it (Delegated), only you may (Reserved), or it is fixed to a value (Forced)."
+        },
+        "REGIONS": {
+          "TITLE": "Accounts and regions",
+          "BODY": "Enable satellite regions, or onboard another AWS account with a CloudFormation template, so connectors can reach buckets that live there."
+        },
+        "OBSERVABILITY": {
+          "TITLE": "Platform health",
+          "BODY": "A health band per service over time, plus a card per service. Open one to see its functions, queues and recent issues."
+        },
+        "INBOX": {
+          "TITLE": "Failed messages",
+          "BODY": "Messages that ran out of retries collect here, grouped by service and error. Fix the cause first, then replay — or discard with a recorded reason."
+        },
+        "DONE": {
+          "TITLE": "The platform is yours",
+          "BODY": "Audit, Cross-domain cost, Service console and Search Indexes are in the same lane. The platform setup checklist under User Guide & Setup → Setup tracks what's left to do."
+        }
+      }
+    }
+  },
+  "TOURS_MODAL": {
+    "TITLE": "Tours",
+    "DESC": "Short, interactive tours of each area of Media Lake. You've taken {{done}} of {{total}}.",
+    "PROGRESS": "Tours completed",
+    "PERCENT": "{{pct}}% complete"
+  },
+  "SETUP_PAGE": {
+    "TITLE": "Setup",
+    "DESC": "Sample data to explore with, and the setup checklists for this workspace.",
+    "DESC_ADMIN": "Your setup checklists, with live progress, and sample data to explore with.",
+    "OPEN_TOURS": "Tours"
+  },
+  "USER_CARD": {
+    "TITLE": "Tours & onboarding",
+    "PROMPTS_LABEL": "Offer me tours and tips",
+    "PROMPTS_DESC": "Show the welcome dialog and a short tour prompt the first time you open an area. Turn off to never see these prompts again — tours stay available from your menu and the ? button.",
+    "OPEN_TOURS": "Browse tours"
+  }
+}

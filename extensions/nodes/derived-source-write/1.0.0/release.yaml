@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Gives each derived asset with write-back its own TAMS Source and Flows
+  and registers its range's segments by reference, in batches.

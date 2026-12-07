@@ -1,0 +1,111 @@
+{
+  "TITLE": "Bibliothèque Média",
+  "EMPTY": "Aucun élément média trouvé",
+  "LOADING": "Chargement des médias...",
+  "GRID": {
+    "TITLE": "Vue Grille",
+    "COLUMNS": "Colonnes",
+    "SIZE": "Taille des éléments"
+  },
+  "LIST": {
+    "TITLE": "Vue Liste"
+  },
+  "CARD": {
+    "PLAY": "Lire",
+    "PAUSE": "Pause",
+    "DOWNLOAD": "Télécharger",
+    "SHARE": "Partager",
+    "DELETE": "Supprimer",
+    "INFO": "Informations",
+    "BY_ARTIST": "par {{artist}}"
+  },
+  "STATS": {
+    "VIEWS": "Vues",
+    "LIKES": "J'aime",
+    "DURATION": "Durée",
+    "VIEWS_COUNT": "{{count}} vues",
+    "LIKES_COUNT": "{{count}} j'aime"
+  },
+  "FILTERS": {
+    "TITLE": "Filtres",
+    "TYPE": "Type de Média",
+    "DATE": "Date",
+    "SIZE": "Taille",
+    "DURATION": "Durée",
+    "APPLY": "Appliquer les Filtres",
+    "CLEAR": "Effacer les Filtres"
+  },
+  "SORT": {
+    "TITLE": "Trier Par",
+    "NAME": "Nom",
+    "DATE": "Date",
+    "SIZE": "Taille",
+    "TYPE": "Type",
+    "ASCENDING": "Croissant",
+    "DESCENDING": "Décroissant"
+  },
+  "UPLOAD": {
+    "TITLE": "Téléverser un Média",
+    "DRAG_DROP": "Glissez-déposez les fichiers ici",
+    "OR": "ou",
+    "BROWSE": "Parcourir les Fichiers",
+    "UPLOADING": "Téléversement...",
+    "SUCCESS": "Téléversement réussi",
+    "ERROR": "Échec du téléversement"
+  },
+  "TYPES": {
+    "IMAGE": "Image",
+    "VIDEO": "Vidéo",
+    "AUDIO": "Audio",
+    "DOCUMENT": "Document",
+    "ALL": "Tous les Types"
+  },
+  "SHOWCASE": {
+    "TITLE": "Grille de présentation des médias",
+    "ITEMS_COUNT": "{{count}} éléments sur 5 rangées au style unique",
+    "ROW_DESCRIPTION": "Chaque rangée présente un style visuel unique avec des effets de glassmorphisme",
+    "BY_ARTIST": "par {{artist}}",
+    "VIEWS": "Vues",
+    "LIKES": "J'aime",
+    "DURATION": "Durée",
+    "VIEWS_COUNT": "{{count}} vues",
+    "LIKES_COUNT": "{{count}} j'aime"
+  },
+  "CONTROLS": {
+    "TITLE": "Contrôles de la grille média",
+    "SUBTITLE": "Personnalisez votre expérience de visualisation",
+    "GRID": "Grille",
+    "LIST": "Liste",
+    "GRID_SIZE": "Grille 5×6"
+  },
+  "QUALITY": {
+    "1080P": "1080p",
+    "HD": "HD"
+  },
+  "LABELS": {
+    "LIVE": "EN DIRECT"
+  },
+  "ART": {
+    "CROP_TITLE": "Cadrer l'image",
+    "CROP_HELP": "Faites glisser pour repositionner et défilez pour zoomer. La zone à l'intérieur du cadre est celle qui sera enregistrée.",
+    "NO_SOURCE": "Choisissez une image à cadrer.",
+    "CHANGE": "Changer l'illustration",
+    "UPLOAD": "Téléverser une image",
+    "PICK_FROM_LIBRARY": "Choisir dans la bibliothèque",
+    "REMOVE": "Supprimer l'illustration",
+    "SAVED": "Illustration mise à jour",
+    "REMOVED": "Illustration supprimée",
+    "CREDIT": "Photo par {{creator}}",
+    "CREDIT_LICENSE": "{{license}}",
+    "CREDIT_SOURCE": "Source",
+    "CREDIT_MODIFIED": "Recadrée à partir de l'originale",
+    "CREDIT_TITLE": "Crédit de l'image",
+    "ERRORS": {
+      "LOAD_FAILED": "Cette image n'a pas pu être chargée.",
+      "ENCODE_FAILED": "Ce navigateur n'a pas pu traiter cette image.",
+      "TOO_SMALL": "Ce recadrage est trop petit. Choisissez une zone plus grande ou une image de meilleure résolution.",
+      "TOO_LARGE": "Cette image est trop volumineuse même après recadrage. Essayez une zone plus petite.",
+      "SAVE_FAILED": "L'image n'a pas pu être enregistrée. Veuillez réessayer."
+    }
+  }
+}

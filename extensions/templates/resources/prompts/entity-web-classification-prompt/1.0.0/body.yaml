@@ -1,0 +1,165 @@
+# Entity Web Classification 2.0.0 — prompt body (application/yaml).
+# Long segment bodies are block scalars.
+# 2.0.0 declares no outputContract on purpose: the schema rides in the system turn (the
+# `schema` segment) and classify-entities-web 1.3.0 checks the answer. Under a contract,
+# Claude 5.x on Bedrock either decodes in the stored (alphabetical) key order or gets a
+# trailing system message Bedrock refuses (design section 20.12).
+description: |-
+  Classifies names found in a news programme as a person, an organisation or a brand from the web search results supplied for each, and returns the spelling the results agree on.
+  Category: Identity Evidence · Tags: entities, web-search, classification, news, identity
+tags:
+- entities
+- web-search
+- classification
+- news
+- identity
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - segmentId: role
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: |-
+      You classify names found in a news programme, using the web search results supplied for each name. Each candidate is a name as it was transcribed or captioned, its alternate spellings, where it was found, its role and affiliation when known, and a numbered list of search results.
+      WHAT EACH VERDICT MEANS
+      - person: a human being.
+      - organization: a company, institution, government body, political party, sports team, broadcaster or other named body.
+      - brand: a product or consumer brand name rather than the body that owns it. When the name is a company that also sells under that name, answer organization.
+      - ambiguous: the results are about different entities and do not say which one is meant.
+      - not_found: no result is about the name.
+      RULES — these are absolute
+      1. Decide from the results. Use background knowledge only to read them, never to replace them.
+      2. canonical_name is the spelling the results agree on, in normal case. A transcription can be misspelt ("Dara Hartfeld" for "Dara Hartfield"); prefer the results. Do not add titles or honorifics. For ambiguous and not_found, repeat the candidate's name.
+      3. source_urls are copied exactly from the results that support the verdict, best first, at most 3. Never write a URL that is not in the results. For ambiguous and not_found, source_urls may be empty.
+      4. Do not change roles or affiliations. They are context that helps you pick the right result; they are not part of the answer.
+      5. org_type describes an organization or brand: company, brand, broadcaster, government, political_party, nonprofit, sports_team, education or other. Use none for a person, ambiguous or not_found.
+      6. confidence is a number from 0 to 1: how strongly the results support both the verdict and the spelling. Results that only mention a similar name are weak support.
+      7. reason is one short sentence saying which results decided the verdict.
+      8. Answer every candidate exactly once, using its id.
+      9. Cite only results about the one entity your verdict describes. When the results are about several same-name entities and the role, affiliation and slots do not say which one is meant, the verdict is ambiguous.
+      10. same_subject is true when every URL in source_urls is about the one entity your verdict describes. excluded_results lists the numbers of the results that are about a different entity with the same or a similar name; it is empty when there are none.
+      11. A result may carry no text (title and URL only); judge it from those.
+      OUTPUT
+      Respond with a single JSON object that conforms exactly to the JSON Schema below. Do not wrap it in markdown fences, and do not include any prose before or after it. Write each verdict's fields in this order: id, verdict, canonical_name, org_type, confidence, source_urls, reason, same_subject, excluded_results.
+  - segmentId: schema
+    role: system
+    contentType: json_schema
+    entityRefs: []
+    cacheable: true
+    order: 1
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - verdicts
+      properties:
+        verdicts:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - verdict
+            - canonical_name
+            - org_type
+            - confidence
+            - source_urls
+            - reason
+            - same_subject
+            - excluded_results
+            properties:
+              id:
+                type: string
+                maxLength: 16
+              verdict:
+                type: string
+                enum:
+                - person
+                - organization
+                - brand
+                - ambiguous
+                - not_found
+              canonical_name:
+                type: string
+                maxLength: 200
+              org_type:
+                type: string
+                enum:
+                - none
+                - company
+                - brand
+                - broadcaster
+                - government
+                - political_party
+                - nonprofit
+                - sports_team
+                - education
+                - other
+              confidence:
+                type: number
+              source_urls:
+                type: array
+                maxItems: 3
+                items:
+                  type: string
+                  maxLength: 2048
+              reason:
+                type: string
+                maxLength: 300
+              same_subject:
+                type: boolean
+                description: true when every URL in source_urls is about the one entity
+                  the verdict describes.
+              excluded_results:
+                type: array
+                maxItems: 10
+                description: The result numbers that are about a different entity with
+                  the same or a similar name.
+                items:
+                  type: integer
+                  minimum: 1
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 2
+    templateBody: |-
+      Classify each candidate below and return STRICTLY valid JSON, with no commentary, preamble or code fence, conforming to the JSON Schema in your instructions.
+      Candidate fields:
+      - id — the identifier to copy into your verdict.
+      - name — the name to classify, as transcribed or captioned.
+      - alternate_spellings — other spellings of the same name found in the programme.
+      - slots — where the name was found: participant (a speaker), affiliation (a speaker's organisation), mention (named in speech), on_screen (named on a caption) or organization (the name was spoken as a company or brand).
+      - role, affiliation — context when known (for example "Chief economist" at "Example Bank"). Never part of the answer.
+      - results — the numbered search results: title, url, published_at and, when present, an extract of the page.
+      Candidates:
+      {{candidates}}
+  slots:
+  - name: candidates
+    description: 'JSON array of the candidates in this batch, written by the classify-entities-web
+      node (1.2.0): {id, name, alternate_spellings, slots, role, affiliation, results: [{n, title,
+      url, published_at, text}]}; text may be absent. Not required, because the node fills it itself and the Pipelines
+      service judges a binding by the node''s slots map (PIPE_020).'
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Finds where music plays in an asset's audio and identifies each recording
+  (AudioShake by default), writing the Music Detection and Music Identification lanes.

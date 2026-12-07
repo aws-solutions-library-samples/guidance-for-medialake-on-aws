@@ -1,0 +1,22 @@
+[project]
+name = "domain-pipelines"
+version = "1.0.0"
+description = "Pipelines domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+    # Save validation parses Transform expressions (PIPE_028), with the same pinned
+    # version the transform node runs (extensions/nodes/transform/1.0.0/src/requirements.txt).
+    "jsonata-python==0.7.1",
+    # Validation checks node settings against each node's catalog config schema (PIPE_035),
+    # as the nodes API does (domain-nodes pins the same range).
+    "jsonschema>=4.0.0",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/pipelines/domain", dst = "python/domain" },
+    { src = "backend/src/pipelines/infra", dst = "python/infra" },
+    { src = "backend/src/pipelines/stubs", dst = "python/stubs" },
+]

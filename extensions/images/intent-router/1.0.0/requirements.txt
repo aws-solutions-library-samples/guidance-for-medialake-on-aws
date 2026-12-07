@@ -1,0 +1,14 @@
+# llama.cpp Python bindings. Pinned EXACTLY, not floored.
+#
+# PyPI publishes an sdist ONLY for this package — there is no manylinux aarch64 wheel — so
+# this line compiles llama.cpp from source in the image build. That is why the Dockerfile
+# installs a toolchain, and it is why the version is pinned rather than floored: the
+# bundled llama.cpp revision is chosen by this version, and llama.cpp's own quantized
+# kernels change between revisions. The kernels are what turn the pinned Q5_K_M weights
+# into logits, so an unpinned binding version means the router's answers can change on a
+# rebuild that changed no prompt, no model and no code.
+#
+# 0.3.35 is the current release. When this pin is bumped, the answer shape is unchanged —
+# it is grammar-constrained — but the JUDGEMENTS can move, so a bump belongs in a change
+# that re-runs the router's evaluation rather than in a routine dependency sweep.
+llama-cpp-python==0.3.35

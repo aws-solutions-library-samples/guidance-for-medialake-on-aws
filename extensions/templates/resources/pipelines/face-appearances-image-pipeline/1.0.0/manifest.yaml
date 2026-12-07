@@ -1,0 +1,44 @@
+# Standalone resource: Face Appearances — Image (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: face-appearances-image-pipeline
+  name: Face Appearances — Image
+  kind: pipeline
+  description: >-
+    Finds the people in a still image and records them as the 'appearances.people' lane:
+    the picture is decoded to a readable proxy, faces detected, clustered into one entry
+    per person and named where a…
+  category: person-identity
+  tags:
+    [face, faces, appearances, people, identity, image, still, segments, rekognition]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/face-appearances-image-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: appearances_image_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in the suite declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name. See the video pipeline's manifest.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Face-Appearances-Image
+      description: Display name for the instantiated pipeline.
+
+    - name: enable_celebrity_naming
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Whether to run RecognizeCelebrities over each detected face. With it off the lane
+        still ships — every appearance is present with its region and cluster id — it
+        simply carries no label and no confidence. Turn it off for content where
+        public-figure recognition is not wanted, or to remove one billable Rekognition
+        operation per person in the picture.

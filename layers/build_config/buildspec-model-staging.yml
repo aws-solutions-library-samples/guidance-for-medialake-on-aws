@@ -1,0 +1,116 @@
+# CodeBuild buildspec: stage ONE model bundle (single-model staging mode).
+#
+# Started by the `modelctl-build` state machine with `codebuild:startBuild.sync` and
+# `serviceRoleOverride` = the per-run ephemeral role `{prefix}-{env}-modelctl-build-<runHash>`
+# (created and registered by the role-manager Lambda just before). That role can read this
+# source, write this project's log streams, write `models-staging/<RUN_ID>/` and the one
+# bundle subtree `models/<INSTALLATION_ID>/<MODEL_VERSION>/bundles/sha256/`. The project's
+# static role holds logs only, so a build that somehow ran without the override could not
+# write a model artifact at all.
+#
+# Environment (per run, from the state machine):
+#   MODEL_ID, MODEL_VERSION   the package (extensions/models/<id>/<version>/manifest.yaml)
+#   INSTALLATION_ID, RUN_ID   the ArtifactSet's installation and this run
+#   ARTIFACTS_BUCKET          static: modelctl-artifacts
+#   MANIFEST_KEY              OPTIONAL: models-staging/<RUN_ID>/manifest.json for a generated
+#                             Hub package; otherwise the in-repo manifest is used.
+#   HF_TOKEN                  OPTIONAL, a SECRETS_MANAGER override for a gated Hub model
+#                             only; absent for public models (every Phase 1 package).
+#                             Never a plaintext variable.
+#
+# The script writes models-staging/<RUN_ID>/result.json (also on a typed failure) for the
+# finalizer, which re-verifies every object with HeadObject/GetObjectAttributes.
+#
+# MODELCTL_MODE selects one of three modes:
+#   stage (default)  the above, started by modelctl-build
+#   vet-only         started by modelctl-preflight: vet HUB_REPO@HUB_REVISION for HUB_PROFILE
+#                    (scripts/model_runtime/hub_preflight.py); writes no bundle. Optional
+#                    HUB_LICENSE_OVERRIDE (JSON) for a catalog entry with a reviewed override.
+#   token-check      started by modelctl-preflight: whoami-v2 with HF_TOKEN; valid or invalid.
+# The preflight roles cannot write bundles, only models-staging/<RUN_ID>/.
+version: 0.2
+
+env:
+  variables:
+    PYTHONUNBUFFERED: "1"
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - echo "=== Model bundle staging (single-model mode) ==="
+      - python --version
+      # Exact versions: boto3 for S3, PyYAML to read the package manifest.
+      - python -m pip install --quiet --no-cache-dir -r scripts/model_runtime/requirements.txt
+
+  pre_build:
+    commands:
+      - |
+        set -e
+        MODELCTL_MODE="${MODELCTL_MODE:-stage}"
+        echo "Mode: $MODELCTL_MODE"
+        if [ -n "$HF_TOKEN" ]; then echo "Hub token: present"; else echo "Hub token: absent"; fi
+        case "$MODELCTL_MODE" in
+          stage) ;;
+          vet-only|token-check)
+            for VAR in RUN_ID ARTIFACTS_BUCKET; do
+              if [ -z "$(printenv "$VAR")" ]; then echo "ERROR: $VAR is unset"; exit 1; fi
+            done
+            case "$RUN_ID" in *[!A-Za-z0-9._-]*) echo "ERROR: unsafe RUN_ID"; exit 1 ;; esac
+            exit 0 ;;
+          *) echo "ERROR: unknown MODELCTL_MODE $MODELCTL_MODE"; exit 1 ;;
+        esac
+        for VAR in MODEL_ID MODEL_VERSION INSTALLATION_ID RUN_ID ARTIFACTS_BUCKET; do
+          if [ -z "$(printenv "$VAR")" ]; then
+            echo "ERROR: $VAR is unset"
+            exit 1
+          fi
+        done
+        case "$MODEL_ID$MODEL_VERSION$INSTALLATION_ID$RUN_ID" in
+          *[!A-Za-z0-9._-]*) echo "ERROR: an identifier carries an unsafe character"; exit 1 ;;
+        esac
+        MANIFEST="extensions/models/$MODEL_ID/$MODEL_VERSION/manifest.yaml"
+        if [ -n "$MANIFEST_KEY" ]; then
+          # A generated Hub package: the trusted resolver wrote it into this run's
+          # own scratch prefix, the only place this role can read it from.
+          case "$MANIFEST_KEY" in "models-staging/$RUN_ID/manifest.json") ;; *) echo "ERROR: MANIFEST_KEY outside this run"; exit 1 ;; esac
+          MANIFEST=/tmp/generated-manifest.json
+          aws s3 cp --only-show-errors "s3://$ARTIFACTS_BUCKET/$MANIFEST_KEY" "$MANIFEST"
+        fi
+        if [ ! -f "$MANIFEST" ]; then
+          echo "ERROR: no package manifest at $MANIFEST"
+          exit 1
+        fi
+        echo "$MANIFEST" > /tmp/manifest-path
+        # Export recipes (step 4): install each recipe's exact tools.
+        for RECIPE in $(python scripts/model_runtime/stage_bundle.py --manifest "$MANIFEST" --list-recipes); do
+          bash scripts/model_runtime/recipe_setup.sh "$RECIPE"
+        done
+
+  build:
+    commands:
+      - |
+        set -e
+        case "${MODELCTL_MODE:-stage}" in
+          vet-only)
+            exec python scripts/model_runtime/hub_preflight.py vet-only \
+              --run-id "$RUN_ID" --bucket "$ARTIFACTS_BUCKET" --region "$AWS_REGION" \
+              --repo "$HUB_REPO" --revision "$HUB_REVISION" --profile "$HUB_PROFILE" \
+              --license-override "${HUB_LICENSE_OVERRIDE:-}" ;;
+          token-check)
+            exec python scripts/model_runtime/hub_preflight.py token-check \
+              --run-id "$RUN_ID" --bucket "$ARTIFACTS_BUCKET" --region "$AWS_REGION" ;;
+        esac
+        export LLAMA_CPP_DIR=/opt/llama.cpp
+        python scripts/model_runtime/stage_bundle.py \
+          --manifest "$(cat /tmp/manifest-path)" \
+          --installation-id "$INSTALLATION_ID" \
+          --version "$MODEL_VERSION" \
+          --run-id "$RUN_ID" \
+          --bucket "$ARTIFACTS_BUCKET" \
+          --region "$AWS_REGION"
+
+  post_build:
+    commands:
+      - echo "=== Model bundle staging complete (succeeding=$CODEBUILD_BUILD_SUCCEEDING) ==="

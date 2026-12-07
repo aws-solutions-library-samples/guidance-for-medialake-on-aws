@@ -1,0 +1,24 @@
+{
+  "detail-type": "MetadataAliasUpdated",
+  "source": "media-lake.assets",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "scope": "asset",
+    "grain": "whole",
+    "resource_id": "asset-3c5e7a90-1b2d-4f6e-8a0c-2d4f6e8a0c1b",
+    "namespace": "video-analysis",
+    "alias": "production",
+    "action": "promoted",
+    "from_version": 41,
+    "to_version": 42,
+    "actor": {
+      "type": "workflow",
+      "id": "pl-7d4e2f10-93ab-4c5d-8e6f-0a1b2c3d4e5f",
+      "run_id": "nr-01J8ZK3XWQH5T2M9V6B7N4C8D1"
+    },
+    "reason": "auto-promote: namespace write mode is direct and validation passed",
+    "at": "2026-07-13T10:16:02.000Z",
+    "correlation_id": "corr-2f9e8d7c-6b5a-4321-9876-fedcba098765",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

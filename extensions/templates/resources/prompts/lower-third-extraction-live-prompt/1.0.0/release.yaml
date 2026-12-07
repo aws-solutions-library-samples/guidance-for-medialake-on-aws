@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Reads a single video frame of a live hour and reports only the text
+  PRINTED on it, separating branding, headline banners and schedule listings from a name
+  card. No prompt caching.

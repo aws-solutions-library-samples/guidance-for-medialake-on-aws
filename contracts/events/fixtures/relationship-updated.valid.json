@@ -1,0 +1,21 @@
+{
+  "detail-type": "RelationshipUpdated",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "relationship_id": "rel-5b0d8f3c9e2a4b71a6c3d9e8f1a2b3c4",
+    "relationship_type": "has-participant",
+    "source_id": "entity-7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+    "source_type": "interview",
+    "target_id": "entity-02cff130-5427-4e5b-97e3-271937c68496",
+    "target_type": "person",
+    "confidence": 0.92,
+    "start_date": null,
+    "end_date": null,
+    "start_time": "980.0",
+    "end_time": "1250.5",
+    "live": false,
+    "updated_by": "86746624-8369-4b42-875d-51a94fea01ed",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

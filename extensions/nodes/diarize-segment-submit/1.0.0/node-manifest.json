@@ -1,0 +1,119 @@
+{
+  "node_id": "diarize-segment-submit",
+  "version": "1.0.0",
+  "title": "Submit Speaker Segmentation",
+  "description": "Submits one audio chunk to pyannote segmentation-3.0 and hands a job handle to a Wait For Async Job step.",
+  "category": "content_analysis",
+  "icon": "audio-waveform",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "segmentation",
+    "vad",
+    "speaker",
+    "audio",
+    "pyannote",
+    "async"
+  ],
+  "parameters": [
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio Uri",
+      "description": "Explicit s3:// URI of the 16 kHz mono WAV to segment. Leave blank to resolve from the upstream payload via audioPath.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "audioPath",
+      "type": "text",
+      "label": "Audio Path",
+      "description": "Dot path to the 16 kHz mono PCM audio for this chunk, produced upstream by audio-normalize's ASR derivative. The sample rate is the model's, not a preference \u2014 the serving image refuses a different one rather than resampling.",
+      "input_mode": "wired",
+      "default": "audio.s3_uri"
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Window Seconds",
+      "description": "Sliding window length. Leave null for the model's m2cv6 default of 10 s. This is a correctness constraint rather than a performance knob: one forward pass can express at most 3 concurrent speakers, so a longer window loses voices from a larger group \u2014 silently, since the output stays a valid 3-speaker segmentation.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "stepSeconds",
+      "type": "number",
+      "label": "Step Seconds",
+      "description": "Advance between windows. Null for m2cv6's 1 s. A smaller step gives each frame more overlapping estimates to average.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "batchSize",
+      "type": "number",
+      "label": "Batch Size",
+      "description": "Windows per forward pass. Null for m2cv6's 32. At a 1 s step a 360 s chunk is 351 windows, so batching is the difference between one pass and 351.",
+      "input_mode": "wired",
+      "nullable": true,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "logitsUri",
+      "type": "text",
+      "label": "Logits Uri",
+      "description": "Optional s3:// destination for the raw per-window logits. The pipeline does not read them \u2014 it reads the run-length-encoded speaker counts \u2014 so this exists only to diff a native run against an m2cv6 one.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "chunkPath",
+      "type": "text",
+      "label": "Chunk Path",
+      "description": "Dot path in the upstream payload to this invocation's {start, end} chunk, for m2cv6's Map VAD fan-out. Absent segments the whole asset.",
+      "input_mode": "wired"
+    },
+    {
+      "name": "chunk",
+      "type": "json",
+      "label": "Chunk",
+      "description": "This invocation's {start, end} chunk in seconds, when the pipeline passes it directly rather than by path.",
+      "input_mode": "wired"
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "16 kHz mono audio chunk",
+        "description": "One chunk of the asset's ASR audio derivative."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Job handle",
+        "description": "event_source and job_id flat at the top of the payload, which is the shape Wait For Async Job reads."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

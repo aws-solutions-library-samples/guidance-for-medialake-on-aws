@@ -1,0 +1,854 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cea00317747b4190b44ddec100df7227cb85a31441ccc67a5b505f4fa8b0dcfc",
+  "claims": [
+    {
+      "id": "claim_c290a73c55ac48f2a811ecbbd4644765",
+      "statement": "useRealtimeChannel's inbound handler returns early when frame.channel is defined and differs from the hook's channel.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/realtime/useRealtimeChannel.ts#L177-L177",
+          "version": "repo-lines-v1:sha256:ba2b2633a849191cbc8b57783c02bd239e1d31e5fd642206dc308a80214fddeb:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmEyYjI2MzNhODQ5MTkxY2JjOGI1Nzc4M2MwMmJkMjM5ZTFkMzFlNWZkNjQyMjA2ZGMzMDhhODAyMTRmZGRlYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmEyYjI2MzNhODQ5MTkxY2JjOGI1Nzc4M2MwMmJkMjM5ZTFkMzFlNWZkNjQyMjA2ZGMzMDhhODAyMTRmZGRlYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTMwNjdlYTVmNmUxMDM3MmNlMjE0MGUyODExMDBiNTExNzFkZWFmZjA2MTg1ZDE4ZDk3MmUyMTJiZjUxZjQ1MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTRkYjIzMDdiN2ZmZTcwZTEwM2Y5NTlkZTczNzQxNzBiOWNmNTA0YjhiMjk0MjJiMDJjNGQ5N2YyYmNkZTJlNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_60f19d52c3384ffaacaadc1eefd4e749",
+      "statement": "useCommentsLive.onMessage checks the frame's subject before updating the subject's list cache.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/comments/api/useCommentsLive.ts#L29-L65",
+          "version": "repo-lines-v1:sha256:ed83b963bfc582fcfd98cf27dfd5f7b4e7aa6c11ed9e121f7f250d6ac9db8bd6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlYjRjOTNlYmI1YzRmNmVmZDkyYjc1MTFjOGM3MTJhODUyYjYwNzE3MGJlZDAwODM3NTJhM2FmZjkwMjA0MjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiZjZlYjdhNTBjMjY0NTI4ZjZmNTY3YTI2ZTkxOTU5NDVmOTc4NWY0NGVjZDEzOGFhNWRmZDY1MzA2ZjM0YzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyZWY0YzU1NDM3OGRlYzY2MWUzMWI2MzMzZGY1MWRlMmEwNTNjNTdjYjljNDNkYzBlNGRiYzQzMDJlNTdjNWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0NTdkMWQyNzQzMDI3NTAzMjRmNmRiMzBhZjQxNDdhYmQ4NjBkOTEzNDlhZTI0YzcyYTE3YmZjNDEwM2RkOTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ed3940c0e0ad43c096f4465c2b0896ac",
+      "statement": "The realtime-ws-send bridge sends only when the socket is OPEN and owned by the current generation, and otherwise drops the frame.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/notifications/hooks/useWebSocketNotifications.ts#L626-L645",
+          "version": "repo-lines-v1:sha256:e98009bd71da65478bf74adb775dba592f6eb79dbbcc6add7d70b376ed2aa778:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViZjFmZWYxODgwYWQzZmQzNDc3NDU1ODAzMGJjNDJlMDFiMjEzZDRmM2UzMWNhYWVhYzU1OWRkNjk5ZThlN2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxZThkYTY3MDM0NGRkNThhODg0NGZiZDliZWQ1NjhmMjQ4ZWZkMDNjNDliYWJlMzllOTE1OWVlNjk1ZmYzZmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjNGE3OTJkNjVkODM2OTRkYzJhMjc5NjFiYTMwOGIwMDM2NzJhODA5ZmI5ODk2YjlhMWVlZDNmZDQyYTE4OTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1MjIzZTllMzE0M2ExODViYWNjMjQ0YzkxNzRhZmQ5MDlmOWQ2NDRjYmNiZWMwNzJlYjdkMGZlNDhiNDM4NDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2c623bc09dcf49bd923629ae968a03bf",
+      "statement": "The WebSocket URL carries a token obtained from getAccessToken() when connecting.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/notifications/hooks/useWebSocketNotifications.ts#L448-L461",
+          "version": "repo-lines-v1:sha256:e97d765b7768da2b9a8ddbea3dc770810ffe6c31df71bfe68dd09ebb406bd92d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjMTEzN2UyMzdlYTEzZmI5NWQ5MDYxNzlkZDMyYTRkMzBmNTUyNGRmMzcwYWJjNzkwNmVhZGE1NTgzMzYxM2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjNDI4NjRmNWQ5NmY1NTUzZDg3Yjg5NWU5ZjJkZTFkM2MyNWMxNDQwNjE0MDdhMmQ1MjA2OWU4MWExNDU2YTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiYWNjYjkwMjFmOWRjMDU1NmVlOGVjYTc2MDJkYzgzYWM0OTQwMGIwMDczMzJkN2VlMTc2ODk4ZDcxYjBlNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE2ODRkYjdhYmE1NmQ3MTA4NjIxZjE0M2M0OTQwN2ZiOTkxOTBjYzkyODQ4ZjFlNTVlNjU1ZjMwNWY1N2ZlYzYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e6dba85fd57b43eea0af53ab85ab032b",
+      "statement": "When the last subscriber releases a realtime channel, `useRealtimeChannel` schedules the server `unsubscribe` after `UNSUBSCRIBE_GRACE_MS` (1.5 s) instead of sending it; re-acquiring the channel before then cancels it, and only an `unsubscribe` that actually goes out marks the channel as having a gap that makes the next subscriber resync.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/realtime/useRealtimeChannel.ts#L98-L139",
+          "version": "repo-lines-v1:sha256:76666d4907d712e6633889cff00a388acc0a72bb028ff4f955cf3f6da522d8e0:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3NmZjYzgxYzY0ZTI2ODk5NTRmYmFhNmZjNzc5OGE5MjM1ZDViN2MwM2Q1MGQzZWE5ZGYzNDJjNzdkMzE5ZWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3ZTg0Y2NmYWE2ZTUzNGM5NjMwOTQ0YzdhYTc5NDU3NTZkOTM0Y2YyZDFlYjczZjNiZGU0OWMwZGVlMWNlMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU1NGMwNzljMjExMmYxYTU0MDBiNjIxZTA4M2Q5M2M5OTM3M2I1ZWUxMmFlZDUwNGIzZTc5ZGM5MzVlYjIxM2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_574802f25065427fb3cf9eb20fbbaa3b",
+      "statement": "Every client frame on the realtime socket is handled by a separate invocation of the `$default` route Lambda, and its `unsubscribe` removes the connection's channel subscription outright, so an `unsubscribe` and a `subscribe` for the same channel sent close together are not ordered by the server.",
+      "evidence": [
+        {
+          "resource": "repo://backend/src/websocket_transport/ws/subscribe.py#L58-L67",
+          "version": "repo-lines-v1:sha256:1e5cbf1c09478e99fbb915ac282455d08e35458c7e007f5de47c14f0ec83c371:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0ZDZiNjA4YTQyNjg0YjQ1M2Q2MWEyNGI4MTNlMzVhZTdjMWFlODU2N2M2Y2YwMzM5ODM2MmNmOTc1MGJhZDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4Zjc5YTgwZDk2NDc2MGQ3ZmU0MDM4MTkxODEwZjQ2NzFhNjhkZTM0YzE3YTc4YmEzYWY1ZmYxNzlkYzk5N2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5OWI5NThlNmFkZmRlZGM2OGUwN2ZkODI5YzdiZTdkNjhlYTNjM2JmODU3NjM5OWI4NzQwMzA1ODM4YWQ2NjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/edge/websocket_api.py#L161-L166",
+          "version": "repo-lines-v1:sha256:ce7afce9de35e7feea737e04a1c288237ca66c783a7a58549d197c57bf24030a:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmQwODcwZjJiYWY5ZTcwMjBkYzE3NTdjOWNlNDZmNjU1OTQ0MTY5ZDc1OWQyYWIxYzU1OTFhZmRlMDAyYzUzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGQzNGE5ZGY3NzliOTU2NmIwNGFkMmI5ZTZjZGRlM2IxZDVlNmMxYThjOGI5N2FiN2MyOGE3YjEzYTMzYmQ2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmY2M2Q5OGU3M2UwOGY5MGUwNTE2NjhhNTg1YTA3ZWUyZDVlMWUxZGRkMjdlNzRkZmIxYTk3ZGYxZTUwODA2YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTA1MzBlZjY1NGQxMDg5M2RkOWU1MzI4MTYxMzgyYWRkNTM5ZTBjNDUyMGNiZGY3YzYxYzcyNmZmZmJjNDBjZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c445beb97b094dc8a2a42f955a0eb65c",
+      "statement": "The asset-detail page mounts a data preloader independently of panel selection; it exhausts entity cursors and every deduplicated marker-bar namespace/alias segment cursor into shared query caches, using the server's 500-row segment page maximum.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/api/entities.ts#L135-L140",
+          "version": "repo-lines-v1:sha256:558a65c5d0a175a05db2947a66054012adcde2aa543025119784106c330a385a:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmU2OWZiMjZiYmRlNzU1NDg3ZDRkYzNlZjQ2YTM0NjlkMGJjNDM0ODk3ZmYyYjU5OGNiZjM1ZTYyMmM5YTcwZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjhjZDBkMWVkMzljZDU3MzRhMDU2ZmNjZGY2MjU4Y2IzNDQwZjYzMTlkNTE3NzMzMDc0OWJhMjk0M2Y4YWViNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGExM2EzNzcyOTMwZTM4OTFhMjFlNTY5MWQyOTI0MjJiNDk0ZWY2OWJhOWZkODAxMGQ5ZWQ2OGFkZTVhMDViZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmY2YzNmMzFhZDI3MjliM2I1YmVhYjFkZjA1MmRmNTMwMjVmMTE3Yzk3ZTQzNTllYjc5MDc0MjY1OTFmMGY1ZCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/api/segments.ts#L255-L256",
+          "version": "repo-lines-v1:sha256:743623333fed8d7f4d2b8255a452c7db010e721b54cc6a9cd128d39289b8d970:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTUyZmYwMWZlMzliYTVjNmQwODYwY2E4MTZjZDQwY2VlNGMyYzNjNWUyNzc5OWZiYWVhNGE4YjA2YTE5ZDE4NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2U5NTA2M2ZlYWUzNTE4OWZiMjNiMmFlNGFkNTg3MGY3YmNkYTMyNGRmNTNjZmVlOWQ2MTY1YmY1MGRjZDEyMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTNmYjg4YTk3NTIxM2MxOWZhNTdmYjBhMWU3MDM4NjI5MmY2ODIyMWFlN2NjNDZiZWNiNjMxNjBhZTJkOGE1MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmM5NTdmZWNhYjA3MWI5MmI4YjA5MzFlMGZkNzM4ZDczZGUyYmM4YTdhODExNGZiZGI1YzIwMzVhZTE1MzM1MyJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/api/segments.ts#L462-L468",
+          "version": "repo-lines-v1:sha256:7442f655f116bb5305c180c6a9e76e6ff35249514cc974b225599646c06a9c34:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ExZGVlODdkZTc3YWJjM2U2OGY2ZTk0MjQ4Y2RiMWEzNjJiNzQ3ZjQzYWEwYjYyZmQzODgyYWU0MTgyZjIzOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM3ODMyNmQ0YWMzYTEzYWEwOTM3NzE2ODgxMzRkMDhjN2E0ZThkNTk2NjY4ZmYzNGVmYTNmYzgyMDFjNmY4NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzcwZjk1MjczZTcwNTljNWI0ZmFiYTM5NWQ1YTY5Yzc0YWVlZGRlN2FlOGNjYjViZGU5NmI4MGE4MjgyZDUwNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODBmMzQ3MDg3ZjQ3OWJjNzg0ZTQ3Mzk5YmMyOWRhN2Q3ZDg3YWQ5ZmZhNzFkYjVlYTMxN2RmYjNjOTVjNGUyYiJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailInitialLoad.tsx#L11-L61",
+          "version": "repo-lines-v1:sha256:bb79785713fd56b715cddc2a0f5f7ec4f87c5e7e4abfe326925cc7619804d34d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2ZDI5MWZhYTc0NmM2NjRjNzE1NjRiYjI1MzAyMDU5MmZkMGMxYjEyZjZhNzA1MjRjYzI2MDA0MWRiZGQ0ZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1MWQxM2ExNzllNTAwZGRlODdmY2E0ODhkOGY0ZmIwOTAyMTYyNTEzMzc4YWE5YWUyOWRkZWYxZjE0ZWUyOWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzOTU2NmY5Yjc2MDcyZmUwY2YyMDFmMzA0MjA0YTkwOGQ3M2NhYzVlZDViMjkyMTUyMDdkNTdiOWI5OGRkYjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlNGE3NzMwMDI3NjRjMjI1YmJlNDM4NjQwOWE0Zjg2ZGMyYzlhZDJmNTZjOWM2Yjk5MjRjYTliM2EyNTg2NmMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailPage.tsx#L231-L236",
+          "version": "repo-lines-v1:sha256:0c4032733714bf51df3ad51b9de7843b0d6acad2c49e9b16f762935e0bf56f33:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTE4ZWFiNDk4YThiYjI1OGE4MjQyMWRkMzIyYTViMDk4ZmE3OGVjZWZkNmE3Yzc5ZDY4YjhmMmE5Y2U3ZmMxZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjMxYWRiNDhhZGM0NTVjODBiNjkyMjljYWRiNjllYjY4YzAwNmEwYTUwMmUzNjlhMzRlNjdiMjE1N2VlNzYxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTEzZWZhNGUyMDAxYWU5Y2FjM2JhN2M5YWVlYjVjOWQ2ZTc4NTc0YzdlYjI5ZjMyYjJlMDcyMWNjOWZjMGFmNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDk0ZmMwYzE3M2QxZWMzZmM1MDFkN2RmYTkyODU1MDFjNTI3Y2ZiNDcxMjU4M2RhM2NjMzYxODA1NjZiNGJlMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2bcb6a7151f4520b7a1023351e61a9d",
+      "statement": "A visible marker lane withholds its marker rows until its shared segment query reports no next page, so the timeline does not render an in-flight prefix as if it were complete.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/players/video/MarkerTimeline.tsx#L267-L399",
+          "version": "repo-lines-v1:sha256:7a455c8d711b99686b1a8736d8676cb48db3bd7dbf2de35d84014b99666b812f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMDJhNmY5Nzc4YTJkYTczMWQxMjIwN2ExM2I4NzVkNmJjZWI0NTZhZGRjZWMwN2JjNWI0ZDM0Y2JkM2I3YjdiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmNmU5OGUyMzBkMjYyOTk1MWM5MDY5M2NhNmE3YWVhNGQxZjU2OTVkNWQxZjRiN2Q5NDY3MzdhZDhhZDQ3YjYxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI2ZDUxNDQ2ZDQzMDQxMDg3MTY0YTg3NDViNzJlNTY3NWNmZDE0MGUxYjNmYWQyYTliNmM3MjM2YmY1YTgwM2U5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3NWI0OGY1YWRmMTQyNzFkMTczYmZhZjQ3OGNkYzRmZDkyNmJkNzY1NjI1ZjBiYTViN2I2OWZjMDUwYzM5ODFhIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_c873cbec37b54a6f851e477900e83569",
+      "statement": "When provenance identifies an asset-metadata block as system-generated, field-name heuristics separate operational identifiers, counts, status, and storage values from curated fields; tenant-authored blocks retain those fields on the governed edit path.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/NamespaceCard.tsx#L378-L409",
+          "version": "repo-lines-v1:sha256:e7c780e0b1e6f0cd957ca2a1b62dae797884610d226458126af6282e37a82493:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwOTEwYjliMjJmMzE1ZjU1MGRkOGU5ZDM1N2M1M2FhMjA1MTQwMmFkYjYwZGJiOTY0NWU0YjIwYWUzZjM3YWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViZjFmZDBlZTE3YWM1MzNmNGI3M2E0NGVjZjk3NWI2ZjZkNzJiZTYwODcwYThlOWJjYTFmNGM1NWQxYmQ4YmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3OWZhODFjZmZiMGNjN2Q4ZDMzMTg2OWUxZTU5NWYxZTY4NGZkNGY4NWQ4ODNhZjI3YjlhM2NhNWZiMzliYTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA5Y2UzNDE3ZDU3MWJmZWYwNmUwMjg5YjMwOGNhMTBkNmJhOWU2YmZjNTdmYjMyNzdkYTUyYzI0ZmZmM2M1OGQifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/NamespaceCard.tsx#L559-L620",
+          "version": "repo-lines-v1:sha256:b97574edf52a9ffa7d60585d27b748f386013f6aa4e5cdcf980064fc792a2eba:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkNmEzNzc5NDhlYmZjNTZiYzgxZDVkODMyNjhiMTY4MDU3MGMzYjEyNTUzMTQyNGQzOTc5OGY5YTc3OWI4MjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4ODNlODNhNjM2NzFlMjhjOTVmZmVmZjA2NTA3ODE3MzU1Mzk3OTBlNTU4MTU1YTk1ZGZiYzJlYjA0ZTQ2NTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY3YTczNjM3N2Y2NTRjNzA2MDhhODg5ODlkNGJlODc0MGE2OGY4ZDE1Y2ZhZWM3MGJjYjMwYzgzMDk4ZDkwMDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAyNDVmYjZkOGRmMjViNzhiMzcxOTlkZWQwMTY4ZWVmZTVlMDYzYjliNGFmZjY3ZDRmZjJmMGFjOWI3NGJlNWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d3d96e67160b4fe5948cbb12d03aff34",
+      "statement": "The asset-detail entity panel rolls repeated relationship links up by entity while retaining each appearance; entity and segment rows derive active styling from player time without scrolling the outer panel, transcript playback follows only inside its nested reader, and segment row provenance is deduplicated at lane level.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/entities/EntitiesTab.tsx#L183-L295",
+          "version": "repo-lines-v1:sha256:634de08e4d110472ca8b2e2bda3cd5a83de39d2852e77c3cbd68337eaa321047:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MTQ2YjJiMTgwMzhjNDAxNWE2NzZlMTBjZTFlNDc4MzA1ZDE2NzJmYzAyOTI4NWU2YTFkOGZmZmYwOTI2YjJlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5NWVmMDFiYzA4ZGJjM2I2M2U0ZTc1ZWEzZDI2YTViOTQxODkxODc3ZTI3YWQ4OTEzMjljODQxMWQ3ZDhkYzRkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwOTRmYzBjMTczZDFlYzNmYzUwMWQ3ZGZhOTI4NTUwMWM1MjdjZmI0NzEyNTgzZGEzY2MzNjE4MDU2NmI0YmUzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1NGQ0NmU2MWU5NWZkN2IzYjUwYmNiNzFjZGFhMjAxZmEyOWM4YTQyNjI1ZDdkZTQwZWM5ZTE4YjNjY2VkMTc0In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/entities/EntitiesTab.tsx#L84-L133",
+          "version": "repo-lines-v1:sha256:6e21d1fc3c55beef155a7a78ae84193341855a82afdd6fc3169973a47bbfff7d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1MWQzZjA4YmFiZGQyN2JkMjRhYTk0MjM3NmQwODFiZDYwMzJhMTBhOTc1ZDA3MzQxZmZhOWQ2OWNmNDZhMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMTQxODJhNWQ1YzZjYjEzYWY0ODA5ZDNmYWZmMjU0ZGVlMDNkZDAxMWZlOGI0YjU3Y2Q4NDVkZDFlNGU3ZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxODM3MzI4OTlmNDQwYWZmY2EwMjE3ZjkyYWQ5MzhkOGIwNDY0MzBjMzBlNWI2YzE5MGVjYTI4MDk4MzY1ZWUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L211-L406",
+          "version": "repo-lines-v1:sha256:ad5a529382e70e39296ba962584e460965bee39bdfd4efa3347f6d9d9e846863:eyJzZWxlY3RlZExpbmVDb3VudCI6MTk2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiOWY0ZTU0OWZiNGNkMmM5MjRjYWM5ZWE1OGIwNjE5NjIzZTk2NzAyNGEzZTcyYWUxMThjOTQwMTk5ZjhiMTUxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5MDZiNWUzNzUyY2VkY2I3NjkyNmRhMTM2ZWUzNTk2YWYxZDNmM2VhYjFkMDM1NzRhODQ5ZmNiNDVlMWM3NjliIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJiZTMzZDIwZjI0OGFhZDNmZTBmNmJhNmY4YmUxNGM4NmZjNjU2MTQ0MGVkNGE2YTY4ZjYzZTM5ZDgxMGY2NTlhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1MzhjYjIzZjc4OTJmMjk4OTY2MjAzZWI2MDQ2ZmZjMjU2OTE3N2E3MGU4NGY1NjdlOGQ0M2JkMWI0ZDc4ZjY1In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/useSegmentSources.ts#L12-L29",
+          "version": "repo-lines-v1:sha256:41cb6ceb00051f5873f2eab585dad69ab80ef64edda178d35909928eadc46167:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3M2MwOTc2OTQ4NzBmYjdjYWQyMTViNjAzNGVhYmRhMmJjZDNlOGNmNTkwYjZiMWNiZWI2YTlkZjJlOTk5ZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmOTQyZjY2YWVmMThhYmQ1Mzk4ZmE1YjExMmU1N2Y0N2NlODAwMDA5ZDU3YWMxMTc3MzhlZWNmNWU3MGYxZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cfb5faaf234540dcbbc9084a189160ba",
+      "statement": "For canonical video playback, asset detail selects and signs a current managed `text/caption` representation; after main-media readiness the Omakase wrapper loads and activates it as a WebVTT text sidecar, exposes Omakase’s native `DefaultThemeControl.TEXT_TOGGLE` in the themed control bar, preserves an active logical track across query-only signature refreshes, retries a failed track when its exact URL changes, and purges sidecars before media replacement or player teardown.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/players/video/OmakaseVideoPlayer.tsx#L175-L188",
+          "version": "repo-lines-v1:sha256:eb06a96ef7a28e390bad10eb15fd94908914bae5bd364f4e79846c31db898705:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiZjYxODZjNTc0ZTY5YmY5MzNmNTRjMDM1Y2U0ZjI0YTlmODI3MGU4Zjk3ZDdkOTQ2NWYxMDU1YjYxNGZhZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NDM1ZGI5YmI2ZTEyZWIyNTQwODQzMjIwYjY5NmZhYmM4MDkxZWJiYjg1MmU5OWExZjk4MWI5YjkwNWEwYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1NDVlMzA0MmI2MGQ3OWVkNzE3NmVhOTU5MTZkMjUwNmY2Mjg4MDg5OTc2MGM1ZjNlMzk0ZTkzZjU5YzI3MDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhNDdjODdhYzk0ODFkZDQzZjFjMTc4YTJjYzYxODBkYjhmOWI1MDBiMTE4ZDRhNDg2ZWNmMDIyMTdhZDViMTcifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L1566-L1687",
+          "version": "repo-lines-v1:sha256:faca05de0da3be8364e3ffecc65d4b032e9f1ef8c81c8d264176d5d31bee3b13:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyM2NkZTA2NzA3OWRkZjk2ZTY5ZDFjZGI2NjNlYzcwZTQwNDgyNzJiNjRhNGZkZDA5MGVkNmI2MWJjMWJiMWYzIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3NDcwYjQ1NTM5NTM5ODU4YTc2YmNhMGQ0YWUyYWYwMzQzZmQwY2E1NTBiMGFiMjI5MTdkYjljYjFhNjY1N2VjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJmYjUxNWZjN2E3NGMwMjFiNzdkN2E4NTE3NjdhYzBhM2Y4MTdmMzk0MjY1NmM4NDU5MTU5YjcwY2I3ZTQ0ZGFkIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1NTc2NmU5ZDU2MjRmMThjMmI2ZTgxNzYzNzgzOTY5NDRhZmIwZmZkYjk4YjNkMDc3ZmRlYWVlMDk5MGMzYmU1In0"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L487-L502",
+          "version": "repo-lines-v1:sha256:0c14ad6c9637bf749b35cd36ebf430d7230e1d8856520f0bb99c9857738bdf02:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMmQ4MWRhM2IxMjM1N2UyMWUyODIyZDI1YTI4ZmMzZTgyMjA5ZWI2MjJmMzBmYzZhNmZhOTg3OGJlOWRlYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkZGUxZjkxZDdkMDc4OTcwYzdjNjkwYmIzNDc1NTQxNmM2YmYyYzE1NmY2MDA3MjJiMTkzZjY2ZGViOWZlNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4Y2JjZjRhMDBlYzUwNWEzY2EwN2JhNDMyMmNjNmI2ZmQ5ZjgyNmFjMTY5NGNkOTE5MzcxYzAwNTE3MWM0ZTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_159dc94b3cf84b72861af9e7d10c7c4f",
+      "statement": "Asset detail starts entity and segment cursor walks independently of panel visibility, and each timeline lane renders no markers until its shared query has reached a terminal page; a later-page failure leaves the lane empty and offers retry.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailInitialLoad.tsx#L1-L53",
+          "version": "repo-lines-v1:sha256:e774132341d1965581fa99b2cd08c02693aee6cea47f7206b3ee127b22e72b4b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyMjEzNGE5OTAyMmZkNTVhNmRkZDZkNDRjOWEyOTQ2N2E1OTdjZWRjYWUzMGJjNjIyZjY0Yjg5YmZlMzYxMjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlYTliM2IxZjU2ZGMwZDNiOGIxZTM0YjZmYWNhN2YyMWNmYzFiYTU0NWIxM2ZjMDAyNGMzZWI4NzFjMzk2YTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExZTNjOGZhNTU1M2FlNzI2ZmJiZWRjYzBjMTA0OGNlNjViYjkwN2I4MmY4OTAyZmRiNzgyYTdhNjZjZmQ5NWYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/players/video/MarkerTimeline.tsx#L267-L399",
+          "version": "repo-lines-v1:sha256:7a455c8d711b99686b1a8736d8676cb48db3bd7dbf2de35d84014b99666b812f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMDJhNmY5Nzc4YTJkYTczMWQxMjIwN2ExM2I4NzVkNmJjZWI0NTZhZGRjZWMwN2JjNWI0ZDM0Y2JkM2I3YjdiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmNmU5OGUyMzBkMjYyOTk1MWM5MDY5M2NhNmE3YWVhNGQxZjU2OTVkNWQxZjRiN2Q5NDY3MzdhZDhhZDQ3YjYxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI2ZDUxNDQ2ZDQzMDQxMDg3MTY0YTg3NDViNzJlNTY3NWNmZDE0MGUxYjNmYWQyYTliNmM3MjM2YmY1YTgwM2U5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3NWI0OGY1YWRmMTQyNzFkMTczYmZhZjQ3OGNkYzRmZDkyNmJkNzY1NjI1ZjBiYTViN2I2OWZjMDUwYzM5ODFhIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_999488e2201b4815aa0ea50394a13f77",
+      "statement": "Speaker-turn rows render speaker identity and seek range separately from the full wrapping spoken label, and finite confidence is formatted as a localized percentage labelled transcription confidence.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L248-L369",
+          "version": "repo-lines-v1:sha256:7239fe56c2b7ae676f59c34c9ab6279fad39917dbe832f0199c594347f8ee6ad:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwYzhmMDUxMjliYzkwNzA1MzQxNGUzY2FiYzcyMGI4OTM3ZjE1YTNhNTg1OGFiZTIwMjc0ZDhkYzEwZmM3ZjQ3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJhZTgxODI1ZTY1MmNjMDZjNzUzYzY2ZGQ1NjAwNWRmZmE2NjI2MWVjMGY4YTI5OTFhMjY5MWIxOTdjNjNhYzU0IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjOGE5NmU2OTljYmU4ZTg4YWVkMjNiOWFhOWYxOGNjODE5ZTkwZWMzZWJkMDc5ZDBlZGQyZTFlZmFhZTE0MWJjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJiOWRkOTkzYjEyYjNjZDBmYjZhY2QyYjNmMThmYTk5N2YyZGJjMTQ3NzJhZWRlOWZjNWIzNjY5MGI5MWYzMjk1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_c78fffc98adc4661af2b30c92c841b09",
+      "statement": "The Omakase video theme includes the library-native TEXT_TOGGLE control in its control bar rather than a custom caption overlay.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L487-L502",
+          "version": "repo-lines-v1:sha256:0c14ad6c9637bf749b35cd36ebf430d7230e1d8856520f0bb99c9857738bdf02:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMmQ4MWRhM2IxMjM1N2UyMWUyODIyZDI1YTI4ZmMzZTgyMjA5ZWI2MjJmMzBmYzZhNmZhOTg3OGJlOWRlYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkZGUxZjkxZDdkMDc4OTcwYzdjNjkwYmIzNDc1NTQxNmM2YmYyYzE1NmY2MDA3MjJiMTkzZjY2ZGViOWZlNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4Y2JjZjRhMDBlYzUwNWEzY2EwN2JhNDMyMmNjNmI2ZmQ5ZjgyNmFjMTY5NGNkOTE5MzcxYzAwNTE3MWM0ZTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d09d23681e9d4605801a2cb10bdd101e",
+      "statement": "Dense Entity and Segment inspector rows share PanelCollectionRow for inset selected/active styling, background activation, nested-control isolation, text-selection protection, and post-action viewport-position restoration within the SidePanel scroller; panel-origin marker selection is set without repeat-toggle, while timeline/player selection retains toggle-and-reveal semantics.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/entities/AssetPeopleSection.tsx#L75-L123",
+          "version": "repo-lines-v1:sha256:fee826ef75d42ce223b29077dd1291c53f57def4a02eadd3285ff9c7b198a7f9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1OTZjOWMwMmE3ZTZlNzJmYmM0YjU0MmM3NDgzOGY4YjU4ZWMxYzJjZTg3NTY1MDI5YzU2ODM0MGU2MmRiMmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmMjE1ZmQwM2NmYzJiZWViZjgwNGExN2FjNWU5NDc5NTFmN2NkMmRjMDU2MDUyMjQ5OWM2MDZmZGJjZDcxODUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3ZjMzOThiYTY5N2Y4MWE4NmRmZmQ3YTE5ZjQ3ODY4NDlhM2Y3YmQ4OWQ4OGYwYzM1ZTY3ZTEwY2UyODM4ZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzMjEyNzViMTY3MmUwZjUyNGZhZTlhYWQwOTIzMTNhYWUyNTVkZjIzMGE2MDc5OGU1OGJiNjRhODA2MjE0ZDkifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/entities/EntitiesTab.tsx#L183-L295",
+          "version": "repo-lines-v1:sha256:634de08e4d110472ca8b2e2bda3cd5a83de39d2852e77c3cbd68337eaa321047:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MTQ2YjJiMTgwMzhjNDAxNWE2NzZlMTBjZTFlNDc4MzA1ZDE2NzJmYzAyOTI4NWU2YTFkOGZmZmYwOTI2YjJlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5NWVmMDFiYzA4ZGJjM2I2M2U0ZTc1ZWEzZDI2YTViOTQxODkxODc3ZTI3YWQ4OTEzMjljODQxMWQ3ZDhkYzRkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwOTRmYzBjMTczZDFlYzNmYzUwMWQ3ZGZhOTI4NTUwMWM1MjdjZmI0NzEyNTgzZGEzY2MzNjE4MDU2NmI0YmUzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI1NGQ0NmU2MWU5NWZkN2IzYjUwYmNiNzFjZGFhMjAxZmEyOWM4YTQyNjI1ZDdkZTQwZWM5ZTE4YjNjY2VkMTc0In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L528-L675",
+          "version": "repo-lines-v1:sha256:55944709d703b41762e7e0f67eb07ff310f98d8f5bfa1e07d073e8b45f74d4db:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQ4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI2NDVmNmE4NDAxNzY0ZmE2ZjQ3Y2MyNjY0M2MyMDVlYTA4NTFiODY5MWZkMTVlY2ZmNmFlN2VjZjE0MzAyNzY4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0NzdkZmM2NTQzZDYzYWY0NGU5MDViODE3ZDQxNmFhZDIwZDc1NjIzYmU0OWNmMWM5MDI2NjkxZGJhZWNiNzk4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkNjU4OWQ0M2I5Mjg0MWRhYzc1Y2VmOGI2NzNjZTA5ZDZmMjY5OWJmNzE5ZDU0M2E2YTllNWEwYmUzNjQzYzNhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjOTQxMTM4OWQ5NjgyMjM4ZmQzYjIzY2Q1Y2M5NDNlZTc0YjA5ZDYzZjdlN2MwN2Y4YjdhMmI4NjA3YWI5NGRkIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/store/assetDetailStore.ts#L258-L262",
+          "version": "repo-lines-v1:sha256:91aadf2834673bf7c5cf95b09f35aa973d6bb07f278917a692533a430c992af4:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDc5ZTU1NzBiZjgwZjEzMGM0NGQxZjM1OTllMjNjMjAxNzllYTg4YjkzMDVhNmMwNWExYjgyNmEzM2QxNTY2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTBkZTcyMjI4ZWJmMjM0ODNkMWIyODEyMjRiMmQzOWQ3Yzk4OTJiMTZiMTQzMGQ5ZDQ5NzY2YWFhZGE2ZDYyZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTVlMThhOGMwODFjMjJiZTVlYmQ2YzRkY2NmZDI2OGQzZDQ3OTliOGM5NmIxNmE4Yjc2NDJmMzViMjRkMWI0NCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/store/assetDetailStore.ts#L406-L424",
+          "version": "repo-lines-v1:sha256:7e431c46a52f62cd58ea7b3af4751e93ff39cac1cc51b7d90f0c8c021837f462:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxZmU3MjgxZDM4YTZmYzA3ZWFiMTVkNWI4NjFkNGRlNzQyNGQwZDU2ZWI5NWI5NjJkNzQwNDJjMDU4M2QzYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4NjA3NThkYTYzNGUwNmE5NTNjOGUwNjU5YWQ0MjM3OTUxYTA0ODRmYmZhZjdjOWQ5YTNmM2Y4YjM0ZWJhMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMWExYzQ4ZDViMjM1MjNkNzI2MTE5OGQzNmVhODk2M2Y3ZjQyYmY4YzEwYWU5NTdiYzY1NWE3MjNkNDU4NTIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/SidePanel/SidePanel.tsx#L350-L370",
+          "version": "repo-lines-v1:sha256:199613d54781fadec6c3cb9edfd6f94e1d943b81ad3dd17fb03408537bb6065d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxMDY4YjZjODY2NTA1NWQ1MTU5ZGMwZmI5YjgxZTZlOWI4MzU2MjcyNTljNDQ4M2U1MDcyZGFjZDJjZDVkOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4ZjMzZGFjN2FkNWY4NWMxZmNlYTQ3ODBhYzljNjcwMmYzNmM2ZGYxYWM5OTczMjM1ZjRhOWNjYzA1NjQ0N2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyYjVkNTVmZjVmNTQ2Y2U3NDgwZDZiMDU1MDA4Y2RjNTU4MzQ0MGZjMTdiNDJmZjNjY2I1ZTg3MGYzZDIxM2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlYjY0YTJiYzkyOTk2ZjZkNjgzZDllYTkyZWQ4MWZkMmVjYTRkMThmNjAyODY3Y2RjYmJjM2MyODU1YjAxYmEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/panel/PanelCollectionRow.tsx#L10-L112",
+          "version": "repo-lines-v1:sha256:3fe02c46fe669d276e10236655c371a425702e8588c48ab6e7ca59def52fd461:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhMTM3ODk5MWE3NjJlZTIxNmQ3ZWQyMjhmY2MyZmY2YjM2NTgwMjE1ODUxNjVhYmQ3ZWMxZGJjZWY2ZDBjZWQ1IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlM2EzYmY0YzdkZDI0MDFkNzI2YjFlODE0MzRlMWVmNzNhZTdhYTcxNTI5ZDNmNWM0OGEyYzA4NDFjYjFiMTZlIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJhYzUwZGM5MTQwZDQzNjE3YTRkZWE0NDQzMzhkNGI1OGY3NWRiYTRiZTY5NGYxYzJmZDJkNzJiNmJhNGJlNzg4IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyZTRmNzg1YWQyNzgwNmI0NDRhYjFkNDExZDU4Y2I5YjljM2E1MjFkMDU2YTU4MzZmZjc4M2FiYzFjMTRmZWU3In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_890fc7bef7b04ccfb61f0c7c5b33442e",
+      "statement": "Segment row activation seeks and inspects without editing; only an explicit schema-authorized Edit action opens the same lifted editor session inline beneath the selected row on desktop or inside the focused right-side drawer on narrow layouts.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/MarkerEditor.tsx#L79-L126",
+          "version": "repo-lines-v1:sha256:8b5978aca0257c9df5ee6318458af6a5d6b16deea3eb2e6aa989c3cfeaae3dae:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2ZmVkZTYyN2Q5NDM1ZmU0ODk3ZTQxM2ExOTQ4NmQxYTUyYWIxMzA1MDc2MGFjNWVkZDI2OTc0MjFjMTFjNGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlM2FhYTRjNDU4NDI4NjZmZTliOTJkMjA5NTE1OWUzNDI5NDNjYTAwYmVhYjM4MzhiMTNjZjY1ZGI4YjUzODAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwNjc3MTI0NGYyOTg4YmY3ZWZhNDFjYzM5MzNlZDFlNTA4NmRhYTY3NmQwYjEwYTVjYmNmYjU5Y2M4NzZjOTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiOGJjNjE2Y2IxY2Y0MzczMDhhNzcwYzZmMjZiMDVkNjkwN2I3YmJkZWZjMTJmMGUxMzcyNzJiMjg2MWMzYmIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L1413-L1472",
+          "version": "repo-lines-v1:sha256:8fca5832082cb515e4c8ddaddb7071cc9a095b242acba8dc8cf57c0b755e537c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxN2FmMTEwMWM5N2I3YzJmNTI1NDA3ODJlNjM0Y2M0NDQwZjBlOTcwMzQxZTUyZjk3NTIzMTFkNzhiN2Q3ZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4MmJiYWQ4MDg1OGFhM2UxNTZiYzY1ZWNlZjFjNWQ1YmIyNDg2MzEyN2U4ZGFkMzY2MDE0MjFlMjk0YjM0MzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ3ZDNmMTgwYzE5MzI0MzRkZDA2MDA0YTliYzEzZGI3MzkyNTkwYzdjYTliNjYyMGJmMDQ0ZmZhN2UxNjg3ZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjNThhZGQyOTNmZjE1MDAxODIzOTIzNzM0NWEzNmZiMTAwOTQ4NjE2NmU2NjAzNzE4NDcxNWQzYzllMjY2NGIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/useMarkerEditorSession.ts#L9-L39",
+          "version": "repo-lines-v1:sha256:c0340c4fe84e3c5738dc6cfa52949ee151b0018f3b58294f92da97553030e4f4:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NDA0YWI1MjFjZjUzOTE4NmMzMGY3YjgyZDI0MDVlMTRmNDViNzc2NjI0ODY1YmI1ODg1OGM4NjMyYWRiYjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmYzVlODc4YTZhMzE5NTc1YmQzMGZiMDQxNGZkOTEyYTRhNjE0MGE3NWE2MjgxYzljYTBmZDA0ZmFiZjdhYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxMGQxNTRjNDNiNjllOTY5MDZiMDYxYzlkOTVlNzUyZTdhMDQzN2IyOTUyNzAxZTU4YzJjZDM4OTY2OTc0NzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d9f40586e9de4e61ad4a6351d7d3dcd3",
+      "statement": "The segment editor renders project text, multiline, numeric, select and switch controls from server descriptors, validates only fields the user changed, fails an absent or unknown projected write mode closed to review intent, and sends only changed fields plus an explicit nullable candidate observation to the dedicated edit command.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/api/segment-write.ts#L10-L19",
+          "version": "repo-lines-v1:sha256:d3ef5b4678f2c8e05322fb346355c2fec3db0f47de8e121301b8170cd5872ba2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhZjU5ZDBlZWM4YTdhOWFkOTdjMjFlZDM0ODYzOGE4Yjc5NGIzOTY5NmZmYTA4NjQwYThjYjE1ZDJjNzIyODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwZTE3ZjRjMGZlZmJmNzVlODBjMmZiOGYwMjI3MGFlNjUwZDcxNGRiOWNlZDNjNmIyMTI3OGNlNmE3MjI0ZTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4NjYyMDVkOGY5MThhMDY3NTgyMWQ5MDE4NDU4ZDgxNDkxMzNhZDI5NjgxOGNkMTI0ZWIyOWM0MWNmZGQ3MWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg4NWJhNmQ1OTE3YWFjNGRlMTI3OWY2NDg4OGY2NTU4MjAzODBjZjg2YmRjOTNkMGViODk2NWY1NjBiZTg3MTMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/MarkerEditor.tsx#L226-L365",
+          "version": "repo-lines-v1:sha256:c3fcb4cb72e6203d21a4572b27d01813d868ac9ee9bdef496dfd659798a280a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwZWQ2MTJkYjViYzI3MDQ0ODU3ZmI1MzBhOTA5MWIyMDEzODE0YjY1YTllMWM2MGY2OTZiZTA4N2JlYTJkMTA0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJiYjczODQ4ZjQ3Yzk4NzAyZDUwNDBiODBmYTQyZjA3NDZjZjA4ZGMwZWZlZjU5OTVlNGYyYzA5YWRjOTgzZDE0IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlNjM5MjMxZGRlYmI0ODFmNmIwOTQ1ZDYxMGU4ODgxNzA4MTFiMTFiYTJlOGEzN2YzYzU0ODRlZjNhYjY3ZTVhIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/MarkerEditor.tsx#L384-L481",
+          "version": "repo-lines-v1:sha256:8320b887f7888240ac0737bc4cbd83e3bb846950d9fbe36285440c18e442db1f:eyJzZWxlY3RlZExpbmVDb3VudCI6OTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmZjA1N2YyM2MzNmIxNjNhODZlNzA1MTIwMGJmNmYwNTU3NDBhOGI4NjkyZjgwYjU1MjQ0OTc1ZWE2M2RiMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1M2E2MjhlNDlkMDc2MTU1MzJiYzY4ZGZiYzExMTg5YTZmZjAzNzcwOTFlODQxMTMwNzg3NjI4OGZmM2E4ZDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0YWRmMzA3ZTdjNmJhMmNmYWNiYzlhMzkwYTM2Y2E1NDRlN2JlZjE1ZDM4Mzc4ZmFlM2Y1M2EzMjdjOTk2ODEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMGU4MWZhZGEzYzU5YjJjMDMxMmJlNTJhMDEwMmU2MTg0Y2E3ODQzOTc2OGY1YWVjNjUzNTQ0ZDY1NzQ0NDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c3e9fae2640646958076ec761752dbed",
+      "statement": "When an asset has no comments or reviews, the Comments/Reviews inspector hides its toolbar and ignores any stale section or query filter, keeping both sections and the request-review action reachable instead of rendering an un-clearable no-match state.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/comments/CommentsReviewsTab.tsx#L159-L200",
+          "version": "repo-lines-v1:sha256:d0bd9ea9c9c90df10a405214318c4f74e8a52eda2f72f81c4be801729ec2a09b:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhNTE0ZGI5NTdmMDJmM2E2NmY3MWQwMzhjN2EzZjU3MGY4M2YxMzE4NDY1NWY5ZWVhNTU5NzcyODJlZDZlOWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2Y2YyMGE3MzI4NTQ0MThkYjliODA2ZDljNDQzOTkzNWMxMjE5YzU4ZTQ0ZGRkYzEyMzEzNTBlZjUwNWYzNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjMmYyOGUyMmRhN2NhMzFhZTA3OTg1NzAzNDZjODUwOTkyZTc4Y2Q2OTQwNTFkNThjOTFhMGY4MTZhM2RmMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4YmIwYTEyMTFhNTVlYmFmNjQ0MjVhMTI0ZjBhMGU4NTU2ODgzMmZlYjM1ZDFmYzM0YWUyZmYxMGI4YTFhN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_04be12357d0c432882e6afeb7fb3c7fe",
+      "statement": "The pipelines list keeps non-hideable Name first and built-in Actions last around fixed 136-pixel Enabled and 184-pixel Template Version tracks; persisted or dragged order is normalized around those locked columns, available versions render on a secondary line, buffered counts stay unbroken, and long values wrap inside their tracks. All columns scroll together, and ordinary rows and cells add no resting background over the card's single common Surface, retaining row-level hover and error paint.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/pipeline-columns.tsx#L145-L164",
+          "version": "repo-lines-v1:sha256:ff108f77724ccc99ed3b36f995c572dfc5bb23c308be844f7c134caee8c31780:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Y2E4OTFiZmY3YWMxZjdjZWFhZTQwZWYwNTEwNjZiZTllZmU0N2I0ZTQyODFlODZjMzE5YmUyYzU1ZWJjZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiZGI5NTNiYWY2ODQ3MWY0NWUzZGY5MzAwNGVkMmRiYTE1NWEzMmY1MTQ1OGM3ZWFmODU3MWYxNWI1YjRiNDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3Yjg3NDBmNzVlNTk5OWRhMmJmMTc3MmJlMDhkZDZmYTk4NzQwOWViMTIxNWQ4NGE3ZWMxZWRhYWQ3MzRiYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjYmE3ODgyMzBmNDA2OTAwNDdjMTlkNjZhYzI3N2U1YWVkOWI1MjUyYjcyNzhkMDIxNmE4ZDMwNmEwMzA3ODYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/pipeline-columns.tsx#L242-L257",
+          "version": "repo-lines-v1:sha256:93e8e6a9f234683c02db39d5080691e801ded69e071cad2ce614cedd90dc94cf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4ZDA3OWNkNzdhOGEyNDFlZGZhNzFiOWNjZmM1MTBkMTNjMzdjOWY5YjRlYmFlN2FjNDcwZjZmYmJiNzE2Y2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViNmVlNzRkZTk1YTM5NWIzOGEzYzdhN2VlYTAxYjgyZDI5NWMyMWI1MzA5Nzg0ZTljNDhiYzdjZTgyYzliOGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMwNWVkZDAwZGM1NmViMmJmMGY0OGMxZWQ5OTk4OWNiMDQ0N2U0YzQ0YWQxNzcxNjI4ODk5M2I0NmQ5ZDA3ZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhYWFjN2Q4Y2RkZTZmYjY4MTEyOWEyNzc5NzdmZDA4YWRmZGVmZjMwNDVhYWQ0ZTNkZTM4ZmE1YmQ3MjI4MmEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/pipeline-columns.tsx#L326-L400",
+          "version": "repo-lines-v1:sha256:8c0037dc1c7c66c7eb8f727eb95353cf00cbe46904cba3e030dc8178eaa96368:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzNGQ0M2ZlZmRlM2U3Yjg1Mjk2NzhjYzRlYTc4MDQ3Y2NmYjdmYmEzMzlhYmIxMDVjMzA2MGMyMTIxNWQ4YWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NjBmMWExOTUwNjg1ZjY5M2FiNmVmZThiZDczNmExYmVkNjJmYmY4ZmMwYWE0ZmY2NDI0N2JkN2YwYTUyMDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAxMjMyZmNlZDQ5NzhiNDgzOTNhZWY3ZTYzMjQzNTBhNWY3NGNmMzBiYTRkMjBmNTYyYjQyZTQwNGQ3YzBjYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiOGFjODQ3MzQzODkyMTA0NDBiOTUzMWYxZGIzNDEzMDYwNzg2Y2U3ZWVjOTM5ZGYxNTczMzcyMmVhYTE2NzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a63d0e5313e14819bd256e79dbed8164",
+      "statement": "Pipeline Created By and Owner cells compose the permission-safe user resolver with ActorLabel, producing names, You, or System when resolvable and preserving raw ids as fallbacks. The shared Columns popover uses the project React Aria Checkbox inside fixed handle and label tracks; non-hideable Name appears checked and disabled with an empty handle track aligned to reorderable rows, while the built-in Actions column is omitted.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/PipelineList.tsx#L260-L266",
+          "version": "repo-lines-v1:sha256:3ce5a73d25ee43f76dda5793246811101877ac81aa04c165ca4f30ad19309e08:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzg5OTBiNWI1MGVjZjcwMjM5MGRmZjQwOTZkYWRjY2VjYmY1ODdlNDM2MWExNGE1ZDZhOWUwZGE1MTgyYmQ4OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjM5NzI2OGEwMDgwZDFlY2JmMjNkOTMwYTc2MjdiYTUyM2Y5Yjg5ZGViNTFjNjgzYmZmZjM1YTFjM2VmYTk3ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTJlMTM1NjVmZDAxYzQ2YjhjNjRlMzJiN2NmNzVlYzY3YWM0NzIyZDcxZGFiOWM0ZjI0N2RkNjY4NzMwYTBmOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDFlMGFmNmExYmJhYzJlNzUzNDkzNTJmZGUzMDM2NTNlNWZkMmYxOThhNTEyYTUzNjBiOTc2NTdhM2M0NTViOCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/PipelineList.tsx#L364-L379",
+          "version": "repo-lines-v1:sha256:6ce3d61579d82b4525b53ecd4cb18a0de1d56bb051e07d041e536dc0e8d8bfea:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhOWVhZWMzYmY3ZDEwZWZmNWJjMjFkZmQyN2U0Yzc5M2Y5MWU5MGQ2NDBkN2ZkN2FkMmE4YjcxZDcwYjk2MjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQwZmNmZmI4NDA0NzQ1MDk5NGFjMDJkM2YwZGRjYWIyZGYyZWQwNTg1YWFhM2Y2MDk2ZDUzM2RlYTM1YzA0NWMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/pipeline-columns.tsx#L145-L164",
+          "version": "repo-lines-v1:sha256:ff108f77724ccc99ed3b36f995c572dfc5bb23c308be844f7c134caee8c31780:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Y2E4OTFiZmY3YWMxZjdjZWFhZTQwZWYwNTEwNjZiZTllZmU0N2I0ZTQyODFlODZjMzE5YmUyYzU1ZWJjZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiZGI5NTNiYWY2ODQ3MWY0NWUzZGY5MzAwNGVkMmRiYTE1NWEzMmY1MTQ1OGM3ZWFmODU3MWYxNWI1YjRiNDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3Yjg3NDBmNzVlNTk5OWRhMmJmMTc3MmJlMDhkZDZmYTk4NzQwOWViMTIxNWQ4NGE3ZWMxZWRhYWQ3MzRiYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjYmE3ODgyMzBmNDA2OTAwNDdjMTlkNjZhYzI3N2U1YWVkOWI1MjUyYjcyNzhkMDIxNmE4ZDMwNmEwMzA3ODYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/pipeline-columns.tsx#L90-L112",
+          "version": "repo-lines-v1:sha256:5c1cb4c3d600648ffb8231a1908b8ac2486a148c0ab5c5888e94788fa862b941:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1Y2ZlMjA2OGU3MzRmODc5YzhhMGE1OTJmYjBiNzExMGIxMDQ4NGYyOTdhMDViNmZiNzUyMjZlOTMyZDgwN2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1M2VjMTdjNzBmZjY1ZmY3ZDNlZGZkY2YzNTE2N2JkZWU2MmExNjc5YjY5OThmNGNhMjZhMjEzNDc0NzM3YzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhZGEyMTQzNmEyYzFjZWFiMzcwNDkxY2RmYjYyZDgyMjdlMWUyMzFkNDJhZGUxNzQ0MzBlMDNlN2UxNmJiOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5NTNmNTM5M2M2OTcwNGYyMTUyYTc1NjFlNmIyNDJlNGJiYmRmMjNhMmVlMDZlZGQzN2YzNjNlOTNlMmFkZmQifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/ui/ActorLabel.tsx#L31-L76",
+          "version": "repo-lines-v1:sha256:499ebece9b06cda95c146b2698ab83e8ae12806b8a7bfc1bec9157a09edb5d75:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmMmEyZjk5NmYwOGU2ODBiZDI5MjEzNWE2ZmE0OTc4YmRhMjZlNjAyZDg0ZjMzY2IxZDU5NDc3NWQ0MzA0YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkYjQ2NWRmMzQ4NTFkNGY5NTc5NGI3M2RhMDRhNzRiN2UwOTcxMTUzYjk5MWY2NDE5MGNiNDdiYjkwMDFhZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0ZDNhMDU1MWRmZGZmZmY5MGZmMTg3NmU0MjQ0MDZjNTM5YTMxYmIzYzgwNDM4Y2JlZGE3MzkxNzcxODBiNDgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/ui/data-grid/components/SortableColumnList.tsx#L44-L198",
+          "version": "repo-lines-v1:sha256:ced22a4a5949a6133d985b9fd963e88fd3e913bcbec6ec66d07432c0d54c234a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI5MWQwNDdiMTg2Yjg0ZWZmMDlhMmZkOTBkNDg4OWRmNjU2Y2NlN2Q2MzliNTgwZTU1MmJjNzI4NjEzNTEwOGNlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0ZTcwZTlhNGY5MDZmYzgzMWZjZTBhMWQ2NjVmMTY0NzFkMzFjZmI2MzcyZTc5NTc5YTRmMTNkNjI3NTA5ZDkwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_793b717c1de34eca8021295b30f45cb1",
+      "statement": "Template update availability splits rendered resources into backend-safe batches of at most 100 refs and forces revalidation on remount without borrowing prior data for a changed ref set. The pipelines list withholds currency while the current query is pending, fetching, paused, placeholder-backed, or in a refetch-error state, so historical update-positive answers cannot flash during filter, sort, pagination, or route-remount transitions.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/pipelines/components/PipelineList.tsx#L204-L242",
+          "version": "repo-lines-v1:sha256:d9845f889150d3c947c7fab75fb94258cd8c39dd7aa21ad9dbf256b7cc2f5395:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzNGJkYTNhN2Q2MjgyODY5MmE0MWFmMDk1M2I4YTk0YzU4NzA5Nzc3N2Q0MWU1MWQ4ZjczZmI2YTZhMWRmY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFjNmM3OGRkNjE5ZDJkZDE0NWFjMTU2MDFmOWMzYWIyNTJlYTMyOTVhZDhiZWNhNjgyMjg5NjI5MmVkMWI3NDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBiYTk3NzQxODRkY2I3MTViZDg2NGM2YzgwMjFhODY5NWEwZWU1OGNkNzg0ODQzOGE3YTRjMGM0MTZmNDJlMWIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/templates/api/updateAvailability.ts#L63-L115",
+          "version": "repo-lines-v1:sha256:36dadefd6239d9a9808f3dcff80063c8e48a651d3874476611f892ba4b883f1b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjYzFiOWZiYWNlY2FkNmM5YzhkZDg3NWM3MjgzNWM2YjA0MTVhZjc5MWU0OWMyZGQ2MTEwZjNiZDIzZWVkNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxZDcxOWE3N2FmNjEyNDI5MjMxZGE3NWU2Y2YxNzUyZTU1MjU3NGYxZWY2NmI0ZDYwOTJiZTVjNDNkZGFhZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_42126d0ee66844f4bc28eeea75d91ccd",
+      "statement": "The entities page defaults to grouped-by-type sections when no valid saved grouping choice exists, while valid persisted choices remain authoritative. Entity presentation cards and full vertical asset cards opt out of the shared card shell's default fill-height behavior and size metadata intrinsically; horizontal asset cards retain their fill-height metadata composition, the optional flat entity grid uses measured rows, and relationship-card loading uses a 190-pixel representative estimate rather than a reserved card height.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/components/PresentationCard.tsx#L174-L375",
+          "version": "repo-lines-v1:sha256:9ae4586f2726f32813e1d9fa633d2a7c217142b0d8385baec7f2ec51a4ea64e1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIxOWZiN2IzNTRlNzEwYzRiZmVmMTdhODFmNGIxM2NmNzlmODFiZWEzOGY3ZTRlMDRjNGJkMDZmYjZiMDljM2M2IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjOTJkMzg3ZDAyNzQ3OGY3ZGY0MTliMWNkYzdiNzRkNjI2ZTZhM2VmY2MzNjI2MjMzMDg5Zjk4NTEyYTZiODQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmNmU3OGEzMWNjMjkwYjg1MDNkZjUzNzdlNzgyMmExYWMyOGJjM2NlN2I4YTQ5NjFhYTAyZWJjMzE4NzllMGMzIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/view-renderer/sectionSkeletons.ts#L537-L558",
+          "version": "repo-lines-v1:sha256:192c1af018a79e54df11049c0fa81f7a620a57816ea649e35f1f09510342ff8f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNWNkMmZiNGYzZGY4ODQ1MTUyNTViMzk1MjNmMmY4YjU0NzJiZWVhOWY1NjZmZmNhMjA0ZGI4MDI1NjEwNDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiZjllY2Y2ZGRhZGFlOTVkYjM3YzFkODZiYWQ2NjNhZGVmMjBjY2EwYjViYzZiNmQ2MjYzNzI0NGRiNzM5YjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyMjYzMzY0NmIxNGViNTAyYjNiYjkwYmE4ZjJhMjA3NjFmYWE5Y2Q0OTUyZGNlOGQ4NzA5MDBlZjllNTQ0MjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMmM0YTgxNjYyYmRkNjg5ZmZmODAzNGVjMjllYjdmYjkwYTI5MTkwMjI5MmQyZGY1MDc0OTMyNTdhZmJlZWEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L147-L176",
+          "version": "repo-lines-v1:sha256:dc5bd9c1ccda3eaf3e1d5f44f544d4769cebfdd283b9c7948056bc6162aa94b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjY2U3ZTc3MzY4OTU5MzRkZmFiZDI0NWIzNjQzMjBjNzg0NGEzYzA1Njc3YmJkZWEwOTI2YmY4M2YyODljNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzOTdjMTc3NzVjZWMzMjMyNWZkNTEyMTI4MzI5ZDM3MDYxYjljYTNmYmI0YTc2ZmI3MGQzOGJkY2Y2MmVjMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkMGYyZDNhM2FhZGEyNzU4NjQ1NzhkMGE0MzkxNTYzOGQ1NDNmZWNhMmM5NDg1OGRiOTQxMjExZTg2Y2VmMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhYmM2N2I3MzcyMDkwY2IxYTZiMTE0OWM4ZjIwY2JjYzAwNWViNzNlOTkxMWJkZDlmZWYxZjFhYTYyYzFmZjgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L528-L602",
+          "version": "repo-lines-v1:sha256:8cce9e10138d2a921df35497045de08316186a6b6841e1ee2ba2849576570fd7:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkOTU1N2FkZWFiOTgxNDMzNzkzYjQ3MDRlZDczMGMxOTc4NWQ0YjY2YzlhMzlhYzI2MjBjZDA5MTA1ODc2MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzOGYzMTQyNzkwYTcyZmMzMDI1NmQ2ZjM4ZjM2YTljN2I1ODZkMTYzY2ViOTc0N2FlODgzNWMzN2NmNDViYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Yjc2ZWJlNDk1M2FmZjgwZDk0NDU0MzFiMDk3MGYzMjQyYWZkYTI0MDJiM2I2YTEwNWM4Yjc2Njk5ODdlYjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZjU2YTM5Mjk2MzI5OTViMGU2NWVhZTE4OThkMmUzNDg3ZGViOGJkZTA4ZGNhNDcxNDJlOGQxNTAwZTgwZTcifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/families/AssetCard.tsx#L143-L190",
+          "version": "repo-lines-v1:sha256:9b746d4ad8dbb7cbf669c4b18fc39f535457b07017d9f81e3995bf5a69f5a251:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMzQ4N2FkNTRlMjdhZGRhMWUwMGU3NTUzZTRiMjNiNDgwY2YxOTFmYmIyZDg3NGRmYzdjNThjOWU1ZWM2NDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlMjQ5MWE1Yzg0YmU0YzI4NzllMjY4YTc0YjMxNmZlOTc4ODliNDFmMzFjZDljZTdlNTAwNGRiNzg2YjA3YzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/primitives/CardRoot.tsx#L30-L129",
+          "version": "repo-lines-v1:sha256:f638d40dc4448aaf8a8d26bd0c34635fe33151f07dd61096fcd694f8a1ea29f7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiNjI3ZWY0MWI4ZDUzMjI4MjllYmI5ZTY1MDc4OTUxZjVmMWRlNzAzYjQwNTM2MTc5ZTc4ZmUyYTI5YTQ5ZGZjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJhMjJiMTIwZTgxNjNmNGY3ODVmZDQyMTMxY2QzMWIwNjNjMTRkYjdjMTFjMGY3MzAzMDFmZjRlMzk0ZjdkZGJkIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJiYzVlMmYxNGE4MzU2NTQ3NTQxZDlkMzAxOTdmYTQ1NWE1YTY4NzM2MWQzNTk5ZTYyZjAxZDQ5NTA1YjhiMjIzIn0"
+        },
+        {
+          "resource": "repo://frontend/src/stores/cardPreferencesStore.ts#L104-L220",
+          "version": "repo-lines-v1:sha256:38c9587a40eba3c86d0a8ec1438385e16453f41300c06faeddce1d76d947fe9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNGZhYTBlZjVlYTY2YmUzMWFiYzU3N2JiMzViMTdiYzI0NmUwZGI3ZDQ5MWMxYjkzNTc3MThhMTc5YzkyMmI4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3YjQzMmEwNTJmYjhjNDMzZjBmN2JiNmVhZjA2ZGNjYzYzN2VhNzFjYjQ2ODQxZWNmNGZjZjg2OGI3N2Q5NTRmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI1ZmJkOTNkNzgwZjE1YzE1YmRhODVhNWIwZTE3N2RlYmYwYjE4YzhjMGNkOTc2ZGFkM2NjZjMzMGNlNTE5M2ZhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyOGRmMDJhZTBlOWYyMGQxNTk0NmRiZDQyYTFlYTU5ODNmNTNlYWE0MzdkYjYyNTRmZDFlYzVlY2RkMDM0OThlIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1814245c50f4df4975d43444c685da7",
+      "statement": "Card preference schema v2 persists a default-off Hide Empty Fields option, forces v0/v1 payloads to that default, and preserves a valid v2 boolean; entity cards apply it by filtering only selected columns whose resolved value is null, without changing the selected field list or shared asset metadata behavior.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityListCard.tsx#L76-L164",
+          "version": "repo-lines-v1:sha256:2cbd976f76846eb7482d91f56165c4c48cc4b7e70ab1926d0042c2fd327ce655:eyJzZWxlY3RlZExpbmVDb3VudCI6ODksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzODQ4ODE4MzQ3ODA4ZWZjYTdjOWU2NjNmMDdjNDFjMmVjNjcyMjY2YmYyYzI3OGFlMjA4ZmE5OTg3MWVjZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0MTViZDhhM2Y2NTY4ZjI0YmI1M2YyNWZlOWYwMGMyNjM3YjhmNjBjM2QyYjViYmU1ZTBlMDkzZTA2ZDA5MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/PresentationCard.tsx#L174-L366",
+          "version": "repo-lines-v1:sha256:2ab9cffed2ef2045fe028c28e1fadf561f5790c0b698fe67fa0f2b26e549d655:eyJzZWxlY3RlZExpbmVDb3VudCI6MTkzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0M2NlOWRlOTRjZjY0ZDY2YTc1ODczZWUwNmFmOWQ0NmIyZjQ3ZjdiMzIyOTcxM2I4YmVlMTcwZDhkNDc5YTc1IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjOTJkMzg3ZDAyNzQ3OGY3ZGY0MTliMWNkYzdiNzRkNjI2ZTZhM2VmY2MzNjI2MjMzMDg5Zjk4NTEyYTZiODQ3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmN2NiNWQ2Mjg2ODMzZjNmMGJkOGVjNTRkOGEwM2Q2Njg1MDFiZTQ1OWQyZjY3Mjg2YTE2OTliYWE2ZmFhZjNiIn0"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/AppearanceDropdown.tsx#L196-L432",
+          "version": "repo-lines-v1:sha256:99be0de96c4b629e3fee09f8b96cdc3986657d6c663367257a58f741a863bcd8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjM3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5ZjQyZDA3OWM0YTBiNGVkODA2YzFjM2ZjZGNlYzMxZjgxNDJhY2I3ZmI1ZTZiMTI4YWNkYWNkN2E3YjI2ZGVhIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJmYjAzZTg4YjRmYzEzZWU1ODVjYWRhYjlhMDI5ODY3N2E2YjU4ZjRkMTZjMGMwYWRhNDVjNTgzNzY2Mjk0ZTYwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJhMjhjYTI5YjVkYTlhOWYyMmMxNjczODUyNjRiMjcxMzk1MjNmNDk4NzcxNGExYTQxOTM4OGM0ODYwMmNhMzk5In0"
+        },
+        {
+          "resource": "repo://frontend/src/stores/cardPreferencesStore.ts#L104-L220",
+          "version": "repo-lines-v1:sha256:38c9587a40eba3c86d0a8ec1438385e16453f41300c06faeddce1d76d947fe9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiNGZhYTBlZjVlYTY2YmUzMWFiYzU3N2JiMzViMTdiYzI0NmUwZGI3ZDQ5MWMxYjkzNTc3MThhMTc5YzkyMmI4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3YjQzMmEwNTJmYjhjNDMzZjBmN2JiNmVhZjA2ZGNjYzYzN2VhNzFjYjQ2ODQxZWNmNGZjZjg2OGI3N2Q5NTRmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI1ZmJkOTNkNzgwZjE1YzE1YmRhODVhNWIwZTE3N2RlYmYwYjE4YzhjMGNkOTc2ZGFkM2NjZjMzMGNlNTE5M2ZhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyOGRmMDJhZTBlOWYyMGQxNTk0NmRiZDQyYTFlYTU5ODNmNTNlYWE0MzdkYjYyNTRmZDFlYzVlY2RkMDM0OThlIn0"
+        },
+        {
+          "resource": "repo://frontend/src/stores/cardPreferencesStore.ts#L379-L428",
+          "version": "repo-lines-v1:sha256:0ef4cf0651f7a5530df2346f615bf04560acc3091bdded40794aaba81328e4c2:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NWYwOTRlYWI2ZDA5ZmJmNGRiOWI5NjM3NjY4OGIxN2EwMTU5OGEzMjRkYzMzNzgwYWEyNTgwYTk4ZWY4NTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzNjQ3MGE0MWZlNjE4NjFlYzdlYWU0MWYzMTI3ZTllNWEzYWFhNzA1ZDljYWQ0NGU3Y2Y3NjM4NDRlOGZhYWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlkMWJkNTk4NmVjYWEyZmMyMmVlYjE4Nzg1ODdkNTkyNGUwMWU1ZTQ0ZGQ3OTBiMDA5M2RiYmI4YmUyOWQxMDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlYzAyMzg4NTMzOGVjMTRmNTc5Y2ZjM2E1ZTgyZjE5NzRkYjk3NTk1MTVjMzkxMmE2YjkxM2RhZGU4OGRhNmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9846b457c46345a0a284d0aad68adc85",
+      "statement": "Default grouped entity browse derives every non-empty section and its displayed total from tenant-qualified catalog and count facets. The first two sections request 25 rows each, or a sole section requests 50; later observers arm only after eager sections settle and lay out, and unloaded groups reserve separate approach lanes. Observer roots use a candidate overflow container only when its rendered height fits within the browser viewport, otherwise the viewport controls one-at-a-time activation. Each section then owns independent 25-row cursor paging in the server's sort order; non-type filters, including metadata field filters, use the global loaded stream and free-text search remains flat and relevance-ranked.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/api/index.ts#L321-L393",
+          "version": "repo-lines-v1:sha256:66a3284536f09c2937d966b2b9bac4f67326967e984a97328e25faa4e1bc27f6:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxZmFhZDU0NGMzYWFkNjYyMzljYTUwNDcyODBkNGQ1NGY0ZTgxMTU1ZmY3MmMxMDk3NjM4ZGVjNTA5N2JkM2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk1MDkzZTM2ZjM2MzY3MzE5ZDI0MGQ3YWY0ZDZmYWVkNmEzZjY3NmJhNjlkOTM2ZmE0MWE5ZTk2NjcxNTMyOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhYjQzYjc3ZGJhMDAxNDQwM2IyMTQ4MDQyOTQ1NzdmZjMyNjAwMzg1YzYwZWNiMzAwYWZhOWY2N2FhZTJjM2UifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityToolbar.tsx#L46-L165",
+          "version": "repo-lines-v1:sha256:64f24b1c31e449db24be387b47d1b7bddbd34930185834834b08ff601679036f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlNTRmZWFkNGRiOTQxNTU3YjAyZTgwNDYzMDM0MDQ0ZWRmNjFiYTBhMjlkMDE2MjlhNWE3ZmY3MTkwYWE2YmM4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI4MmYzY2ZkMTFkYTYxNTAxOTdhY2VlZDA4NDA2YWM2NGIwNTAzNDBkZTdiYzA0MTI0YTRjYjdlZmE2NzEzNDBiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzZjE2OWFkMGIyMWVkMWRiYjMzNWRmMGRjOGM1NmJlMGYzNWNmOTI4ZjcyY2ZmZTRlY2Y3ZDRmM2Y3OTQyYjRjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJkMzA1MjljYzBjNjQyNjBhMjM1Y2MyM2RjNTg3YmJhOTlmMzIwZTQwZjc1NjdhNDFlMjM5NjU5NTkzNmJmMTY5In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityTypeGroups.tsx#L395-L420",
+          "version": "repo-lines-v1:sha256:68be15f890548612503db449bc31f29dc0d9e258527322697ed926ecf5188472:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiYmJmZDAxOTgyNjc4ODBlNjkxYjk0NDA0YzM5Mjc3YzFmZGMwN2RiOGYzNjM3YmY4MmM2M2M3OGEyZmFkZmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmNTYzMzVjMDQxMDJhODVjZDdhMjVhYzA2ZmIxODc0ZGIyOGY4ODI0MWMwOGQ0NmZlNmQyYTJiMWQzNTIzYzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NDM1YWY5OTc0NTgzZDM5NzdlMjA0MDYyZmZiOWY1MDJmODZlYzY3MjQ1YzA5OGI4ZjZmMDI5MmVhNjY1NGMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityTypeGroups.tsx#L57-L267",
+          "version": "repo-lines-v1:sha256:22e3ddf4bc5d2a5e54fe4a33963b7af671474dfa3747fb327e90791ba85f25bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjExLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhYjRjODg1YWYyNTU4MGYwYjhiOWFkNWRlMTY0OGNjZjY4YjRhNmIzYTc3ZTNlMWU5MGFmNzczNGRiZmY3NjExIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJkNGQ1MzhhYzQxOWMxNmI5N2Q2MjdjNGY0OTQyZjhmMGZmYWNkZDBlMzI2OTQ4YTNkNGJlNTQ4MTYxY2Y0YjhmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyZTI4YWQ5MTg4NzFkY2E2ZGMzNDY5YjgwZjFlMDA4NDVhYTY0ODQxOGM0MDkwMDZhNDM1MTJiYjc1NGIwMjY2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmMDRjZTczMzdhYWVkNjkyOWQyMGQzM2YxNzBiMjk3YmMyOWYxZjE3MWU5OGRmNTM3YjU3YjlkZTk5ZjQ4ZjBkIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/view-renderer/useInView.ts#L68-L93",
+          "version": "repo-lines-v1:sha256:d8dbac071331b060d734a89a101d25e3df0bf0e1a4c1736b7f7cbb6974826907:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ODBhZGU5YzdmN2M1ZjQ2MDk1NDU2NzhiNzdiZjdhZDY4NjA0MWVhMDU4YmM0NDllMmJhNTU4ZmZkMDdkOTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljYzk1N2Q1YzczM2EzY2E5ZTk0Y2M3ZmQwNTFjYjE2NzgzMjVmMzFlYjQ0YjBiZmE1ZTcxNzUzYzQ5ZDY3YzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0ZjFjOWNlNTc0ZjNhYjA5ZjFiNTgzZTU4YTQyYWM1NWRlZjJiZjJlMzRlZTQ1ZDcwMGUxYzA3MjhkNDZiYjgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L216-L265",
+          "version": "repo-lines-v1:sha256:01a52c5517f6d479918156b89e5206e328123a57f39bda9b789c994f36af4ca5:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1YmI2ZWQwNzNiOTg1MjNkOWRlOWVlZWQ3YjQ0NGYzZjg4ZWQxMGFmODE5YTc2YTMzYjE1NDljZWY2YjRhMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNmQxZjQwOTU3MmU0NWZmMWQwNGEzMjQwYzFhOGQ4ZTZlZDI3MDY0ODMxNWJhYTczZjQ2YzlmZDQ3NzQ0ZmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjZWJkZGVjNjgxZWFlZjIzYzJiNTA3OThjMDA1YzBmY2RlNDZlMmMxYzVhYmJmZjVmOTZlMDcwMWQ3M2QzOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2ZGVkMzBhMmQ3ZjEzNzU4ODliNDE0NTY5MGU0NTNmY2JhY2E1YjUwMTVkOGQzY2Q4Y2FjYzM5ZDVmMjkwM2QifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L517-L591",
+          "version": "repo-lines-v1:sha256:9911901aa8161be65e396ec0a1dc334ae6ad8af8beacd47b71ede6a3d85c0ea2:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2ODZmNzRjMTllOThlMDU0ZDg2ZDYwNzBhYTFmNjgwZTkzZDFiNjEzNDM1MTRlODFhOTU4NmUwYzIxNjFlM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhY2U4ZTJiMzlhZTQ0MGRlNmIwZDZiODFhNTNiYWU0ZTRkZDc5NGUyMDJiYTYyY2EwYjIzMGNhYzI5MWEwZGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU5Yzg4NmQxNmNjNDM2NTFkZjZkNDQzZDhkNzEzNTQwYWFkZjczMjM1MGE5NWRmYjM2YTJjOWY2OTE2NjZlYmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzYzJlYmIwMjM2NmU2NGFmZTYxZWUxZTVjNDIwNjZmNTBjZDc4MjBjMDY5NWEwNzJhNGQ4OTVlMGQ1MTdiNWIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/layout/AppScrollContext.tsx#L40-L59",
+          "version": "repo-lines-v1:sha256:805be7e4bff71e09947ed7439437645527659178e6e1c139658e2bf7dbc30ab2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5ZjFiZmNiZGUyMzdhMTIxNDEyMDUyNDRhOWNhNDAzM2I4OGVkYzAwNTlmNmQ1YzAzM2U0MTcxMmRhYTEyMWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2d4ca60bc42b4e04b7eeec8bd4108b8c",
+      "statement": "The entities route marks rendered loaded non-merged records as same-name candidates only when their entity type and Unicode-NFKC-normalized, trimmed, lowercased canonical names match. This produces an informational card cue, while grouped cards omit their repeated visible type chip and retain type in the card's accessible name.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityTypeGroups.tsx#L93-L118",
+          "version": "repo-lines-v1:sha256:970fdb41fdc2c3f4018e4b0177318f9430e8a816925cc69dfb05c78e97f69732:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3OTI2N2Q3Mzk0OGIzMDkyYjIwNGMzN2UwZjZjNDk2MDBlMTljNjFlMzM5YzEwMTBjM2FjZDFmNWJiMGJmZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlmMTc4YjZhNDcwZjlhZmI4N2Q3ZGU4N2YyZDY0YmMyYjU1N2E5NTY5NDVmOTQ3OTAzNmRhODg4YjQ1YmE5MDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyNWVkOTk2ZDMzN2FjZTNjYTAxY2ZkZTEyMTE5NGU5NmIwMzBiYjQxM2M4MDdlNDBhZDc4ZWY1OGNkNjE1Y2MifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/PresentationCard.tsx#L175-L309",
+          "version": "repo-lines-v1:sha256:264bd2ed84b8daa3f7015ef92f29f63af059999bb2183a1e4ca579b8064d7ae5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTM1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmOTc0NWUxMzA1OTJkNzhlNTMyNzI5ODQzNTE1YTEyYjBjZDQzNTg5NzkwYWU4NjExY2YwYzQ5NmZiNDgwNTIwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJmYTRhZjg2MDA1MmRlZDJjYmMzMzZkMjQ3NDc5NjcwODY5ZDE5N2UwYTIwMmNmZmMwN2Q1NGJlNjA2ZTU0ZTMwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI4MWMwMTgxMGM4ZDNlODc1MDg2NjQ0ZDViNWYyN2NiZTg2ZDI1Y2Q4ZTZlZTJhOWUwMTEyNzliNWJlYTNmNzA5In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/model/entityGroups.ts#L43-L70",
+          "version": "repo-lines-v1:sha256:235d79170e333a2a8f0a0d956cb0ee9c7f618c8c69aa990dc8da89fd9ed82b1c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0ZmVkNmNmZGQ2ZjdkNTQ0MWNjMjBkZmI1NmFmY2EyOTU0NDJiZjE1ODAzMTQ1ZjU4NmJhOTVjYWNiNmYxNmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1OGM3YWVlMzc4OGZjZTQ2NTM4ZDVmOTJkNjQ0ZWZhZTk5OWY4ZTM5NGExYWUyNzQxNzZkNzM4ZWNkZWRmMzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0YmM2M2ExZjJmZTM0MTk4MjM1MDgzNTlhZmI2M2VmMjIwYThiMzBlZmI4ZmVjYTJiNjRhMjVkYmNjZmFkMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L422-L443",
+          "version": "repo-lines-v1:sha256:43e76249668f121680f874b20faf3beb1dcd6efd42d1efd087867b4db16b1bb6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwYmZlMTQ5NThiYTUzODcyODNkMDNkMmQzMmFmZTM1MDkzYTVkNTc5ODFjNDUzMzEwOGE3MGMxZWRmYjlmNmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhNzMyZmQ1NWQyMzU3ZjE5OGFhOGJjZjQzZWQ2ZjVkMzhiZjcyZWM0NmYwOTY2YzcxYjMwMzg0MzMzMzYxYjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhYzhjZmNiODJkOTcxZTNkM2I3MTZiNGExOTU1MDMwMzk5Y2U1ZjgyOThiYWI4ODY3MDAyMzMyOGNjNDM5ZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiM2JhMjcwYzk3YTg3MTM2ZmRkNTYyZTcxZTJhOGQ4NGM2YzRhNGU3Y2MzNWE2YmNkYWJlNzZjOGU0NGY1ZTgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L556-L630",
+          "version": "repo-lines-v1:sha256:05aec91ba674e623fb646099c68c4795fbd1176937c888c1c6444b40ed31d0af:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwMDg3ZDcyZmQ3MTAzNTVmMWEyMjY4MDE3YjY2MzZiNWVmNDA4ODFjMmMwNTFkYWNkNGZhNDZlZjVlNmQxMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwYmQ5M2E1ZWEyMWZkMjBiMmIzMDlhYjZkNDExM2E2OTQ0NzQ4ODAzZGU1NWZjMmQxMzRmY2VjYTM5NTYyZjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiMTA4ZGFmOWNlMjQxNmE0MGM5ZjE5ZjcyN2IxOGU5MWY2OGNiOGQyZTlhYjkzY2IyYjNhODhkZWM0YTY5MGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJhYTk2ZDJhM2U4MjFmMDY1NzUxMGY0NzNkYmFhYzA4ZDExMzA2ZDcyN2I4YjA4NGE4ZDBjZTJiMTc3NDAyYTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4410f1962e044c9f9e192cfb31c0360d",
+      "statement": "Entity cards render Favorite or Unfavorite as an inline action and Details as the centered primary action in an always-visible normal-flow bar below media. A browse card adds a danger-styled overflow Delete action only when its authorized host supplies the confirmed delete callback, which receives the card's title so the Move to Trash confirmation and its toast name the entity, and the toast offers Undo to a caller who may restore; search entity cards never receive that callback and therefore never expose Delete. Whole-card activation remains surface-owned while Details navigates explicitly.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityListCard.tsx#L76-L116",
+          "version": "repo-lines-v1:sha256:3be947bd7d04ed8c0cb6f129ff797737277bc422fd575b427cbcdc16f9b4ef47:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzODQ4ODE4MzQ3ODA4ZWZjYTdjOWU2NjNmMDdjNDFjMmVjNjcyMjY2YmYyYzI3OGFlMjA4ZmE5OTg3MWVjZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0MTViZDhhM2Y2NTY4ZjI0YmI1M2YyNWZlOWYwMGMyNjM3YjhmNjBjM2QyYjViYmU1ZTBlMDkzZTA2ZDA5MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3MTNhODRkMzVhOTA5NzYwZDJlZThlNGQ1OTUyYmU5ZDAzNWMwOGI0Y2ZkNjk1NjhiNGU3M2E1MzI5NzUyZWEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/PresentationCard.tsx#L194-L375",
+          "version": "repo-lines-v1:sha256:fd6da4f0de579dec74620ca8dcb6b8617dd1077a06a956aee68d72dfe9f2e708:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIxZTJjZDY2ODM5YWYxMTk3NmZmYjUzNTFkYTUyZDljMTJmMDA0YmI4YWM2M2Q4NjU5Mjc1MjgwYTA1Yzc5YWQ5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIxOWZiN2IzNTRlNzEwYzRiZmVmMTdhODFmNGIxM2NmNzlmODFiZWEzOGY3ZTRlMDRjNGJkMDZmYjZiMDljM2M2IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkODRlMGFiNTEzYjczMzc3ZWVhY2I0ODYwMDc2MjVkNzQ5YTAwZTZiOTZhMWJmY2YyODI2MDk3NzJjMTQ0NjQyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJmNmU3OGEzMWNjMjkwYjg1MDNkZjUzNzdlNzgyMmExYWMyOGJjM2NlN2I4YTQ5NjFhYTAyZWJjMzE4NzllMGMzIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/search/lens/EntityRail.tsx#L207-L278",
+          "version": "repo-lines-v1:sha256:76c4cfcb1dd9b734d3a8b6c02a135697224808a87ceb834cdc6da427d85cfb20:eyJzZWxlY3RlZExpbmVDb3VudCI6NzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZTgyNjQ2MjhlMzA5MmI2ZWU3NTg5NTI3OTQxZmUxMWM5ZDE4YTBhNzY2OTViZWIzOTZhYjNiYWM0NDA3M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlMWQ3MTEzMjVhM2JhYzgyOGE3NzUxNmMzODBmNTNmMTA1ZDE2ZTYzY2FlM2YzOGE0ODRhNTZiMGM2NmE1ZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljZTcyMTU4ZDRhMTQ2OTEwOTlmNjg5N2RhZjg0ZThiOTU1ZDJmNDViZDg0ZmUzZWZkZmE0Mjc4OGNjOTk2MTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkZWZlZTU5YmI0ZTNiMTQzYmNhZDc0ZmIwOTkwNzVkNWIwZjIyZTlhYTAxZmM2ZTViNDI4MThkNzEwNjdlM2EifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L668-L703",
+          "version": "repo-lines-v1:sha256:d0aa594650a93ea2e70f1d7b7c35a70a56d4d710aaf4526d8bbf3292e96b176d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjOWNlYzk0NmU0NmEzOGRlYzllZTEyY2FiNmUyMzRiMjMyNzEzMDc0NjkxMzUxMzhjYzYxM2M5ZGQ4NjliYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5NGZjMGMxNzNkMWVjM2ZjNTAxZDdkZmE5Mjg1NTAxYzUyN2NmYjQ3MTI1ODNkYTNjYzM2MTgwNTY2YjRiZTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhYTBlM2I5YjI3OTEwZjBiNjUzYjY4NzNhMTdkMWQ3NmRmNDc4YzZlODdkZjkyZGNkM2E4NjU2YThhMjc3ZDMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/actions/useEntityCardActions.tsx#L33-L121",
+          "version": "repo-lines-v1:sha256:606312c3a13da8fe4f9014be9e3b0f2239583b1f0262e352e65eaed56d0c2c40:eyJzZWxlY3RlZExpbmVDb3VudCI6ODksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4N2U4MjJmZjc2YThmMjE0YzZhNGQ1OTcyOWM0ZWI0YTM5MjhlZDY4NzM1NDYzYTM1NWU1NDM3Y2I3MDYzNTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzNmFlNTQ4OWQwMzM2OGIwNjMxZWEyZmYyYzkwNGNkNzM5NTE0NjM4NGE2NzM0M2NhNzVlYzU2YjNhY2NlYzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_633d4dd526e840db9b1aaabff29e352a",
+      "statement": "Virtual card grids and lists are open-only unless a caller explicitly supplies a selection controller. Asset surfaces supply the asset controller, entity browse supplies a separate non-persisted entity controller, grouped entity ranges include only rendered cards in expanded groups, and blended search excludes moment IDs from the asset range order.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityTypeGroups.tsx#L314-L340",
+          "version": "repo-lines-v1:sha256:e87d7e2bca9c08d0e6ec8233420d0c8b7c8eb39cc1408b4b6466ef868254df5b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0NDU4OWUzYjg3YjI2ODg5OWE2M2ZjMTk3MjA1ZWFmODEyYTMzNmIwMTA1MTAwZTRlOTAxZjA1ZDE2ZmY4ZjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhYzk1YTkzNTk3MzM1ODM1ODZhODRkZmVhYzFmNzJjZGNlODE0NWQzMzhjZWY1NmM4MDI1ZTg4MDUzYjcxYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI3NzA2YjkxZmJiMDczMjFhNzI5ODFlZTkwNTg3NTk4NDc2NmFiYmQ1MDU5OTdiNTRmZmQ2N2ZjNzFmYmI2OTMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/components/EntityTypeGroups.tsx#L93-L118",
+          "version": "repo-lines-v1:sha256:970fdb41fdc2c3f4018e4b0177318f9430e8a816925cc69dfb05c78e97f69732:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3OTI2N2Q3Mzk0OGIzMDkyYjIwNGMzN2UwZjZjNDk2MDBlMTljNjFlMzM5YzEwMTBjM2FjZDFmNWJiMGJmZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlmMTc4YjZhNDcwZjlhZmI4N2Q3ZGU4N2YyZDY0YmMyYjU1N2E5NTY5NDVmOTQ3OTAzNmRhODg4YjQ1YmE5MDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyNWVkOTk2ZDMzN2FjZTNjYTAxY2ZkZTEyMTE5NGU5NmIwMzBiYjQxM2M4MDdlNDBhZDc4ZWY1OGNkNjE1Y2MifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/store/entitySelectionStore.ts#L1-L113",
+          "version": "repo-lines-v1:sha256:e73d7c57d50d7bf53c8d6fcf8bd84452a4a8cad0009bdc002c4f6dcf191cc780:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlYWYyMmNmMDczMjU5MmMyNDcxNDFjYmU2MWVmYTExMDEyNjEyZjVhMzEyMmI5YWY5YmJhZjUyZjU3MjRkMTk0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJkZWU3ZjdkMGE4MjQ3OTk4MGM4OWE1NjlkNGRhM2Y5MTBiOTJiNDA5ZjI3ODdjYWVlZDljYmM0ZWM4YzNlZTY4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MiwiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3ZTZmZmVmYTM1MzE5M2RhMWZiZGY1NDhhYzNlOWNiNjFkYTEzNmEyNjhiY2ZkZTk0YjZiMDEyN2I4NjdmNjg0In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/search/components/ContentResultList.tsx#L330-L353",
+          "version": "repo-lines-v1:sha256:762f00fcea6ba4ccf93ce2b7b8389d1eabf7dc62619958cbb1a5ee72799c7c44:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyNGM5YzMzN2E0YjY1YzE4YjcwMjRiN2QyMmI3ZTg3YzdkMjVhMmU0MzQ3MWI1OTVlMTY2NGU0YjNjOTY3YTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZjljZDgyYjg3ZGE5OWFkYmM4ODlmMjllZTMwZWQ0MTUzZTU5ZjcwMWI4YTM1ZWQzYzBjN2NhNzU1OTY4YmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlYWZmZjQwNDgwMTdiOTEwY2U4OGQzMTlmZGJjOTNiMTQxMjU0MDk4YmQ2Y2VjNGQ5NDQ0NzcwYjEzMzhmNDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg3Y2Y1MGNmOTY0MGFkMzAzOWViMGUwYzIwYjRkYmM3NzZiNWZkMTY4NWJmZDIyMDBhMDI4MWZiYTliNGNkMzgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L147-L176",
+          "version": "repo-lines-v1:sha256:dc5bd9c1ccda3eaf3e1d5f44f544d4769cebfdd283b9c7948056bc6162aa94b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjY2U3ZTc3MzY4OTU5MzRkZmFiZDI0NWIzNjQzMjBjNzg0NGEzYzA1Njc3YmJkZWEwOTI2YmY4M2YyODljNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzOTdjMTc3NzVjZWMzMjMyNWZkNTEyMTI4MzI5ZDM3MDYxYjljYTNmYmI0YTc2ZmI3MGQzOGJkY2Y2MmVjMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkMGYyZDNhM2FhZGEyNzU4NjQ1NzhkMGE0MzkxNTYzOGQ1NDNmZWNhMmM5NDg1OGRiOTQxMjExZTg2Y2VmMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhYmM2N2I3MzcyMDkwY2IxYTZiMTE0OWM4ZjIwY2JjYzAwNWViNzNlOTkxMWJkZDlmZWYxZjFhYTYyYzFmZjgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L528-L602",
+          "version": "repo-lines-v1:sha256:8cce9e10138d2a921df35497045de08316186a6b6841e1ee2ba2849576570fd7:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkOTU1N2FkZWFiOTgxNDMzNzkzYjQ3MDRlZDczMGMxOTc4NWQ0YjY2YzlhMzlhYzI2MjBjZDA5MTA1ODc2MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzOGYzMTQyNzkwYTcyZmMzMDI1NmQ2ZjM4ZjM2YTljN2I1ODZkMTYzY2ViOTc0N2FlODgzNWMzN2NmNDViYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Yjc2ZWJlNDk1M2FmZjgwZDk0NDU0MzFiMDk3MGYzMjQyYWZkYTI0MDJiM2I2YTEwNWM4Yjc2Njk5ODdlYjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZjU2YTM5Mjk2MzI5OTViMGU2NWVhZTE4OThkMmUzNDg3ZGViOGJkZTA4ZGNhNDcxNDJlOGQxNTAwZTgwZTcifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/assets/AssetShowcase.tsx#L470-L520",
+          "version": "repo-lines-v1:sha256:c444ed3ae790a33a352998ce033edb68c04512a385d8191e818471787a293018:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNmQxYTQ3Zjk5ODA0Y2MzODk1NDNhZmQ4MjRjMzA3NjZmOGY1ZDFhNzIyNWJiODgyYTA3NjhiNjk0Mzg1OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAyNmY0OTE0MjRjZjZiZDQzMDBhZjM5ZDc3MDcwY2UzNjJmZTEzMDAwMjI4NTUxYWExZjY3NzA4OWQwMTZlYjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJkNTc2ZTBiMDk0ZmQyY2RjZTliZTAwZTdlZTcyMWM4ZmUwNDgzNWQ3NDg3ZjE5NjNhYzY2NGE4OWUwNjk4NzgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/grid/VirtualCardGrid.tsx#L45-L105",
+          "version": "repo-lines-v1:sha256:0f3b3e20b89d267a07e9e76da470fd2f05febd6ea7fde796672103449cc0b517:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5YjYzMmJlM2UzNjVlZDIwNzkwNWEyYjkzZWEwYzI1NTgwNzlkZTg5ZGRhYjMzODZmYWNiNTQyNmUxMDU1M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxMWNlMDliMTU1MzE5Y2E2MmRhYTViZDUyZWI3NzU3MmE5OWU1OGVlZWJiZWRiZTIzM2IxZjBiY2UwMWY0NGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5ZDc2ZWMyOTVjMGYwZDczYzExMDY4NTQ0NTFkNDBhZWFhMTYyN2Q5YjQ0NjkxYzVjMWY2YTI2NWU5MmFlYWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhNGYwMjI1ZmZkM2QwYTZkMTZkZDIyYTQwNmYzNzA3N2E5YjI3NGZiYzAyOTZkNTIxODg0MzA1YzY5ZWE4ZDAifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/grid/VirtualCardList.tsx#L17-L48",
+          "version": "repo-lines-v1:sha256:e42f9986bdfe5d40244a089940582ad156fae20cc0d8409745d10434eb80c72e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4YjQ0ZGNjZjZmNmNkMmNjYzQwZmZkYTRhNTYzOTI5ODY4MTczOWE1MmJhMDBhY2E3MDAwZmE2NzY2MGM0ZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyMTA5ODlmMzFjNDI3YWUyOTA1ZDhjNjIwNWYxNDY2OTUxODQ5YTA0YmViZjY4NTI0MDJmOGJmOGU2NTAyZGUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/cards/grid/useRangeSelection.ts#L24-L90",
+          "version": "repo-lines-v1:sha256:1bc85692f5450731c245d6bf0202a3a6b3560ba9a5d68e3a7bcd15251d455739:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmZjBjNTVjOWJmZmU1ZjJjYzUwNzkxM2U0ZjEzNjc3NDk4ZGMzOWVmYTQ4NmVkNDQzMDNmYTM3YzM0MTgxYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzZDAyZDQzNTI5ZDFkNTliMzIwYzc3YzZhNDQxOGFlYjQwNmM4MzdhYjVjY2JhNTI4Mjg1Zjc1Y2YxOTkzYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4ZWU1YzExMTIzZWRmNDgxMTVhODQ5M2NkNzVhMWIwYTU5ODBmZmU1Y2FiYjVkMWIyOTMxZDI5NDJkYzBlZTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2cf2314a203e4547a977b064d3c63ca2",
+      "statement": "Entity bulk delete remains an API hook capability capped at 100 IDs (retrying only a shrinking notAttempted subset for at most four rounds and pruning terminal IDs from entity caches), but the entities page renders no selection action bar for it: every entity id newly added to the entity selection is appended once to the shared Bin as an entity reference, and deselection, reconciliation or leaving the page never remove a bin item.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/api/index.ts#L577-L752",
+          "version": "repo-lines-v1:sha256:5fecb66592fb75662f168c6c56dcde99fcf2223d58460a7c2d282231f3fa0ca7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTc2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJmZWI3MWMxMzZjOTg5MmMzMzUwNjAxOTM2ZjQ3NjI1OTRlODdlZjY2ZjQ4YmI2ZDNlZjQyZjRmMjg4OWU1YjY5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIxNmYxODMzZmU5NGI1OTM2ODYzNmZhNDVmNzhhNTkzNmZlYTUyNWQ1MjQwODc1NWM3OTI3Njg3Njg4YjQ4YmY1IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxNzFjM2Q1MzJhYTQ1NjA4MjJmMmEzOGQ3ZTNjMDExNzMyZDYyMmI2YTk1NzJhNzNmNGM3ODZjZDk3ZTkzM2ZhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3Mjg3MTM5NDIyZmVlMjhmZjQwZGE0M2EwOGViZmQxY2QyZWY1N2Y5NWQ2YmJmN2UzZTA5ZTNkNGQ1MWI1YzAzIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/store/entitySelectionStore.ts#L13-L104",
+          "version": "repo-lines-v1:sha256:dc84a9b92f44dcb44c9f85e43f2e46127c67a110b89e835d116b90db16683cbd:eyJzZWxlY3RlZExpbmVDb3VudCI6OTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5MTFkMWJhOGY5NmE0ZThlMTNmYTA0YmUyOWJhZGU3OTBkMGU4MWE0OTZjYmY2NDgyMmVkZTgxY2I1YmEzOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwMzlmZjI4NDY2OTM2NTEwMzJjNDQzZDVmMTAzMzhjMmY4YjRmZGJkYmYzNGMzNDcxNWU1NTUzNzEyOTBiZjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQzZDM3ZTJkMTVhN2YyNjdkYWY5YzJiNTNlZGE0MjQ2YWIyNzJhMGZlY2RkZWYzYTQ3ZGRmMWIyYTFlNzg4M2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMxYTA1MGQ5ZDQ4NjQ0YjdlYzk3NWZiNzk4NjM2ZGNlODNmZDBiZDNjZDRhMDBjYWZlZDE2MTgzMTAwYTg3YzMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L367-L385",
+          "version": "repo-lines-v1:sha256:5b771771026c9a976b4805375e2e4ae0f52fb14c2ca50ab7933cfc5bb9f26abb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkY2VlNTA2YjcwZjA1YmViOTliODA1MjcwMzQ0MTA1YjQzOTQ4ZGNiZTRjNTBiYjQ5NWYyMGZjYjVjZGYxYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ODlmNGUxNDJlNDNmMmE4MzAxOTdjNzhmYTNiOTFkNjVkMjMzODM0YjFmNjU4NDg0YmUwZmE4YzczMmQwYjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwNmRlNDYwNDk3ZWEyMmIxMDY4NWRiYTMxMDZjNjA4ZjUxY2M0MmEwYWE2MTJlOGExODFhYTM5MTM5NmM3ZTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_366f78de916944459d276cbeb00af116",
+      "statement": "After authentication, tenant resolution, and Entity-read authorization, AppLayout warms only tenant-qualified entity catalog and count-facet queries (imported from the entities api leaf module, not the feature barrel); it does not fetch entity rows. The entities page renders those cached values while forcing background revalidation, and a tenant switch clears all prior query data synchronously after token refresh before new-tenant observers refetch.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/config/hooks/useTenantSwitch.ts#L58-L71",
+          "version": "repo-lines-v1:sha256:8c5ad3204522c21995c9fdfc4c0b3e555ae5b55f2be345357ce417f334aa9f5e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZjRkMWFmYTIwM2M1YzNlYzY0NTA5YzY3ZTY4MTYwZmNhMGQ1ZmU4OWVlODE4NjI5ZGMxOGMwMzAyMjYyM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5ZTI3YTE1YTc2MTBkYmMxOWRmN2QxNmU2NzQ4YzM3NWNiMWQwOTA2MWQ1OTVjODgwZWY3YmM3NGFlNWMyZTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMwNGJhNWVkOWQ2OWZlNTFhNzVjYzgzZWJjZTY1NjBiMGI2Y2U4OGFjMWY2NThlNGJiMTRhNGNkODIzNWYwMDIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/api/index.ts#L1170-L1217",
+          "version": "repo-lines-v1:sha256:fc756ce283356b006b6372832f1e6a41b0baebc1e6506282f0d6d9a549c063f9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjOWY5MDYxOTY2ZjUxOTU3OTQxZWMxOWZmMWVhNTkwNDM5YTgwM2NiYTYzZGUxZDg2YmNiMDE4MWNhYTI0NmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0MGE3ZDk0NDE3NGFmMzYwM2RmOThjODE4OTJkMDkwYzU2ZmU3MzY3Nzk4MjY5MjMyNGE4ZGZjNWJjZDc1MDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzYmEwMWQ5M2QzZjY2N2JlOTUxYTU0YTFhZThjMGU2YTcwN2YwYzYwYWNjM2Y5NGEwOWM0OWQ2OTE1OTg1YWEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/routes/_layout/metadata/entities.index.tsx#L254-L262",
+          "version": "repo-lines-v1:sha256:aef63fef0b14dc41b76e382ca5c7fe53c55ea2690bc8855570afcee7f7e20065:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDliNzg4OWIzNDVkY2NkZDgxMGEwZGE1MGEyMDhkZjczZDMzMzg1Y2NlNmJmN2Y1ODg5YTk0NzE5MWUzZGVmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDU0MTM5MjgzMDM1NDI1Yzg5ZDk0ZWM4N2E1YTkyN2U2ODkyMzFlYzdlMzc3ZjZmZmQyZDYzY2VmN2NjM2RiNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWZiZmQ3MDA4NGQ4ZDFlMzg4MzkyZDIyNzY4MTVjYzg2NTY3NmMyMzljYjU4OGVkMTZhMDE0YWQ1NzQ5ZDRiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2MwYzkxMGZkN2YzN2RlMzQzNjNiYWMwYjE0MDA1NmQyOTFjOTExMGUzNWVmMWNmOTY2Yzg3NDU4ZTJlYWIxOCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/layout/AppLayout.tsx#L317-L319",
+          "version": "repo-lines-v1:sha256:cf4ec0fde6b2bc6f3280bd0fb035c980660a5b92ad1c1bd172bded42991490e7:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTE2NzYxZDBhNTVlMWU3MDVhYjA1ZDQ4NTFiMTZiNDg0MmFmMThhYjVjMmFiMWI3MzAyM2I1ODgxMjllZTY2OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2RhZjhlNGI5OTE4ODJlODVhZmVhNDEzODU5NWQzODI0NjA0OThiNzg1ZjQxMTgwMzQ5ZDFjOWM4YTljOTA0YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmUzODVmNWU0MTM2NzUyNWVhZTFkNGNiZmNkNGYyMmE5NzcxNzQwMmZiMGEyYWQ3ZWU5OWU2M2U2ZWYyMmY2OSJ9"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/layout/AppLayout.tsx#L68-L77",
+          "version": "repo-lines-v1:sha256:78ce236500f5835215b5b36f4bcdfe43af12a5cd1fb2d5e021924398277c5e83:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNDUwNWNlOTdlZTM3NWI0ZTBkYmE1MzE4OWNlYjllYWYwYTM0ZjA4NTE2Y2VmNGYyMjRlYzQ2ZTY1YWQzYmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhZjU0MmY0YTMyY2RiZWY5MDEyOTMyMGZlZTc2OWZiOGE5ODRmNDA3MGYyMDRhZTM4NmQ3NzNjOWJkOTc0N2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhNWU4NDdiNDFjMjU5YjUwMjM1MGRmNTk5ZWI0MmZjY2NiMDc1OWNjNGY4ZDNmNjdmZTQyYThlNmQzNmU3OGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0d1f8c3c2ca04a4086c073216a347698",
+      "statement": "The Bin store persists platform-reference items per user and tenant under medialake-bin-items, keeps a persisted entry only when its ref parses and its stored key equals the key that ref derives, and so identifies an asset and an entity sharing an id as two items; the Bin panel gates its actions by kind — collection quick-add receives only assets and segments and is disabled when the target holds neither, while pipeline launch sends the compatible subset and states how many of the chosen items are excluded before the launch control.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-bin/components/AssetBinPanel.tsx#L394-L397",
+          "version": "repo-lines-v1:sha256:2c80ac84294527a6abccb8776350a44b9d259a9ada85feb7f0ea1ba82fbc9faa:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVmM2QwMWVhNTMwOTA2NWU0OGQ0M2FiYjJjMTQxY2FkNTRlOWJlOGE5ZjE3Yjk3M2Y5NzhmZWNiMTU3Yzc5ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWRjMzNjNGZkOTRkZTFmOGQ2NzlhNTMxYzIyM2Y3ODRjYWM3MTBiMDQxZGQ0ZWRjMzkwMDRjN2U5ZmZjZGRjNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTQ1YzY2YTExODAxMzg3NGM5YmM2M2M3MTBiZjk3MmFhMmVhNzZhODZmMTA4NzZiOTQ3ODYyN2U2YjMxODU2ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDcxOTg0OWYzOGU3Mzg1MWZlZDg2Zjk0NDUyZTU3NGEwYjA4ZTc1MDBhNTcwZDdmMWNmMjY0MmE1NWJiNWY3NSJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/components/AssetBinPanel.tsx#L593-L601",
+          "version": "repo-lines-v1:sha256:1724a1d293a9a24620029c182263d1d1fe5daecd7ae9c7e2782b1441912fffcd:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzJhZGI2NGVkN2FhMjc3NTA2YmZkZjFlMTc2Y2JhODI4YTUzZWY5NmFjZjgzMjYyNDg0YzI4MWQ0YTQ4ODJmOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2YyOTRkMWVkYjkyMjYyYzQ1MzI0ZjQ4YzUyM2ZhMjY5ZGQwMjM2NmZhZmY5MmUzMjYyY2I2NWZlYTMxNTQ2NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzFhZGM3ZGQ4MmI4MTgxMGU2NzUxYTgxYmU5YzM0YTlmNmFmMTc5OGQ1ZTIyODJlYTNlNTM0YTA3ZjQ4MjkxZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWE1MzZiYTgzODM0ZjljZGQyZTAzMzM4MTgxMjVmNjVhMmE1OTIwNTlkOTliNDFlZTc2YjhmM2U2NjEwNDg1MCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/components/AssetBinPanel.tsx#L796-L802",
+          "version": "repo-lines-v1:sha256:5b7df198899831266ed14a1f62f47ddda95fe76400b998921a365c6673fa8510:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjE3ZDhlNWQwZTI0MTI3MWZkYjUxYjM1ZTg0ZWY3NjI4YmQ1OWNmZGQ4ZmQxMTJlZWEzYWU1YTRiMTdmN2RkYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODFjYWUyMzI1YTVlODE0MmI0MDZiZDcyMjA0NmU0ZGJlMDM4NWYzYzE2Mjg0MGU0N2VkNjYxNjllMWVjNmYxYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmI1MTE1OGVmNjVhNGMxNDBlNWQ1YmMwZGI2OWJkODFkYjQ0ZDA4YzVmYjlmNTI2NDE3ZGNlOGMxMWQ2MGIxZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDdmMzU5MjMzMDgzYzIzYjIwYzFkMjUwZDFhMmZhYTk0OTY2NzYwMzA3ZDhmMmM1NTA4MWY0ZTkwNmFmOGRlZiJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/components/AssetBinPanel.tsx#L972-L980",
+          "version": "repo-lines-v1:sha256:b95fe249f8c677c188120e58571e5a87ee525428fdd02b0ec315a118117b99ca:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzVjZGUxY2Q0OTcwYTQ5NGU2ZjhjMGNiOWNjMjJiZGI5ZTRmNzI2NWUyNGE4OTFmZTUwZTA4MWFjOWJiNjYxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTU4MWU0ZjM2MGJhZWFmNjlhNTA2YjFkMjE4OWQzMjA4NjE0YjFiMzU2YzY3ZjQ0OTg0Yzg1N2I0Njg0ZTlmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjk2ZTJjODg0NmQ4OGUwN2Q4MThjZGRmOGY1MjE1ZThkNjYxOWJkYjFhMDg3MGRjYjhjMjEyNDdiNzg3MDMzNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2MxMGQwYTA3YmJjYjQxZTBmZjQ0MjJmZmFjYTU0M2MzZDZjMTVlOWViYjAzYTFjZmEzOGQyOGU0ODA0NTI4ZCJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/store/assetBinStore.ts#L22-L120",
+          "version": "repo-lines-v1:sha256:3e4624b2888ad6c4545a911681bc5b8abbda11d556a29391cc3dc23206b6d88f:eyJzZWxlY3RlZExpbmVDb3VudCI6OTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYTk0OTRhZjBhNjQwY2NlZDFlMTMyOTU3NTI1NjNlMjAzZjk3NDJkZWE4NDY5YTVlYmM1ZmYyNzkzZjljZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0YWU3NzU0ODNhZDNkZTMxMWE4YzJjOTU5YzgwMDM2ZjZhMjdhOWQ0ZDliOGRkMmJhMmRjZWYyYzhkYjg2YzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjYjAwOTk3MTA5NGIwYTM5OWRkZWU0NTQzZGQ2N2E5YjY0MzAyNTIwMDY5Yzc0YjE5MmVkZjc5NDE0NTViNDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c117cac9587c487c9267f1775cbde656",
+      "statement": "The Bin store persists only its profiles (items and favourite collections); the Activity side's pipeline runs come from the server through useRunGroupList, an infinite query over GET pipelines/run-groups paged by nextCursor, which the Bin panel reads while it is open.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-bin/api/runGroups.ts#L88-L104",
+          "version": "repo-lines-v1:sha256:99c311c97694104929f0ab7b8ff9463e688b23c217237e61bd6d6d1034c5ddb3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlNjAyNzE5Y2UxNjEyYWM5YTZmNWI2ZTBmOTliNmU5ZGM4MTc5ODgyNDQxOTRiMTFmMzI2YTVkYjAwZWE4NDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhM2U0NmY5NDI3NmI2ZjZmNGVkMWYwMmFmNzhiZWY2YTJlZTFjNDM5ZGQ1NTg0Yjk3Mzk0ODMxMzIxNGQyYjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0YTQxZTExMjRmNDcyZTBmZGMwYmMxNDY5ZDBhMjIxNTdhNjgxYzE0NWNjNjY2Y2EwOTBmNGM5MjFkZGZkZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0ZDFkZjY0ZGVmMzQyYWFlMjI2YzIyNjBmNTM2MzgwMDFhNDJhMjc1ZjFlNGY1N2ZjZjY5MWU4OTc5YWNjZTgifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/components/AssetBinPanel.tsx#L512-L514",
+          "version": "repo-lines-v1:sha256:384b6e75df29a502dcd2d481eec8e6924b19b1a81c0ecf521b44e93256856000:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjljMzlhZTFkYTFjNmRiYmVjZTlkNjE5MzIwNjM5ZDlmMGQ2MDc1ZTE1ZDIyZjUzY2YwYTE0ZWQ1MTk1ZDc1YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjk0ZWUyZWUyZTIwODYzYzc4YzAxM2FkMGViNDc1ZWI2YzQ2N2FhYmMzMGY4ZjRhZDdlNDY3ODk2MTQ4NGRjMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2MzMTlhYzE5ZjZiMzI0YTg2YjFiZjk1ZjBkYTE5NDdiZDczOTJjNTBlMTU2Yzk2YTViOWNhZmEzMWYzNmViMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWQ2OTc5NDJkNjkzZmMzMjI5OTY0ZTUyZjI4ZjliOWVkMzdlOWE1NzZjMmU2ODBlY2RhMzRhZmU1MzhmZWVhZSJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-bin/store/assetBinStore.ts#L258-L258",
+          "version": "repo-lines-v1:sha256:8d5839bb953b9b41c77b2daaad86a3c163a9b77f9b5f011acfa5dfa0d5e6b9ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ1ODM5YmI5NTNiOWI0MWM3N2IyZGFhYWQ4NmEzYzE2M2E5Yjc3ZjliNWYwMTFhY2ZhNWRmYTBkNWU2YjljYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQ1ODM5YmI5NTNiOWI0MWM3N2IyZGFhYWQ4NmEzYzE2M2E5Yjc3ZjliNWYwMTFhY2ZhNWRmYTBkNWU2YjljYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGRiNDg5ODc0ZTM0ZThhNjRmMzEyNjgxZmQ0MDZlM2I0YzRiZTkzNDFmNTI1NjJmZDA3ZDc5ZTlmMjhjOTg0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmIzNDc4ZDhiOTgyNzBjNGJiMjQ0ZjhhYTc0M2JjOGIzNzgyYTI2NTMxMGJiNGFhY2Q5ODg3NDE3MjVkMDk4YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_42f1a0da4ccf46be9a5cf670bf10dc2d",
+      "statement": "Provenance and lineage are shown per version in the asset and segment version history panels: each row has its own native disclosure built from that version's stamp (origin, schema, confidence, writing step, write time, every model and derivedFrom artifacts, with a source-count badge), and on the version a lane was showing the row also lists that lane's deduplicated row sources read from the shared segment cache. Each opening seeds the focused version, else production, as expanded and scrolls it into view; the reader then owns which rows are open.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/metadata/VersionProvenanceDetails.tsx#L37-L105",
+          "version": "repo-lines-v1:sha256:55dcb969bb6a17313e93cdc58a35fa3ad3378bd437a415d7ae77f42ecea20117:eyJzZWxlY3RlZExpbmVDb3VudCI6NjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwNjQ3YmYxZDlkYzY3YjQ1NDE4ZDA5MDQ2MmNmYWY5NjVhYWVjMTFiN2I0NDdkMmVjYjI1MTQxOGZlOWQzNWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyZDYzMTRmZjg2M2RhYjhkMjg4Mzg5NTRmMTFhNjRmMmRlZjU2NWFiNDg0ZjAxNGY3ODFiNDNlMWU5YjFiMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/metadata/versionProvenance.ts#L34-L91",
+          "version": "repo-lines-v1:sha256:217543ff572e1a62a78977440ffac4a02390af0e2d9eef6e1103f848433fb011:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwMjE2YzUxODk5MDY2ODJkODA4ZWI1YTUxNjM2OTZhNzcwMTE2ZjMyN2UxMDdjYzY5MmRhMzdjZDQ4OGE1NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE1YTljYWExNjg4NTNkYmQ5YTAyMmIxZjhmOGViMjQ0NTdlYTllYjM0ZjVkYmRhZWYxOGMwMzg3MWQ2YzVkNDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4MjNhNDA2MTNjMjJkMGUyNjczYWRmNzc3MTlhOTIxZTMyNWQ1NmYxNTk3M2ZkZjVjMGM0MDU3ZTM3ZjkwODIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/VersionHistoryPanel.tsx#L136-L186",
+          "version": "repo-lines-v1:sha256:e292714cbea5bd6bf8b720c658ccc17315d3bf0320b244f1339d787c01b5e8ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwNGY0ZmQwOTVhODkzN2U3YWNhNDhiZGIxNTdjOTQ2ZTE4YjNjZTM3ZDZkOWUwNWRhNzJhM2Q4ZmVkYjk1Y2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM1MTk5NWZjZTcxNDczODM5ZjFjNTJmMjQ0MjUwNGY5ZjJjZWU4NzNhMDU5MjU3ODUxZDg2NjdlMzVmMjg2YWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ4ZWFjY2ZiMmViZjU5Y2IxMTEyZTJjZjYxN2I4MDhiYWNmMmMwZTZmYTcyYmEzOWNkOGE4MTNjOThmYmRkMmYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/VersionHistoryPanel.tsx#L222-L258",
+          "version": "repo-lines-v1:sha256:f792eac1bac18629b9af7b4476f1828d1c04e37727dcb5d33878cfdf139103db:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjMWYxMDgyYTE5ZmY2NmQyODM0NTk4MjAwYjZhNTRkZjUyZGU1Y2E5M2Y0ZTEzYjM4ZjI0NTg1Yjc3NjI3N2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTJjYjI1YTEyMmI0NDIyMWE2MjM0ZWM2NjBhN2I1ZmI3ZjliZGU3YjNiOWUyYjNjNTU5YTBkOTZmYWM3MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlYzJiMTMzMTgxMGI5MTVjZTBlOWQ2ODFlYmYzNTlmMGMxYWVhMDYwZjI0YWQyMjYzYmRiNmQ5YjFhMjAxNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1ZGNiN2FjMWU2YzE0ZWMyMjZmY2U5MGJkOWU3NWFhZWExY2I4NDU4MWIzYTQyNmM1NTg1ZWViNjdlNjgwZmEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentVersionPanel.tsx#L172-L229",
+          "version": "repo-lines-v1:sha256:18b51725137ed683265c2b339df8f73bc8243dd09663b5a02c10636a71fa7c39:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1MmJhZTNkZWQ2NjliNjg3ZTkyNWNlMGYyODM1OTNkMjUyMGFhNDdmOTlmYTFiOWVhNmE1YzBkYWEwNGZmM2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhYWZmMTZiNjljY2ZjOWU2MThmYmQxNDQ4MjQ2ZDYxMDgyMTRhNDE3M2QwZWI4NjNlMmU2NTY1MjJlNTNlYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiNTIyNWNmMWE0NThhY2E3ZWZkZmIxZmZhOGRhYjZmOWM0NmY1ZWI3YjJkYTU0NWU3YmY0OTk5MDdiZGFhYWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhOGI0ZjE2Y2VkZDkwZDFiNjc2MjQyNTA2Y2I0NjU0NDVkOGViN2JhZTIyZTJmZjNjZjY3ODliNjFhNzUxNTUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentVersionPanel.tsx#L258-L358",
+          "version": "repo-lines-v1:sha256:a272ad8e4e9b3f312d4cc3ab12a2bc0ae2c451fd7878f2495349d630a919ca39:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkOTU3OWJkYmY4YTVhODZiYmZmZmE3YThlNDE2OGI0NjdlYjRjYmU1ODA5NDM1NzVlNDJhNzFmZjljZTUzODhiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIzYTE5NGI4Zjk0NzgwNWNjNTc4NDdhYWY0M2E3NGE2NDkwNTM2YWFjMjEwNjdkN2YzMmZkZGFhZDRhNmExYTRmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwOTRmYzBjMTczZDFlYzNmYzUwMWQ3ZGZhOTI4NTUwMWM1MjdjZmI0NzEyNTgzZGEzY2MzNjE4MDU2NmI0YmUzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI0NWViNjZlODhlMzkxYTU4ZTY3YTk4Y2M2ZWY0NzE5MzZmZWM0MDk1MDM2NjlkYmRlZjgzN2UyZWNjZjdkZGIwIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_a52efb2b6db7421bacf03850e92d541d",
+      "statement": "Namespace cards and segment lanes carry no provenance disclosure; each shows one attribution line naming the writer, the version and whether it is production or candidate, which opens the version history on that version (a namespace with no versions renders it as plain text), while the versions pill and lane chip open the history on production or the lane's shown version.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/AssetMetadataTab.tsx#L46-L82",
+          "version": "repo-lines-v1:sha256:035a6146561e44532bf0570c158de5b3fcc3bce4529d7430f0fa4b496ca9c6a2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4MWRmNDhkMzI0ZDYzNTgxYWEwM2VjZGNiY2E1NDgyNTlmMWIyMjg3M2I2ZjVhZjQ0NThiYzE0MGQxYWY0NDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2MzczM2ZjNjc1ZDU4YWFjM2U4ZjAxMDZiNDg3OTU4YmEzNzdjMWI3MDUxMGRlOGZlNTZjY2JlOWJmYmU4MDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNWE0MDc1NmVmZjllYzU2OTI2NmNkN2U1OWU1M2E3ODRmOTkwZjdjOThlN2U4NzhkN2E5ZDg4MGRlODdhNDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkMzZmMjQ2YjJiYjM1Y2Y0YzIzNGJiY2ViN2E4OGUwOTBiNDk4ODhlOTJhOGYxYTY5YTY0ZGI2YWIxMjkwNGUifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/NamespaceCard.tsx#L281-L341",
+          "version": "repo-lines-v1:sha256:ba204969734640b417f1b9211c88cdc3b2678ea28f55e9b44955e2ba774ac8a0:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiOTkxZTVjODVkZTIxZjgxMDg1MzRjNDRhMzkwN2JlNjI0YjE2MWVhZTk3YmM1OWYxNzQ2OTExNjk5MTVlM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0NzA4ZGQyYjIzOGNiYzI4MzYwYzFlYzkwZTU1OTVmMTVhOTFhNzcwYTJhZjA0Nzk2MDA3ZjhmMzVhYjVkNTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjZjM4MzJhYjUyYzkxYmRiYzQ2NGJmNzMzNzliMDkzYWE5MDQ4MTA1ODJlN2E2OGNhMTc3YTg4YzNlNDZjMWYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/asset-metadata/NamespaceCard.tsx#L645-L699",
+          "version": "repo-lines-v1:sha256:0bf9383a0f997207322d68e2dc79dcfe4c199014127f52e3dd8c865f33c5b595:eyJzZWxlY3RlZExpbmVDb3VudCI6NTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiODgwMTBlYTA3NzgwMDc1NWQ0Mzk4NmFhMDZmYmRmMjc5NGRkMmQ4YWU3ZmI2ZGZjMDQ3OTc1MTVjZDFlMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMzAwNDg0N2UwNGQ4ODQxMmY5NGVhYjZiMDU2NDlkNjJiMDQyM2QwNDliYjRiMzI3YTgxNjMxNmQ2NDQzY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5MzIyNzczNGNhMGJmMzZmMTg0NWIzNDA3NzUwNDYzN2M3YTAxM2Y1ZTkxY2NlZWE3ZGEzMTUxOTlmZmFlYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk0ODAwYmQyMWU4ZDZkNzc5MzI1NTU5OWNmYjMxYThlM2ZlNjIxOTNkNWYwOTkwYWRjMWE2OTU4YmMzMTk2MTQifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L616-L691",
+          "version": "repo-lines-v1:sha256:5a76425a052c781c389c9666cdc47d1dc100277f55f58c398b14546eb95658e9:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkyZTJkYzExYTcxYTdhNTVhNGVlMzFjY2Q2YzUwODczMDUyZDgyNjNhMzAzZTIxZGY3Zjk1ODNjZDQ5MzdhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1MWNlODkxN2ZkNWNhYTMwMTZkNWNkMzZkMDA1M2JkMjgzYzMzZjBiZjU0NDE5MGE2Yzg2ZjFkYTQxMThlOTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkYTkwYTAyYjk3ZDUzNGM3MzE5NTk2Njc0ZWE2ZjYxNjMyYjhmMDczNjVkOTY4OTNiMTI1NTIyZTM4MWYzYjcifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L1036-L1054",
+          "version": "repo-lines-v1:sha256:e66a4c58caad52675bc9bf0b05d3d8c9036e1d838e64fe2d4e8cfe7e3d913a5c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExODkxMzc0NmY3MTE2ZWFjOTg2YmUxZjQ3MWI5NWI3MDMyY2FlYjI4NGY0ODRiMDNmODFkMDdkMzVkODFkZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwMTc0MzI1N2I0NzNjNzM1MjJlYjFiNTRhMmFhMjBlYmNkMGEzMWNmN2UyZmRkMzY1NDgwYTg2ZWQ0MjFlZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljMWE0ZDcxYjgzNjJiMGFiNTYyOWI4YzA0Mzk0ZWE2ZGJiMmZjOGRmZWMwNzhkOWI3ZjE4NTk3MTcwYjhmODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyNGFjNzc3ZmUwZDVkMTlkNTY2Nzk5MzMyZWZjZjU1ODM1MmIzN2E5Y2U3ZWE5YTJmMmI5M2Y1MDlmNDVkZTIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L1129-L1141",
+          "version": "repo-lines-v1:sha256:108beb4603d79935517637a1f62eb57077557c77344c21314b3ec0899ebd09e6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMzAwNDg0N2UwNGQ4ODQxMmY5NGVhYjZiMDU2NDlkNjJiMDQyM2QwNDliYjRiMzI3YTgxNjMxNmQ2NDQzY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMzAwNDg0N2UwNGQ4ODQxMmY5NGVhYjZiMDU2NDlkNjJiMDQyM2QwNDliYjRiMzI3YTgxNjMxNmQ2NDQzY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyYzI1NDE3ODlhMzA5MTJhMjhlYjQ2NDhiYTk1ZDUzYzQyNmExMGZlMDg5YjIzM2M3ZDJlN2MyNGJlMTYxMGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExN2M5YmNkZDg1MDgwNWZhYzlmYzk1MzE3YTUyZTcwMTY5YmJiZDkyNGZlZThmYTg3MTk2NzdkZGJjZjIxMzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a5e627eb31b341808d1c9e3f70a10bc5",
+      "statement": "The asset-detail layout shows both side panels at 1,536 pixels and above, keeps one selected panel beside the media stage from 1,024–1,535 pixels, and uses a media-first full-width selected inspector from 800–1,023 pixels; each visible panel retains one stable React mount and tablet fluid width does not overwrite its persisted desktop width.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/layout/AssetDetailLayout.tsx#L52-L258",
+          "version": "repo-lines-v1:sha256:0d88c50a4e4da7f996c3c0c23c01ec15b59b638737c2e0d755e83a053e17bcf3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjA3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0ZmM2ZjZlNThkZDRhNmI5Mzc5ODJkZWZiN2UzYjJkNzkxMmM2OTQ5MTRiODQ3YzRlOGEzODk0ZmZmMThkMDg5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwYWYzNmI4OTdjYzYxMTg3NGJjNzg1ZWM0N2JmZDI1MDFmYTM1YmQxNjUyOGY4MTczYWM0Y2ZjZTk2YzY4YzM4IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/hooks/useResponsiveLayout.ts#L68-L170",
+          "version": "repo-lines-v1:sha256:64f0eceb2725d1faf3e67ac66b53fd20f64060cee65f8b94690f2650f060f566:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1YjI1ZGNkNTAwY2YzMThlMjU4YWMyZTQ1Y2JhNzEwYTVhN2E1ZWJjNmJiYTFkMjUzM2Q1MDBjMjQ3OTFjOWRkIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJhYTMwOWQ2YWM1MzY5YTA2MTJhMjU4MTg3ZTllNTAzZTMwZTRkMWZjYjg2YmY5YzE0MGEzYmVhYWE0ZmVlOWFjIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyMGE0NDJkNGVmM2FhNTMyODBmMWIzMjM1MmU5NGJlZDc1MWQ0OGJiZTc5MWRkOTY0OWMyMzIxMzMwYzlkNDAyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIzMjllNGE5MzVjMjA3MzFjYmU1YWRiNmE5NjUzZDQ2ZmUyODM0ZDYyY2ZjMTM3N2FjYzE3ZjVkYzQ4YmI0NzIwIn0"
+        },
+        {
+          "resource": "repo://frontend/src/shared/components/SidePanel/SidePanel.tsx#L250-L345",
+          "version": "repo-lines-v1:sha256:4bb52f45b6c176efb7996dd2dd93cc2d33117c8ef554d474e24d876d3c5a90d5:eyJzZWxlY3RlZExpbmVDb3VudCI6OTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxYWRjZTViM2E3ODAyNzdjZDJjOWVjNzBmNTkwYzI3NjVlZWVlNWIzZjdiM2Y0NmM0NDA3ODE1MWI3OWM1MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0N2ViODFkYjM0ZDczNjQwNjU1NTU2YjQzNDY0OTZjNTVhODdlYTM2MzJhMGFhMWQ1YTU0MDRjNDA4ZjQ5NDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2OGU5ZGY0ZDFlZTMxYzIzNzc5NTU0NmQxZjI5NmM2MDJhMjRjNmFhNGQ1ZGVlNDc0MjdkNjZkOWFhYTFjMTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE3MmMxMjE5OTBlY2IxZmFmZDY4MTM4NDExZDg3MWIzN2RmM2JkNjQwMzg4NjA5OWJiYjc1YmIzNTQwMDE5MzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8b8f1eab9f304fb0beeb8a76e3e0ebe9",
+      "statement": "Dirty segment edits are confirmed before panel rows, timeline markers, lanes, tabs or routes change selection or discard the editor; confirmed route navigation clears dirty state before URL reconciliation, stable responsive panel mounts and the tab-owned session preserve drafts and errors across viewport modes, and editor teardown clears the global dirty flag.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/layout/AssetDetailLayout.tsx#L52-L258",
+          "version": "repo-lines-v1:sha256:0d88c50a4e4da7f996c3c0c23c01ec15b59b638737c2e0d755e83a053e17bcf3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjA3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0ZmM2ZjZlNThkZDRhNmI5Mzc5ODJkZWZiN2UzYjJkNzkxMmM2OTQ5MTRiODQ3YzRlOGEzODk0ZmZmMThkMDg5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwYWYzNmI4OTdjYzYxMTg3NGJjNzg1ZWM0N2JmZDI1MDFmYTM1YmQxNjUyOGY4MTczYWM0Y2ZjZTk2YzY4YzM4IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/RightMetadataPanel.tsx#L46-L150",
+          "version": "repo-lines-v1:sha256:b5a6429b168f92de35941da681802ef393f641e4da97ca3fc3e25f956ba00f66:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyMGQzODNmZjYzZjdjNzVjNjc1ZGMyZDU2ZjVkMzM3M2FiZmQzNTJhMmFlNGZkYWYyZjQxYTFmYmE3ZTAxNWUyIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJjNWE5MDQ1ZDI4NDQ5MDI2MTFhZWE1YTEwOTQ4NWY2ODhiZDAzNDBiNTFlNGExNmIwYTNjYzcwNTNjMjI3YmRkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3Y2U0OTFmNDk1NzY2ZDE2NzJhM2Q2MWRhZDQ0NmJjOWU4N2VhZDFiNTVkZTcwNDRhYjY5MzI3MDg2ZjYwYmQyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlOTE2MjY0NzdlNzc0NTVlODVmNzliODRmN2YzYzVlZjk5ZTMzYzI3ZGIxNGY5YTQzZTE0MTgzNTAxZTA5ZDFkIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/MarkerEditor.tsx#L384-L412",
+          "version": "repo-lines-v1:sha256:33700ca7f33d33d923380b04509218e8fa3d039c929f4cf6ad4178a4262f809d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmZjA1N2YyM2MzNmIxNjNhODZlNzA1MTIwMGJmNmYwNTU3NDBhOGI4NjkyZjgwYjU1MjQ0OTc1ZWE2M2RiMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0YWRmMzA3ZTdjNmJhMmNmYWNiYzlhMzkwYTM2Y2E1NDRlN2JlZjE1ZDM4Mzc4ZmFlM2Y1M2EzMjdjOTk2ODEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4ZDI2OTAwNGQxODA1OTU5MGE1YWEzZGZiYjgwMGI5YThjODFkYzc4YjM0NGFhM2MwNzY1M2E4ZjJiZDk4N2QifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L1288-L1443",
+          "version": "repo-lines-v1:sha256:21bad5d5f163033acb17e2c931f485656e8dd3a77b26506a5eacee590fa49a0b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJjMzZjMzYxNzY2N2U3OGJjZGIxZDA4ZGRlZmFhOGJlOWQxMmY2NzlhOTljZGZhNzc2ZTdhMmE5ZTUzNTNjN2I4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJjODRhMDI4ZjlhMDQwYjRiZjI3ZTE1YjMwYzU1NmZjNjEzZDRlOGUwM2NkYjY1MzBjNWI2OTk5NzdiNmJhNmMyIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyM2FhODRkMzFlZjc1MGYyZWFiYWQyZWRjNTVjN2EyNWJmNDNlNTEwNGQzZGU2Y2U0MzgwZGQwNzY5MThkOWUwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwY2QyODc3M2VmODllMTE1N2NiZGM4ZDBiMDlhMzFmZDJjMjE3ZTc2NDQ1ZmU0ZDNlMTQxNmY3M2JkNDIwMGQ3In0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx#L528-L674",
+          "version": "repo-lines-v1:sha256:5852d67a028fb95b9df0774ee7c68bd2f635cac6b8bdd04c57c5051f9b60ab51:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQ3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI2NDVmNmE4NDAxNzY0ZmE2ZjQ3Y2MyNjY0M2MyMDVlYTA4NTFiODY5MWZkMTVlY2ZmNmFlN2VjZjE0MzAyNzY4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJhNjg2YzM4ZTQwMTYwOGNjMTY2N2FlYzdjYzA5ZDQyZjg3N2NkMGQzZDdkOTY5N2I1OTIxMGYzODBmZjEzNTlkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJkNjU4OWQ0M2I5Mjg0MWRhYzc1Y2VmOGI2NzNjZTA5ZDZmMjY5OWJmNzE5ZDU0M2E2YTllNWEwYmUzNjQzYzNhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI5ZjkwZTQ0MTU2MjgyNmUxZTY3ZjZkOWUyOGEzOWFhMzE1ZDI1ZTc1ZjZkMGNjN2NkOGNhYzZiZmRkMmFiYmUxIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/players/video/MarkerTimeline.tsx#L267-L399",
+          "version": "repo-lines-v1:sha256:7a455c8d711b99686b1a8736d8676cb48db3bd7dbf2de35d84014b99666b812f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwMDJhNmY5Nzc4YTJkYTczMWQxMjIwN2ExM2I4NzVkNmJjZWI0NTZhZGRjZWMwN2JjNWI0ZDM0Y2JkM2I3YjdiIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmNmU5OGUyMzBkMjYyOTk1MWM5MDY5M2NhNmE3YWVhNGQxZjU2OTVkNWQxZjRiN2Q5NDY3MzdhZDhhZDQ3YjYxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI2ZDUxNDQ2ZDQzMDQxMDg3MTY0YTg3NDViNzJlNTY3NWNmZDE0MGUxYjNmYWQyYTliNmM3MjM2YmY1YTgwM2U5IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3NWI0OGY1YWRmMTQyNzFkMTczYmZhZjQ3OGNkYzRmZDkyNmJkNzY1NjI1ZjBiYTViN2I2OWZjMDUwYzM5ODFhIn0"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/context/SegmentEditorGuardContext.tsx#L42-L71",
+          "version": "repo-lines-v1:sha256:17e58e4614a30956a40c7e0e6e33227fb9861603bbb9ee7c8bfd0f368617f1e6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2YWU2OGVlZmRlYjhjYjFhMjhhMzZkYTZhMWI4YzAxZmNmMGE4MTk2YWM2MThlNWMyY2U2YWQ2Nzk5ZjllMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViZmRiMzU5ZTdhMzgwNDNhMDE1MDVlNzk0ZTNmZDBhMGE2MTkyOGU4MjJhOTNmMTcxYzhkZGJhZjNiNTFhOTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwZWRkNDhmN2FlYzRiNDY4NDY2MWU0NjhlYTkzYjgxOTQzNDE0NWQ5YjcxNGQwYTQ0ZGQ1ZDE1MzM4ZjVmNWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0YTg3ODk5MGNjMmQ3ZTc5YjYzYzYwZmMxMjA0OGFmM2QzZWRjODQzZmJmOTA5ZmMyY2JlODRkMDAwYWFhNDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2094c18f824a4b798ec36861342e40df",
+      "statement": "Asset-detail inspector tabs are shareable through closed-union leftTab and rightTab search parameters: route-backed selections update the URL before Zustand reconciliation, missing or unsupported parameters canonicalize with replacement, each history entry is marked after its tab intent is consumed so fresh links open the named side once while reloads preserve persisted collapsed panels, in-place Back/Forward foregrounds the changed side, explicit leftTab overrides representation focus, and non-timed assets retain their persisted video preference while rendering Asset Metadata.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailPage.tsx#L113-L124",
+          "version": "repo-lines-v1:sha256:4bce7368f629af16d5b7239824248c844a5edd2a6481392e9de693904b7a1edc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYWM5NzdjOTU2ZGYyZjI1MDI1YTFmZjk5ZWJlYzY1MGQ3NGRhMjdkMGFjM2EyY2E3MzA0NTI4MzIwNTBjYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNDAwZjJjYmNjM2ZlYTc2MDg3Njc1ZjZlNDIwMTUzNDRiZGE4YzA1MDdmNmJhMDgxMTE0ODBkYTk0MWU5N2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4MjhmM2VjMWZmYjk1NjRkNzQ3MTY2NWRiYWQ3NGRjMGIyMzgxNThjNzM3OGI4MGY3MjQyNmIxNWU0NDc1YWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0MDhhZGEyZWYwYWZmNGQ5NTI4NzE1NDI3MTdhNjc4MmMxMDA2NGYyNWQ5YjJlZGY0MGE4MDNlZTRmM2YwZDEifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailPage.tsx#L244-L255",
+          "version": "repo-lines-v1:sha256:ffd1283dbbae9e382a2a3b6dc4bf138b51fad8322fcd77c16233501c7efa701f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwOWUyMWY3MjRiMzJjZWIxODQyNTYwODZiNzc0NWZkZjVjMWNmNWZiNTgxZDUzMmNhNjE3MTQ5YmVlNjc5YzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMDVlYTk1OGY5NmQ5OGQwODlkNzExZjRlYWNjNTRmYmFjOTk3ZjE1NWE3YjE4NzljOGYxNWZmOWViODBjMDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE0YWEyODY0NDA5YzAxMTg0NWVmMTgxZWMwOWI5ZTU4MWIwODNmNTAwM2I4ZDk0ZGZmM2EyNWRiY2Q2MTMzZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmZjRmMjllMzgwYjIyYWU5YjE4MzIwNjNkODk2YWJkYTJlYjM3Y2YxODZjNzBmODkyMDJlZTY3MmJmY2U3MjYifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailPage.tsx#L413-L421",
+          "version": "repo-lines-v1:sha256:cf7d226f265bc665fdafc59ac7b9a099cd7f881449f0ed3a8ce24bcecb3ee164:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDM5ZmUxNDcxMTViMDQ2MzVkOTQzNmU0MGJiZTJiMzVkY2YyMGUzNzM3NmYxOWM5ZDQyZWVmZDI0MDRlYjQ0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODAzYTMyNzgxYzNjYmMxMzUxMTMxNTg0MmI4YWE4ZjkyNzQ0ODM5NTZlNWIzYmVmNDBiYzJhMGM4Y2I1OWRhMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTg1MDNjNjg4ZDEzYzIyZTRlNjMyZjQ4N2E0YWNkZGZhZjFkYzdkNDcxMWY5NmZiMjQyZTBmMTczYjQ4ZWNjNyJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/LeftObjectPanel.tsx#L46-L68",
+          "version": "repo-lines-v1:sha256:d3bf38d0b2b1429dd64f28c5d0bde7d4fd91849a52a2fdaddb704d4ed28f751f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZjE3MDdhYWI2MDFkNjE4M2I5YmRkM2Q3NmFlMzdiNzEzNjE5MzdhMzBkNzg3NTU1OGZkNzExMzhmOGU0ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5ZDEwMjJhZmI0YmVlMzEzMTE0MzI1MTM1ZTQ3ZDlmNzlkM2JjNTJlYzcyZGI3MWMwOGI4ZjI3MTU4NTkxZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEzNjgwZThiZGQyN2ZkNTI0MTJlNzMyMDE4NTU5MmNhOThiYTI5NmZhMGMzNTBkZjQ4NjdmMGJiZDUyYjhlYzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2M2JmZjAzMmYyZGYxNzdiM2E3ZTVlZDVlOWUxZTYyMGY0NmUxOWIzN2QzOTEwMmViZjJhM2NkYzdhMTFiMTQifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/panels/RightMetadataPanel.tsx#L46-L72",
+          "version": "repo-lines-v1:sha256:9bdb88d71772877c21555047b75e7a3d80603f711575027c6f00a1ca97d3877c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIwZDM4M2ZmNjNmN2M3NWM2NzVkYzJkNTZmNWQzMzczYWJmZDM1MmEyYWU0ZmRhZjJmNDFhMWZiYTdlMDE1ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0NjdlN2Q5YmVjZTkxZGZlNWRkYTRiODJmZTk3ODU3ZTllNmY4MDZkMzM5MDJlMzc2NWVlY2ExY2Q0ZjA1ODgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjZTQ5MWY0OTU3NjZkMTY3MmEzZDYxZGFkNDQ2YmM5ZTg3ZWFkMWI1NWRlNzA0NGFiNjkzMjcwODZmNjBiZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI2ODAyNGU1ODAwMTY1NDFhOWQ3NjczOWQ2MzRhMjdkMWQ0NTFmN2E4ZjVjMDlhOTdlYTMyNmRhN2M1NzI2YzIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/hooks/useAssetDetailTabSearchSync.ts#L37-L190",
+          "version": "repo-lines-v1:sha256:0c77bf1d5f340884875b9bc3aa5b8dd158e2105f65c31e784e45fd21095dd3c1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU0LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0OGJiYTQyMWI1YjM1Zjc4MjA5NDQ3NjBlYjI2MzgyMGQzNTUxNmYyOTMzZWRlYmY2ZDIxYzlkMGJiMWU3OTI0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzZTBjZDhlOTE0Y2UwZTE5MzhkOTFiOTAxMTQwYjBjNjllMzdmNDk1NjU5NjljMWZhYWFlODc3MDgyMWYxNWVhIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_99fceda9e4b1430f99b21bb571678954",
+      "statement": "Below the tablet layout the selected inspector fills the column under the media stage, the stage row keeps at least 220 pixels and the inspector row scrolls.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/AssetDetailPage.tsx#L408-L411",
+          "version": "repo-lines-v1:sha256:82695d431a44bf831cf9fdb2bdd4228063fef6a145cf3aeb6cdcd7b38feee8b9:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjc0ZDBjNjQ4ZjgxZTQ5Y2ZlY2Q0OWI5NTMxN2UxZTU2NWI2YzE4ZWE2OThhMWM2MTFkYzMxNjc3MjAzN2VjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjBjOGU3ODE0OGI1YjEzMzI3OTI3ZjdhOWMzMzliOTYxNDYzZWMyYWE4OWU3NDJhYzcwZmY1YjVkNmY0YmNjZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWMxNWIxMmY5ODRjYmJjOWI5YTVhNmExYmM3YTA3ODE2OGZlMjdjNGJkNjA4NmU3NmZkOGJiNjQ2NmM2ZTU0OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjFjZDIyNGIyMmIwZTRjMDkwMWIyZDg0ZWVhYzNjZWM4YWUzMGEyZGZhZDVjMGNkM2EzZTA3ZWY4ZjkxOTc5YyJ9"
+        },
+        {
+          "resource": "repo://frontend/src/features/asset-detail/components/layout/AssetDetailLayout.tsx#L65-L258",
+          "version": "repo-lines-v1:sha256:d86a1c5e14b17296b9b1100db2c8cff1e6b62c8c47982e3ccb229de7f8999485:eyJzZWxlY3RlZExpbmVDb3VudCI6MTk0LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyZTgxNWQ2ZGM1NTk4MDc2NjZlNDQyMDBmNmNkZjE5ZGY2NDY1YTU2ZDMyMmZlZTBiNDJmNDgzMjk1ZGY1YTQ1IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyZDNlN2ZlYmNjZTZiMWIzNzc1YTc2ODk0YjM2YmRlMzRmMDZjN2ZmMWM2MGE0MTgxYWQwMjQ3YWNiM2JiNTBmIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_668b33b5165647bfb1d7ba789665434e",
+      "statement": "The DEFAULT theme config names `DefaultThemeControl.FULLSCREEN_TOGGLE` and, when the theme config sets `skipSeconds`, adds the theme's frame-step and ten-frame controls; `retargetSkipButtons` sets the ten-frame buttons' `unit` to `second` and `amount` to ∓/±`skipSeconds` through `chroming.getPlayerChromingElement`.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/player/inPlayerControls.ts#L34-L45",
+          "version": "repo-lines-v1:sha256:443f5e26ddf518243fb868f41ac6d3e1dffa23f410bfd23dc5516c7b738161fb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjZGQ2NjkyMDJmMGQzNzUwMmNjNWU5OGZmOGIwYzFlMmE5ZTkwNzEyODY5OTdjOThlZDdlZTZkNjFjODM2N2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlMWUwZjRiMWE1ZDY5MTg1MWE1NTAzNTkyMTIwZjY4ZDNmN2YzMjEyZGEzYjk2Yjg3ZGM1ODBkZGZkZmI1N2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlYTA0OWRhODMzYWY4OTkyOWY0OWVjNWNmNjdhMGMwMmM4ZmVkZmI4NDM4YWQwYjBjNGZiZWY0NTVlNWU4MzMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L487-L502",
+          "version": "repo-lines-v1:sha256:0c14ad6c9637bf749b35cd36ebf430d7230e1d8856520f0bb99c9857738bdf02:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmMmQ4MWRhM2IxMjM1N2UyMWUyODIyZDI1YTI4ZmMzZTgyMjA5ZWI2MjJmMzBmYzZhNmZhOTg3OGJlOWRlYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkZGUxZjkxZDdkMDc4OTcwYzdjNjkwYmIzNDc1NTQxNmM2YmYyYzE1NmY2MDA3MjJiMTkzZjY2ZGViOWZlNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4Y2JjZjRhMDBlYzUwNWEzY2EwN2JhNDMyMmNjNmI2ZmQ5ZjgyNmFjMTY5NGNkOTE5MzcxYzAwNTE3MWM0ZTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_036c045571074a92a762130e8f69f4c9",
+      "statement": "With `keyboardShortcuts` set, `useOmakasePlayer` builds a standalone Omakase `ControlBar` with `keyboardShortcutsEnabled: true` in a hidden container whose template lists only the components whose shortcuts are wanted, and destroys it before the player on teardown.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/player/inPlayerControls.ts#L108-L161",
+          "version": "repo-lines-v1:sha256:2d626d3be9a03efdc4d54a3e352bf1dfc77b61ca01250382406da9eafae55c8a:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3ZGE4YjY0YzZmNjI3YzNhNzA3NDMyYTdlNmRkYWU2YzY0NTE3Y2JlYjkxNDIxOGEyYWM4NjlmMzE2MGE5ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkMTQ5MjRkMGRlZGIxOTljMmYyNDBmZjQ1OTcyZjU5NDMyN2NjNzgzZGNjNzA1MTliNTQ4YWRlNTA4Njk5ZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5NmRlOTgyMGQyOTllNzAwZDg2NmQ5ZWU0MTg4NjBmNjMxYWU2ZmI5OGQxZWM2MzQwZWE4NGI4MmMwNjUwODMifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L1101-L1127",
+          "version": "repo-lines-v1:sha256:42f0cf2444e747927dd6a05135dac4e39596705a58735a1d85d3cc7923e20f65:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxYjI4Zjg3MjUzZDM2N2QzNWNmYzU2YTcwNTZkN2IzMzU4NzMzNjIzY2VmODMyMDRhZDM5ZWExYTU3Y2FhMGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0ODIxNzMzMjM1ZDUwY2EwMjIxZTMxZWUyNTZmNzNmN2U2NmNjNjcwNjAwMmEzY2M5YTAzZjFhNDQ5ZWNkNTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2ZDAxMDIyNGZkZWY1YWIwNmVmMDM4YjhhMWViZmIyMzM1YWUyNDEzNTBmNzgzZTMwOTJiMDJjMjcxZmMwODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2YWFhOWE3ZDljMWVmZDU5MjFjYTM0NTUwODQxZTk2MGVlN2JjNzhkMGQzNmVjOWFiZWM0Y2NkNDhhMDUyOTQifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L1171-L1174",
+          "version": "repo-lines-v1:sha256:783db17c8a93a1da05cd3e968751a7684b4d5ec2d2937a670fcc328320df7d32:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGUwYzNkOWM4MmQ4OTU1ZjRkOWQyNjJmNDRhZWM5YTFjY2FhMTI2NTQ1YjQzMWNlNWU2MmJkMTgxOTEyODEyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2U4ZTc2MGFhYmQ0MzQ0YTIzNjdmNTMwNGE3NjJlNDc4YmI0Zjc5ZTc0YzFjM2FmZTdhYmIwYzRjN2UxMjAyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjAyYjU4MjE2ZWJhMTdiNzExMzlmYzY1MGNjNGJkMzM4Y2Y1NDFhMjlhMzEyMTk4ODk5NjgxMzMyYTM5N2RjNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjE5YmI3MTFhODhlNjlmN2ZmZDQ3ZTBhOTU5ZTUwYjY3MTY4YTNkOWEwMTBlMDNlMGZiY2FhMzJhMWE1NTQzOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_74331b1105d84c1084fc09ccb70f7d93",
+      "statement": "A stacked entity view whose header sets `mediaSize: \"feature\"` and whose primary asset is video or audio renders `FeatureMediaPlayer` in the key art's frame instead of the pooled card preview.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/view-renderer/KeyArt.tsx#L268-L298",
+          "version": "repo-lines-v1:sha256:570e1370d7436213f532d7fca2c62397f42e99c980aa34ee62a4ed192e063389:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3MjE2ZThlOWMwYTFhNjhkMDZjMmZiYWE1ZmQyMTM5NDgyYjhlZmQwYTE5MzE1YjkxNWU2Y2NlODQ5ZDg5ZGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkY2IyZDllOGFmNTNmOGRiYjQzMDhiNjI5MzdjOTk4MWRhNDBkMjRhY2MxY2UyNzFmYjdhMTI4OTk1M2I2OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwOGVjZmIxZTI1NTUxOTQ1OWJkODZiZjRmNjU3NDhjOWIzZjFkNDhjOTQzNWQ3ZjBjNTQzY2EzYTYyM2Y0YjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxNGFkY2EwZGJmODY3MGVlMjQ5YzI0YTM2NTdjNjQyYWNjZDZkMDg4NjQwNzQ4NDA2NmZiZmQ1NWI0MTA0ZjAifQ"
+        },
+        {
+          "resource": "repo://frontend/src/features/entities/view-renderer/StackedHeader.tsx#L297-L388",
+          "version": "repo-lines-v1:sha256:ac0d6d1481eab2b20d9dfae1c948e457955b03157acfcca61ff841e5dd2af512:eyJzZWxlY3RlZExpbmVDb3VudCI6OTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZjlhYWI3ZGQ2NzE1NzAwNjkzZDEyMzFkZjc2NGM5ODgwNTM0MjdmMmRkY2U0ZjBmYWMxNWIzNTU2NmMyNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzN2NkNGY5ZTMxMjVlMWUzOWFiZTliNDhmYzdkMDRlYzE0ZjI5N2MwODBkMjVhMjcwOGY1N2UzZTczYmU1ZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI1OWRmODczOGYwYWNlMzJlNTMyZWRiMWVlZmI0MGZkNTYwZjkyMTdkZmNkMWI0Y2E4ZTg4YTM1ODA3NWM4OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkOGQzOTRhNDIxZTlkZTc1YzI0YjdjZWQ5YjMxYTNiYzExMWNjZDQwOGU4N2YwYTJlNTA5YTVhMzYyNGIzMjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_11365b6aac8f4c7aaebaf15c069af721",
+      "statement": "`FeatureMediaPlayer` builds its player with the shared `useOmakasePlayer` (DEFAULT theme for video, AUDIO theme for audio), renders the shared standalone `PlayerControlBar` for that media kind below the frame, and enforces the entity's span with `createSpanGuard`, cueing to the start once per asset.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/features/entities/view-renderer/FeatureMediaPlayer.tsx#L78-L247",
+          "version": "repo-lines-v1:sha256:29b2206c1ad61869f202a3f623f9db9dcd32958d2c06cc0bf00953fc64e0e2a9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJmNzg4MGE2YWFkZDBlM2YwYmNmYWRmYmYyZTc2NjllYjdhNTc4MmQwYTEwZTcwM2E1OGIyYmQ4ODQ3MTQxMDM5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwYWYzNmI4OTdjYzYxMTg3NGJjNzg1ZWM0N2JmZDI1MDFmYTM1YmQxNjUyOGY4MTczYWM0Y2ZjZTk2YzY4YzM4IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MiwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYTk2OWVhNDc3ZGI0MmQ4OGIwNDk5NDgwODdkMzYzN2YzNTdiOTg2NzE5M2ZkNTUzNTVhMzAxYzhiMGE3YzEzIn0"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/playbackSpan.ts#L64-L103",
+          "version": "repo-lines-v1:sha256:6ad9d8a1db22a668ec1784480ed0405c41c04d277bc29620c397dcfef2f9576a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkMzZkNGE2MjZlNjM2ZTZlMmEwMjlhZDJkZmVmY2NjMmU4NzU2Mjg5Y2FkZjgwNzE2OGVlYmFhMjc2YzA3OTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMwYmMyZmRiZDRkMjdhNzA0OGM2MWYyOWJiODhlZjY4NjI1MWI5ZjdlMzNlMTVjZDUyZDY5ZDg4OTI1NjMzYmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1fddddb978fa47b6b3b118e99d1b5aa9",
+      "statement": "`useOmakasePlayer` exposes a `controlBarHost` for the default, omakase and audio themes when the library ships `ControlBar`, and disposes every standalone bar it built before the player is destroyed.",
+      "evidence": [
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L1055-L1072",
+          "version": "repo-lines-v1:sha256:82b40cc3524c5af00dbbe30d2bafd98c3a3571d5ccddb3ed0dcfe1f9fffe6834:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIwMDMzMTJhZTZmYTRhZjYzYzIwMmQxZjQ2ZWY1YmViNGY1NjRiMzYzMDU2OWIzOWFlZTgxMDViYTE0ZmVlMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4ZDBmMmVhNzRjZjc1NDk5NzFkMDEzNzM4ODFlMzdkMTg4NTlmYmJjOTE0NWU4OGRiMWEyNzVkYjkyYjZjMmIifQ"
+        },
+        {
+          "resource": "repo://frontend/src/shared/player/useOmakasePlayer.ts#L1174-L1178",
+          "version": "repo-lines-v1:sha256:f004c14fe9b7a40f11071db3e53cbc793452b97250080a6eddc8f8e2967c9dc0:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2U4ZTc2MGFhYmQ0MzQ0YTIzNjdmNTMwNGE3NjJlNDc4YmI0Zjc5ZTc0YzFjM2FmZTdhYmIwYzRjN2UxMjAyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTRlNmE5ZjE2MzU5ODhlYjEwZTlhZmQ2ZDQ5MDFjMjgxYzc0OTQ4NTYyZTlhNDMxOTg4NWQwMGM0YzNkMjk0MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODFlYzEwMTVkMmEwZTQ2YmZlZjk3MTM2NmE4ZmJlYmQ2YjNkNzgwNGY4NjVmMTgyMjBmY2ZlN2U5N2MyOGNhZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTgzYTc4NDM2NmI5NzcyYmYyZTdjZjJkYWZhOTEyYmI2NzYxZDI4ODVhODgzM2NlNzY2M2UyYTM2ODBmNGM5OSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.1",
+    "at": "2026-12-05T21:32:15.231Z"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "window",
+      "label": "First Window Ready (video)",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "MediaWindowReady"
+        ],
+        "detail_filter": {
+          "media_type": [
+            "video"
+          ],
+          "first_window": [
+            true
+          ]
+        }
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "source_asset_id": "source_asset_id",
+        "connector_id": "connector_id",
+        "source_ref": "source_ref",
+        "range": "range",
+        "window_id": "window_id",
+        "media_type": "media_type",
+        "first_window": "first_window",
+        "timeline_start": "timeline_start",
+        "live": "live",
+        "derived": "derived",
+        "rule_id": "rule_id"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_fetch",
+      "nodeType": "stage-media-range",
+      "alias": "fetch",
+      "label": "Stage Range",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "stage": "video"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_poster",
+      "nodeType": "poster-frame",
+      "alias": "poster",
+      "label": "Poster From The First Window",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "sourceUri": "{{nodes.fetch.output.video.uri}}",
+        "assetId": "{{nodes.fetch.output.asset_id}}",
+        "alsoAssetId": "{{nodes.window.output.params.source_asset_id}}",
+        "onlyIfAbsent": true,
+        "offsetSeconds": 2,
+        "jpegQuality": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_fetch",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_fetch",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_fetch_poster",
+      "source": "n_fetch",
+      "sourceHandle": "staged",
+      "target": "n_poster",
+      "targetHandle": "source",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 10
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "${entity_type_id}",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "keyArt": false,
+    "aspect": "16:10",
+    "breadcrumb": true
+  },
+  "sections": [
+    {
+      "id": "children",
+      "component": "hierarchy-cards",
+      "label": "Contains",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of",
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "sequence",
+      "component": "sequence-strip",
+      "label": "Sequence",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of",
+        "renderer": "sequence-strip",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 3
+      }
+    },
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "zone": "b"
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "zone": "b"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

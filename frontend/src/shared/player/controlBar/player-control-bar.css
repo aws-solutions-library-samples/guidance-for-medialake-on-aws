@@ -1,0 +1,209 @@
+/**
+ * MediaLake styling for the standalone Omakase control bar (see PlayerControlBar.tsx).
+ *
+ * Everything goes through the library's documented CSS variables (STYLING.md, "Control
+ * Bar"), mapped onto the app's theme tokens, so the bar follows light/dark and any tenant
+ * theme without this file knowing about themes. Direct element rules are used only where
+ * the library hardcodes a value instead of reading a variable; each says which.
+ *
+ * Scoped to `.ml-player-control-bar` (the container PlayerControlBar renders) so nothing
+ * here reaches the in-player chroming, which keeps the library's own look in fullscreen.
+ */
+
+.ml-player-control-bar {
+  /* Bar */
+  --omakase-control-bar-background-color: var(--color-surface);
+  --omakase-control-bar-border-color: var(--color-border);
+  --omakase-control-bar-border-width: 1px;
+  --omakase-control-bar-border-radius: 0.75rem;
+  --omakase-control-bar-padding: 4px 10px 2px;
+  --omakase-control-bar-gap: 6px;
+  --omakase-control-bar-icon-size: 20px;
+  --omakase-control-bar-text-color: var(--color-text);
+  --omakase-control-disabled-opacity: 0.4;
+  /* Below the app's own popovers and dialogs, above the page content under the bar. */
+  --omakase-control-bar-popup-z-index: 30;
+
+  /* Shared chroming colours the bar falls back to (dropdowns, labels, selectors). */
+  --omakase-text-color: var(--color-text);
+  --omakase-primary-color: var(--color-primary);
+  --omakase-panel-body-background-color: var(--color-surface);
+  --omakase-panel-header-background-color: var(--color-surface-variant);
+  --omakase-panel-header-text-color: var(--color-text-secondary);
+  --omakase-panel-border-color: var(--color-border);
+
+  /* Scrubber */
+  --omakase-progress-bar-color: var(--color-primary);
+  --omakase-progress-bar-buffered-color: color-mix(in oklab, var(--color-primary) 30%, transparent);
+  --omakase-progress-bar-thumb-color: var(--color-primary);
+  /* media-chrome's track, under the progress; the library sets none for this theme. */
+  --media-range-track-background: var(--color-surface-variant);
+
+  /* Timecode font; digits are made tabular below so the readout does not jitter. */
+  --omakase-timecode-font-family: var(--font-body);
+
+  /* Dropdowns (playback rate) */
+  --omakase-dropdown-font-family: var(--font-body);
+  --omakase-dropdown-text-color: var(--color-text);
+  --omakase-dropdown-hover-background-color: var(--color-surface-variant);
+  --omakase-dropdown-active-background-color: var(--color-primary);
+  --omakase-dropdown-active-text-color: var(--color-text-on-primary);
+
+  /* Volume flyout */
+  --omakase-volume-flyout-background-color: var(--color-surface);
+  --omakase-volume-flyout-border: 1px solid var(--color-border);
+  --omakase-volume-flyout-border-radius: 0.5rem;
+
+  /* Marker bars: the asset's lanes, one row each, above the scrubber. */
+  --marker-track-height: 14px;
+  --marker-track-background-color: var(--color-surface-variant);
+  --marker-track-border-color: var(--color-border);
+  --omakase-marker-bar-playhead-color: var(--color-primary);
+  --omakase-marker-bar-playhead-width: 1px;
+
+  /* Preview thumbnail */
+  --omakase-thumbnail-base-size: 160px;
+  --omakase-thumbnail-drop-shadow: rgba(0, 0, 0, 0.35);
+}
+
+/* The marker bar and the scrubber are separate rows; give them room to read as such. */
+.ml-player-control-bar omakase-marker-bars {
+  margin-top: 4px;
+}
+/* An empty <omakase-marker-bars> (an asset with no lanes) must take no space. */
+.ml-player-control-bar omakase-marker-bars:empty {
+  display: none;
+}
+
+/*
+ * Lane names. `<omakase-marker-bar>` has no label; the control bar host writes the lane
+ * name into `data-lane-label` (see controlBarHost.ts) and this draws it in a column to the
+ * left of the bars. The scrubber is indented by the same width so a marker and the
+ * scrubber position under it mean the same time.
+ *
+ * Only from TWO labelled bars up: a single bar (an entity's own span) needs no name to
+ * tell it apart, and the column would cost the scrubber 132px for nothing. Its name is
+ * still the bar's tooltip and accessible label.
+ */
+.ml-player-control-bar:has(
+  omakase-marker-bar[data-lane-label] ~ omakase-marker-bar[data-lane-label]
+) {
+  --ml-lane-label-width: 132px;
+}
+.ml-player-control-bar omakase-marker-bars,
+.ml-player-control-bar omakase-time-range {
+  margin-left: var(--ml-lane-label-width, 0px);
+}
+/* The scrubber is a full-width block: narrow it by the indent, or it overflows the bar on
+   the right and its positions stop matching the lanes above it. */
+.ml-player-control-bar omakase-time-range {
+  width: calc(100% - var(--ml-lane-label-width, 0px));
+  box-sizing: border-box;
+}
+.ml-player-control-bar omakase-marker-bar[data-lane-label] {
+  position: relative;
+}
+.ml-player-control-bar:has(
+    omakase-marker-bar[data-lane-label] ~ omakase-marker-bar[data-lane-label]
+  )
+  omakase-marker-bar[data-lane-label]::before {
+  content: attr(data-lane-label);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--ml-lane-label-width, 0px));
+  width: calc(var(--ml-lane-label-width, 0px) - 8px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: var(--marker-track-height);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+.ml-player-control-bar omakase-time-display {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hardcoded in the library's default theme: a 2px white border on the hover thumbnail. */
+.ml-player-control-bar omakase-preview-thumbnail img {
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+}
+
+/* Hardcoded in the library: a 50% black chip behind the hover timecode. */
+.ml-player-control-bar omakase-time-range omakase-time-display {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  color: var(--color-text);
+}
+
+/* Hardcoded in the library: dropdowns have no border, which vanishes on a surface colour. */
+.ml-player-control-bar omakase-dropdown {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* Keyboard focus, which the library leaves to the browser default (often invisible here). */
+.ml-player-control-bar .media-chrome-button:focus-visible,
+.ml-player-control-bar omakase-dropdown-toggle:focus-visible,
+.ml-player-control-bar omakase-time-range:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/*
+ * Light theme. The library's icons are data-URI SVGs with a white fill, read from its
+ * documented --omakase-*-icon variables; player-control-bar-light-icons.css (generated)
+ * supplies dark copies of the same SVGs through those variables.
+ */
+
+/*
+ * Transport row, laid out like the player's own fullscreen bar: audio and speed left,
+ * frame-back / play / frame-forward centred, time and fullscreen right.
+ */
+.ml-player-control-bar omakase-control-bar-row {
+  padding: 2px 0 4px;
+}
+
+/* Play is the primary control: a little larger than its neighbours. */
+.ml-player-control-bar omakase-play-button {
+  --icon-size: 28px;
+}
+.ml-player-control-bar omakase-time-skip-button {
+  margin: 0 4px;
+}
+
+/* The readout on the right is reference, not a headline: smaller and quieter. */
+.ml-player-control-bar omakase-control-bar-row omakase-time-display {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+/* The speed label reads as a control, matching the icon buttons around it. */
+.ml-player-control-bar omakase-playback-rate-selector omakase-dropdown-toggle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/*
+ * The row's three slots are equal thirds in the library, so a long right side (timecode
+ * with duration, toggle, fullscreen) overflows into the transport at narrow widths. The
+ * centre takes what the transport needs; the sides share the rest. Below 760px of bar the
+ * duration is dropped from the readout (the scrubber still shows how far along it is).
+ */
+.ml-player-control-bar {
+  container-type: inline-size;
+}
+.ml-player-control-bar omakase-control-bar-row .omakase-control-bar-row-center {
+  flex: 0 0 auto;
+}
+@container (max-width: 760px) {
+  .ml-player-control-bar omakase-control-bar-row .omakase-time-display-duration {
+    display: none;
+  }
+}

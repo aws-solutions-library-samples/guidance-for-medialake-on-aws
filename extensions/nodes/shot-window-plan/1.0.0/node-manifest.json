@@ -1,0 +1,167 @@
+{
+  "node_id": "shot-window-plan",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Plan Shot Windows",
+  "description": "Packs a shot lane into image-bounded windows for scene-boundary reading, each with its context shot, its frames addressed against the piecewise ordinal grid and its own slice of the transcript.",
+  "icon": "layout-grid",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "build": {
+    "source_path": "src"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "shots",
+        "kinds": [
+          "any"
+        ],
+        "label": "Shots",
+        "description": "Output of the upstream node that produced the shots. Normally shot-detect, whose lane artifact is wired into the 'shots' field; an inline list of {shot_id, start_time, end_time} at shotsPath is the alternative for a source that is not shot-detect."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "windows",
+        "kinds": [
+          "data"
+        ],
+        "shape": "shot_window_plan",
+        "label": "Windows",
+        "description": "windows[] is the map-items payload — one entry per analyze-shot-window invocation, each carrying its shot ids, its context shot, its frames and the transcript heard over its span. Every frame already carries the f0..fN slot key the enrichment prompt reads, the label text that introduces it and the resolved s3 uri, so the analyzer only presigns and calls. window_count, shot_count, frame_total and frames_prefix describe the plan as a whole, and extracted_fps, extract_window_seconds and ordinal_margin report the grid it was addressed against — the only evidence of a correct map, since a mis-addressed frame entry is as well-formed as a correct one."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the shot lane is missing or unusable, framesPrefix is absent, any of the three grid numbers (extractedFps, extractWindowSeconds, ordinalMargin) is absent or left as an unresolved template placeholder, the image budget exceeds what the prompt can hold, a single shot plus its context cannot fit the budget, or the transcript is unparseable or renders past the per-window byte ceiling.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "shots",
+      "type": "json",
+      "label": "Shot Lane",
+      "face": true,
+      "description": "The video.shots lane artifact from shot-detect. The normal route: a thousand shots do not fit a Step Functions payload, so the lane travels as a reference. The rows are payload.shotIndex plus FRAMES over the source rate, and this node does that conversion itself rather than needing an adapter in front of it. Leave empty to plan over an inline list at shotsPath instead; when both are set this one wins, because an explicit reference is never an accident while shotsPath has a default.",
+      "placeholder": "{{nodes.shot_detect.output.shots}}",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total_items": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ]
+      }
+    },
+    {
+      "name": "framesPrefix",
+      "type": "text",
+      "label": "Frames Prefix",
+      "face": true,
+      "description": "The s3:// prefix frame-extract-plan emitted for this asset's extraction. Frames are read from it as frame_{ordinal:06d}.jpg — the other half of extract-frames' naming contract. No default: a guessed prefix addresses pictures that do not exist and every window fails at the model rather than here.",
+      "placeholder": "{{nodes.extract-frames.output.frames_prefix}}"
+    },
+    {
+      "name": "extractedFps",
+      "type": "number",
+      "label": "Extracted FPS",
+      "face": true,
+      "min": 0.1,
+      "description": "The rate the frame ordinals were written at (frame-extract-plan's extracted_fps). Deliberately NOT defaulted: a wrong rate does not error, it addresses the wrong pictures, and a boundary judged on the wrong evidence looks exactly like a boundary judged on the right evidence.",
+      "placeholder": "{{nodes.extract_plan.output.extracted_fps}}"
+    },
+    {
+      "name": "extractWindowSeconds",
+      "type": "number",
+      "label": "Extraction Window (seconds)",
+      "face": true,
+      "min": 0.1,
+      "description": "The window pitch the extraction fan-out used (frame-extract-plan's window_seconds). The ordinal grid is piecewise, one block per extraction window, so the pitch is what says which block a time falls in. Not defaulted for the same reason as the rate: reconstruct the map against 300 s while the plan ran on 120 s and every frame after the first window is mis-addressed, silently.",
+      "placeholder": "{{nodes.extract_plan.output.window_seconds}}"
+    },
+    {
+      "name": "ordinalMargin",
+      "type": "number",
+      "label": "Ordinal Margin",
+      "face": true,
+      "integer": true,
+      "min": 0,
+      "description": "Spare ordinals reserved at the end of every extraction window's block (frame-extract-plan's ordinal_margin). They are never written, so a plan that ignores them lands window_index * margin short and asks for a reserved gap or a frame from earlier in the programme \u2014 which is exactly how a 55-minute screener lost a window to 'Failed to download .../frame_007248.jpg'. Required rather than defaulted to 8: a copy of the producer's constant living here is a second place it can drift, and drift addresses the wrong frames without failing.",
+      "placeholder": "{{nodes.extract_plan.output.ordinal_margin}}"
+    },
+    {
+      "name": "shotTarget",
+      "type": "number",
+      "label": "Shots Per Window",
+      "face": true,
+      "integer": true,
+      "min": 1,
+      "max": 64,
+      "default": 16,
+      "description": "Upper bound on shots per window. The count floats DOWNWARD from this when long shots stack up, never above it."
+    },
+    {
+      "name": "imageBudget",
+      "type": "number",
+      "label": "Image Budget",
+      "face": true,
+      "integer": true,
+      "min": 1,
+      "max": 40,
+      "default": 36,
+      "description": "Upper bound on frames per window. 40 is what shot-window-enrichment-prompt declares as its segment pairs; a larger budget is refused here rather than silently truncated in the analyzer."
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Transcript",
+      "face": true,
+      "default": "",
+      "description": "load-output's output.transcript — the cues as a JSON string — sliced per window so the model can hear what is said over each one. OPTIONAL: leave it empty and every window carries an empty block, the prompt renders no transcript segment, and the judgement is the pictures-only one. Both of load-output's timeFormat spellings are accepted, so hh:mm:ss.sss and decimal seconds both place correctly. An unresolved {{...}} placeholder is refused by name rather than treated as empty, because it means a transcript was intended and silently did not arrive.",
+      "placeholder": "{{nodes.load_transcript.output.transcript}}"
+    },
+    {
+      "name": "shotsPath",
+      "type": "text",
+      "label": "Shots Path",
+      "face": false,
+      "default": "shots",
+      "description": "Dot-path to an INLINE shot list on the upstream payload, for a source that is not shot-detect. Each row needs shot_id, start_time and end_time in seconds. Ignored when the 'shots' artifact reference is set."
+    }
+  ],
+  "tags": [
+    "shot",
+    "scene",
+    "window",
+    "planning",
+    "frames",
+    "transcript",
+    "deterministic",
+    "episodic"
+  ]
+}

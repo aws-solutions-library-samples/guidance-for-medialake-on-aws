@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "bands": [
+    {
+      "name": "healthy",
+      "description": "Every signal is within threshold and work is completing. The absence of a problem, positively observed — not merely the absence of evidence (see 'unknown').",
+      "rollupRank": 0,
+      "severity": "none",
+      "aliases": ["green", "ok", "up"]
+    },
+    {
+      "name": "unknown",
+      "description": "No signal was reported for this subject in this window. Silence is not health: an unknown subject can never roll up as healthy. It ranks BELOW degraded because 'we do not know' is weaker evidence than 'we know something is wrong' — so a known warning always dominates a silence in a rollup. Rendered as a hatch rather than a colour so it is never mistaken for a measured band.",
+      "rollupRank": 1,
+      "severity": "warning",
+      "aliases": ["unreported", "stale", "no_data"]
+    },
+    {
+      "name": "degraded",
+      "description": "Work is still completing, but at least one signal has crossed its warning threshold — a queue is deepening, latency has regressed, a dead-letter queue is non-empty, or a dependency is slow. Actionable but not yet failing.",
+      "rollupRank": 2,
+      "severity": "warning",
+      "aliases": ["yellow", "warning", "warn"]
+    },
+    {
+      "name": "error",
+      "description": "Work is not completing, or a signal has crossed its critical threshold. This is the terminal band: nothing ranks above it, so a single subject in error puts the whole rollup in error.",
+      "rollupRank": 3,
+      "severity": "critical",
+      "aliases": ["unhealthy", "red", "unavailable", "failed", "down"]
+    }
+  ],
+  "lifecycles": [
+    {
+      "name": "active",
+      "description": "The subject is serving. Health bands apply in full.",
+      "healthApplies": true,
+      "includeInRollup": true,
+      "aliases": ["enabled", "running"]
+    },
+    {
+      "name": "syncing",
+      "description": "The subject is backfilling or re-synchronising. Health applies to realtime signals only — backfill depth must not be read as a realtime backlog, or every large sync would report degraded.",
+      "healthApplies": true,
+      "includeInRollup": true,
+      "aliases": ["backfilling"]
+    },
+    {
+      "name": "paused",
+      "description": "Intentionally stopped by an operator. NOT a fault: a paused subject is idle by choice and must never render as degraded or error. Excluded from the rollup.",
+      "healthApplies": false,
+      "includeInRollup": false,
+      "aliases": ["inactive", "disabled", "suspended"]
+    },
+    {
+      "name": "provisioning",
+      "description": "Being created; its dependencies may not exist yet. Health signals are not yet meaningful. Excluded from the rollup.",
+      "healthApplies": false,
+      "includeInRollup": false,
+      "aliases": ["creating", "pending"]
+    },
+    {
+      "name": "not_configured",
+      "description": "Not deployed in this environment at all (for example Neptune in a minimal deployment). A fact about the deployment, not a fault. Excluded from the rollup so an absent optional component never colours the platform band.",
+      "healthApplies": false,
+      "includeInRollup": false,
+      "aliases": ["not_deployed", "absent"]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+ "_fixture_note": "NOT captured live: DPLA issues keys by email only and publishes no demo key. Shaped from the published field reference (pro.dp.la/developers/field-reference). The first real run of this provider is its first real test.",
+ "count": 3,
+ "docs": [
+  {
+   "id": "dpla-portrait-1",
+   "isShownAt": "https://digitalcollections.example.edu/item/1234",
+   "object": "https://thumbs.example.edu/1234.jpg",
+   "rights": "http://rightsstatements.org/vocab/NoC-US/1.0/",
+   "dataProvider": "Example University Library",
+   "provider": {"name": "Example Hub"},
+   "sourceResource": {
+    "title": ["Frederick Douglass, portrait"],
+    "description": ["Carte de visite of Frederick Douglass."],
+    "date": {"displayDate": "ca. 1870", "begin": "1870", "end": "1870"},
+    "creator": ["Unknown photographer"],
+    "subject": [{"name": "Douglass, Frederick, 1818-1895"}, {"name": "Abolitionists"}],
+    "rights": ["No Copyright - United States"]
+   }
+  },
+  {
+   "id": "dpla-in-copyright",
+   "isShownAt": "https://digitalcollections.example.edu/item/5678",
+   "object": "https://thumbs.example.edu/5678.jpg",
+   "rights": "http://rightsstatements.org/vocab/InC/1.0/",
+   "dataProvider": "Example Historical Society",
+   "sourceResource": {
+    "title": "Frederick Douglass",
+    "date": {"displayDate": "1950"},
+    "subject": [{"name": "Douglass, Frederick, 1818-1895--Monuments"}]
+   }
+  },
+  {
+   "id": "dpla-high-school",
+   "isShownAt": "https://digitalcollections.example.edu/item/9012",
+   "object": "https://thumbs.example.edu/9012.jpg",
+   "rights": "http://creativecommons.org/publicdomain/mark/1.0/",
+   "dataProvider": "Example City Archive",
+   "sourceResource": {
+    "title": ["Frederick Douglass High School, class of 1935"],
+    "date": {"displayDate": "1935"}
+   }
+  }
+ ]
+}

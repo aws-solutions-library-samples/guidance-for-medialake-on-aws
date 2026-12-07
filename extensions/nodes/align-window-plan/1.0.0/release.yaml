@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Plans a transcript's word alignment into bounded batches of spans and emits
+  them as 'items' for a Map Items fan-out, so no single alignment job covers a whole long
+  programme.

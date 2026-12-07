@@ -1,0 +1,4 @@
+# Static ffmpeg binary bundled in the manylinux aarch64 wheel — no system
+# install required (pip-only, mirroring audio-proxy). Its build carries the
+# `http` protocol used to read the source through the loopback range proxy.
+imageio-ffmpeg==0.6.0

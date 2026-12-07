@@ -1,0 +1,377 @@
+# Package: News Persona Package — everything the news-persona interview graph needs,
+# diarized natively. Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+#
+# WHAT THIS REPLACES
+#
+# `news-persona-diarization-lower-third-suite` bundled ONE pipeline that diarized through an
+# external Media2Cloud V6 state machine (three account-specific variables to supply at
+# import) and then extracted interviews. This package ships the same knowledge graph, the
+# same prompts and the same Interview Entity Page, with the diarization moved inside Media
+# Lake and split into TWO pipelines that chain through durable asset state:
+#
+#   native-diarization-pipeline 1.7.0   PRODUCER — diarizes once per asset, registers the
+#                                       analysis/speech representation, writes the
+#                                       audio.speaker-turns lane and the speech.diarization
+#                                       namespace (last, so its event means "all here").
+#   news-interview-lower-third-pipeline CONSUMER — starts when speech.diarization AND the viewing
+#                                       proxy exist (asset-conditions-trigger, one start per
+#                                       generation), reads them PINNED, reads the on-screen
+#                                       name cards, and populates the interview knowledge graph.
+#
+# No external state machine, no import-time variables beyond display names, and the
+# diarization is shared with anything else that triggers on speech.diarization.
+#
+# The package carries the producer + consumer pair, the analysis WAV producer, the
+# content-routed consumer and the Content Routing schema it binds to, plus the graph's
+# entity types, lanes, relationship types, prompts and the Interview Entity Page.
+#
+# THE THREE NATIVE PACKAGES ARE MUTUALLY EXCLUSIVE — install ONE
+#
+#   native-diarization-suite               producer only
+#   news-interview-extraction-suite        producer + interview extraction consumer
+#   news-persona-package                   producer + interview + lower-third consumer (this)
+#
+# Each carries the producer. Two in one tenant would import it twice — a second instance
+# under another display name, diarizing every asset twice — because template adoption is
+# keyed by the package's entry, not by the resource it resolves to. Moving between them is
+# an uninstall and an install. The Media2Cloud v6 suites are independent of these (different
+# pipelines, different diarization namespace) but the knowledge-graph resources are shared.
+#
+# INSTALL ORDER
+#
+# The consumer `depends_on` the producer, so the producer is instantiated first. A
+# consumer that exists before its producer merely waits — nothing writes
+# speech.diarization yet — but the order is declared so the import is deterministic.
+# The Interview Entity Page `depends_on` the consumer: that moves the page's create past
+# the entity-type projection lag (ENTITYVIEW-002 on a fresh import otherwise).
+#
+# DISPLAY-NAME VARIABLES ARE PER RESOURCE
+#
+# `diarization_pipeline_name`, `lower_third_routed_pipeline_name` and
+# `content_routing_pipeline_name` rather than one `pipeline_name`: variables are
+# package-scoped at import, so two pipelines sharing a display-name variable would be
+# created under one name and the second would fail on the duplicate (TEMPLATE-004).
+#
+# DEPLOYMENT PREREQUISITES (what a package cannot carry)
+#
+# `node_requirements` is empty: the models come from this deployment's catalog. The five the
+# producer calls — pyannote-segmentation-3-0-onnx, whisper-large-v3-turbo-ct2,
+# wav2vec2-align-en-onnx, sat-3l-sm-onnx and wespeaker-voxceleb-resnet34-lm-onnx — are
+# self-hosted runtime models, installed from AI Models > Self-hosted, not by cdk deploy.
+# `model_requirements` declares them: the import plan says which are missing, and the
+# import installs none (backend/tests/templates/test_package_model_requirements.py derives the
+# list from the pipelines). The consumer's Bedrock model (`lower_third_model_id`, default
+# anthropic.claude-sonnet-5-5) must be available in the region. See the README.
+#
+# ONE CONSUMER, CONTENT-ROUTED
+#
+# The package installs ONE lower-third consumer:
+# `news-interview-lower-third-routed-pipeline`. It starts once Content Routing has
+# classified the asset and its `editorialDomain` is in `lower_third_routed_editorial_domains`
+# (default [news]). Widen that variable, e.g. [news, factual], to run lower thirds on more
+# content. It does not also install the unrouted `news-interview-lower-third-pipeline`:
+# with Content Routing installed both would start on every routed asset.
+#
+# CARRIES CONTENT ROUTING, SHARED
+#
+# The routed consumer waits for `{{ref:schema.content.routing}}`, the token the Content
+# Routing Pipeline writes with. A ref resolves only against resources the same import
+# created or adopted, so this package carries Content Routing itself: the schema, both
+# prompts and `content-routing-pipeline`, under the logical ids and ranges the Content
+# Routing Suite uses. Routing always runs, so the consumer always has its input.
+#   - Content Routing Suite already installed: the import ADOPTS its schema, prompts and
+#     pipeline (one copy each), and the consumer gets the block id the producer writes.
+#   - Content Routing Suite installed later: it adopts this package's copies.
+#   - Uninstalling either package keeps a shared resource while the other still uses it.
+# The routing model (Content Routing Pipeline's, see its README) must be available in the
+# region, beside `lower_third_model_id`.
+#
+# NO LOWER-THIRD FRAMES
+#
+# The consumers write an asset's interviews even when no lower-third frames are extracted:
+# the empty frame fan-out has no `manifest_uri`, and `read_lower_thirds` must not fail on it.
+#
+# WEB-VERIFIED NAMES
+#
+# The routed consumer checks every name with AgentCore Web Search before entities are
+# created. The package also carries programme-segment-schema (the Programme segments lane)
+# and the Entity Web Classification prompt. The consumer's merge reviews open with no
+# configuration and wait in the Identity queue.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: news-persona-package
+  name: News Persona Package
+  description: 'The news-persona interview graph, diarized inside Media Lake: native diarization, Content
+    Routing, the routed lower-third interview consumer, the graph''s types and edges, and the page.'
+  category: news-persona
+  tags:
+  - news
+  - persona
+  - interview
+  - diarization
+  - knowledge-graph
+  - entities
+  - package
+  - native
+  - producer
+  - consumer
+  - lower-third
+  - name-card
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/news-persona-package/1.0.0
+  availability:
+    allowed_regions:
+    - us-east-1
+    - us-west-2
+    - eu-west-1
+    required_capabilities:
+    - pipelines
+    - entities
+    - schema
+    min_platform_version: 2.0.0
+  import_policy:
+    mode: whole-package-only
+    activation: require-bindings
+  resources:
+  - logical_id: schema.interview.entity
+    kind: schema
+    resource_ref: interview-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.interview.segment
+    kind: schema
+    resource_ref: interview-segment-schema
+    version_range: ^1.0.0
+  - logical_id: schema.programme.segment
+    kind: schema
+    resource_ref: programme-segment-schema
+    version_range: ^1.0.0
+  - logical_id: schema.topic.entity
+    kind: schema
+    resource_ref: topic-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.organization.entity
+    kind: schema
+    resource_ref: organization-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.content.routing
+    kind: schema
+    resource_ref: content-routing-schema
+    version_range: ^1.0.0
+  - logical_id: schema.rel.containsInterview
+    kind: schema
+    resource_ref: contains-interview-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+  - logical_id: schema.rel.hasParticipant
+    kind: schema
+    resource_ref: has-participant-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+  - logical_id: schema.rel.aboutTopic
+    kind: schema
+    resource_ref: about-topic-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.topic.entity
+  - logical_id: schema.rel.affiliatedWith
+    kind: schema
+    resource_ref: affiliated-with-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.organization.entity
+  - logical_id: schema.rel.mentions
+    kind: schema
+    resource_ref: mentions-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.topic.entity
+    - type: references
+      target: schema.organization.entity
+  - logical_id: schema.rel.featuresOrganization
+    kind: schema
+    resource_ref: features-organization-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.organization.entity
+  - logical_id: prompt.dialogue.extraction
+    kind: prompt
+    resource_ref: dialogue-interview-extraction-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.lower_third.extraction
+    kind: prompt
+    resource_ref: lower-third-extraction-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.entity.web_classification
+    kind: prompt
+    resource_ref: entity-web-classification-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.content_routing.first_pass
+    kind: prompt
+    resource_ref: content-routing-first-pass-prompt
+    version_range: ^1.0.0
+  - logical_id: prompt.content_routing.second_tier
+    kind: prompt
+    resource_ref: content-routing-second-tier-prompt
+    version_range: ^1.0.0
+  - logical_id: pipeline.audio.analysis
+    kind: pipeline
+    resource_ref: analysis-audio-pipeline
+    version_range: ^1.0.0
+  - logical_id: pipeline.content.routing
+    kind: pipeline
+    resource_ref: content-routing-pipeline
+    version_range: ^1.0.0
+    dependencies:
+    - type: depends_on
+      target: pipeline.audio.analysis
+    - type: references
+      target: schema.content.routing
+    - type: references
+      target: prompt.content_routing.first_pass
+    - type: references
+      target: prompt.content_routing.second_tier
+  - logical_id: pipeline.diarization.native
+    kind: pipeline
+    resource_ref: native-diarization-pipeline
+    version_range: ^1.0.0
+    dependencies:
+    - type: depends_on
+      target: pipeline.audio.analysis
+  - logical_id: pipeline.news.interview.lower_third_routed
+    kind: pipeline
+    resource_ref: news-interview-lower-third-routed-pipeline
+    version_range: ^1.0.0
+    dependencies:
+    - type: depends_on
+      target: pipeline.diarization.native
+    - type: depends_on
+      target: pipeline.content.routing
+    - type: references
+      target: prompt.dialogue.extraction
+    - type: references
+      target: prompt.lower_third.extraction
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.topic.entity
+    - type: references
+      target: schema.organization.entity
+    - type: references
+      target: schema.rel.containsInterview
+    - type: references
+      target: schema.rel.hasParticipant
+    - type: references
+      target: schema.rel.aboutTopic
+    - type: references
+      target: schema.rel.affiliatedWith
+    - type: references
+      target: schema.rel.mentions
+    - type: references
+      target: schema.rel.featuresOrganization
+    - type: references
+      target: schema.content.routing
+    - type: references
+      target: prompt.entity.web_classification
+    - type: references
+      target: schema.programme.segment
+    - type: references
+      target: prompt.interview.summary_live
+  - logical_id: view.interview
+    kind: entity-view
+    resource_ref: interview-entity-view
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.rel.hasParticipant
+    - type: references
+      target: schema.rel.mentions
+    - type: references
+      target: schema.rel.featuresOrganization
+    - type: references
+      target: schema.rel.aboutTopic
+    - type: depends_on
+      target: pipeline.news.interview.lower_third_routed
+  - logical_id: schema.story.entity
+    kind: schema
+    resource_ref: story-entity-type
+    version_range: ^1.0.0
+  - logical_id: schema.rel.partOfStory
+    kind: schema
+    resource_ref: part-of-story-relationship-type
+    version_range: ^1.0.0
+    dependencies:
+    - type: references
+      target: schema.interview.entity
+    - type: references
+      target: schema.story.entity
+  - logical_id: prompt.interview.summary_live
+    kind: prompt
+    resource_ref: interview-summary-live-prompt
+    version_range: ^1.0.0
+  - logical_id: pipeline.news.person_faces
+    kind: pipeline
+    resource_ref: news-person-faces-pipeline
+    version_range: ^1.0.0
+    dependencies:
+    - type: depends_on
+      target: pipeline.news.interview.lower_third_routed
+    - type: references
+      target: schema.content.routing
+    - type: references
+      target: schema.rel.hasParticipant
+  node_requirements:
+  - logical_node_ref: node.frames.plan
+    node_type: frame-extract-plan
+    version_range: ^1.0.0
+  - logical_node_ref: node.frames.extract
+    node_type: extract-frames
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.plan
+    node_type: face-plan
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.detect
+    node_type: face-detect
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.track
+    node_type: face-track
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.cluster
+    node_type: face-cluster
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.name
+    node_type: face-name
+    version_range: ^1.0.0
+  - logical_node_ref: node.face.assign_asset
+    node_type: assign-asset-faces
+    version_range: ^1.0.0
+  model_requirements:
+  - model_id: pyannote-segmentation-3-0-onnx
+    version_range: '>=1.0.0 <2.0.0'
+  - model_id: sat-3l-sm-onnx
+    version_range: '>=1.0.0 <2.0.0'
+  - model_id: wav2vec2-align-en-onnx
+    version_range: '>=1.0.0 <2.0.0'
+  - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+    version_range: '>=1.0.0 <2.0.0'
+  - model_id: whisper-large-v3-turbo-ct2
+    version_range: '>=1.0.0 <2.0.0'

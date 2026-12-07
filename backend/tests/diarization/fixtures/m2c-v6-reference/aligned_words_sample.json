@@ -1,0 +1,529 @@
+{
+ "words": [
+  {
+   "word": "Big,",
+   "start": 4.04,
+   "end": 4.28
+  },
+  {
+   "word": "big,",
+   "start": 4.38,
+   "end": 4.6
+  },
+  {
+   "word": "big.",
+   "start": 4.7,
+   "end": 5.06
+  },
+  {
+   "word": "Welcome",
+   "start": 5.16,
+   "end": 5.4
+  },
+  {
+   "word": "to",
+   "start": 5.42,
+   "end": 5.48
+  },
+  {
+   "word": "the",
+   "start": 5.52,
+   "end": 5.58
+  },
+  {
+   "word": "Three",
+   "start": 5.62,
+   "end": 5.82
+  },
+  {
+   "word": "Big",
+   "start": 5.86,
+   "end": 6.0
+  },
+  {
+   "word": "Questions",
+   "start": 6.06,
+   "end": 6.64
+  },
+  {
+   "word": "with",
+   "start": 6.74,
+   "end": 6.88
+  },
+  {
+   "word": "AWS.",
+   "start": 6.94,
+   "end": 7.5
+  },
+  {
+   "word": "I'm",
+   "start": 7.64,
+   "end": 7.7
+  },
+  {
+   "word": "your",
+   "start": 7.74,
+   "end": 7.84
+  },
+  {
+   "word": "host,",
+   "start": 7.94,
+   "end": 8.3
+  },
+  {
+   "word": "Alex",
+   "start": 8.5,
+   "end": 8.7
+  },
+  {
+   "word": "Bartholomew,",
+   "start": 8.8,
+   "end": 9.4
+  },
+  {
+   "word": "and",
+   "start": 9.44,
+   "end": 9.52
+  },
+  {
+   "word": "joining",
+   "start": 9.56,
+   "end": 9.76
+  },
+  {
+   "word": "me",
+   "start": 9.78,
+   "end": 9.86
+  },
+  {
+   "word": "today",
+   "start": 9.92,
+   "end": 10.16
+  },
+  {
+   "word": "is",
+   "start": 10.36,
+   "end": 10.46
+  },
+  {
+   "word": "Chris",
+   "start": 10.64,
+   "end": 10.92
+  },
+  {
+   "word": "Bell",
+   "start": 11.18,
+   "end": 11.48
+  },
+  {
+   "word": "from",
+   "start": 11.58,
+   "end": 11.72
+  },
+  {
+   "word": "AWS.",
+   "start": 11.82,
+   "end": 12.46
+  },
+  {
+   "word": "Chris,",
+   "start": 12.74,
+   "end": 13.02
+  },
+  {
+   "word": "thanks",
+   "start": 13.1,
+   "end": 13.28
+  },
+  {
+   "word": "for",
+   "start": 13.3,
+   "end": 13.36
+  },
+  {
+   "word": "joining",
+   "start": 13.42,
+   "end": 13.68
+  },
+  {
+   "word": "us.",
+   "start": 13.76,
+   "end": 13.86
+  },
+  {
+   "word": "All",
+   "start": 13.9,
+   "end": 16.64
+  },
+  {
+   "word": "right,",
+   "start": 16.66,
+   "end": 16.76
+  },
+  {
+   "word": "well,",
+   "start": 16.78,
+   "end": 16.88
+  },
+  {
+   "word": "we",
+   "start": 16.9,
+   "end": 16.94
+  },
+  {
+   "word": "got",
+   "start": 16.98,
+   "end": 17.06
+  },
+  {
+   "word": "the",
+   "start": 17.1,
+   "end": 17.18
+  },
+  {
+   "word": "intro",
+   "start": 17.24,
+   "end": 17.44
+  },
+  {
+   "word": "covered,",
+   "start": 17.54,
+   "end": 17.84
+  },
+  {
+   "word": "so",
+   "start": 18.06,
+   "end": 18.12
+  },
+  {
+   "word": "we",
+   "start": 18.18,
+   "end": 18.22
+  },
+  {
+   "word": "got",
+   "start": 18.28,
+   "end": 18.4
+  },
+  {
+   "word": "one",
+   "start": 22.58,
+   "end": 22.66
+  },
+  {
+   "word": "thing.",
+   "start": 22.72,
+   "end": 22.86
+  },
+  {
+   "word": "Yeah,",
+   "start": 22.88,
+   "end": 23.02
+  },
+  {
+   "word": "if",
+   "start": 23.04,
+   "end": 23.08
+  },
+  {
+   "word": "you",
+   "start": 23.1,
+   "end": 23.16
+  },
+  {
+   "word": "notice,",
+   "start": 23.26,
+   "end": 23.54
+  },
+  {
+   "word": "too,",
+   "start": 23.56,
+   "end": 23.64
+  },
+  {
+   "word": "they",
+   "start": 23.66,
+   "end": 23.76
+  },
+  {
+   "word": "have",
+   "start": 23.78,
+   "end": 23.86
+  },
+  {
+   "word": "a",
+   "start": 23.92,
+   "end": 23.94
+  },
+  {
+   "word": "setup.",
+   "start": 24.02,
+   "end": 24.22
+  },
+  {
+   "word": "They're",
+   "start": 24.24,
+   "end": 27.36
+  },
+  {
+   "word": "a",
+   "start": 27.44,
+   "end": 27.46
+  },
+  {
+   "word": "little",
+   "start": 27.5,
+   "end": 27.64
+  },
+  {
+   "word": "bit",
+   "start": 27.66,
+   "end": 27.74
+  },
+  {
+   "word": "tan.",
+   "start": 27.8,
+   "end": 27.86
+  },
+  {
+   "word": "I",
+   "start": 27.96,
+   "end": 27.98
+  },
+  {
+   "word": "don't",
+   "start": 28.02,
+   "end": 28.2
+  },
+  {
+   "word": "know",
+   "start": 28.24,
+   "end": 29.3
+  },
+  {
+   "word": "if",
+   "start": 29.46,
+   "end": 29.56
+  },
+  {
+   "word": "you",
+   "start": 29.72,
+   "end": 32.22
+  },
+  {
+   "word": "Oh,",
+   "start": 33.58,
+   "end": 33.66
+  },
+  {
+   "word": "yeah,",
+   "start": 33.7,
+   "end": 33.82
+  },
+  {
+   "word": "let",
+   "start": 33.84,
+   "end": 33.9
+  },
+  {
+   "word": "me...",
+   "start": 33.94,
+   "end": 34.04
+  },
+  {
+   "word": "Oh,",
+   "start": 36.82,
+   "end": 36.92
+  },
+  {
+   "word": "yeah.",
+   "start": 37.16,
+   "end": 37.28
+  },
+  {
+   "word": "Okay.",
+   "start": 38.92,
+   "end": 39.14
+  },
+  {
+   "word": "Yeah,",
+   "start": 42.8,
+   "end": 42.96
+  },
+  {
+   "word": "yeah.",
+   "start": 44.36,
+   "end": 44.56
+  },
+  {
+   "word": "Is",
+   "start": 46.64,
+   "end": 46.68
+  },
+  {
+   "word": "there",
+   "start": 46.7,
+   "end": 46.82
+  },
+  {
+   "word": "anything...",
+   "start": 46.86,
+   "end": 48.1
+  },
+  {
+   "word": "Is",
+   "start": 48.48,
+   "end": 48.54
+  },
+  {
+   "word": "that",
+   "start": 48.58,
+   "end": 48.72
+  },
+  {
+   "word": "just",
+   "start": 48.76,
+   "end": 48.94
+  },
+  {
+   "word": "because",
+   "start": 49.12,
+   "end": 49.32
+  },
+  {
+   "word": "it's",
+   "start": 49.36,
+   "end": 49.44
+  },
+  {
+   "word": "constantly",
+   "start": 49.48,
+   "end": 49.88
+  },
+  {
+   "word": "uploading?",
+   "start": 49.94,
+   "end": 50.36
+  },
+  {
+   "word": "Correct.",
+   "start": 50.88,
+   "end": 53.14
+  },
+  {
+   "word": "Okay.",
+   "start": 53.2,
+   "end": 53.36
+  },
+  {
+   "word": "Yeah,",
+   "start": 53.38,
+   "end": 53.62
+  },
+  {
+   "word": "it's",
+   "start": 54.58,
+   "end": 54.84
+  },
+  {
+   "word": "always",
+   "start": 55.06,
+   "end": 55.26
+  },
+  {
+   "word": "going",
+   "start": 55.28,
+   "end": 55.38
+  },
+  {
+   "word": "to",
+   "start": 55.4,
+   "end": 55.44
+  },
+  {
+   "word": "be",
+   "start": 55.46,
+   "end": 55.5
+  },
+  {
+   "word": "a",
+   "start": 55.52,
+   "end": 55.54
+  },
+  {
+   "word": "little",
+   "start": 55.58,
+   "end": 55.72
+  },
+  {
+   "word": "less",
+   "start": 55.76,
+   "end": 55.92
+  },
+  {
+   "word": "than",
+   "start": 55.94,
+   "end": 56.06
+  },
+  {
+   "word": "Okay,",
+   "start": 56.1,
+   "end": 56.26
+  },
+  {
+   "word": "okay,",
+   "start": 56.28,
+   "end": 56.42
+  },
+  {
+   "word": "okay.",
+   "start": 56.54,
+   "end": 56.62
+  },
+  {
+   "word": "Yeah.",
+   "start": 56.66,
+   "end": 56.74
+  },
+  {
+   "word": "Yeah,",
+   "start": 56.76,
+   "end": 56.84
+  },
+  {
+   "word": "OK.",
+   "start": 56.86,
+   "end": 56.9
+  },
+  {
+   "word": "OK.",
+   "start": 56.92,
+   "end": 58.36
+  },
+  {
+   "word": "Yeah,",
+   "start": 58.86,
+   "end": 59.02
+  },
+  {
+   "word": "that's",
+   "start": 59.04,
+   "end": 59.16
+  },
+  {
+   "word": "what",
+   "start": 59.18,
+   "end": 59.26
+  },
+  {
+   "word": "we're",
+   "start": 59.3,
+   "end": 59.42
+  },
+  {
+   "word": "doing.",
+   "start": 61.94,
+   "end": 65.0
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+/*
+ * Test stub for @byomakase/omakase-player/dist/omakase-player.css.
+ *
+ * The published player ships an ESM-only build whose CSS subpath can't be
+ * resolved by Vite/Vitest while transforming modules that (dynamically) import
+ * it. The player is browser-only and never runs under jsdom, so tests alias the
+ * stylesheet to this empty file (see vitest.config.ts).
+ */

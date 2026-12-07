@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/projection-revision-activated.schema.json",
+  "title": "ProjectionRevisionActivated",
+  "description": "Emitted by the Search apply_block_mapping worker when a new binding-projection revision becomes active for a tenant (a published block major added fields to the projection). The WHOLE binding set travels, not a delta: a revision is immutable and self-contained, so a consumer that missed an earlier one still lands in the correct state. Consumed by Config project_binding_revision, which refreshes the tenant's binding copy. `revision` is the mandatory ordering field: a consumer must ignore a revision lower than the one it already holds. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "ProjectionRevisionActivated"
+    },
+    "source": {
+      "const": "media-lake.search"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "projection",
+        "revision",
+        "bindings"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "projection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Projection (search plane) name the bindings target."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonic per (tenant, projection). Ordering/idempotency key."
+        },
+        "manifest_hash": {
+          "type": "string",
+          "description": "Origin of the revision, e.g. `block-publish:{namespace}`, so a revision minted by block publish is legible next to one written by the seed custom resource."
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field_id",
+              "mapping_type",
+              "source_path",
+              "logical_name",
+              "operations"
+            ],
+            "properties": {
+              "field_id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Minted schema field id."
+              },
+              "mapping_type": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Physical OpenSearch mapping type of the primary target."
+              },
+              "sort_mapping_type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Physical mapping type of the sort sub-field, when one exists."
+              },
+              "source_path": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Document path the binding reads from."
+              },
+              "normalizer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logical_name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Wire name of the field in the block."
+              },
+              "operations": {
+                "type": "object",
+                "description": "Query operation -> physical field path. Keys are search/domain/field_binding.py::Operation values.",
+                "propertyNames": {
+                  "enum": [
+                    "keyword",
+                    "filter",
+                    "facet",
+                    "sort",
+                    "suggest",
+                    "highlight",
+                    "exactLookup"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

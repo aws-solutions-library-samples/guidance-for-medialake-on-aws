@@ -1,0 +1,24 @@
+{
+  "images": {
+    "public.ecr.aws/docker/library/debian:trixie-slim": {
+      "digest": "sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2",
+      "resolved_at": "2026-11-21"
+    },
+    "public.ecr.aws/docker/library/python:3.13-slim": {
+      "digest": "sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90",
+      "resolved_at": "2026-11-21"
+    },
+    "public.ecr.aws/docker/library/rust:1-bookworm": {
+      "digest": "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea",
+      "resolved_at": "2026-11-21"
+    },
+    "public.ecr.aws/lambda/provided:al2023": {
+      "digest": "sha256:4389209379db22f6caca72748d8cbfd86a470b5d0a9ff9efcdcf47198175edce",
+      "resolved_at": "2026-11-21"
+    },
+    "public.ecr.aws/lambda/python:3.13": {
+      "digest": "sha256:acb9955991db82a4a68d5189725276db3a3b1e45b6b52f879c9c1c08fdeb5ff9",
+      "resolved_at": "2026-11-21"
+    }
+  }
+}

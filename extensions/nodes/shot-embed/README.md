@@ -1,0 +1,3 @@
+# Shot Embed
+
+Embeds one batch of coarse frames through the Models Service. This node does NOT load the model: it names frames by S3 reference and asks POST /models/embed with the DINOv2 media-embedding capability, so the ONNX runtime stays a platform capability with one image serving every model. The preprocessing geometry is letterbox and is NOT configurable here — the route accepts crop and squeeze (it warns and proceeds, because a caller may be embedding for something other than shot comparison), so this node is the only place that can stop a shot pipeline from silently de-calibrating every threshold in the algorithm. Embeddings are reassembled by item id rather than by position, which makes a misalignment unrepresentable instead of merely unlikely.

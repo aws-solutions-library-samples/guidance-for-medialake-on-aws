@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/agent-interrupt-opened.schema.json",
+  "title": "AgentInterruptOpened",
+  "description": "A run paused, or an interrupt opened on an external run (Pause and resume). Not emitted for a relayed interrupt. The notifications domain consumes it through a bridge, using the interrupt url. Never carries tokens or a provider authorization URL. Source media-lake.agents; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AgentInterruptOpened"
+    },
+    "source": {
+      "const": "media-lake.agents"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "correlation_id",
+        "performed_by",
+        "schema_version",
+        "occurred_at",
+        "interrupt_id",
+        "run_id",
+        "run_kind",
+        "root_run_kind",
+        "kind",
+        "url",
+        "expires_at",
+        "approver"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "description": "The run or resource tenant; SYSTEM when there is none."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "causation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "The acting user, or pipeline:{pipelineId} for task runs; never overwritten by the service principal (CQ-08)."
+        },
+        "acting_service": {
+          "type": "string",
+          "description": "The service principal that executed it, when different."
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "interrupt_id": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "run_kind": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "task",
+            "child",
+            "external"
+          ]
+        },
+        "root_run_kind": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "task",
+            "external"
+          ],
+          "description": "The kind of the run's root run, which decides how a child is treated: a child's own run_kind is child whatever its root. Added so the bridge can tell a chat-rooted child from a task-rooted one."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "approval",
+            "input",
+            "authorization"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "The Media Lake interrupt page."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approver": {
+          "type": "object",
+          "description": "Who may answer. Exactly one of user_id or team_ids is set.",
+          "properties": {
+            "user_id": {
+              "type": "string"
+            },
+            "team_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

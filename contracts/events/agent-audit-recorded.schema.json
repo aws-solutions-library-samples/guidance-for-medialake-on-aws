@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/agent-audit-recorded.schema.json",
+  "title": "AgentAuditRecorded",
+  "description": "Every unsampled audit record. Never carries tokens, codes or secrets. Consumed by the audit domain, which drops events lacking tenant_id. Carries run_content_read among its audit_type values. Source media-lake.agents; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AgentAuditRecorded"
+    },
+    "source": {
+      "const": "media-lake.agents"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "correlation_id",
+        "performed_by",
+        "schema_version",
+        "occurred_at",
+        "audit_type",
+        "outcome"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "description": "The run or resource tenant; SYSTEM when there is none."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "causation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "The acting user, or pipeline:{pipelineId} for task runs; never overwritten by the service principal (CQ-08)."
+        },
+        "acting_service": {
+          "type": "string",
+          "description": "The service principal that executed it, when different."
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "audit_type": {
+          "type": "string",
+          "enum": [
+            "run_started",
+            "run_start_refused",
+            "run_ended",
+            "delegation_started",
+            "delegation_ended",
+            "model_invoked",
+            "tool_discovered",
+            "tool_called",
+            "skill_resolved",
+            "skill_activated",
+            "policy_decided",
+            "approval_requested",
+            "approval_decided",
+            "interrupt_opened",
+            "interrupt_resolved",
+            "action_started",
+            "action_ended",
+            "data_changed",
+            "registry_changed",
+            "oauth_attempt_started",
+            "oauth_attempt_completed",
+            "oauth_connection_revoked",
+            "run_content_read"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "requested",
+            "authorized",
+            "denied",
+            "started",
+            "completed",
+            "failed",
+            "cancelled",
+            "partial",
+            "outcome-unknown"
+          ]
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "parent_run_id": {
+          "type": "string"
+        },
+        "invocation_id": {
+          "type": "string"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "actor_id": {
+          "type": "string"
+        },
+        "subject_id": {
+          "type": "string"
+        },
+        "policy_decision_id": {
+          "type": "string"
+        },
+        "registry_snapshot_id": {
+          "type": "string"
+        },
+        "agent_version": {
+          "type": "string"
+        },
+        "skill_versions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deployment_id": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "payload_ref": {
+          "type": "string",
+          "description": "S3 reference for large detail, with a digest."
+        },
+        "server_id": {
+          "type": "string",
+          "description": "The MCP server a tool call or registry change is about (a server's activity is projected from these records)."
+        }
+      }
+    }
+  }
+}

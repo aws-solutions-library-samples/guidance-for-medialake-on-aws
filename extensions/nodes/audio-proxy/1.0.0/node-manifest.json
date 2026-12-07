@@ -1,0 +1,224 @@
+{
+  "node_id": "audio-proxy",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Audio Proxy (ffmpeg)",
+  "description": "Transcodes the audio essence of any ffmpeg-decodable source (WAV, FLAC, MP3, AIFF, OGG, WMA, M4A, and the audio track of any supported video container) into a standardized MP3 listening proxy \u2014\u2026",
+  "icon": "audio-waveform",
+  "execution_pattern": "ecs_fargate",
+  "compute": {
+    "type": "fargate",
+    "vcpu": 4,
+    "memory_mb": 8192,
+    "timeout_seconds": 14400
+  },
+  "max_retries": 2,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Audio",
+        "description": "The original/source media to extract audio from \u2014 an audio file, or a video whose audio track becomes the stem. Resolved from the upstream ingest payload (detail.uri / location.uri / s3_uri / bucket+key) or an explicit Source URI. Read by streaming, so source size is not bounded by local storage."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "proxy",
+        "kinds": [
+          "audio"
+        ],
+        "label": "Audio Proxy",
+        "description": "MP3 listening proxy (managed origin) + a ready-to-register component under output.proxy.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The source audio the proxy was made from."
+          },
+          {
+            "path": "proxy",
+            "type": "object",
+            "description": "The transcoded audio proxy, as a registerable component."
+          },
+          {
+            "path": "proxy.uri",
+            "type": "string",
+            "description": "S3 URI of the proxy audio."
+          },
+          {
+            "path": "proxy.components",
+            "type": "array",
+            "description": "Registerable components for the audio proxy \u2014 hand to Representation Register."
+          },
+          {
+            "path": "proxy.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the audio proxy."
+          },
+          {
+            "path": "proxy.technical.duration_seconds",
+            "type": "number",
+            "description": "Duration of the audio proxy in seconds."
+          },
+          {
+            "path": "proxy.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the audio proxy in bytes."
+          },
+          {
+            "path": "proxy.bucket",
+            "type": "string",
+            "description": "Bucket holding the audio proxy."
+          },
+          {
+            "path": "proxy.key",
+            "type": "string",
+            "description": "Key of the audio proxy."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when audio decoding or transcoding fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source media. Leave blank to auto-resolve from the upstream payload (detail.uri / location.uri / s3_uri / bucket+key, or the canonical asset path).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.wav",
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the proxy belongs to (used for the Derived key + downstream registration). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "audio_bitrate_kbps",
+      "type": "number",
+      "label": "Audio Bitrate (kbps)",
+      "description": "MP3 bitrate for the proxy in kilobits per second.",
+      "default": 128,
+      "integer": true,
+      "min": 32.0,
+      "max": 320.0,
+      "face": false
+    },
+    {
+      "name": "sample_rate",
+      "type": "select",
+      "label": "Sample Rate",
+      "description": "Output sample rate in Hz.",
+      "default": 48000,
+      "options": [
+        {
+          "value": 44100,
+          "label": "44.1 kHz"
+        },
+        {
+          "value": 48000,
+          "label": "48 kHz"
+        }
+      ],
+      "value_schema": {
+        "type": "integer",
+        "enum": [
+          44100,
+          48000
+        ]
+      },
+      "face": false
+    },
+    {
+      "name": "channels",
+      "type": "select",
+      "label": "Channels",
+      "description": "Output channel count (multichannel sources are downmixed).",
+      "default": 2,
+      "options": [
+        {
+          "value": 1,
+          "label": "Mono"
+        },
+        {
+          "value": 2,
+          "label": "Stereo"
+        }
+      ],
+      "value_schema": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ]
+      },
+      "face": false
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Wall-clock budget for the whole transcode \u2014 the Step Functions state timeout. The Fargate task is stopped and the node fails with States.Timeout when exceeded. Size it to your longest expected source (roughly real-time decode: a 3-hour source needs at least ~3 hours plus margin).",
+      "default": 14400,
+      "integer": true,
+      "min": 300.0,
+      "max": 86400.0,
+      "face": false
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat Window (seconds)",
+      "description": "How long the state waits between container heartbeats before failing with States.HeartbeatTimeout. The container heartbeats every 60s for its whole life, so this window only fires when the task never started (image pull failure, capacity) or died without reporting. Raise it only if task cold starts in your environment exceed the default.",
+      "default": 600,
+      "integer": true,
+      "min": 120.0,
+      "max": 3600.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "audio",
+    "proxy",
+    "stem",
+    "mp3",
+    "mpeg",
+    "ffmpeg",
+    "transcode",
+    "streaming",
+    "fargate"
+  ]
+}

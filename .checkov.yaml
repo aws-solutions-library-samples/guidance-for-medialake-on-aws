@@ -1,0 +1,45 @@
+# Checkov configuration (IaC security scanning of the synthesized templates).
+#
+# Run:  checkov -d cdk.out --framework cloudformation --config-file .checkov.yaml
+#
+# Philosophy: keep findings that represent a real, actionable decision visible
+# (notably CKV_AWS_116 Lambda DLQ, which we are intentionally NOT skipping so the
+# gap stays on the radar). Only skip checks that are already-decided items from
+# the cdk-nag pass or intentional dev-sample
+# defaults, so the report stays signal-rich.
+
+framework:
+  - cloudformation
+
+directory:
+  - cdk.out
+
+compact: true
+
+# Checks skipped, each with the reason:
+skip-check:
+  # --- Encryption with AWS-managed keys (CMK-per-resource not warranted for a
+  #     dev sample; same rationale as the cdk-nag CB4 decision) ---
+  - CKV_AWS_158   # CloudWatch Log Group KMS encryption
+  - CKV_AWS_173   # Lambda env var KMS encryption
+  - CKV_AWS_27    # SQS encryption (SSE-managed already on)
+
+  # --- Lambda deployment shape: dev-sample defaults, not vulnerabilities ---
+  - CKV_AWS_115   # Lambda reserved concurrency (not needed per-fn in dev)
+  - CKV_AWS_117   # Lambda-in-VPC (most functions are intentionally non-VPC)
+
+  # --- IAM wildcard heuristics already triaged + suppressed with evidence in
+  #     the cdk-nag pass (IAM5): CDK-generated provider/log-retention/
+  #     LambdaFactory roles and intentionally prefix-scoped policies ---
+  - CKV_AWS_107   # IAM credentials exposure
+  - CKV_AWS_108   # IAM data exfiltration
+  - CKV_AWS_109   # IAM permissions management wildcard
+  - CKV_AWS_110   # IAM privilege escalation
+  - CKV_AWS_111   # IAM write access without constraint
+
+  # NOTE deliberately NOT skipped (kept visible / actionable):
+  #   CKV_AWS_116  Lambda dead-letter queue  <-- keep: real best-practice gap
+  #   CKV_AWS_21   S3 versioning
+  #   CKV_AWS_18   S3 access logging (handled by ServerAccessLoggingAspect)
+  #   CKV_AWS_165  DynamoDB PITR
+  #   CKV_AWS_174  CloudFront viewer cert TLS (see cdk-nag CFR4 decision)

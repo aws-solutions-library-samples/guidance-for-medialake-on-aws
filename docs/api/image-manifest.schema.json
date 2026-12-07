@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ImageManifest",
+  "description": "One shared container image version: extensions/images/<image_id>/<version>/image-manifest.json. Directory names are the identity (G5); the build set and its order derive from these files (layers/build_config/image_registry.py).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image_id",
+    "version",
+    "name",
+    "description",
+    "runtime",
+    "build"
+  ],
+  "properties": {
+    "image_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "== directory name"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "== version directory"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name; README H1"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "\u2264 200 characters (G7)"
+    },
+    "runtime": {
+      "type": "string",
+      "minLength": 1,
+      "description": "e.g. python3.13"
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dockerfile": {
+          "type": "string",
+          "default": "Dockerfile",
+          "description": "Bare filename inside the version directory"
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "linux/amd64",
+            "linux/arm64"
+          ],
+          "default": "linux/arm64",
+          "description": "Docker platform this image is built for natively"
+        },
+        "base_image": {
+          "type": "string",
+          "pattern": "^[^@]+@[^@]+$",
+          "description": "<image_id>@<version> of another shared image built first"
+        },
+        "base_registries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Foreign ECR registries the Dockerfile pulls FROM"
+        },
+        "variants": {
+          "type": "array",
+          "description": "Additional platforms built from this same source tree, each under its own image_id (the ECR tag and SSM path carry id + version only)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "platform",
+              "image_id"
+            ],
+            "properties": {
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "linux/amd64",
+                  "linux/arm64"
+                ]
+              },
+              "image_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

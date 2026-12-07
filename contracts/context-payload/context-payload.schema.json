@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/context-payload/context-payload.schema.json",
+  "title": "ContextPayload",
+  "description": "The versioned UI-state snapshot the chat frontend sends with each interface-agent invocation. Producer = the chat frontend (frontend/src/features/chat); consumer = the interface-agent container's context summarizer. Wire format is camelCase. The whole document is budget-counted within a 256KB transport cap. This contract owns the mentionedEntities section (resolved @-mentions from the composer); the remaining top-level keys mirror the shape the chat frontend already builds. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "Context payload contract version (e.g. \"1.0.0\")."
+    },
+    "currentPage": {
+      "type": "string",
+      "description": "The route/pathname the user is currently on."
+    },
+    "assetBinSelection": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The current Asset Bin selection, or null when nothing is selected.",
+      "properties": {
+        "assetIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Owning asset identifiers, deduped (never metadata values). An asset segment in the bin contributes its owning asset."
+        },
+        "refKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Canonical reference key of every bin item (ASSET#<id>, ASEG#<id>#..., ENTITY#<id>); a segment keeps its extent here."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "activePageContext": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "One active page context derived from the route (asset_detail, search, canvas, upload, collection, settings, dashboard, ...). Carries identifiers and lightweight page state, never metadata field values."
+    },
+    "navigationHistory": {
+      "type": "array",
+      "description": "Recent navigation entries (ring buffer).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "actionHistory": {
+      "type": "array",
+      "description": "Recent user actions (ring buffer).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mentionedEntities": {
+      "type": "array",
+      "description": "Resolved @-mentions from the chat mention composer. Optional: present only when at least one mention resolved; omitted entirely when the composer produced none. Budget-counted within the payload's 256KB cap (entries are dropped from the END of the array until the payload fits \u2014 the section is never used to justify truncating other context). Each entry carries only identifiers and display strings \u2014 never metadata field values. The interface-agent context summarizer renders these so the agent reasons over unambiguous IDs instead of inferring from page context.",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "value",
+          "id",
+          "displayValue"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The resolvable type of the mention (e.g. \"person\", \"asset\")."
+          },
+          "key": {
+            "type": "string",
+            "description": "The effective capability key the mention resolved through (e.g. \"name\")."
+          },
+          "value": {
+            "type": "string",
+            "description": "The raw value the user matched on (an identifier/label, never a metadata value)."
+          },
+          "id": {
+            "type": "string",
+            "description": "The resolved entity's stable identifier."
+          },
+          "displayValue": {
+            "type": "string",
+            "description": "Human-readable label from the type's displayField."
+          }
+        }
+      }
+    }
+  }
+}

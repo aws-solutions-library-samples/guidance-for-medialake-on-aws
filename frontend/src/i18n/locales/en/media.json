@@ -1,0 +1,111 @@
+{
+  "TITLE": "Media Library",
+  "EMPTY": "No media items found",
+  "LOADING": "Loading media...",
+  "GRID": {
+    "TITLE": "Grid View",
+    "COLUMNS": "Columns",
+    "SIZE": "Item Size"
+  },
+  "LIST": {
+    "TITLE": "List View"
+  },
+  "CARD": {
+    "PLAY": "Play",
+    "PAUSE": "Pause",
+    "DOWNLOAD": "Download",
+    "SHARE": "Share",
+    "DELETE": "Delete",
+    "INFO": "Information",
+    "BY_ARTIST": "by {{artist}}"
+  },
+  "STATS": {
+    "VIEWS": "Views",
+    "LIKES": "Likes",
+    "DURATION": "Duration",
+    "VIEWS_COUNT": "{{count}} views",
+    "LIKES_COUNT": "{{count}} likes"
+  },
+  "FILTERS": {
+    "TITLE": "Filters",
+    "TYPE": "Media Type",
+    "DATE": "Date",
+    "SIZE": "Size",
+    "DURATION": "Duration",
+    "APPLY": "Apply Filters",
+    "CLEAR": "Clear Filters"
+  },
+  "SORT": {
+    "TITLE": "Sort By",
+    "NAME": "Name",
+    "DATE": "Date",
+    "SIZE": "Size",
+    "TYPE": "Type",
+    "ASCENDING": "Ascending",
+    "DESCENDING": "Descending"
+  },
+  "UPLOAD": {
+    "TITLE": "Upload Media",
+    "DRAG_DROP": "Drag and drop files here",
+    "OR": "or",
+    "BROWSE": "Browse Files",
+    "UPLOADING": "Uploading...",
+    "SUCCESS": "Upload successful",
+    "ERROR": "Upload failed"
+  },
+  "TYPES": {
+    "IMAGE": "Image",
+    "VIDEO": "Video",
+    "AUDIO": "Audio",
+    "DOCUMENT": "Document",
+    "ALL": "All Types"
+  },
+  "SHOWCASE": {
+    "TITLE": "Media Showcase Grid",
+    "ITEMS_COUNT": "{{count}} items across 5 uniquely styled rows",
+    "ROW_DESCRIPTION": "Each row demonstrates a unique visual style with glassmorphism effects",
+    "BY_ARTIST": "by {{artist}}",
+    "VIEWS": "Views",
+    "LIKES": "Likes",
+    "DURATION": "Duration",
+    "VIEWS_COUNT": "{{count}} views",
+    "LIKES_COUNT": "{{count}} likes"
+  },
+  "CONTROLS": {
+    "TITLE": "Media Grid Controls",
+    "SUBTITLE": "Customize your viewing experience",
+    "GRID": "Grid",
+    "LIST": "List",
+    "GRID_SIZE": "5×6 Grid"
+  },
+  "QUALITY": {
+    "1080P": "1080p",
+    "HD": "HD"
+  },
+  "LABELS": {
+    "LIVE": "LIVE"
+  },
+  "ART": {
+    "CROP_TITLE": "Frame the image",
+    "CROP_HELP": "Drag to reposition and scroll to zoom. The area inside the frame is what gets saved.",
+    "NO_SOURCE": "Choose an image to frame.",
+    "CHANGE": "Change art",
+    "UPLOAD": "Upload an image",
+    "PICK_FROM_LIBRARY": "Choose from the library",
+    "REMOVE": "Remove art",
+    "SAVED": "Art updated",
+    "REMOVED": "Art removed",
+    "CREDIT": "Photo by {{creator}}",
+    "CREDIT_LICENSE": "{{license}}",
+    "CREDIT_SOURCE": "Source",
+    "CREDIT_MODIFIED": "Cropped from the original",
+    "CREDIT_TITLE": "Image credit",
+    "ERRORS": {
+      "LOAD_FAILED": "That image could not be loaded.",
+      "ENCODE_FAILED": "This browser could not process that image.",
+      "TOO_SMALL": "That crop is too small. Choose a larger area or a higher-resolution image.",
+      "TOO_LARGE": "That image is too large even after cropping. Try a smaller area.",
+      "SAVE_FAILED": "The image could not be saved. Please try again."
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "contractVersion": 1,
+  "origin": "agent",
+  "actor": {
+    "kind": "agent",
+    "id": "interface-agent"
+  },
+  "agentRun": {
+    "invocationId": "inv-01JAGENTRUN000000000",
+    "agent": {
+      "kind": "agent",
+      "id": "interface-agent",
+      "version": "rev-3",
+      "nameAtWrite": "Media Lake Assistant"
+    },
+    "sessionId": "sess-01JSESSION",
+    "kind": "interactive",
+    "tool": "PATCH /assets/{assetId}/metadata",
+    "principal": {
+      "kind": "user",
+      "id": "b4b89488-e0d1-7022-9856-a98c811900ca"
+    }
+  },
+  "contributions": [
+    {
+      "role": "agent",
+      "invocationId": "inv-01JAGENTRUN000000000",
+      "model": {
+        "kind": "model",
+        "id": "anthropic.claude-sonnet-4-6",
+        "coordinate": "bedrock/anthropic.claude-sonnet-4-6",
+        "nameAtWrite": "Claude Sonnet 4.6"
+      },
+      "assurance": "asserted",
+      "hops": 0
+    }
+  ],
+  "derivedFrom": [],
+  "writtenAt": "2026-10-03T20:40:00.000Z"
+}

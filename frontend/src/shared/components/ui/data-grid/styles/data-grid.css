@@ -1,0 +1,464 @@
+/* Data Grid — scoped, token-driven styles. */
+
+.dg-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.5rem;
+}
+
+.dg-table {
+  width: 100%;
+  border-collapse: collapse;
+  /* `fixed`, so a column's declared `meta.width` is actually honoured.
+     Under the default `auto`, width is a hint the browser overrides whenever content
+     demands more — and any cell containing a `truncate` child (`white-space: nowrap`)
+     demands its full intrinsic width, so the column can never shrink and the
+     truncation never fires. That made the templates catalog 19807px wide inside a
+     1728px viewport with `width: 300px` declared on its first column.
+     `fixed` also matches the virtualized body, where widths come from CSS grid tracks
+     and have always been authoritative — the same declaration behaving differently
+     between the two bodies is what made column sizing untransferable between pages.
+     Columns without a declared width still share the remainder equally. */
+  table-layout: fixed;
+}
+
+.dg-th {
+  padding: var(--dg-pad-y, 0.75rem) var(--dg-pad-x, 1rem);
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--surface-border);
+  white-space: nowrap;
+  /* `nowrap` above with no clip is a spill: under `table-layout: fixed` the column
+     cannot widen for its label, so a header longer than its declared `meta.width`
+     draws straight over the next header. Measured: "Resolved Model" in a 96px track
+     overflows by 35px. Clipping here bounds it to its own column; `.dg-th-label`
+     turns that clip into an ellipsis. */
+  overflow: hidden;
+}
+
+.dg-th[data-allows-sorting='true'] {
+  cursor: pointer;
+}
+
+.dg-th[data-focus-visible] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/*
+ * Sort indicator.
+ *
+ * `flex`, not `inline-flex`: the inner span has to FILL the header cell for
+ * `justify-content` to move anything. As an inline-flex box it was only as wide
+ * as its own content, so `dg-th-center` / `dg-th-end` centred the label inside a
+ * shrink-wrapped box and the box itself stayed wherever `.dg-th`'s text-align
+ * put it. That, plus `.dg-th { text-align: left }` outranking the utility class
+ * `alignClass()` adds (equal specificity, and this file is imported after the
+ * utilities), meant BOTH header-alignment mechanisms were inert: every grid
+ * declaring `meta.align` got aligned cells under a left-aligned header.
+ */
+.dg-th-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-th-gap, 0.375rem);
+}
+
+/*
+ * The header's text, as opposed to its affordances (sort chevron, filter trigger).
+ *
+ * Its own element so the LABEL is the part that gives way when the column is
+ * narrower than the header: `min-width: 0` lets this flex item shrink past its
+ * content (a flex item defaults to `min-width: auto`, which would refuse to), and
+ * the clip then reads as an ellipsis instead of a hard cut. The chevron and the
+ * filter trigger are `flex: none` and stay whole, so a truncated header still
+ * shows that it is sortable.
+ */
+.dg-th-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dg-th-inner.dg-th-end {
+  justify-content: flex-end;
+}
+
+.dg-th-inner.dg-th-center {
+  justify-content: center;
+}
+
+/*
+ * Exact centering on a SORTABLE centered column.
+ *
+ * `justify-content: center` centers the flex LINE — label plus sort chevron as
+ * one group — so the label itself sits half the chevron group's width to the
+ * left of true centre (~10px), while a non-sortable centered column is exact.
+ * Comparing the two side by side in one grid made the difference obvious.
+ *
+ * A mirror spacer on the leading edge restores symmetry: it is the same width
+ * as the chevron and, because the flex `gap` applies on both sides of the
+ * label, the label lands exactly on the cell's centre line. This is the
+ * layout-only fix — no absolute positioning, so the chevron stays adjacent to
+ * the label instead of drifting to the cell edge, and nothing about the
+ * left/right alignments changes.
+ *
+ * `data-sort-affordance` is set by the header renderers ONLY when the trailing
+ * content is the chevron alone. A centered column that also renders a filter
+ * trigger keeps the old group-centred behaviour, because the trigger is a
+ * Button whose width is not knowable here; no such column exists today.
+ */
+.dg-th-inner.dg-th-center[data-sort-affordance='true']::before {
+  content: '';
+  flex: none;
+  width: var(--dg-sort-icon-size, 14px);
+}
+
+.dg-sort-active {
+  flex: none;
+  color: var(--color-primary);
+}
+
+.dg-sort-inactive {
+  flex: none;
+  opacity: 0.4;
+  transition: opacity 150ms ease;
+}
+
+.dg-th[data-hovered] .dg-sort-inactive,
+.dg-th[data-focus-visible] .dg-sort-inactive {
+  opacity: 0.7;
+}
+
+.dg-td {
+  padding: var(--dg-pad-y, 0.75rem) var(--dg-pad-x, 1rem);
+  font-size: 0.875rem;
+  vertical-align: top;
+  /* Pairs with `table-layout: fixed` above. A fixed column cannot widen for its
+     content, so an unbreakable token — a dotted identifier like
+     `appearances.people`, an id, a URL — would otherwise spill across the next
+     column. Wrapping keeps every character readable at the cost of a taller row;
+     a cell that would rather ellipsize can still opt in with `truncate`. */
+  overflow-wrap: anywhere;
+}
+
+/*
+ * `truncate` only works on a cell child that is a BLOCK container.
+ *
+ * Tailwind's `truncate` is three declarations — `overflow: hidden`,
+ * `text-overflow: ellipsis`, `white-space: nowrap` — and the first two do not apply
+ * to a non-replaced INLINE box. On a bare `<span>` only `nowrap` survives, so the
+ * text neither clips nor ellipsizes: it lays out at full intrinsic width and draws
+ * straight over the columns to its right, because both bodies fix their column
+ * widths and the cell cannot grow to fit. Measured on a 214px first column, a
+ * 52-character team name overran its cell by 165px — two columns' worth.
+ *
+ * Eleven cells shipped that way and two more had `display: block` added by hand,
+ * which is this same fix applied per call site. Doing it here as well means the
+ * next `<span className="truncate">` is correct by construction rather than by the
+ * author remembering. Direct children only: a `truncate` span sitting INSIDE a
+ * flex/grid wrapper is already blockified by its parent, and must stay inline-level
+ * when it shares a line with sibling chips.
+ */
+.dg-td > .truncate,
+.dg-virtual-td > .truncate {
+  display: block;
+}
+
+.dg-row {
+  border-top: 1px solid var(--surface-border);
+  transition: background-color 150ms ease;
+}
+
+.dg-row[data-hovered] {
+  background: var(--surface-bg-hover);
+}
+
+.dg-row[data-focus-visible] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Optimistic row affordances (P3) — applied in BOTH bodies. */
+.dg-row[data-row-state='pending'],
+.dg-virtual-row[data-row-state='pending'] {
+  opacity: 0.6;
+}
+
+.dg-row[data-row-state='saving'],
+.dg-virtual-row[data-row-state='saving'] {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.dg-row[data-row-state='error'],
+.dg-virtual-row[data-row-state='error'] {
+  background: var(--dt-status-error-bg, transparent);
+}
+
+.dg-select {
+  width: 2.75rem;
+}
+
+.dg-row[data-clickable='true'] {
+  cursor: pointer;
+}
+
+.dg-bulkbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--surface-bg);
+  border: 1px solid var(--surface-border);
+}
+
+.dg-bulkbar-actions {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+/* Grid header row: consumer chrome grows on the left, grid chrome pinned right.
+   `flex-end` so the buttons centre on the INPUTS. `center` looks wrong here: a
+   captioned field is a caption line plus a control line, so centring against the
+   whole block rides ~12px high, above the inputs it sits beside. Aligning the bottoms
+   lands a 36px button on the midline of a 38px input.
+   `relative` anchors the status line to the row's top edge. */
+.dg-toolbar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  /* Wrap, so a narrow viewport moves the grid's own buttons onto their own line
+     instead of colliding with the filter row. The filter fields carry a
+     `min-w-56` floor and cannot shrink past it, so without wrapping the start
+     region overflowed straight through the end region — on a 390px viewport the
+     "Columns" button rendered on top of the last filter's text. Wrapping only
+     engages when the row genuinely does not fit, so wider layouts are unchanged. */
+  flex-wrap: wrap;
+}
+
+/* A column, so a consumer may pass more than one line of chrome. `min-width: 0` lets
+   a long row shrink instead of shoving the grid's own buttons off the right edge. */
+.dg-toolbar-start {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* `min-height` matches the control line (an `Input` is 2.375rem) so a shorter button
+   CENTRES on the inputs rather than sharing their baseline — bottom-aligning alone
+   left it 2px high. Deliberately NOT `position: relative`: the status line anchors to
+   the whole row, not to this region. */
+.dg-toolbar-end {
+  margin-left: auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 2.375rem;
+  gap: 0.5rem;
+}
+
+/* Out of flow, above the row's top edge, right-aligned with the grid's buttons.
+   Transient status (a dropped socket, a retry) must not reflow the header when it
+   appears — the filter row would shift under the pointer mid-click. Anchored to the
+   ROW rather than to the buttons because sitting just above the buttons put it level
+   with the field captions, where a long warning ran over the last one. */
+.dg-toolbar-status {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding-bottom: 0.25rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Server-mode "load more" footer (cursor pagination). */
+.dg-loadmore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--surface-border);
+}
+
+/* Muted footer text for the "loading more" progress line. There is no
+   end-of-list marker — see LoadMore.tsx. */
+.dg-loadmore-status {
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+
+/*
+ * Infinite-scroll footer: scroll position drives paging, so the load control is
+ * collapsed to nothing — until it is focused, which is how a keyboard user who
+ * never scrolls the body can still advance the list. Styled here rather than
+ * with a `sr-only` utility because the button's own padding utilities win the
+ * ordering conflict against it.
+ */
+.dg-loadmore-auto {
+  padding: 0;
+  border-top: 0;
+}
+
+.dg-loadmore-fallback:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.dg-loadmore-fallback:focus-within {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem;
+}
+
+/* Row expansion (P2): expander column + inline detail row. */
+.dg-expander {
+  width: 2.5rem;
+  text-align: center;
+}
+
+.dg-expander-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  border-radius: 0.25rem;
+  color: var(--color-text-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.dg-expander-btn:hover {
+  background: var(--surface-bg-hover);
+  color: var(--color-text);
+}
+
+.dg-expander-icon {
+  transition: transform 150ms ease;
+}
+
+.dg-expander-open {
+  transform: rotate(90deg);
+}
+
+.dg-detail-row {
+  background: var(--surface-bg);
+}
+
+.dg-detail-cell {
+  padding: var(--dg-pad-y, 0.75rem) var(--dg-pad-x, 1rem);
+  border-top: 1px solid var(--surface-border);
+}
+
+/* Virtualized body (role=grid div table; columns aligned via --dg-cols). */
+.dg-virtual-scroll {
+  max-height: var(--dg-virtual-max-height, 32rem);
+  overflow-y: auto;
+  overflow-x: auto;
+  position: relative;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.5rem;
+}
+
+.dg-virtual-scroll:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.dg-virtual-head {
+  display: grid;
+  grid-template-columns: var(--dg-cols);
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  /* Two layers: the card's glass tint over an OPAQUE base. `--surface-bg` is a
+     50%-alpha token, so on its own a STICKY header lets the rows scrolling underneath
+     show straight through it — legible-looking garbage where the header text and a
+     row's text overlap. The gradient reproduces the same tint over `--color-surface`
+     so the header still matches the card it sits in. */
+  background-color: var(--color-surface);
+  background-image: linear-gradient(var(--surface-bg), var(--surface-bg));
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.dg-virtual-th {
+  padding: var(--dg-pad-y, 0.75rem) var(--dg-pad-x, 1rem);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  /* Same spill as `.dg-th`, and worse here: a grid item in a FIXED track
+     (`meta.width: 96`) takes `min-width: auto`, so it grows past its own track
+     rather than being held to it. `min-width: 0` pins it to the track and the
+     clip keeps its label off the next column. See `.dg-th-label`. */
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dg-virtual-th.dg-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.dg-virtual-row {
+  display: grid;
+  grid-template-columns: var(--dg-cols);
+  align-items: center;
+  border-top: 1px solid var(--surface-border);
+  transition: background-color 150ms ease;
+}
+
+.dg-virtual-row[data-clickable='true'] {
+  cursor: pointer;
+}
+
+.dg-virtual-row:hover,
+.dg-virtual-row[data-active='true'] {
+  background: var(--surface-bg-hover);
+}
+
+.dg-virtual-td {
+  padding: var(--dg-pad-y, 0.75rem) var(--dg-pad-x, 1rem);
+  font-size: 0.875rem;
+  min-width: 0;
+  /* The same declaration `.dg-td` carries, and it was missing here — which made the
+     rule behave differently between the two bodies, the exact drift `table-layout:
+     fixed` was adopted to end. A CSS grid track is as unyielding as a fixed table
+     column, so an unbreakable token (an opaque id, a URL, a dotted identifier) had
+     no wrap opportunity and overran the cell: measured 157px past a 214px column.
+     `min-width: 0` above only holds the CELL to its track; it does nothing about
+     content that refuses to wrap inside it. */
+  overflow-wrap: anywhere;
+}
+
+/* Density — dense (compact) is the DEFAULT for every grid; a grid opts into
+   comfortable in code via `initialDensity`. There is no user-facing toggle, so
+   these are the only two states and neither is persisted.
+   Set on the scroll wrapper; the --dg-pad-* vars cascade to th/td in both bodies. */
+.dg-scroll[data-density='compact'],
+.dg-virtual-scroll[data-density='compact'] {
+  --dg-pad-y: 0.375rem;
+  --dg-pad-x: 0.75rem;
+}

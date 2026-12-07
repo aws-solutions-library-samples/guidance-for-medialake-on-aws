@@ -1,0 +1,26 @@
+{
+    "preset_id": "transcript-to-metadata",
+    "name": "Transcript \u2192 Asset Metadata",
+    "description": "Records a transcription run in a GOVERNED asset-whole namespace: status, language, model, layer and the cue / character / clamped / dropped counts. Pick the namespace yourself \u2014 this preset deliberately leaves it unset. It used to pin 'sch-system-asset-transcript', but that schema is no longer seeded into every environment; it ships as the 'transcript-summary-schema' template, so the namespace id is minted per tenant on import and cannot be known here. Choose the imported schema in the Namespace picker (filtered to grain=asset). Pairs with transcribe-audio, which pre-shapes exactly those fields as its 'transcript_summary' output block \u2014 so this preset hands the block over whole via sourcePath instead of mapping eight separate {{...}} placeholders. That is deliberate: an unresolved placeholder is substituted as the literal '{{nodes...}}' string, which a governed namespace either stores verbatim in a string field or rejects with a 422, and a single block cannot be half-resolved. transcriptLayer is supplied statically (the producer cannot know which lane the pipeline's segment-writer step targets) \u2014 keep it in step with the grain=segments step's Timeline Namespace. The transcript TEXT is never written here \u2014 it lives on the audio.transcript timeline namespace, written by a separate update-asset-metadata step at grain=segments, because an asset-whole production value is mirrored into the 400 KB-capped META#CORE item. Requires the upstream nodes to use the aliases 'manual_trigger' and 'transcribe'.",
+    "icon": "captions",
+    "tags": [
+        "transcript",
+        "transcription",
+        "metadata",
+        "audio",
+        "governed",
+        "speech"
+    ],
+    "version": "1.0.0",
+    "node_version_range": ">=1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "sourcePath": "transcript_summary",
+        "metadata": {
+            "transcriptLayer": "audio.transcript"
+        },
+        "fail_on_invalid": true
+    }
+}

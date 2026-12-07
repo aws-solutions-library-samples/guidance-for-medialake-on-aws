@@ -1,0 +1,38 @@
+# Standalone resource: "Learn: First Pipeline" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-first-pipeline
+  name: "Learn: First Pipeline"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: a manual trigger and a short wait, the smallest pipeline that runs. Cheap; runs in well under a minute on any asset.
+  category: learning
+  tags: [learn, tutorial, manual, representation]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-first-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: first_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-First-Pipeline"
+    - name: wait_seconds
+      type: number
+      required: false
+      description: >-
+        How long the delay node waits before the echo. A template variable: filled once, at import.
+      default: 2
+  dependencies: []

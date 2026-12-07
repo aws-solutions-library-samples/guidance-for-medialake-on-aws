@@ -1,0 +1,32 @@
+{
+  "namespace": "analysis.sports-review",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Review Output Schema",
+  "description": "Structured output of the sports review assistant: a narrative summary, an overall 0-10 quality rating, the notable moments identified in the footage, and the reviewer's confidence in the assessment. Governs the asset-whole metadata namespace the review pipeline writes into.",
+  "fields": [
+    {
+      "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary",
+      "required": true
+    },
+    {
+      "fieldId": "fld-32b7a12f-fe3d-4c32-a329-28899046cb52",
+      "name": "rating",
+      "required": true
+    },
+    {
+      "fieldId": "fld-1cf47c14-bef4-496b-8545-1c2ba4d5838f",
+      "name": "highlights"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-d007b218-00c8-445c-8516-9c97e2a74bd8",
+      "name": "reviewedBy"
+    }
+  ],
+  "isOutputContract": true
+}

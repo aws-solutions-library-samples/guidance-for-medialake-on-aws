@@ -1,0 +1,158 @@
+{
+ "source": "Example materialize-entity-graph input.",
+ "configuration": {
+  "itemPath": "items.0",
+  "pageSize": 50,
+  "onlyWhen": {
+   "path": "kind",
+   "equals": [
+    "interview"
+   ]
+  },
+  "root": {
+   "entityTypeId": "interview",
+   "nameTemplate": "{subject}",
+   "namePath": "boundary_reason",
+   "externalIdKey": "medialake:interview",
+   "externalIdTemplate": "{assetId}:{start_time}",
+   "metadataPaths": {
+    "description": "boundary_reason",
+    "startTime": "start_time",
+    "endTime": "end_time"
+   }
+  },
+  "edges": [
+   {
+    "relationshipType": "contains-interview",
+    "from": {
+     "asset": true
+    },
+    "to": {
+     "root": true
+    },
+    "metadataPaths": {
+     "startTime": "start_time",
+     "endTime": "end_time"
+    }
+   },
+   {
+    "relationshipType": "has-participant",
+    "each": "participants",
+    "to": {
+     "lookupKey": "persona",
+     "namePath": "name"
+    },
+    "metadata": {
+     "evidenceModality": "voice"
+    },
+    "metadataPaths": {
+     "speakerId": "speaker_id",
+     "nameSource": "name_source"
+    }
+   },
+   {
+    "relationshipType": "has-participant",
+    "from": {
+     "asset": true
+    },
+    "to": {
+     "lookupKey": "persona",
+     "namePath": "name"
+    },
+    "each": "participants",
+    "metadataPaths": {
+     "speakerId": "speaker_id",
+     "nameSource": "name_source"
+    },
+    "itemMetadataPaths": {
+     "startTime": "start_time",
+     "endTime": "end_time"
+    }
+   },
+   {
+    "relationshipType": "has-participant",
+    "from": {
+     "asset": true
+    },
+    "to": {
+     "lookupKey": "onScreenSpeaker",
+     "namePath": "name"
+    },
+    "each": "on_screen_speakers",
+    "metadata": {
+     "evidenceModality": "image",
+     "nameSource": "lower_third"
+    },
+    "metadataPaths": {
+     "speakerId": "speaker_id",
+     "startTime": "time"
+    }
+   },
+   {
+    "relationshipType": "about-topic",
+    "each": "topics",
+    "to": {
+     "lookupKey": "topic",
+     "namePath": "category"
+    },
+    "metadataPaths": {
+     "note": "description"
+    }
+   },
+   {
+    "relationshipType": "features-organization",
+    "each": "participants",
+    "to": {
+     "lookupKey": "organization",
+     "namePath": "affiliation"
+    },
+    "metadata": {
+     "evidenceModality": "text"
+    },
+    "metadataPaths": {
+     "role": "role"
+    }
+   },
+   {
+    "relationshipType": "mentions",
+    "each": "mentioned_people",
+    "to": {
+     "lookupKey": "mentionedPersona",
+     "namePath": "name"
+    },
+    "metadata": {
+     "evidenceModality": "text"
+    },
+    "supersededBy": [
+     "has-participant"
+    ]
+   },
+   {
+    "relationshipType": "features-organization",
+    "each": "mentioned_organizations",
+    "to": {
+     "lookupKey": "mentionedOrganization",
+     "namePath": "name"
+    },
+    "metadata": {
+     "evidenceModality": "text",
+     "role": "mentioned"
+    }
+   },
+   {
+    "relationshipType": "mentions",
+    "each": "locations",
+    "to": {
+     "lookupKey": "location",
+     "namePath": "name"
+    },
+    "metadataPaths": {
+     "note": "quote"
+    }
+   }
+  ],
+  "assetId": "{{nodes.asset_ready.output.assetId}}",
+  "lookupPath": "{{nodes.collect_entities.output.lookup}}",
+  "label": "Materialize Interview"
+ }
+}

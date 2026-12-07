@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Partitions the unsettled tail of a live hour's transcript into subject-
+  based segments, with settled segments and known speakers as facts and an open flag on the
+  last one.

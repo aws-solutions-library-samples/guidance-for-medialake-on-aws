@@ -1,0 +1,12 @@
+{
+  "image_id": "onnx-text-inference",
+  "version": "1.0.0",
+  "name": "ONNX Text Inference",
+  "description": "Sentence segmentation (SaT) for the native speech-diarization port (m2c-v6). Separate from onnx-audio-inference because SaT is a TEXT model: its graph takes input_ids + attention_mask and answers…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

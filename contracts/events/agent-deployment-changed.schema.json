@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/agent-deployment-changed.schema.json",
+  "title": "AgentDeploymentChanged",
+  "description": "An operator added or changed a deployment, or the health worker changed its health. One event per change; routing-changed covers tenant routing and region, status-changed covers draining and reactivation. Source media-lake.agents; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AgentDeploymentChanged"
+    },
+    "source": {
+      "const": "media-lake.agents"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "correlation_id",
+        "performed_by",
+        "schema_version",
+        "occurred_at",
+        "agent_id",
+        "deployment_id",
+        "change"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "description": "The run or resource tenant; SYSTEM when there is none."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "causation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "The acting user, or pipeline:{pipelineId} for task runs; never overwritten by the service principal (CQ-08)."
+        },
+        "acting_service": {
+          "type": "string",
+          "description": "The service principal that executed it, when different."
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "deployment_id": {
+          "type": "string"
+        },
+        "change": {
+          "type": "string",
+          "enum": [
+            "created",
+            "weight-changed",
+            "routing-changed",
+            "status-changed",
+            "health-changed",
+            "retired"
+          ]
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "healthy",
+            "degraded",
+            "unhealthy",
+            "unknown"
+          ]
+        }
+      }
+    }
+  }
+}

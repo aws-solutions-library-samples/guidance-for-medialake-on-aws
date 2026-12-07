@@ -1,0 +1,189 @@
+/**
+ * All Collections page — data-loading contract.
+ *
+ * These pin two defects found in pre-deployment review, both of which were invisible
+ * in a small tenant and would only surface with real data volume:
+ *
+ * 1. The page used the NON-paginated list hook. `useList` sends no limit, so the route
+ *    applied its default of 50 and there was no second page: a tenant with more than
+ *    50 collections silently showed 50, with no load-more affordance.
+ * 2. The count label reported the loaded page size as though it were the total.
+ * 3. Search was undebounced, so every keystroke issued a list request.
+ */
+
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const m = vi.hoisted(() => ({
+  filters: [] as Record<string, unknown>[],
+  hasNextPage: false,
+  fetchNextPage: vi.fn(),
+  items: [] as Record<string, unknown>[],
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  createFileRoute: () => (config: unknown) => config,
+  useNavigate: () => vi.fn(),
+  // The page reads the pathname to highlight the open collection in the tree, which moved
+  // here from the layout route.
+  useRouterState: () => '/collections/all',
+}));
+
+// The tree is a sibling of the showcase now; it has its own tests and pulls in Arborist.
+vi.mock('@/features/navigation-tree', () => ({
+  TreePanel: () => <div data-testid="tree-panel" />,
+}));
+
+vi.mock('@/features/collections', () => ({
+  useInfiniteCollections: (filters: Record<string, unknown>) => {
+    m.filters.push(filters);
+    return {
+      data: { pages: [{ data: { items: m.items } }] },
+      isLoading: false,
+      hasNextPage: m.hasNextPage,
+      isFetchingNextPage: false,
+      fetchNextPage: m.fetchNextPage,
+    };
+  },
+  useCollectionCovers: (c: unknown[]) => ({ collections: c ?? [] }),
+}));
+
+vi.mock('@/features/collections/hooks/useCollectionOwners', () => ({
+  useCollectionOwners: (c: unknown[]) => c ?? [],
+}));
+
+vi.mock('@/shared/components/collections/CollectionShowcase', () => ({
+  CollectionShowcase: (props: { hasNextPage?: boolean; onLoadMore?: () => void }) => (
+    <div
+      data-testid="showcase"
+      data-has-next={String(props.hasNextPage ?? false)}
+      data-has-loadmore={String(typeof props.onLoadMore === 'function')}
+    />
+  ),
+}));
+
+vi.mock('@/features/collections/components', () => ({
+  CollectionFormDialog: () => null,
+  CollectionToolbar: (props: {
+    className?: string;
+    search: string;
+    onSearchChange: (v: string) => void;
+    resultCount?: number;
+    resultCountIsPartial?: boolean;
+  }) => (
+    <div data-testid="toolbar" className={props.className}>
+      <input
+        aria-label="search"
+        value={props.search}
+        onChange={(e) => props.onSearchChange(e.target.value)}
+      />
+      <span data-testid="count">{props.resultCount ?? ''}</span>
+      <span data-testid="partial">{String(props.resultCountIsPartial ?? false)}</span>
+    </div>
+  ),
+}));
+
+vi.mock('@/authorization', () => ({
+  PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+import { Route } from '../all';
+
+const Page = (Route as unknown as { component: () => React.ReactElement }).component;
+
+beforeEach(() => {
+  m.filters = [];
+  m.hasNextPage = false;
+  m.fetchNextPage.mockReset();
+  m.items = [
+    { collectionId: 'c-1', name: 'One', assetCount: 0, subCollectionCount: 0 },
+    { collectionId: 'c-2', name: 'Two', assetCount: 0, subCollectionCount: 0 },
+  ];
+});
+
+describe('AllCollectionsPage data loading', () => {
+  it('wires pagination through to the showcase', () => {
+    m.hasNextPage = true;
+    render(<Page />);
+    const showcase = screen.getByTestId('showcase');
+    // Without these the page can only ever show the first server page.
+    expect(showcase).toHaveAttribute('data-has-next', 'true');
+    expect(showcase).toHaveAttribute('data-has-loadmore', 'true');
+  });
+
+  it('marks the count as partial while pages remain', () => {
+    m.hasNextPage = true;
+    render(<Page />);
+    // "50 collections" when 200 exist is simply wrong.
+    expect(screen.getByTestId('partial')).toHaveTextContent('true');
+  });
+
+  it('reports an exact count once everything is loaded', () => {
+    m.hasNextPage = false;
+    render(<Page />);
+    expect(screen.getByTestId('partial')).toHaveTextContent('false');
+    expect(screen.getByTestId('count')).toHaveTextContent('2');
+  });
+
+  it('debounces search rather than querying on every keystroke', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.type(screen.getByLabelText('search'), 'market');
+
+    // Typing is finished but the debounce has not elapsed: the query has not yet seen
+    // the term. Undebounced, each character would already have issued a request.
+    expect(m.filters.filter((f) => f.search === 'market').length).toBe(0);
+
+    await waitFor(
+      () => expect(m.filters.filter((f) => f.search === 'market').length).toBeGreaterThan(0),
+      { timeout: 3000 }
+    );
+
+    // One settled search reached the query, not one per character.
+    const searched = m.filters
+      .map((f) => f.search)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0);
+    expect(new Set(searched)).toEqual(new Set(['market']));
+  });
+});
+
+describe('the page shell scrolls only the collections', () => {
+  /**
+   * The user-visible symptoms this pins, all of which came from ONE cause — a `flex-1`
+   * content row with no `min-h-0`, which refuses to shrink below its content, grows the
+   * shell, and pushes the scroll onto the document:
+   *
+   * - the page moved when there was nothing to scroll
+   * - the header and control bar scrolled away with the collections
+   * - the tree shifted position shortly after load, because everything keeping it in view
+   *   was measured against a page whose height was still settling
+   */
+  it('puts the collections in a scroll region and leaves the chrome outside it', () => {
+    render(<Page />);
+    const region = screen.getByTestId('collections-scroll-region');
+    expect(region.className).toContain('overflow-y-auto');
+    // The grid is inside it...
+    expect(region.contains(screen.getByTestId('showcase'))).toBe(true);
+    // ...and the chrome is not, which is what keeps the header and controls fixed.
+    expect(region.contains(screen.getByTestId('toolbar'))).toBe(false);
+    expect(region.contains(screen.getByRole('heading', { level: 1 }))).toBe(false);
+  });
+
+  it('bounds the shell so it cannot grow the page', () => {
+    render(<Page />);
+    const shell = screen.getByTestId('collections-scroll-region').closest('.overflow-hidden');
+    expect(shell?.className).toContain('overflow-hidden');
+    // An explicit viewport-derived height, not h-full: `<main>` has no definite height of
+    // its own, so h-full resolves to "as tall as my content" and the shell grows.
+    expect(shell?.className).toContain('h-[calc(100vh-6rem)]');
+  });
+
+  it('keeps the row able to shrink, which is what stops the document scrolling', () => {
+    render(<Page />);
+    const row = screen.getByTestId('collections-scroll-region').parentElement;
+    expect(row?.className).toContain('min-h-0');
+    expect(screen.getByTestId('toolbar').className).toContain('shrink-0');
+  });
+});

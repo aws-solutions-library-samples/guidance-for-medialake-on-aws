@@ -1,0 +1,81 @@
+"""Permissions-boundary documents rendered from JSON templates at synth.
+
+A runtime-created IAM role (a per-connector role, the satellite redrive role)
+is capped by a CloudFormation-owned managed policy used as its permissions
+boundary. The boundary's statements live as a JSON template BESIDE the code
+that creates the role (``backend/src/<domain>/...``), not in CDK, so the
+backend unit tests can check every inline policy the provisioner writes against
+the very document IAM will enforce. A grant the boundary would cap then fails a
+test instead of a production call with ``AccessDenied``.
+
+Templates use ``{{Name}}`` placeholders. :func:`render_boundary_document`
+substitutes a fixed set of values (CDK tokens allowed), parses the result and
+returns an ``iam.PolicyDocument``. Every mismatch raises ``ValueError`` so a
+wrong boundary fails ``cdk synth``, never a deploy: a missing file, invalid
+JSON, a placeholder with no value, a value the template does not use, or a
+document without ``Version`` and a non-empty ``Statement`` list.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from aws_cdk import aws_iam as iam
+
+from repo_paths import repo_path
+
+__all__ = ["render_boundary_document", "render_boundary_json"]
+
+_PLACEHOLDER = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
+
+
+def _template_text(relative_path: str) -> str:
+    path = Path(repo_path(*relative_path.split("/")))
+    if not path.is_file():
+        raise ValueError(f"Permissions-boundary template not found: {relative_path}")
+    return path.read_text(encoding="utf-8")
+
+
+def render_boundary_json(relative_path: str, values: Mapping[str, str]) -> dict[str, Any]:
+    """Render the template at ``relative_path`` (repo-root relative) to a policy dict.
+
+    Raises:
+        ValueError: missing file, invalid JSON, an unresolved placeholder, an
+            unused value, or a document without ``Version``/``Statement``.
+    """
+    text = _template_text(relative_path)
+    used = set(_PLACEHOLDER.findall(text))
+    missing = sorted(used - set(values))
+    if missing:
+        raise ValueError(f"{relative_path}: no value for placeholder(s) {missing}")
+    unused = sorted(set(values) - used)
+    if unused:
+        raise ValueError(f"{relative_path}: value(s) {unused} not used by the template")
+
+    def _substitute(match: re.Match[str]) -> str:
+        value = values[match.group(1)]
+        if not isinstance(value, str):
+            raise ValueError(f"{relative_path}: value for {match.group(1)} must be a string")
+        # Escape for a JSON string context; CDK tokens are plain ASCII and pass through.
+        return json.dumps(value)[1:-1]
+
+    rendered = _PLACEHOLDER.sub(_substitute, text)
+    try:
+        document = json.loads(rendered)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{relative_path}: invalid JSON ({exc})") from exc
+    statements = document.get("Statement") if isinstance(document, dict) else None
+    if not isinstance(document, dict) or "Version" not in document or not statements:
+        raise ValueError(f"{relative_path}: needs a Version and a non-empty Statement list")
+    if not isinstance(statements, list):
+        raise ValueError(f"{relative_path}: Statement must be a list")
+    return document
+
+
+def render_boundary_document(relative_path: str, values: Mapping[str, str]) -> iam.PolicyDocument:
+    """Render the template at ``relative_path`` into an ``iam.PolicyDocument``."""
+    return iam.PolicyDocument.from_json(render_boundary_json(relative_path, values))

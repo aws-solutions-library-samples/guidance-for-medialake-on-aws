@@ -1,0 +1,63 @@
+{
+  "node_id": "echo-full-rs",
+  "version": "1.0.0",
+  "runtime": "provided.al2023",
+  "build": {
+    "strategy": "rust",
+    "architecture": "x86_64",
+    "handler": "bootstrap",
+    "source_path": "."
+  },
+  "category": "flow",
+  "title": "Echo (Rust, full middleware)",
+  "description": "Reference Rust node using the FULL middleware decorator: reads input.json from the execution prefix, emits NodeRunStarted, runs the handler, writes output.json (node-IO envelope) + metadata.json,\u2026",
+  "icon": "code",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any JSON object payload; echoed back with a canonical digest."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The input data plus its canonical digest, written to output.json."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when input data is not an object (NodeContractError)."
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "reference",
+    "rust",
+    "echo",
+    "middleware",
+    "example"
+  ]
+}

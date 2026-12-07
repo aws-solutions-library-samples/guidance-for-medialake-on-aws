@@ -1,0 +1,183 @@
+{
+  "$comment": "The normative schema lifecycle. Machine-readable because prose transition rules get re-derived differently by each implementer, and this one has to agree with docs/api/schema.yaml, the authorizer route table, the event catalog and the domain code. Enforced by backend/tests/schema/test_lifecycle_contract.py.",
+  "version": 1,
+  "lifecycles": {
+    "blockVersion": {
+      "description": "A MAJOR's own line. This is the unit consumers pin (pin-major, resolve-at-read) and the unit that carries the field snapshot.",
+      "record": "BlockVersion",
+      "statusField": "status",
+      "initial": "draft",
+      "terminal": ["archived"],
+      "states": {
+        "draft": {
+          "description": "Editable. Not pinnable, not resolvable, accepts no instance writes.",
+          "mutable": true,
+          "pinnable": false,
+          "resolvable": false,
+          "acceptsWrites": false
+        },
+        "active": {
+          "description": "Published and IMMUTABLE. Pinnable and resolvable. Accepts instance writes; a write that reaches a tenant index still being mapped is parked and retried by the indexer.",
+          "mutable": false,
+          "pinnable": true,
+          "resolvable": true,
+          "acceptsWrites": true
+        },
+        "deprecated": {
+          "description": "Immutable. Existing mounts keep resolving and their consumers surface a SCHEMA-017 warning. May NOT be newly mounted.",
+          "mutable": false,
+          "pinnable": false,
+          "resolvable": true,
+          "acceptsWrites": "existing-assignments-only"
+        },
+        "archived": {
+          "description": "Immutable and terminal. Retained forever. Reached only when no mount pins this major.",
+          "mutable": false,
+          "pinnable": false,
+          "resolvable": false,
+          "acceptsWrites": false
+        }
+      },
+      "transitions": [
+        {
+          "from": "draft",
+          "to": "active",
+          "action": "publish",
+          "route": "POST /v1/schemas/blocks/{blockId}/versions/{major}/publish",
+          "permission": "schemas:publish",
+          "httpSuccess": 200,
+          "preconditions": [
+            "status == draft",
+            "every referenced fieldId exists and is readable in this tenant",
+            "field names are unique within (blockId, major)",
+            "a segment-plane block carries a granularityPolicy; an asset-plane block does not"
+          ],
+          "atomicWrite": "One TransactWriteItems: set status=active, write the resolved fieldSnapshot, compute and store contentHash, freeze the referenced fields (Field.immutable=true).",
+          "emits": ["BlockVersionPublished"],
+          "notes": "200 with the active major. The version row and its BlockVersionPublished outbox entry commit in one transaction; the search mapping is generated before the write, so an unmappable major is refused (422) and never becomes active. The indexes service maps it into every tenant content index and reports each run in ContentIndexReconciled."
+        },
+        {
+          "from": "active",
+          "to": "deprecated",
+          "action": "deprecate",
+          "route": "POST /v1/schemas/blocks/{blockId}/versions/{major}/deprecate",
+          "permission": "schemas:deprecate",
+          "httpSuccess": 200,
+          "preconditions": ["status == active"],
+          "atomicWrite": "Set status=deprecated. Existing mounts are untouched.",
+          "emits": ["BlockVersionDeprecated"],
+          "notes": "Deprecation does not break existing mounts — that is the difference between deprecate and archive."
+        },
+        {
+          "from": "deprecated",
+          "to": "archived",
+          "action": "archive",
+          "route": "POST /v1/schemas/blocks/{blockId}/versions/{major}/archive",
+          "permission": "schemas:archive",
+          "httpSuccess": 200,
+          "preconditions": [
+            "status == deprecated",
+            "NO mount pins this (blockId, major)"
+          ],
+          "atomicWrite": "Set status=archived. The record is retained forever.",
+          "emits": ["BlockVersionArchived"],
+          "notes": "Archiving out from under a live mount would leave instances validating against a major that can no longer be resolved, so the mount check is a hard precondition, not a warning. Refusal is SCHEMA-049 and names the pinning mounts."
+        }
+      ],
+      "illegalTransitionResponse": {
+        "httpStatus": 409,
+        "code": "SCHEMA-059",
+        "body": "Problem, with details.currentStatus and details.legalTransitions"
+      },
+      "specificRefusals": [
+        {
+          "code": "SCHEMA-048",
+          "when": "publish attempted on a major that is not draft",
+          "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-049",
+          "when": "archive attempted while mounts still pin this major",
+          "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-050",
+          "when": "archive attempted on a major that is not deprecated",
+          "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-006",
+          "when": "any mutation of a non-draft major",
+          "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-021",
+          "when": "a second draft is created while one is open for this block",
+          "httpStatus": 409
+        }
+      ]
+    },
+    "block": {
+      "description": "The block LINEAGE's governance status, distinct from any one major's. Deprecating a block signals the whole concept is going away; deprecating a major signals one contract line is.",
+      "record": "Block",
+      "statusField": "status",
+      "initial": "active",
+      "terminal": ["archived"],
+      "states": {
+        "active": { "description": "Normal.", "acceptsNewVersions": true },
+        "deprecated": {
+          "description": "No new majors may be drafted. Existing majors keep their own lifecycle.",
+          "acceptsNewVersions": false
+        },
+        "archived": {
+          "description": "Terminal. Reached only when every major is archived.",
+          "acceptsNewVersions": false
+        }
+      },
+      "transitions": [
+        {
+          "from": "active",
+          "to": "deprecated",
+          "action": "deprecateBlock",
+          "route": "PATCH /v1/schemas/blocks/{blockId}",
+          "permission": "schemas:deprecate",
+          "httpSuccess": 200,
+          "preconditions": ["status == active"],
+          "atomicWrite": "Set status=deprecated.",
+          "emits": ["BlockDeprecated"]
+        },
+        {
+          "from": "deprecated",
+          "to": "archived",
+          "action": "archiveBlock",
+          "route": "PATCH /v1/schemas/blocks/{blockId}",
+          "permission": "schemas:archive",
+          "httpSuccess": 200,
+          "preconditions": [
+            "status == deprecated",
+            "every major of this block is archived"
+          ],
+          "atomicWrite": "Set status=archived.",
+          "emits": ["BlockArchived"]
+        }
+      ],
+      "illegalTransitionResponse": {
+        "httpStatus": 409,
+        "code": "SCHEMA-059",
+        "body": "Problem, with details.currentStatus and details.legalTransitions"
+      }
+    }
+  },
+  "withdrawn": {
+    "superseded": {
+      "wasIn": "The retired schema model's version status (draft -> published -> superseded).",
+      "reason": "In the retired model a version was superseded when a newer version published within the SAME major, because minors existed inside a major line. Here the pinnable unit is the major itself and mounts legitimately pin older majors — that is what pin-major/resolve-at-read means. A newer major therefore does NOT supersede an older one, and a `superseded` state would either be permanently unreachable or would wrongly mark a major that mounts still pin. Auto-advance moves PINS across majors; it does not retire the major they came from."
+    }
+  },
+  "notes": {
+    "twoLifecyclesNotOne": "The platform keeps schema versioning and INSTANCE metadata versioning strictly apart, and this file covers only the former. `promotionPolicy`, `aliasPolicy`, `versioningEnabled`, MetaVersion and production/candidate aliases are the instance plane and are governed by block CONFIG, not by these transitions. `major` and `MetaVersion` are never both called 'version'.",
+    "immutabilityPoint": "Immutability begins at draft -> active. From that point the major's field references and its snapshot are frozen, and every Field it references becomes immutable in its semantic attributes — which is what makes the major reproducible and its contentHash stable.",
+    "noZeroX": "Majors are meaningful from 1; 0 is not a pinnable value. One axis says 'is this real yet' (status), another says 'which contract line is this' (major). See backend/src/schema/domain/version_policy.py.",
+    "indexingIsNotAStatus": "Whether a tenant's content index maps a major yet is per (tenant, family) and is deliberately NOT a lifecycle state: the major is globally active while individual tenants are still being reconciled (ContentIndexReconciled). Modelling it as a status would imply a global rollback of publication when one tenant's reconcile stalls."
+  }
+}

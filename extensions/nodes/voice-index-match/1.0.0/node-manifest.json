@@ -1,0 +1,137 @@
+{
+  "node_id": "voice-index-match",
+  "version": "1.0.0",
+  "title": "Match Voices",
+  "description": "Asks the speaker voiceprint index who each of this asset's speakers is, among the voices already indexed, and returns PROPOSALS with their evidence — not links.",
+  "category": "content_analysis",
+  "icon": "users",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 300
+  },
+  "tags": [
+    "diarization",
+    "voiceprint",
+    "speaker",
+    "identity",
+    "vector",
+    "search",
+    "audio"
+  ],
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset Id",
+      "description": "The asset being matched. REQUIRED: it is what excludes this asset's own voiceprints from its own match, and without it every speaker matches themselves with near-perfect confidence.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "vectorsPath",
+      "type": "text",
+      "label": "Vectors Path",
+      "description": "Dot path to the vector envelope Prepare Voice Index Write produced.",
+      "input_mode": "wired",
+      "default": "vectors"
+    },
+    {
+      "name": "vectorsRef",
+      "type": "array",
+      "label": "Vectors Ref",
+      "description": "The vector envelope supplied directly, as a whole-value reference. Needed when it is not this node's primary upstream.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "routeAlias",
+      "type": "text",
+      "label": "Route Alias",
+      "description": "The vector route to query. A route alias, not an index id: reads address the route's read_target, which is what makes a revision cutover invisible to this node.",
+      "input_mode": "wired",
+      "default": "audio-speaker-segment"
+    },
+    {
+      "name": "sentencesPerSpeaker",
+      "type": "number",
+      "label": "Sentences Per Speaker",
+      "description": "How many of each speaker's sentences to query. Longest first, measured by the clean audio RETAINED rather than the wall-clock span — a four-second sentence of which three were another speaker built its voiceprint from one second. Three is enough to corroborate with one to spare for a sentence whose neighbours are all self-hits.",
+      "input_mode": "wired",
+      "default": 3,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "k",
+      "type": "number",
+      "label": "K",
+      "description": "Neighbours per query. Deliberately larger than the number of candidates worth considering: the asset's own vectors cannot be excluded by the query, so self-hits consume part of the budget and are dropped afterwards. A speaker with many sentences already indexed would otherwise return nothing but themselves.",
+      "input_mode": "wired",
+      "default": 25,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "minScore",
+      "type": "number",
+      "label": "Min Score",
+      "description": "Cosine similarity floor for a candidate worth proposing. 0.8 matches the clustering's own single_speaker_threshold of 0.2 mean distance, so 'the same voice' means one thing on both sides of the index rather than two. A hit below it does not vote at all — a weak hit is evidence about a different voice, not weak evidence for this one.",
+      "input_mode": "wired",
+      "default": 0.8,
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "name": "minVotes",
+      "type": "number",
+      "label": "Min Votes",
+      "description": "Corroborating sentences required before a candidate is proposed. Two, not one: one sentence agreeing is indistinguishable from one sentence being wrong. A speaker with only one usable sentence yields no proposal, which is the honest outcome.",
+      "input_mode": "wired",
+      "default": 2,
+      "integer": true,
+      "min": 1.0
+    },
+    {
+      "name": "vectorsArtifact",
+      "type": "json",
+      "label": "Vectors Artifact",
+      "description": "The shaped voiceprints, as an artifact reference — normally {{nodes.<prep>.output.vectors_artifact}}. Preferred over vectorsRef: the inline form is ~1322 bytes per second of audio.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "vectors",
+        "kinds": [
+          "any"
+        ],
+        "label": "Voiceprint envelope",
+        "description": "The vectors Prepare Voice Index Write produced, carrying speaker_id and retained audio per sentence."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Match proposals",
+        "description": "One proposal per speaker: the ranked candidate with its vote count and mean similarity, the runners-up so a close-run decision is visible, and a reason when nothing qualified. Unmatched speakers are included — 'no indexed voice resembles this one' is a real answer."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

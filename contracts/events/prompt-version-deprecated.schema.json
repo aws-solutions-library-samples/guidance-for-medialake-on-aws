@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/prompt-version-deprecated.schema.json",
+  "title": "PromptVersionDeprecated",
+  "description": "A prompt version was deprecated. It stays valid in agent and skill versions already published, and is no longer selectable. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PromptVersionDeprecated"
+    },
+    "source": {
+      "const": "media-lake.prompts"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "prompt_id",
+        "version"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deprecated_by": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

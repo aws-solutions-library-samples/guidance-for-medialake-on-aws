@@ -1,0 +1,69 @@
+# wav2vec2 English aligner (ONNX). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: wav2vec2-align-en-onnx
+  version: 1.0.0
+  name: wav2vec2 English aligner (ONNX)
+  description: Forced alignment of an existing English transcript to word timings with a wav2vec2 CTC
+    model, int8 ONNX exported in the staging build.
+  capability: audio
+  license: Apache-2.0
+  source:
+    type: huggingface
+    repo: jonatasgrosman/wav2vec2-large-xlsr-53-english
+    revision: 569a6236e92bd5f7652a0420bfe9bb94c5664080
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 10240
+        timeout_seconds: 900
+        ephemeral_storage_mb: 2048
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-audio-inference/1.0.0
+  weights:
+  - path: model_quantized.onnx
+    upstream:
+      type: export
+      recipe: wav2vec2-ctc-onnx-int8@1
+      sources:
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-english/resolve/569a6236e92bd5f7652a0420bfe9bb94c5664080/config.json
+        sha256: ffcc5c417fe11433447975d5053b2279fbeafd6bca03dd2753082e72ad2d36b7
+      - path: model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-english/resolve/569a6236e92bd5f7652a0420bfe9bb94c5664080/model.safetensors
+        sha256: 6144f8464c6aaa220dd57c5a2ad4039b5710dcf8ee6e67057675f76597c19875
+    member: model_quantized.onnx
+    sha256: e17e7164f337f4e698d151c34fa09fb4301ee39aa4af60ab458d299c99f31e79
+  - path: preprocessor_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-english/resolve/569a6236e92bd5f7652a0420bfe9bb94c5664080/preprocessor_config.json
+    member: ''
+    sha256: ca5999a45e98bb76ea87a461ba28a23ad32a5bb9f733b8e0f6546ff38b6c612d
+  - path: vocab.json
+    upstream:
+      type: https
+      url: https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-english/resolve/569a6236e92bd5f7652a0420bfe9bb94c5664080/vocab.json
+    member: ''
+    sha256: 1ec5eeced764da0e4a4d2e95c1c3470c3235222db0182088beac3e7c67eda8ff
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 720
+  billing:
+    basis: invocation_duration

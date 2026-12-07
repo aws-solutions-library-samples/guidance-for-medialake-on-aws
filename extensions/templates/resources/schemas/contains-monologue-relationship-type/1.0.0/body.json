@@ -1,0 +1,28 @@
+{
+  "namespace": "relationship.contains-monologue",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Monologues",
+  "description": "An asset contains a given monologue.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset"
+    ],
+    "targetTypes": [
+      "monologue"
+    ],
+    "cardinality": "one_to_many",
+    "reverseLabel": "Contained In",
+    "allowCircular": false
+  }
+}

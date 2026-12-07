@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/relationship-updated.schema.json",
+  "title": "RelationshipUpdated",
+  "description": "Emitted by the Entities service when an existing open-identity link (metadata positionIdentity 'open', keyed on startTime, sourceAssetId and hourAssetId) has its descriptive metadata rewritten in place, for example when a live interview's end becomes known. The relationship id is unchanged and no relationship counter moves. A replay with unchanged metadata emits nothing. Consumers: the GraphSyncWorker re-merges the edge by id, the entity indexer re-indexes the entity endpoints and the read-plane projector re-projects the link document. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "RelationshipUpdated" },
+    "source": { "const": "media-lake.entities" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "relationship_id",
+        "relationship_type",
+        "source_id",
+        "source_type",
+        "target_id"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "relationship_id": { "type": "string", "pattern": "^rel-" },
+        "relationship_type": { "type": "string", "minLength": 1 },
+        "source_id": { "type": "string", "minLength": 1 },
+        "source_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source endpoint's entity type slug, or 'asset' for an asset-sourced link."
+        },
+        "target_id": { "type": "string", "minLength": 1 },
+        "target_type": { "type": "string" },
+        "confidence": { "type": ["number", "null"] },
+        "start_date": { "type": ["string", "null"] },
+        "end_date": { "type": ["string", "null"] },
+        "start_time": {
+          "type": ["string", "null"],
+          "description": "The media-position start, part of the open identity."
+        },
+        "end_time": {
+          "type": ["string", "null"],
+          "description": "The media-position end, description only; null while the link is open."
+        },
+        "live": { "type": ["boolean", "null"] },
+        "updated_by": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# Pillow for image composition. Pinned to the version the routing second tier was evaluated with.
+pillow==13.0.0

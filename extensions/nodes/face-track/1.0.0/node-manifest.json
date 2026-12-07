@@ -1,0 +1,194 @@
+{
+  "node_id": "face-track",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Track",
+  "description": "Turns per-window detections into tracks: one person's continuous presence within one shot.",
+  "icon": "git-branch",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "window_results",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_detections",
+        "label": "Window Detections",
+        "description": "The map-items result of face-detect \u2014 one entry per window, each carrying its detect artifact reference. An empty list is treated as a broken wire, not as an asset with no faces."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "tracks",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_tracks",
+        "label": "Tracks",
+        "description": "tracks is the reference to the immutable track artifact \u2014 one row per track with its frame span, sampled screen time, pose-ok count and ranked best frames. track_count, cut_count and detection_count describe what was assembled.",
+        "output_schema": [
+          {
+            "path": "tracks",
+            "type": "object",
+            "description": "The track artifact reference. The BARE block: one row per track with track_id, frame_start and frame_end (frame INDICES, ends inclusive), frame_count, screen_time_ms, pose_ok_count and ranked best_frames."
+          },
+          {
+            "path": "tracks.uri",
+            "type": "string",
+            "description": "s3:// URI of the artifact manifest. What face-cluster reads, and what face-name reads for each track's own frame span."
+          },
+          {
+            "path": "tracks.total_items",
+            "type": "number",
+            "description": "Rows in the artifact: one per track."
+          },
+          {
+            "path": "tracks.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest, so a consumer can prove it read the bytes this run wrote."
+          },
+          {
+            "path": "tracks.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "tracks.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the tracks belong to."
+          },
+          {
+            "path": "track_count",
+            "type": "number",
+            "description": "Tracks assembled."
+          },
+          {
+            "path": "cut_count",
+            "type": "number",
+            "description": "Shot cuts found from the frame hashes; a cut always ends a track."
+          },
+          {
+            "path": "detection_count",
+            "type": "number",
+            "description": "Face detections read across every window."
+          },
+          {
+            "path": "frame_interval_sec",
+            "type": "number",
+            "description": "The sampling interval the screen-time figures were computed with."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Falls back to the asset id carried on the map-items result entries.",
+      "face": true
+    },
+    {
+      "name": "frameIntervalSec",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "Sampling interval, used to convert a track's sampled frame count into screen time. Screen time counts SAMPLED frames rather than the span between first and last: a track that skipped frames was not on screen during the gap, and charging it for that time would inflate the rollups that decide who a video is about.",
+      "default": 1,
+      "min": 0.2,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "cutHashDistance",
+      "type": "number",
+      "label": "Cut Hash Distance",
+      "description": "Difference-hash bit distance (of 64) at which the picture is treated as a new shot. Lower splits more aggressively \u2014 safer, since an over-split track is repaired by clustering while an under-split one merges two people.",
+      "default": 22,
+      "integer": true,
+      "min": 1.0,
+      "max": 64.0,
+      "face": false
+    },
+    {
+      "name": "trackIouThreshold",
+      "type": "number",
+      "label": "Track IoU Threshold",
+      "description": "Box overlap required to continue a track into the next sampled frame.",
+      "default": 0.3,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "trackMaxFrameGap",
+      "type": "number",
+      "label": "Track Max Frame Gap",
+      "description": "Sampled frames a track may skip and still continue. At one frame per second a person turning away for two seconds is the same person; a longer gap starts merging people who happen to stand in the same place at different times.",
+      "default": 2,
+      "integer": true,
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "bestFramesPerTrack",
+      "type": "number",
+      "label": "Best Frames Per Track",
+      "description": "Ranked best frames retained per track. Ten is what the celebrity plurality vote needs and the ceiling on what a reviewer is shown; more would grow the artifact with no consumer.",
+      "default": 10,
+      "integer": true,
+      "min": 1.0,
+      "face": false
+    },
+    {
+      "name": "detectionArtifacts",
+      "type": "json",
+      "label": "Detection Artifacts",
+      "description": "Explicit list of detect-artifact references, for driving this node outside the normal map-items wiring.",
+      "value_schema": {
+        "type": "array"
+      },
+      "face": false
+    },
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Map Manifest URI",
+      "description": "s3:// URI of the map-items run manifest whose chunk outputs hold the per-window detect references. Falls back to the manifest_uri on this node's input, which is what a map-items step reports \u2014 that node keeps per-chunk outputs out of its own output on purpose, so the manifest is the only way to reach them.",
+      "face": false
+    },
+    {
+      "name": "shotBoundaries",
+      "type": "text",
+      "label": "Shot Boundary Frames",
+      "description": "Comma-separated shot-start frame numbers, normally wired from shot-detect's shot_boundaries output (PersonaIdentity \u00a74.5). They are UNIONED into the same cut set the dHash detector produces, and assemble_tracks already terminates every open track at a cut \u2014 so containment needs no new mechanism. Unioned rather than substituted because the two detectors fail in opposite directions: dHash misses a cut between two similarly-lit shots, and the shot lane can be coarser than the frame grid. A MISSED cut is the expensive direction \u2014 it lets two people standing in the same part of frame become one track and then one identity \u2014 while an extra cut only splits one person's presence into two tracks, which the cluster step reunites by vector similarity. Absent boundaries change nothing: shots stay OPTIONAL for faces.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "tracking",
+    "shots",
+    "quality",
+    "analysis"
+  ]
+}

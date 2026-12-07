@@ -1,0 +1,9 @@
+{
+  "fields": [
+    {
+      "fieldId": "fld-abc@1",
+      "name": "sampling_rate",
+      "major": 1
+    }
+  ]
+}

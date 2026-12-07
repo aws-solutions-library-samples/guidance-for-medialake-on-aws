@@ -1,0 +1,39 @@
+{
+  "faces": {
+    "suggestion_enabled": false,
+    "enrollment_enabled": false,
+    "unattended_identities": false
+  },
+  "infrastructure": {
+    "opensearch": {
+      "data_node_count": 3,
+      "data_node_type": "r6g.large.search",
+      "master_node_count": 3,
+      "master_node_type": "m6g.medium.search",
+      "volume_size_gb": 500,
+      "availability_zone_count": 3
+    },
+    "lambda": {
+      "default_memory_mb": 512,
+      "background_memory_mb": 2048,
+      "long_running_timeout_seconds": 900
+    },
+    "cloudfront": {
+      "price_class": "PriceClass_All"
+    }
+  },
+  "audit": {
+    "cloudtrail_retention_days": 365,
+    "cloudwatch_logs_retention_days": 90,
+    "s3_access_logs_retention_days": 365
+  },
+  "pipelines": {
+    "step_log_retention_days": 90
+  },
+  "agents": {
+    "run_retention_days": 90,
+    "session_retention_days": 90,
+    "record_run_content": true,
+    "runtime_tracing_enabled": true
+  }
+}

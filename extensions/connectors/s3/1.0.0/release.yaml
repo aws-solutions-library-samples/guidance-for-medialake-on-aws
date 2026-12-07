@@ -1,0 +1,15 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. S3 Connector - Four-axis registration via POST /assets (decision rule), with
+  optional first-part intake (S3 GetPart).
+  The connector declares its settings in its template (bucket, region, account, prefix,
+  access role, uploads, key filter, duplicate handling, maximum concurrency, full sync
+  schedule) and reads them from CONNECTOR_CONFIG, which the connectors service sets from
+  the validated settings at provisioning and on every change. The key filter is two
+  lists: an object is ingested when its key matches an include pattern (or include is
+  empty) and no exclude pattern. A realtime event keeps its object version: EventBridge
+  spells it `version-id` (and the ETag `etag`) in detail.object.

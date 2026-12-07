@@ -1,0 +1,301 @@
+{
+ "_fixture_note": "Captured live 2026-09-24; trimmed to the fields the parser reads. Fetched with api.data.gov DEMO_KEY.",
+ "response": {
+  "rows": [
+   {
+    "id": "ld1-1643399756728-1643399796236-0",
+    "title": "Frederick Douglass",
+    "unitCode": "NPG",
+    "content": {
+     "freetext": {
+      "date": [
+       {
+        "label": "Date",
+        "content": "1876"
+       }
+      ],
+      "name": [
+       {
+        "label": "Artist",
+        "content": "George Kendall Warren, 1834 - 29 Nov 1884"
+       },
+       {
+        "label": "Sitter",
+        "content": "Frederick Douglass, Feb 1818 - 20 Feb 1895"
+       }
+      ],
+      "topic": [
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Male"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Arts and Culture\\Literature\\Writer"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Education and Scholarship\\Educator\\Lecturer"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Arts and Culture\\Journalism and Media\\Newspaper publisher"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Politics and Government\\Diplomat\\Minister"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Social Welfare and Reform\\Reformer\\Social reformer\\Civil rights activist\\Abolitionist"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Law and Crime\\Enslaved person"
+       },
+       {
+        "label": "Topic",
+        "content": "Portrait"
+       }
+      ],
+      "creditLine": [
+       {
+        "label": "Credit Line",
+        "content": "National Portrait Gallery, Smithsonian Institution; gift of Emma N. and Sidney Kaplan"
+       }
+      ],
+      "objectType": [
+       {
+        "label": "Type",
+        "content": "Photograph"
+       }
+      ],
+      "objectRights": [
+       {
+        "label": "Restrictions & Rights",
+        "content": "CC0"
+       }
+      ]
+     },
+     "indexedStructured": {
+      "date": [
+       "1870s"
+      ],
+      "name": [
+       "Douglass, Frederick",
+       "Warren, George Kendall"
+      ],
+      "topic": [
+       "Social Welfare and Reform",
+       "Arts and Culture",
+       "Literature",
+       "Writers",
+       "Newspaper publisher",
+       "Government",
+       "Diplomacy",
+       "Portraits",
+       "Lecturer",
+       "Educators",
+       "Reformers",
+       "Civil rights activist",
+       "Abolitionists",
+       "Social reformer",
+       "Men",
+       "Education and Scholarship",
+       "Politics",
+       "Law and Crime",
+       "Diplomats",
+       "Journalism and Media",
+       "Minister",
+       "Enslaved person"
+      ],
+      "object_type": [
+       "Photographs"
+      ],
+      "online_media_type": [
+       "Images"
+      ]
+     },
+     "descriptiveNonRepeating": {
+      "record_link": "https://npg.si.edu/object/npg_S_NPG.91.75",
+      "record_ID": "npg_S_NPG.91.75",
+      "guid": "http://n2t.net/ark:/65665/sm416a47527-5c73-4e31-b63c-be30efe35ece",
+      "metadata_usage": {
+       "access": "CC0"
+      },
+      "online_media": {
+       "media": [
+        {
+         "idsId": "NPG-9100170C_1",
+         "type": "Images",
+         "usage": {
+          "access": "CC0"
+         },
+         "content": "https://ids.si.edu/ids/deliveryService?id=NPG-9100170C_1",
+         "thumbnail": "https://ids.si.edu/ids/deliveryService?id=NPG-9100170C_1",
+         "altTextAccessibility": "Artist: George Kendall Warren, Sitter: Frederick Douglass, Current owner: National Portrait Gallery, Smithsonian Institution"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "ld1-1643399756728-1643399820039-0",
+    "title": "Frederick Douglass",
+    "unitCode": "NPG",
+    "content": {
+     "freetext": {
+      "date": [
+       {
+        "label": "Date",
+        "content": "April 21, 1877"
+       }
+      ],
+      "name": [
+       {
+        "label": "Artist",
+        "content": "Unidentified Artist (Engraver)"
+       },
+       {
+        "label": "Copy after",
+        "content": "Gentile"
+       },
+       {
+        "label": "Sitter",
+        "content": "Frederick Douglass, Feb 1818 - 20 Feb 1895"
+       }
+      ],
+      "topic": [
+       {
+        "label": "Topic",
+        "content": "Personal Attribute\\Facial Hair\\Mustache"
+       },
+       {
+        "label": "Topic",
+        "content": "Personal Attribute\\Facial Hair\\Beard"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Male"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Arts and Culture\\Literature\\Writer"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Education and Scholarship\\Educator\\Lecturer"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Arts and Culture\\Journalism and Media\\Newspaper publisher"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Politics and Government\\Diplomat\\Minister"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Social Welfare and Reform\\Reformer\\Social reformer\\Civil rights activist\\Abolitionist"
+       },
+       {
+        "label": "Topic",
+        "content": "Frederick Douglass: Law and Crime\\Enslaved person"
+       },
+       {
+        "label": "Topic",
+        "content": "Portrait"
+       }
+      ],
+      "creditLine": [
+       {
+        "label": "Credit Line",
+        "content": "National Portrait Gallery, Smithsonian Institution; gift of the Kiplinger Family"
+       }
+      ],
+      "objectType": [
+       {
+        "label": "Type",
+        "content": "Print"
+       }
+      ],
+      "objectRights": [
+       {
+        "label": "Restrictions & Rights",
+        "content": "CC0"
+       }
+      ]
+     },
+     "indexedStructured": {
+      "date": [
+       "1870s"
+      ],
+      "name": [
+       "Douglass, Frederick",
+       "Gentile"
+      ],
+      "topic": [
+       "Social Welfare and Reform",
+       "Arts and Culture",
+       "Writers",
+       "Mustaches",
+       "Reformers",
+       "Abolitionists",
+       "Social reformer",
+       "Diplomats",
+       "Minister",
+       "Enslaved person",
+       "Literature",
+       "Newspaper publisher",
+       "Government",
+       "Diplomacy",
+       "Portraits",
+       "Facial Hair",
+       "Lecturer",
+       "Educators",
+       "Civil rights activist",
+       "Men",
+       "Education and Scholarship",
+       "Politics",
+       "Law and Crime",
+       "Journalism and Media",
+       "Beards"
+      ],
+      "usage_flag": [
+       "Unidentified Artist"
+      ],
+      "object_type": [
+       "Prints"
+      ],
+      "online_media_type": [
+       "Images"
+      ]
+     },
+     "descriptiveNonRepeating": {
+      "record_link": "https://npg.si.edu/object/npg_NPG.2018.148",
+      "record_ID": "npg_NPG.2018.148",
+      "guid": "http://n2t.net/ark:/65665/sm4dae2a5b5-99ed-40c8-89e6-e8f30ac84857",
+      "metadata_usage": {
+       "access": "CC0"
+      },
+      "online_media": {
+       "media": [
+        {
+         "idsId": "NPG-NPG_2018_148_int",
+         "type": "Images",
+         "usage": {
+          "access": "CC0"
+         },
+         "content": "https://ids.si.edu/ids/deliveryService?id=NPG-NPG_2018_148_int",
+         "thumbnail": "https://ids.si.edu/ids/deliveryService?id=NPG-NPG_2018_148_int",
+         "altTextAccessibility": "Artist: Unidentified Artist, Sitter: Frederick Douglass, Current owner: National Portrait Gallery, Smithsonian Institution"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ }
+}

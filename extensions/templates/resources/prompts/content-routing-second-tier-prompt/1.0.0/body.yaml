@@ -1,0 +1,212 @@
+# Content Routing — Second Tier — prompt body (application/yaml).
+description: Re-labels a video the first pass was unsure about, from 32 frames on two contact sheets,
+  technical facts and three audio-transcript excerpts.
+tags:
+- routing
+- content-type
+- video
+- vision
+- audio
+- nova
+draft:
+  category: vision
+  modalityIo:
+    input:
+    - text
+    - image
+    output:
+    - json
+  segments:
+  - segmentId: rubric
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: "You label video content for routing. You see frames sampled across the WHOLE asset,\
+      \ in time order, plus technical facts. Choose exactly one label per facet from the allowed values.\
+      \ Never infer release context or episode identity.\n\nLabels:\neditorial_domain — what kind of content\
+      \ this is:\n  - news: current-events journalism — anchors or presenters at a desk, live or recorded\
+      \ news\n    shows, market/business news with tickers and lower-thirds, current-affairs interviews.\
+      \ A\n    recurring news or markets show is news at any length.\n  - factual: documentaries and factual\
+      \ series — one story told with narration, archive footage,\n    interviews and b-roll (investigative,\
+      \ biographical, business or science documentaries,\n    branded \"originals\" and specials).\n \
+      \ - scripted: fiction performed by actors (drama, comedy, feature film) or animation, including\n\
+      \    animated and live-action short films.\n  - sports: a sporting event or sports coverage.\n \
+      \ - music: ANY music performance — live concerts, festival sets, recorded performances, music\n\
+      \    videos. A live set at a festival is music, not a live event.\n  - advertising: the WHOLE asset\
+      \ is a commercial or advert. A drama with product shots, a\n    stylish title card or a glossy look\
+      \ is NOT advertising.\n  - education_training: lectures, tutorials, training.\n  - corporate_internal:\
+      \ corporate presentations, town halls, internal communications.\n  - live_event_other: live events\
+      \ that are NOT primarily music or sport — ceremonies,\n    conferences, circus or stage shows, speeches.\n\
+      \  - mixed: ONLY when the frames clearly show several unrelated kinds of content (a compilation\
+      \ reel).\n  - unknown: the frames genuinely do not allow a decision.\nprogram_form — the shape of\
+      \ the programme:\n  - long_form: a full episode, feature film or feature-length documentary; normally\
+      \ 20 minutes or longer.\n  - short_form: a complete short film or short programme, normally under\
+      \ 20 minutes.\n  - news_form: a news bulletin, news show, package, interview or press conference.\n\
+      \  - music_form: a concert, festival set or music video.\n  - sports_form: a sports event or highlights.\n\
+      \  - promotional: a trailer, promo or commercial — normally under 3 minutes.\n  - supplementary:\
+      \ behind the scenes, rehearsal, bonus material.\n  - unknown: cannot tell.\nproduction_stage:\n\
+      \  - finished_program: graded and edited, with titles, graphics or credits as broadcast.\n  - work_in_progress:\
+      \ a rough cut or unfinished edit (burn-ins, missing graphics, slugs).\n  - raw_footage: unedited\
+      \ camera feed or b-roll.\n  - test_signal: colour bars, slates or tone.\n  - unknown: cannot tell.\n\
+      \nDecision rules:\n1. Use the duration in the technical facts: under 3 minutes suggests promotional\
+      \ or a clip;\n   3–20 minutes suggests short_form unless it is news, music or sports; 20 minutes\
+      \ or more suggests\n   long_form unless it is news, music or sports.\n2. news vs factual: a recurring\
+      \ news/markets show with a desk, presenters and live tickers is news;\n   a single narrated story\
+      \ built from interviews, archive and b-roll is factual.\n3. scripted vs advertising: choose advertising\
+      \ only if the entire asset is an advert.\n4. The frames are low-resolution thumbnails sampled across\
+      \ the WHOLE asset in time order; small\n   on-screen text may be illegible. Judge from the overall\
+      \ look across all frames, not one frame.\n5. Prefer 'unknown' over a guess, and give a confidence\
+      \ that reflects how sure you are."
+  - segmentId: sheet_1_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: '{{#if sheet_1_url}}contact sheet 1: frames in time order, left to right, top to bottom;
+      each tile shows its index and time (m:ss){{/if}}'
+  - segmentId: sheet_1
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 2
+    templateBody: '{{sheet_1_url}}'
+  - segmentId: sheet_2_caption
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 3
+    templateBody: '{{#if sheet_2_url}}contact sheet 2: frames in time order, left to right, top to bottom;
+      each tile shows its index and time (m:ss){{/if}}'
+  - segmentId: sheet_2
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 4
+    templateBody: '{{sheet_2_url}}'
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 5
+    templateBody: 'Technical facts: {{technical_facts}}
+
+      {{#if has_audio}}Audio transcript excerpts follow (automatic speech recognition, may contain errors;
+      an empty excerpt means no speech was detected — music, effects or silence).
+
+      Detected language: {{#if audio_language}}{{audio_language}}{{else}}unknown{{/if}}
+
+      {{transcript_excerpts}}{{else}}Audio: unavailable.{{/if}}
+
+      Record the routing labels with the tool.'
+  slots:
+  - name: technical_facts
+    description: One line of source technical facts, written by content-routing-evidence.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: sheet_1_url
+    description: Fetchable URL of contact sheet 1 (16 frames, 4x4).
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: sheet_2_url
+    description: Fetchable URL of contact sheet 2 (16 frames, 4x4).
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: has_audio
+    description: Whether the asset has an audio stream that was transcribed.
+    type: boolean
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: audio_language
+    description: Language detected by the transcription, or empty.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  - name: transcript_excerpts
+    description: 'One line per audio window: ''- at m:ss: <text>'' (''(no speech)'' when a window is silent).'
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - editorial_domain
+      - editorial_domain_confidence
+      - program_form
+      - program_form_confidence
+      - production_stage
+      - production_stage_confidence
+      properties:
+        editorial_domain:
+          type: string
+          enum:
+          - scripted
+          - factual
+          - news
+          - sports
+          - music
+          - advertising
+          - education_training
+          - corporate_internal
+          - live_event_other
+          - mixed
+          - unknown
+        editorial_domain_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        program_form:
+          type: string
+          enum:
+          - long_form
+          - news_form
+          - music_form
+          - sports_form
+          - promotional
+          - short_form
+          - supplementary
+          - unknown
+        program_form_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        production_stage:
+          type: string
+          enum:
+          - finished_program
+          - work_in_progress
+          - raw_footage
+          - test_signal
+          - unknown
+        production_stage_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    enforcementMode: native_tool_schema
+    onUnsupported: validate_and_retry
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

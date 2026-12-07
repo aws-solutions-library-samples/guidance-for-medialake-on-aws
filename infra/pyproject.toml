@@ -1,0 +1,173 @@
+[project]
+name = "media-lake-cdk"
+version = "0.1.0"
+description = "AWS CDK infrastructure for Media Lake authentication"
+requires-python = ">=3.13"
+dependencies = [
+    # >=2.258.0 for the stable L2 aws_bedrockagentcore constructs (Runtime, Memory,
+    # MemoryStrategy, RuntimeEndpoint) used by the Agents Service; >=2.272.0 for
+    # aws_eventsv2 (CfnEventBus / CfnSubscriber / CfnEventSource), which the
+    # EventsV2 FIFO event fabric needs; >=2.278.0 because it is the first release that
+    # pins aws-cdk-asset-awscli-v1 to 2.2.297, the build whose bundled AWS CLI has no
+    # open advisories.
+    #
+    # Keep this list identical to infra/requirements.txt, which customers install with
+    # pip (tests/test_requirements_parity.py enforces it). Lower bounds only, so pip
+    # resolves current releases; add an upper cap only with a recorded reason.
+    "aws-cdk-lib>=2.278.0",
+    "constructs>=10.5.0",
+    "pydantic>=2.5.0",
+    "pyyaml>=6.0.0",
+    # cdk-nag runs the AwsSolutions rule pack against synthesized templates.
+    # Wired into app.py behind the `-c nag=true` context flag (see nag.py).
+    #
+    # Pinned to the 2.x line deliberately. cdk-nag 3.x replaces the Aspect-based
+    # model with a CDK policy-validation *plugin*
+    # (Validations.of(app).add_plugins(...)). That plugin reads the synthesized
+    # cloud assembly from disk to validate it, and this app's assembly contains
+    # bundled asset *directories*; the v3 plugin's file read then fails with
+    # "EISDIR: illegal operation on a directory, read" and aborts synth before
+    # any finding is produced. Verified: v3 works on a trivial single-stack app
+    # with the same aws-cdk-lib/jsii versions, but fails on this app even for a
+    # single stack. v2 runs as an in-memory Aspect and is unaffected. Revisit v3
+    # once that upstream incompatibility is resolved.
+    "cdk-nag>=2.35.0,<3.0.0",
+    # Imported at synth: S3 config mode (config/loader.py) and the optional SSM lookup in
+    # stacks/websocket_transport_stack.py. Also used by scripts/check-deploy-completeness.py.
+    "boto3>=1.44.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff==0.15.21",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-xdist>=3.5.0",
+    "hypothesis>=6.100.0",
+    "mypy==2.2.0",
+    "types-python-dateutil>=2.8.0",
+    # AWS testing
+    "moto[all]>=5.0.0",
+    "boto3-stubs[dynamodb,s3,sqs,sns,events,eventbridgev2]>=1.44.0",
+    # Lambda development
+    "aws-lambda-powertools[all]>=3.0.0",
+    # The OpenSearch provisioner Lambda (constructs/data/opensearch/provisioner)
+    # has its own test suite, and its modules import opensearchpy at module
+    # scope. It declares this itself in its own pyproject.toml for packaging;
+    # the test env needs it too. Kept in `dev` rather than the runtime
+    # dependencies above: the CDK app itself never imports it, only the tests do.
+    #
+    # `uv run` does NOT install an optional-dependencies extra, so every infra
+    # invocation asks for it: `uv run --extra dev …` in the Makefile, the CI lint
+    # job, and cdk.json's app command. Without it these tests fail collection
+    # with ModuleNotFoundError, which is exactly how they came to be written off
+    # as permanently broken.
+    "opensearch-py>=2.4.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["constructs", "stacks"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B008",   # do not perform function calls in argument defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Test files can have unused arguments for fixtures and mock signatures
+"tests/**/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
+"../backend/src/*/tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["stacks", "constructs", "constants"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.pytest.ini_options]
+# `tests` ONLY. The OpenSearch provisioner suite
+# (constructs/data/opensearch/provisioner/tests) is a SEPARATE invocation — see
+# the `test-infra` target in the root Makefile.
+#
+# It used to be listed here as a second testpath, which meant a bare `pytest`
+# collected both in one process. The provisioner Lambda imports its siblings
+# flat, so its `handler` module collides in sys.modules with
+# custom_resources/seed_permission_sets/handler.py, and whichever is imported
+# first wins. That produced 5 failures that exist only in the combined run:
+#
+#   pytest tests + provisioner (one process) -> 5 failed, 2485 passed
+#   pytest tests                             -> 2444 passed, 63 skipped
+#   pytest provisioner                       -> 46 passed
+#
+# Same root cause as the backend's per-domain split (scripts/ci/backend-domain-tests.sh).
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+# -n auto runs the suite across all CPU cores via pytest-xdist (~2.6x faster:
+# ~80s -> ~30s on 8 cores). Override with `-n 0` for serial (e.g. when using a
+# debugger/pdb) and add `-v` for per-test output.
+# --dist loadfile keeps a file's tests on one worker, so a module-scoped full-app synth runs once per
+# file instead of once per worker that picks up one of its tests: 935 s -> 656 s on 8 workers.
+addopts = "-n auto --dist loadfile --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["constructs", "stacks"]
+branch = true
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+fail_under = 50
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+strict_optional = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["constructs", "constructs.*"]
+ignore_missing_imports = true
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["aws_cdk", "aws_cdk.*"]
+ignore_missing_imports = true
+

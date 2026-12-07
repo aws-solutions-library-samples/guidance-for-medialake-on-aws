@@ -1,0 +1,37 @@
+# Audio stub (Lambda). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: audio-stub-echo-serverless
+  version: 1.0.0
+  name: Audio stub (Lambda)
+  description: Echo stub for the audio.model-request.v1 contract on the Lambda runtime; replaces the SageMaker
+    Serverless stub.
+  capability: audio
+  license: Apache-2.0
+  source:
+    type: first-party
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 6144
+        timeout_seconds: 900
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/audio-stub-lambda/1.0.0
+  weights: []
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 600
+  billing:
+    basis: invocation_duration

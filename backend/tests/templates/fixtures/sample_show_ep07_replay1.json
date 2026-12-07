@@ -1,0 +1,584 @@
+{
+ "source": {
+  "replay": 1,
+  "job_id": "replay-job-1",
+  "replays_job": "job-0001",
+  "model": "anthropic.claude-sonnet-5-5",
+  "max_tokens": 40000,
+  "reasoning_effort": "low",
+  "prompt": "1.2.0 draft A",
+  "prompt_file": "prompt-1.2.0/body.replay2.yaml",
+  "finish_reason": "stop",
+  "latency_ms": 24535,
+  "output_tokens": 4681,
+  "cost_usd": 0.1552
+ },
+ "segments": [
+  {
+   "start_time": "00:00:02.126",
+   "end_time": "00:00:44.246",
+   "subject": "Programme opening headlines",
+   "kind": "programme_frame",
+   "boundary_reason": "Opening billboard of the programme",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:01:01.358",
+   "end_time": "00:02:54.791",
+   "subject": "Market open overview and cross-asset picture",
+   "kind": "monologue",
+   "boundary_reason": "Welcome and markets run-down begins",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Futures, yields, oil, copper, ECB expectations"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:02:57.424",
+   "end_time": "00:04:13.348",
+   "subject": "Asia markets update",
+   "kind": "interview",
+   "boundary_reason": "Presenter hands over to Averill Tang in Singapore",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Asian stocks and currencies"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:04:14.308",
+   "end_time": "00:08:38.178",
+   "subject": "Calloway pressure and Ashby NUC speech",
+   "kind": "interview",
+   "boundary_reason": "Turn to US politics",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_02",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Calloway candidacy, Ashby nomination speech"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:08:38.178",
+   "end_time": "00:12:42.347",
+   "subject": "Fed and ECB rate outlook",
+   "kind": "interview",
+   "boundary_reason": "Turn to Fed story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_03",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_04",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Fed and ECB rate cuts"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:12:42.347",
+   "end_time": "00:14:57.947",
+   "subject": "Netflix results",
+   "kind": "interview",
+   "boundary_reason": "Turn to corporate story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_05",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [
+    {
+     "name_as_spoken": "Netflix",
+     "name_evidence_start_time": "00:12:44.338",
+     "name": "Netflix",
+     "name_spelling_corrected": false
+    }
+   ],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Netflix subscriber numbers and guidance"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:15:16.256",
+   "end_time": "00:19:51.176",
+   "subject": "Valdoria-Ostrel war, Kerrah crossing",
+   "kind": "interview",
+   "boundary_reason": "Turn to Middle East",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_06",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Conflict, war and peace",
+     "description": "Kerrah crossing, ceasefire, Navon visit"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:19:51.196",
+   "end_time": "00:20:25.676",
+   "subject": "Rhona Reeder clip tease",
+   "kind": "clip",
+   "boundary_reason": "Played-in soundbite",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:20:29.152",
+   "end_time": "00:23:53.306",
+   "subject": "UK Alliance net zero ambitions",
+   "kind": "interview",
+   "boundary_reason": "Turn to UK green policy",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_07",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Environment",
+     "description": "UK net zero plans"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:24:19.541",
+   "end_time": "00:24:58.791",
+   "subject": "Second-hour headlines",
+   "kind": "programme_frame",
+   "boundary_reason": "Programme restart billboard",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:25:00.151",
+   "end_time": "00:26:28.213",
+   "subject": "Markets recap",
+   "kind": "monologue",
+   "boundary_reason": "Markets run-down",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Futures and cross-asset moves"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:26:28.213",
+   "end_time": "00:35:42.576",
+   "subject": "Calloway pressure and Ashby speech analysis",
+   "kind": "interview",
+   "boundary_reason": "Back to top story",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_02",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_08",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "Calloway, Hargrove, Ashby"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:35:42.576",
+   "end_time": "00:36:11.121",
+   "subject": "Tease for Reeder interview",
+   "kind": "programme_frame",
+   "boundary_reason": "Break tease",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [],
+   "locations": []
+  },
+  {
+   "start_time": "00:36:32.957",
+   "end_time": "00:38:34.861",
+   "subject": "Chancellor Rhona Reeder interview",
+   "kind": "interview",
+   "boundary_reason": "Reeder interview",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_04",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_01",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "UK public finances"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:38:34.861",
+   "end_time": "00:40:47.105",
+   "subject": "UK EU relations minister interview",
+   "kind": "interview",
+   "boundary_reason": "Turn to EU relations",
+   "participants": [
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_00",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_09",
+     "role": null,
+     "affiliation": null
+    },
+    {
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_evidence_start_time": null,
+     "name": null,
+     "name_spelling_corrected": false,
+     "speaker_id": "SPEAKER_03",
+     "role": null,
+     "affiliation": null
+    }
+   ],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Politics",
+     "description": "UK-EU relations"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:40:47.105",
+   "end_time": "00:41:39.934",
+   "subject": "ECB cautious messaging",
+   "kind": "monologue",
+   "boundary_reason": "ECB breaking lines",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB September meeting"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:41:39.934",
+   "end_time": "00:42:54.534",
+   "subject": "Other news headlines",
+   "kind": "monologue",
+   "boundary_reason": "Other news round-up",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "Meta, Broadcom, French assembly"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:43:16.286",
+   "end_time": "00:44:46.517",
+   "subject": "Paris World Games regeneration report",
+   "kind": "monologue",
+   "boundary_reason": "Report package",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "Paris World Games legacy"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:44:48.154",
+   "end_time": "00:45:29.469",
+   "subject": "World Games costs chart",
+   "kind": "monologue",
+   "boundary_reason": "Cost discussion",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Sport",
+     "description": "World Games cost overruns"
+    }
+   ],
+   "locations": []
+  },
+  {
+   "start_time": "00:45:29.469",
+   "end_time": "00:47:04.116",
+   "subject": "ECB recap and sign-off",
+   "kind": "monologue",
+   "boundary_reason": "ECB wrap",
+   "participants": [],
+   "mentioned_people": [],
+   "mentioned_organizations": [],
+   "topics": [
+    {
+     "category": "Economy, business and finance",
+     "description": "ECB pricing"
+    }
+   ],
+   "locations": []
+  }
+ ]
+}

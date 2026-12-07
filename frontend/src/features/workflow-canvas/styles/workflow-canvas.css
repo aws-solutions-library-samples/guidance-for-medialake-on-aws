@@ -1,0 +1,183 @@
+/* Workflow Canvas Styles — all colors via --wf-* tokens (see index.css :root) */
+
+/*
+ * Canvas layout tokens.
+ *
+ * `--wf-nav-offset` is the horizontal offset chrome overlays (top-left
+ * header, bottom-left minimap/controls) must clear so they don't overlap
+ * the fixed 70px primary nav rail. Consumers reference this instead of
+ * hardcoding pixel values so a future nav width change is a single edit.
+ */
+:root {
+  --wf-nav-offset: 86px;
+  /* 70px primary nav + 16px gap — also used as the top-left header's
+     left offset so the minimap + controls strip align flush with it. */
+  --wf-edge-gap: 1rem;
+  /* Clearance above the minimap for the horizontal controls strip to
+     sit just above it with a tight 2-3px gap. Tuned to match the
+     rendered minimap height (~150px) with minimal breathing room. */
+  --wf-minimap-height: 152px;
+}
+
+/* ReactFlow base styling */
+.react-flow {
+  --xy-background-color: transparent;
+  /* Handle dots follow the theme instead of the library's near-black
+     default (invisible on dark themes, off-palette on light ones). */
+  --xy-handle-background-color: var(--color-border);
+  --xy-handle-border-color: var(--color-background);
+  /*
+   * Edge colours go through the library's own tokens, NOT by overriding its
+   * selectors. base.css paints a selected edge with
+   *
+   *   .react-flow__edge.selected      .react-flow__edge-path,
+   *   .react-flow__edge.selectable:focus .react-flow__edge-path,
+   *   .react-flow__edge.selectable:focus-visible .react-flow__edge-path
+   *     { stroke: var(--xy-edge-stroke-selected, #555); }
+   *
+   * and that `.selectable:focus` selector is specificity (0,4,0) — it outranks
+   * anything written as `.react-flow__edge.selected …` (0,3,0). Clicking an edge
+   * both selects AND focuses it, so an override written that way lost `stroke`
+   * and a clicked edge snapped back to the library's #555 grey (only its
+   * stroke-width survived, because base.css does not set width there). Setting
+   * the token covers .selected, :focus and :focus-visible at once.
+   */
+  --xy-edge-stroke: var(--wf-edge-color);
+  --xy-edge-stroke-selected: var(--wf-edge-selected);
+  --xy-edge-stroke-width: 2;
+  /* Edge label chips (e.g. the lineage explorer's SPAWNED edges). The library
+     paints these from its own colorMode defaults — #ffffff in light, #141414 in
+     dark — neither of which tracks the active theme. Route them through the
+     tokens like every other colour here. */
+  --xy-edge-label-background-color: var(--wf-panel-bg);
+  --xy-edge-label-color: var(--wf-text-primary);
+}
+
+/* Edge styling */
+.react-flow__edge-path {
+  stroke: var(--wf-edge-color);
+  stroke-width: 2;
+}
+
+/* The destination arrowhead (DeletableEdge) is a plain <path> inside each edge's
+ * own <g>, so it is coloured by these selectors rather than baked into a marker
+ * and therefore tracks the line through every state. The library has no rule of
+ * its own for this class, so no specificity contest here — but keep the state
+ * list in step with the stroke rules below: an arrow that stayed blue on a grey
+ * line (or the reverse) is exactly the mismatch this pairing exists to avoid. */
+.wf-edge-arrow {
+  fill: var(--wf-edge-color);
+}
+
+/* Hover is entirely ours — base.css has no edge :hover rule — and the width bump
+ * is ours in every state, because base.css only recolours selected/focused
+ * edges. The `stroke` here is now belt-and-braces with --xy-edge-stroke-selected
+ * above: whichever rule wins the cascade, both resolve to --wf-edge-selected. */
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:focus .react-flow__edge-path,
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--wf-edge-selected);
+  stroke-width: 3;
+}
+
+.react-flow__edge.selected .wf-edge-arrow,
+.react-flow__edge:focus .wf-edge-arrow,
+.react-flow__edge:hover .wf-edge-arrow {
+  fill: var(--wf-edge-selected);
+}
+
+/* Connection line */
+.react-flow__connection-line {
+  stroke: var(--wf-connection-line);
+  stroke-width: 2;
+}
+
+/* MiniMap */
+.react-flow__minimap {
+  background-color: var(--wf-minimap-bg) !important;
+}
+
+/*
+ * Neutralize React Flow's built-in Panel margin for bottom-left panels.
+ * React Flow wraps every Panel (e.g. MiniMap at position="bottom-left")
+ * with `margin: 15px`, which pushes the minimap in visually from the
+ * `left:` style we set. Resetting to 0 makes explicit inline `left` /
+ * `bottom` styles authoritative so the minimap lines up flush with the
+ * top-left workflow header.
+ */
+.react-flow__panel.bottom.left {
+  margin: 0 !important;
+}
+
+.react-flow__minimap-mask {
+  fill: var(--wf-minimap-mask) !important;
+}
+
+.react-flow__minimap-node {
+  fill-opacity: 0.9;
+}
+
+/* Controls */
+.react-flow__controls {
+  background-color: var(--wf-controls-bg) !important;
+  border-color: var(--wf-controls-border) !important;
+}
+
+.react-flow__controls-button {
+  background-color: transparent !important;
+  border-color: var(--wf-controls-border) !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--wf-panel-hover) !important;
+}
+
+.react-flow__controls-button svg {
+  fill: var(--wf-controls-icon) !important;
+}
+
+.react-flow__controls-button:hover svg {
+  fill: var(--wf-text-primary) !important;
+}
+
+/* Attribution hidden */
+.react-flow__attribution {
+  display: none;
+}
+
+/* Selection box */
+.react-flow__selection {
+  background: var(--wf-selection-bg);
+  border: 1px dashed var(--wf-selection-border);
+}
+
+/* Handle hover effect.
+ *
+ * The scale MUST be composed with each side's centering translate, and the
+ * translate MUST come first in the list. React Flow centres a handle on the
+ * node edge purely through `transform` (`.react-flow__handle-left` ->
+ * `translate(-50%, -50%)`, `-right` -> `translate(50%, -50%)`, etc.), so a bare
+ * `transform: scale(1.2)` here replaced that translate instead of adding to it:
+ * on hover the handle jumped half its size sideways and down, out from under
+ * the pointer, which dropped `:hover`, restored the transform, and put the
+ * handle back under the pointer — an endless hover/unhover oscillation that
+ * read as the dot juddering whenever you aimed at it.
+ *
+ * Order matters: `translate(...) scale(...)` scales about the already-centred
+ * position so the dot grows symmetrically. Reversing it scales the translate
+ * distance too and walks the handle off the edge. */
+.react-flow__handle-left:hover {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+
+.react-flow__handle-right:hover {
+  transform: translate(50%, -50%) scale(1.2);
+}
+
+.react-flow__handle-top:hover {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+
+.react-flow__handle-bottom:hover {
+  transform: translate(-50%, 50%) scale(1.2);
+}

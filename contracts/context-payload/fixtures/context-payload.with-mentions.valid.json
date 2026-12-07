@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "currentPage": "/assets/asset-42",
+  "assetBinSelection": {
+    "assetIds": ["asset-42", "asset-99"],
+    "count": 2
+  },
+  "activePageContext": {
+    "type": "asset_detail",
+    "assetId": "asset-42"
+  },
+  "navigationHistory": [],
+  "actionHistory": [],
+  "mentionedEntities": [
+    {
+      "type": "person",
+      "key": "name",
+      "value": "Ted Calder",
+      "id": "ent-123",
+      "displayValue": "Ted Calder"
+    },
+    {
+      "type": "asset",
+      "key": "externalId",
+      "value": "MAM-778",
+      "id": "asset-778",
+      "displayValue": "Sunset Beach B-Roll"
+    }
+  ]
+}

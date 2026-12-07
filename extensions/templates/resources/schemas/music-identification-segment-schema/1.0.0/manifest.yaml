@@ -1,0 +1,25 @@
+# Standalone resource: Music Identification (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: music-identification-segment-schema
+  name: Music Identification
+  kind: schema
+  description: >-
+    Which recording plays, and when — one span per identified piece of music, with its
+    title, artist, album and both model scores. Written by the Music Compliance Pipeline;
+    import this first.
+  category: ontology
+  tags: [segment, ontology, audio, music, music-identification, compliance, rights, timeline]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/music-identification-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

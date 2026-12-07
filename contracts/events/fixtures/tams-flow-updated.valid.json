@@ -1,0 +1,37 @@
+{
+  "detail-type": "TamsFlowUpdated",
+  "source": "media-lake.connectors",
+  "detail": {
+    "event_id": "2d9c3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    "timestamp": "2026-10-25T14:00:08.000Z",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "connector_type": "tams",
+    "provider": "tams",
+    "asset_id": "01a170d2c29c_969b46229897",
+    "source_ref": "33333333-3333-4333-8333-333333333333",
+    "store": "store.example.test",
+    "mode": "webhook",
+    "observed_at": "2026-10-25T14:00:08Z",
+    "event_group_id": "f1c931fc-ba7d-43be-8202-22343df5ff26:33333333-3333-4333-8333-333333333333",
+    "deduplication_id": "9c1e5b3a7d2f4e6a8b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a",
+    "tams_event_type": "flows/updated",
+    "observed_by": "delivery",
+    "delivery_id": "dlv-01a170d2c3aa",
+    "received_at": "2026-10-25T14:00:07.950Z",
+    "provider_payload": {
+      "provider": "tams",
+      "schema": "tams.hint/1",
+      "data": {
+        "eventType": "flows/updated",
+        "eventTimestamp": "2026-10-25T14:00:07.900Z",
+        "flowId": "55555555-5555-4555-8555-555555555555",
+        "sourceId": "33333333-3333-4333-8333-333333333333",
+        "timerange": null
+      }
+    },
+    "flow_id": "55555555-5555-4555-8555-555555555555",
+    "flow_source_id": "33333333-3333-4333-8333-333333333333",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

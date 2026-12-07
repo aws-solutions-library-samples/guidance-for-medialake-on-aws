@@ -1,0 +1,25 @@
+# Standalone resource: Next In Sequence (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: next-in-sequence-relationship-type
+  name: Next In Sequence
+  kind: schema
+  # Addressed at POST /schemas/relationship-types. This is the ONLY record of the
+  # schema's scope and grain: SchemaCreateRequest carries neither and forbids
+  description: >-
+    Ordering: the target is the next item after this one in its run.
+  category: ontology
+  tags: [relationship, ontology, episodic]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/next-in-sequence-relationship-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

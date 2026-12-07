@@ -1,0 +1,272 @@
+{
+  "node_id": "generate-webvtt",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Generate WebVTT",
+  "description": "Generates a WebVTT track from pipeline artifacts.",
+  "icon": "closed-caption",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source",
+        "description": "Upstream payload carrying the frame set: a frame_manifest (mediaconvert-proxy-finalize output) or a frames prefix. Optional when frames_prefix is configured explicitly.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "vtt",
+        "kinds": [
+          "media",
+          "reference"
+        ],
+        "shape": "component",
+        "label": "WebVTT Track",
+        "description": "Location of the generated .vtt plus ready-to-register components for representation-register: output.component (the VTT alone) and output.components (the frame-sequence component + its WebVTT index, with output.technical and output.source_asset_id forwarded for a derive registration).",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The asset the cues belong to."
+          },
+          {
+            "path": "track",
+            "type": "object",
+            "description": "The generated WebVTT scrub track."
+          },
+          {
+            "path": "track.uri",
+            "type": "string",
+            "description": "S3 URI of the WebVTT file."
+          },
+          {
+            "path": "track.bucket",
+            "type": "string",
+            "description": "Bucket holding the WebVTT file."
+          },
+          {
+            "path": "track.key",
+            "type": "string",
+            "description": "Key of the WebVTT file."
+          },
+          {
+            "path": "track.cue_count",
+            "type": "number",
+            "description": "Cues in the track \u2014 one per extracted frame."
+          },
+          {
+            "path": "track.interval_seconds",
+            "type": "number",
+            "description": "Seconds between frames.",
+            "example": "1.0"
+          },
+          {
+            "path": "components",
+            "type": "array",
+            "description": "The WebVTT index then the frame set \u2014 hand the whole list to Representation Register (outputComponents)."
+          },
+          {
+            "path": "component",
+            "type": "object",
+            "description": "The WebVTT index on its own, as a component."
+          },
+          {
+            "path": "technical",
+            "type": "object",
+            "description": "Measured facts about the track, camelCase."
+          },
+          {
+            "path": "technical.cueCount",
+            "type": "number",
+            "description": "Cues in the track."
+          },
+          {
+            "path": "technical.frameCount",
+            "type": "number",
+            "description": "Frames the track points at."
+          },
+          {
+            "path": "technical.durationSeconds",
+            "type": "number",
+            "description": "Media duration the track covers, in seconds."
+          },
+          {
+            "path": "frames",
+            "type": "object",
+            "description": "The frame sequence the cues point at."
+          },
+          {
+            "path": "frames.prefix",
+            "type": "string",
+            "description": "S3 prefix the extracted frames were written under."
+          },
+          {
+            "path": "frames.count",
+            "type": "number",
+            "description": "How many frames were extracted."
+          }
+        ]
+      },
+      {
+        "name": "poster",
+        "kinds": [
+          "media",
+          "reference"
+        ],
+        "shape": "component",
+        "label": "Poster Frame",
+        "description": "The frame poster_frame_seconds into the media (default 3; the last frame for a shorter media) as a single-file image: output.poster.uri plus output.poster.components for a derive registration with purposes [\"thumbnail\"]. Gives a video asset the poster the grid and detail player use; the frame_sequence scrub track is a separate representation.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "poster",
+            "type": "object",
+            "description": "The poster frame as a single-file image."
+          },
+          {
+            "path": "poster.uri",
+            "type": "string",
+            "description": "S3 URI of the poster frame."
+          },
+          {
+            "path": "poster.components",
+            "type": "array",
+            "description": "Registerable components for Representation Register."
+          },
+          {
+            "path": "poster.frame_index",
+            "type": "number",
+            "description": "Zero-based index of the poster frame within the extracted sequence."
+          },
+          {
+            "path": "poster.seconds",
+            "type": "number",
+            "description": "Seconds into the media the poster frame starts (frame_index * interval)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when track generation fails",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "track_kind",
+      "type": "select",
+      "label": "Track Kind",
+      "description": "The kind of WebVTT track to generate. Only 'thumbnails' is implemented; new kinds are added as additive options.",
+      "default": "thumbnails",
+      "face": true,
+      "options": [
+        {
+          "value": "thumbnails",
+          "label": "Thumbnails (scrub preview)"
+        }
+      ]
+    },
+    {
+      "name": "frames_prefix",
+      "type": "text",
+      "label": "Frames Prefix",
+      "description": "s3://bucket/prefix/ of the frame image sequence. Leave blank to auto-resolve from the upstream payload (frame_manifest or frames_prefix/frame_prefix fields).",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "interval_seconds",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "Seconds between consecutive frames. Falls back to the upstream frame_manifest interval, then 1.",
+      "default": 1,
+      "min": 1.0,
+      "max": 3600.0,
+      "face": false
+    },
+    {
+      "name": "poster_frame_seconds",
+      "type": "number",
+      "label": "Poster Frame (seconds)",
+      "description": "How many seconds into the media the poster frame is taken. The frame covering that second is copied out as the asset's poster (output.poster) \u2014 a few seconds in is usually more representative than a first frame, which is often a slate or a fade-in. A media shorter than this uses its last frame; 0 uses the first frame. Surfaces that look the frame up from the scrub track at display time follow the deployment's poster_frame_seconds setting instead.",
+      "default": 3,
+      "min": 0.0,
+      "max": 3600.0,
+      "face": false
+    },
+    {
+      "name": "duration_seconds",
+      "type": "text",
+      "label": "Media Duration (seconds)",
+      "description": "Total media duration used to clamp the final cue (e.g. {{nodes.proxy_finalize.output.technical.duration_seconds}}). Optional; when absent the last cue spans a full interval.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "url_style",
+      "type": "select",
+      "label": "Cue URL Style",
+      "description": "How cue image URLs are written. 'relative' (paths resolved against the VTT location \u2014 browser-playable, survives prefix copies, needs no signing) or 'absolute' (full s3:// URIs for machine consumers; browsers cannot fetch s3:// URLs, so downstream must rewrite or sign them).",
+      "default": "relative",
+      "options": [
+        {
+          "value": "relative",
+          "label": "Relative filenames"
+        },
+        {
+          "value": "absolute",
+          "label": "Absolute S3 URIs"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "vtt_filename",
+      "type": "text",
+      "label": "VTT Filename",
+      "description": "Filename of the generated track, written into the frames prefix.",
+      "default": "thumbnails.vtt",
+      "min_length": 1,
+      "face": false
+    },
+    {
+      "name": "fail_on_empty",
+      "type": "boolean",
+      "label": "Fail On Empty Frame Set",
+      "description": "When true, an empty frame set fails the node; when false, the node reports status 'skipped' and produces no track.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "webvtt",
+    "vtt",
+    "thumbnails",
+    "scrub",
+    "frames",
+    "video",
+    "timeline"
+  ]
+}

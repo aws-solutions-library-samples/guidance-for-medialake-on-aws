@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Splits a video into extraction windows for a 'map-items' fan-out over
+  'extract-frames', which is what removes the ~2-hour ceiling a single invocation has.

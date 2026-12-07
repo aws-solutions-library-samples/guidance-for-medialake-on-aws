@@ -1,0 +1,40 @@
+{
+  "namespace": "relationship.contains-story",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Stories",
+  "description": "An asset contains (part of) a given story.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-07a928f7-337a-4e85-bf88-48018ff40a61",
+      "name": "hourAssetId"
+    },
+    {
+      "fieldId": "fld-08c31f3b-d66a-4d57-aea7-2ffc1f782a37",
+      "name": "sourceAssetId"
+    },
+    {
+      "fieldId": "fld-190d6d12-4f19-4528-a60e-d7da0b3926de",
+      "name": "partCount"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset"
+    ],
+    "targetTypes": [
+      "story"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Contained In",
+    "allowCircular": false
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "node_id": "read-lower-thirds",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Read Lower Thirds",
+  "description": "Reads on-screen name cards from extracted frames, one frame at a time, via a vision model \u2014 and keeps each reading joined to the speaker_id the frame was grabbed for.",
+  "icon": "scan-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "frames",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frames",
+        "description": "Upstream payload carrying a list of {time, speaker_id, frameUri} \u2014 typically extract-lower-third-frames' output."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "frames",
+        "kinds": [
+          "data"
+        ],
+        "label": "Frame Readings",
+        "description": "The frames enriched with an analysis object per frame (the lower-third reading), speaker_id preserved. Feed to merge-onscreen-names."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when config is invalid, or when failOnError is set and a frame read fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Vision Model",
+      "description": "Multimodal model that can see images. The Models Service resolves the reference and applies policy and cost tracking.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The lower-third extraction prompt. Referenced by its stable id; the Models Service compiles it via the Prompt Service.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "production"
+      },
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "framesPath",
+      "type": "text",
+      "label": "Frames Path",
+      "description": "Dot-path into the input to the list of frames to read.",
+      "default": "frames",
+      "face": true
+    },
+    {
+      "name": "frameUriField",
+      "type": "text",
+      "label": "Frame URI Field",
+      "description": "Field on each frame carrying the s3:// URI (or https:// URL) of the still to read.",
+      "default": "frameUri",
+      "face": false
+    },
+    {
+      "name": "imageSlot",
+      "type": "text",
+      "label": "Image URL Slot",
+      "description": "Prompt slot the resolved image URL is written into. The prompt's image_ref segment must read this slot.",
+      "default": "image_url",
+      "face": false
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Maximum tokens the model may generate per frame. A card reading is small, so the default is modest. Set to 0 to let the provider decide.",
+      "default": 1024,
+      "integer": true,
+      "min": 0.0,
+      "max": 1000000.0,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "How much the model may think before it reads a frame, for a model with extended reasoning. Default Low: a name card is a short read, and a model that thinks at high effort spends seconds and output tokens on it. Low, Medium or High is passed to the Models Service as input.reasoning.effort. None sends no reasoning setting; pick it for a model without reasoning. Applies to the inline path; with mapManifestUri set, the processor's own setting applies.",
+      "default": "low",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ]
+    },
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Map Manifest URI",
+      "description": "Optional. When set, the vision calls were ALREADY made by a map-items fan-out whose processor is analyze-image, and this node only re-attaches each reading to its frame \u2014 matching analyze-image's image_uri against the frame's frameUri, the one identifier that survives a chunk. Point it at {{nodes.<map alias>.output.manifest_uri}}. Leave blank to read inline, one model call per frame in this invocation, which is simpler but bounded by the 900s Lambda maximum at roughly 280 frames. The Map's chunks must hold exactly one frame each (chunking.chunk_size: 1); the node refuses a larger chunk rather than silently reading only its first frame.",
+      "default": "",
+      "placeholder": "{{nodes.map_read_lower_thirds.output.manifest_uri}}",
+      "face": false
+    },
+    {
+      "name": "failOnError",
+      "type": "boolean",
+      "label": "Fail On Error",
+      "description": "Fail the node when any single frame read fails. Off by default: one unreadable frame degrades the lane to fewer names, not none.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "vision",
+    "image",
+    "lower-third",
+    "name-card",
+    "identity",
+    "persona",
+    "frame"
+  ]
+}

@@ -1,0 +1,290 @@
+"""Config domain events — pure Python, no AWS imports."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class TenantCreated:
+    """Published when a new tenant is created."""
+
+    tenant_id: str = ""
+    name: str = ""
+    created_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantCreated", init=False)
+
+
+@dataclass
+class TenantUpdated:
+    """Published when tenant configuration changes."""
+
+    tenant_id: str = ""
+    updated_fields: list[str] = field(default_factory=list)
+    updated_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantUpdated", init=False)
+
+
+@dataclass
+class TenantDeactivated:
+    """Published when a tenant is deactivated."""
+
+    tenant_id: str = ""
+    deactivated_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantDeactivated", init=False)
+
+
+@dataclass
+class TenantReactivated:
+    """Published when a tenant is reactivated."""
+
+    tenant_id: str = ""
+    reactivated_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantReactivated", init=False)
+
+
+@dataclass
+class TenantDeleted:
+    """Published when a tenant is permanently deleted."""
+
+    tenant_id: str = ""
+    deleted_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantDeleted", init=False)
+
+
+@dataclass
+class TenantMemberAdded:
+    """Published when a member is added to a tenant."""
+
+    tenant_id: str = ""
+    user_id: str = ""
+    role: str = ""
+    added_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantMemberAdded", init=False)
+
+
+@dataclass
+class TenantMemberRemoved:
+    """Published when a member is removed from a tenant."""
+
+    tenant_id: str = ""
+    user_id: str = ""
+    removed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantMemberRemoved", init=False)
+
+
+@dataclass
+class TenantMemberRoleChanged:
+    """Published when a member's role is changed."""
+
+    tenant_id: str = ""
+    user_id: str = ""
+    previous_role: str = ""
+    new_role: str = ""
+    changed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="TenantMemberRoleChanged", init=False)
+
+
+# ---------------------------------------------------------------------------
+# Satellite events
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class SatelliteRegistered:
+    """Published when a new satellite region/account is registered."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    satellite_type: str = ""
+    registered_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteRegistered", init=False)
+
+
+@dataclass
+class SatelliteRegionProvisioned:
+    """Published when satellite foundation provisioning completes successfully."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    event_bus_arn: str = ""
+    artifact_bucket: str = ""
+    pipeline_io_bucket: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteRegionProvisioned", init=False)
+
+
+@dataclass
+class SatelliteProvisioningFailed:
+    """Published when satellite foundation provisioning fails."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    failed_step: str = ""
+    error: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteProvisioningFailed", init=False)
+
+
+@dataclass
+class SatelliteRegionDecommissioned:
+    """Published when satellite decommissioning completes successfully."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteRegionDecommissioned", init=False)
+
+
+@dataclass
+class SatelliteLayerSyncFailed:
+    """Published when layer sync fails for a satellite."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    layer_name: str = ""
+    error: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteLayerSyncFailed", init=False)
+
+
+@dataclass
+class SatelliteDegraded:
+    """Published when a satellite health check detects a failure."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    failed_checks: list[str] = field(default_factory=list)
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteDegraded", init=False)
+
+
+@dataclass
+class SatelliteArtifactSyncFailed:
+    """Published when artifact sync fails for a satellite."""
+
+    satellite_id: str = ""
+    tenant_id: str = ""
+    region: str = ""
+    account_id: str = ""
+    error: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SatelliteArtifactSyncFailed", init=False)
+
+
+# ---------------------------------------------------------------------------
+# Search Profile lifecycle (Config → Search boundary)
+# ---------------------------------------------------------------------------
+# Profiles are AUTHORED here (Config owns tenant settings) and EXECUTED by
+# Search, which projects them into its own read model from these events rather
+# than calling Config on the query path. The event carries the WHOLE profile, not
+# just an id: an id-only event would force the consumer to call back, which is
+# the cross-domain dependency the event exists to remove.
+
+
+@dataclass
+class SearchProfilePublished:
+    """A profile passed the publish gate with every binding resolved."""
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    revision: int = 0
+    status: str = "published"
+    profile: dict = field(default_factory=dict)
+    degradations: list = field(default_factory=list)
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchProfilePublished", init=False)
+
+
+@dataclass
+class SearchProfileDegraded:
+    """Published, but an OPTIONAL binding was unavailable.
+
+    Distinct detail-type from Published so a consumer can react differently — a
+    degraded profile still serves queries, with the dropped features named.
+    """
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    revision: int = 0
+    status: str = "published_degraded"
+    profile: dict = field(default_factory=dict)
+    degradations: list = field(default_factory=list)
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchProfileDegraded", init=False)
+
+
+@dataclass
+class SearchProfileBlocked:
+    """A REQUIRED binding was unavailable — the profile cannot serve queries.
+
+    Still published as an event: Search needs to KNOW the profile exists and is
+    unusable so resolution falls through to the tenant default instead of
+    treating it as absent.
+    """
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    revision: int = 0
+    status: str = "blocked"
+    profile: dict = field(default_factory=dict)
+    degradations: list = field(default_factory=list)
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchProfileBlocked", init=False)
+
+
+@dataclass
+class SearchProfileArchived:
+    """A profile was retired. Existing data keeps working; it stops being offered."""
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    revision: int = 0
+    profile: dict = field(default_factory=dict)
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchProfileArchived", init=False)
+
+
+@dataclass
+class SearchProfileDeleted:
+    """A profile was removed; the consumer drops its projected copy."""
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchProfileDeleted", init=False)
+
+
+@dataclass
+class SearchDefaultProfileChanged:
+    """The tenant default moved to a different profile."""
+
+    tenant_id: str = ""
+    profile_id: str = ""
+    performed_by: str = ""
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="SearchDefaultProfileChanged", init=False)

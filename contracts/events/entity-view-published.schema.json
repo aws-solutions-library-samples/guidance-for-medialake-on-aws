@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-view-published.schema.json",
+  "title": "EntityViewPublished",
+  "description": "Emitted by the entity-views API when a View Definition version is published — the VERSION#{n} mint + ACTIVE pointer swap landed atomically. Carries identifiers only (tenant, entity type, scope, version, acting principal) — NEVER definition bodies. tenant_id is the PARTITION id: SYSTEM for shipped-seed publishes. On supersede (a prior ACTIVE existed) the detail carries superseded_version + superseded_author (the prior VERSION row's created_by — a principal identifier, bus-legal); superseded_author is OMITTED ENTIRELY for SYSTEM-partition publishes (hydration publishes never page anyone). acting_user rides when a service performed the write on a person's behalf. Events are notifications, never authority — no consumer reconstructs lifecycle state from the bus. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EntityViewPublished"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "entity_type_id",
+        "scope",
+        "version"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId",
+          "description": "The provenance PARTITION id — a tenant id, or the reserved SYSTEM partition for shipped seeds."
+        },
+        "entity_type_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "platform",
+            "tenant"
+          ],
+          "description": "Wire scope vocabulary (store partition vocabulary never leaks onto the bus)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The lifecycle VERSION#{n} (never the draft occ revision)."
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "Acting principal identifier (service publishes attribute as service:{id})."
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "superseded_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Present iff a prior ACTIVE view was replaced."
+        },
+        "superseded_author": {
+          "type": "string",
+          "description": "The superseded VERSION row's created_by (a principal identifier). Present only on supersede and NEVER for SYSTEM-partition writes — key presence is the notification signal."
+        },
+        "acting_user": {
+          "type": "string",
+          "description": "The human this write was performed FOR, present only when it differs from performed_by. It exists because performed_by carries the TRANSPORT principal: a Templates import publishes as service:templates-service, so performed_by cannot identify the operator who started it. Consumers deciding whether an actor caused an event (e.g. suppressing a self-supersede notification) must read acting_user first and fall back to performed_by."
+        }
+      }
+    }
+  }
+}

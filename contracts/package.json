@@ -1,0 +1,19 @@
+{
+  "name": "@medialake/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Media Lake event and error contracts (JSON Schema draft 2020-12) with golden fixtures and cross-runtime conformance suites.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/schema-validation.test.mjs",
+    "test:python": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q",
+    "validate-consumers": "bash scripts/validate-consumers.sh"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

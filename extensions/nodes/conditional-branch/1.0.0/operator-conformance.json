@@ -1,0 +1,480 @@
+[
+  {
+    "_comment": "=== eq / ne — string equality (no coercion) ===",
+    "operator": "eq",
+    "field_value": "active",
+    "value": "active",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": "active",
+    "value": "archived",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "ne",
+    "field_value": "active",
+    "value": "archived",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "ne",
+    "field_value": "active",
+    "value": "active",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== eq — number coercion ===",
+    "operator": "eq",
+    "field_value": 42.0,
+    "value": 42,
+    "value_type": "number",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": "42.5",
+    "value": 42.5,
+    "value_type": "number",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": 42,
+    "value": 43,
+    "value_type": "number",
+    "expected": false
+  },
+  {
+    "_comment": "=== eq — boolean coercion ===",
+    "operator": "eq",
+    "field_value": true,
+    "value": true,
+    "value_type": "boolean",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": true,
+    "value": "true",
+    "value_type": "boolean",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": false,
+    "value": "false",
+    "value_type": "boolean",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": false,
+    "value": true,
+    "value_type": "boolean",
+    "expected": false
+  },
+  {
+    "_comment": "=== eq — string coercion ===",
+    "operator": "eq",
+    "field_value": 42,
+    "value": "42",
+    "value_type": "string",
+    "expected": true
+  },
+  {
+    "operator": "eq",
+    "field_value": 42,
+    "value": "43",
+    "value_type": "string",
+    "expected": false
+  },
+  {
+    "_comment": "=== eq — coercion error → no match ===",
+    "operator": "eq",
+    "field_value": "not-a-number",
+    "value": "not-a-number",
+    "value_type": "number",
+    "expected": false
+  },
+  {
+    "_comment": "=== gt / gte / lt / lte ===",
+    "operator": "gt",
+    "field_value": 75,
+    "value": 50,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "gt",
+    "field_value": 50,
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "gte",
+    "field_value": 50,
+    "value": 50,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "gte",
+    "field_value": 49,
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "lt",
+    "field_value": 10,
+    "value": 50,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "lt",
+    "field_value": 50,
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "lte",
+    "field_value": 50,
+    "value": 50,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "lte",
+    "field_value": 51,
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== gt with string value_type coerced to number via float ===",
+    "operator": "gt",
+    "field_value": 75,
+    "value": "50.0",
+    "value_type": "number",
+    "expected": true
+  },
+  {
+    "_comment": "=== gt with non-numeric field → no match (never throw) ===",
+    "operator": "gt",
+    "field_value": "not-a-number",
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== gt with null field → no match ===",
+    "operator": "gt",
+    "field_value": null,
+    "value": 50,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== exists / notExists ===",
+    "operator": "exists",
+    "field_value": "Alice",
+    "value": null,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "exists",
+    "field_value": null,
+    "value": null,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "exists",
+    "field_value": 0,
+    "value": null,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "exists",
+    "field_value": false,
+    "value": null,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "exists",
+    "field_value": "",
+    "value": null,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "notExists",
+    "field_value": null,
+    "value": null,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "notExists",
+    "field_value": "Alice",
+    "value": null,
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== contains — string field ===",
+    "operator": "contains",
+    "field_value": "The quick brown fox",
+    "value": "quick",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "contains",
+    "field_value": "The quick brown fox",
+    "value": "slow",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== contains — list field ===",
+    "operator": "contains",
+    "field_value": ["news", "urgent", "breaking"],
+    "value": "urgent",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "contains",
+    "field_value": ["news", "urgent"],
+    "value": "sports",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== contains — non-string/non-list field → no match ===",
+    "operator": "contains",
+    "field_value": 5,
+    "value": "5",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== startsWith / endsWith ===",
+    "operator": "startsWith",
+    "field_value": "/api/users",
+    "value": "/api/",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "startsWith",
+    "field_value": "/api/users",
+    "value": "/admin/",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "operator": "endsWith",
+    "field_value": "video.mp4",
+    "value": ".mp4",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "endsWith",
+    "field_value": "video.mp4",
+    "value": ".png",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== startsWith / endsWith coerce both sides to string ===",
+    "operator": "startsWith",
+    "field_value": 42,
+    "value": "42",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "endsWith",
+    "field_value": 42,
+    "value": "2",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "_comment": "=== in operator ===",
+    "operator": "in",
+    "field_value": "active",
+    "value": ["active", "pending"],
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "in",
+    "field_value": "archived",
+    "value": ["active", "pending"],
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== in — empty list → no match ===",
+    "operator": "in",
+    "field_value": "active",
+    "value": [],
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== in — value not a list → no match ===",
+    "operator": "in",
+    "field_value": "active",
+    "value": "active",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== in — with number coercion ===",
+    "operator": "in",
+    "field_value": 2,
+    "value": [1, 2, 3],
+    "value_type": "number",
+    "expected": true
+  },
+  {
+    "_comment": "=== regex ===",
+    "operator": "regex",
+    "field_value": "user@example.com",
+    "value": "^[^@]+@[^@]+\\.[^@]+$",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "regex",
+    "field_value": "not-an-email",
+    "value": "^[^@]+@[^@]+\\.[^@]+$",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== regex — invalid pattern → no match (never crash) ===",
+    "operator": "regex",
+    "field_value": "anything",
+    "value": "[invalid(",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== regex — coerces field to string ===",
+    "operator": "regex",
+    "field_value": 12345,
+    "value": "^\\d+$",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "_comment": "=== regex — partial match (re.search not re.fullmatch) ===",
+    "operator": "regex",
+    "field_value": "hello world",
+    "value": "world",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "_comment": "=== regex — input at exactly 10000 chars → still evaluated ===",
+    "operator": "regex",
+    "field_value": "__REPEAT_a_10000__",
+    "value": "a+",
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "_comment": "=== regex — input at 10001 chars → short-circuit, no match ===",
+    "operator": "regex",
+    "field_value": "__REPEAT_a_10001__",
+    "value": "a+",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== unknown operator → no match (never throw) ===",
+    "operator": "unknown_op",
+    "field_value": "anything",
+    "value": "anything",
+    "value_type": null,
+    "expected": false
+  },
+  {
+    "_comment": "=== ne with number coercion ===",
+    "operator": "ne",
+    "field_value": 42,
+    "value": 43,
+    "value_type": "number",
+    "expected": true
+  },
+  {
+    "operator": "ne",
+    "field_value": 42,
+    "value": 42,
+    "value_type": "number",
+    "expected": false
+  },
+  {
+    "_comment": "=== boolean coercion — truthy non-bool value ===",
+    "operator": "eq",
+    "field_value": 1,
+    "value": true,
+    "value_type": "boolean",
+    "expected": true
+  },
+  {
+    "_comment": "=== contains — value coerced to string for string field check ===",
+    "operator": "contains",
+    "field_value": "abc123def",
+    "value": 123,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "_comment": "=== lte / gte boundary negative numbers ===",
+    "operator": "lte",
+    "field_value": -5,
+    "value": -5,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "gte",
+    "field_value": -5,
+    "value": -5,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "gt",
+    "field_value": -4,
+    "value": -5,
+    "value_type": null,
+    "expected": true
+  },
+  {
+    "operator": "lt",
+    "field_value": -6,
+    "value": -5,
+    "value_type": null,
+    "expected": true
+  }
+]

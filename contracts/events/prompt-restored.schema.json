@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/prompt-restored.schema.json",
+  "title": "PromptRestored",
+  "description": "An archived prompt was restored. Its published versions are selectable again. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PromptRestored"
+    },
+    "source": {
+      "const": "media-lake.prompts"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "prompt_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "type": "string"
+        },
+        "restored_by": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

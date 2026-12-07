@@ -1,0 +1,60 @@
+{
+  "functions": [
+    {
+      "service": "models",
+      "name": "models-api",
+      "sourcePath": "backend/src/models",
+      "entry": "api/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "catalog-sync",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/catalog-sync/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "async-job-worker",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/async-job-worker/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "cost-aggregator",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/cost-aggregator/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "async-job-dlq",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/async-job-dlq/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "async-job-sweeper",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/async-job-sweeper/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "async-job-wake",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/async-job-wake/index",
+      "handler": "index.handler"
+    },
+    {
+      "service": "models",
+      "name": "transfer-broker",
+      "sourcePath": "backend/src/models",
+      "entry": "workers/transfer-broker/index",
+      "handler": "index.handler"
+    }
+  ]
+}

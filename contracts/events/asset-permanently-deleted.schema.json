@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-permanently-deleted.schema.json",
+  "title": "AssetPermanentlyDeleted",
+  "description": "Emitted by the Asset Service's trash purge worker (backend/src/assets/workers/trash_purge/handler.py) once a trashed asset's core row expired and its tree was deleted. Nothing can read the asset afterwards, so the event carries what the expired core said about it: connector_id (the connector that registered it), connector_type (that connector's type, stamped on the core at source registration and copied to a derived asset) and source_asset_id (the asset it was derived from, for a derived asset). Each is an empty string for an asset without one, and absent from events published before it existed. A pipeline that created something in a connector's store for a derived asset (the TAMS derived-source-purge node) cleans it up from these fields, filtering on connector_type. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AssetPermanentlyDeleted"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "asset_id",
+        "purge_type"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "purge_type": {
+          "type": "string",
+          "description": "How the asset was purged: automatic (the trash TTL) is the only producer today."
+        },
+        "rows_purged": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many rows of the asset's tree the purge deleted."
+        },
+        "connector_id": {
+          "type": "string",
+          "description": "The connector the purged asset's core named; empty when it had none."
+        },
+        "connector_type": {
+          "type": "string",
+          "description": "The type of the connector the purged asset's core named (tams, for example); empty when it had none or the core predates the stamp."
+        },
+        "source_asset_id": {
+          "type": "string",
+          "description": "For a derived asset, the asset it was cut from; empty for any other asset."
+        }
+      }
+    }
+  }
+}

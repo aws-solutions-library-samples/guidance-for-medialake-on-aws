@@ -1,0 +1,6 @@
+{
+  "metadata_extraction": {
+    "model_version": "v1.0-dev",
+    "confidence_threshold": 0.7
+  }
+}

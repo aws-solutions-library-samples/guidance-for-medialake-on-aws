@@ -1,0 +1,50 @@
+# Standalone resource: Transcription & Diarization (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: native-diarization-pipeline
+  name: Transcription & Diarization
+  kind: pipeline
+  description: >-
+    Transcribes and diarizes audio or video from the asset's analysis WAV inside Media Lake, publishing durable managed WebVTT captions and a rich JSON transcript, then the speaker-turn summary.
+  category: diarization
+  tags:
+    [diarization, speaker, transcript, voiceprint, pipeline, audio, native, pyannote, wespeaker, sat, producer]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/native-diarization-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: diarization_pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: sent verbatim
+      # as the pipeline's name and `POST /pipelines` accepts only `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Transcription-and-Diarization
+      description: Display name for the Transcription & Diarization pipeline instance.
+    - name: alignment_batch_seconds
+      type: number
+      required: false
+      default: 1200
+      validation:
+        minimum: 120
+        maximum: 3000
+      description: >-
+        Audio seconds per word-alignment job. Each job runs in a Lambda worker with a ~840 s
+        ceiling and the measured worst case is 0.21 s of model time per audio second, so keep
+        it under 3000. The default, 1200, costs at most ~252 s per job.
+    - name: alignment_max_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        How many word-alignment jobs of one asset run at the same time.

@@ -1,0 +1,201 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "person",
+  "scope": "platform",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "role",
+      "birthDate"
+    ],
+    "badgeBindings": [
+      "nationality"
+    ],
+    "keyArt": true,
+    "aspect": "4:5",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "appearances",
+      "label": "Appearances & credits",
+      "chipLabel": "Appearances"
+    },
+    {
+      "id": "timeline",
+      "label": "Timeline",
+      "chipLabel": "Timeline"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    },
+    {
+      "id": "related",
+      "label": "Related entities",
+      "chipLabel": "Related"
+    }
+  ],
+  "sections": [
+    {
+      "id": "profile",
+      "component": "metadata-table",
+      "label": "Profile",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "bio",
+      "component": "field-group",
+      "label": "Bio",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "appearances-table",
+      "component": "relationship-table",
+      "label": "Appearances & credits",
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-participant",
+        "renderer": "table",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "participantRole",
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 9
+      }
+    },
+    {
+      "id": "career-timeline",
+      "component": "timeline",
+      "label": "Timeline",
+      "placement": {
+        "group": "timeline"
+      },
+      "bindings": {
+        "fields": [
+          "birthDate"
+        ]
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9",
+        "density": "comfortable"
+      }
+    },
+    {
+      "id": "related-locations",
+      "component": "relationship-list",
+      "label": "Locations",
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "shot-at",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "locationType"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "related-events",
+      "component": "relationship-list",
+      "label": "Events",
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-participant",
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 3
+      }
+    },
+    {
+      "id": "related-organizations",
+      "component": "relationship-list",
+      "label": "Organizations",
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "affiliated-with",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "orgType"
+        ],
+        "pageSize": 25,
+        "previewSize": 2
+      }
+    },
+    {
+      "id": "mentioned-in",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 2
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "related"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

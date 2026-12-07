@@ -1,0 +1,17 @@
+[project]
+name = "domain-entities"
+version = "1.0.0"
+description = "Entities domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    # domain/schema_validator.py — compiled-schema validation for versioned
+    # entity metadata writes (jsonschema Draft 2020-12). Same pin as
+    # domain-assets / domain-nodes (repo locks 4.26.0).
+    "jsonschema>=4.26,<5",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/entities/domain", dst = "python/domain" },
+    { src = "backend/src/entities/infra", dst = "python/infra" },
+]

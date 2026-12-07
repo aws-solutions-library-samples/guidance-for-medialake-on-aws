@@ -1,0 +1,17 @@
+{
+  "image_id": "audio-stub-serving",
+  "version": "1.0.0",
+  "name": "Audio Stub Serving",
+  "description": "Phase-0 echo container for the audio-intelligence SageMaker path (story A4/A7). Implements the SageMaker /ping + /invocations interface against the audio.model-request.v1 contract: reads the…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "variants": [
+      {
+        "platform": "linux/amd64",
+        "image_id": "audio-stub-serving-x86"
+      }
+    ]
+  }
+}

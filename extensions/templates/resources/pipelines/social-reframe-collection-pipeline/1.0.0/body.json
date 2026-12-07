@@ -1,0 +1,242 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "collection_trigger",
+      "label": "Item Added to Collection",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "service": "media-lake.collections",
+        "event_types": [
+          "CollectionItemAdded"
+        ],
+        "detail_filter": {
+          "collection_id": [
+            "${collection_id}"
+          ]
+        },
+        "subjectExpansion": "none",
+        "accepts_subjects": [
+          {
+            "kind": "asset",
+            "types": [
+              "video"
+            ]
+          },
+          {
+            "kind": "asset_segment"
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "source-media-info",
+      "alias": "source_media_info",
+      "label": "Media Info",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "write_back": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "mediaconvert-submit",
+      "alias": "reframe_submit",
+      "label": "Reframe 9:16 · 1:1 · 16:9",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "input": {
+          "source_mode": "upstream",
+          "pad_video": false,
+          "clip_to_subject_segment": true
+        },
+        "outputs": [],
+        "reframe": {
+          "aspect_ratios": [
+            "9x16",
+            "1x1",
+            "16x9"
+          ],
+          "custom_aspect_ratios": "${custom_aspect_ratios}",
+          "framing": "center_crop",
+          "resolution": "1080",
+          "name_prefix": "social",
+          "template": {
+            "codec": "H264",
+            "rate_control": "QVBR",
+            "quality_level": 8,
+            "max_bitrate_kbps": 8000,
+            "container": "MP4",
+            "audio_codec": "AAC",
+            "audio_bitrate_kbps": 128,
+            "audio_channels": 2,
+            "audio_sample_rate": 48000
+          }
+        },
+        "acceleration_mode": "PREFERRED",
+        "register_outputs": false,
+        "dry_run": false,
+        "asset_id": "{{nodes.collection_trigger.output.assetId}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_for_job",
+      "label": "Wait for Job",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 840,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 28800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_finalize",
+      "nodeType": "mediaconvert-submit",
+      "alias": "reframe_collect",
+      "label": "Collect Renditions",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "input": {
+          "source_mode": "upstream",
+          "pad_video": false,
+          "clip_to_subject_segment": true
+        },
+        "outputs": [],
+        "reframe": {
+          "aspect_ratios": [
+            "9x16",
+            "1x1",
+            "16x9"
+          ],
+          "custom_aspect_ratios": "${custom_aspect_ratios}",
+          "framing": "center_crop",
+          "resolution": "1080",
+          "name_prefix": "social",
+          "template": {
+            "codec": "H264",
+            "rate_control": "QVBR",
+            "quality_level": 8,
+            "max_bitrate_kbps": 8000,
+            "container": "MP4",
+            "audio_codec": "AAC",
+            "audio_bitrate_kbps": 128,
+            "audio_channels": 2,
+            "audio_sample_rate": 48000
+          }
+        },
+        "acceleration_mode": "PREFERRED",
+        "register_outputs": false,
+        "dry_run": false,
+        "asset_id": "{{nodes.collection_trigger.output.assetId}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register",
+      "nodeType": "register-renditions",
+      "alias": "register_renditions",
+      "label": "Register Renditions",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "save_as": "representation",
+        "purpose": "proxy/reframe"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_mediainfo",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_mediainfo_submit",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_submit",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_finalize",
+      "targetHandle": "completion",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_register",
+      "source": "n_finalize",
+      "sourceHandle": "representations",
+      "target": "n_register",
+      "targetHandle": "renditions",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

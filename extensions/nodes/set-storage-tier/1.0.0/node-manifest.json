@@ -1,0 +1,242 @@
+{
+  "node_id": "set-storage-tier",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Set Storage Tier",
+  "description": "Moves the run's assets or representations to a storage tier (online, nearline, offline) or an exact S3 class through the asset service's bulk placement request.",
+  "icon": "database",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "A batch-settled-trigger output (params.batch.produced), a representations[] output, or a trigger payload naming the asset to move.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "placement",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Placement",
+        "description": "The bulk placement request the service accepted, with per-item outcomes.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "bulk_id",
+            "type": "string",
+            "description": "The bulk request id; GET /assets/bulk/tier/{id} reports progress."
+          },
+          {
+            "path": "target_storage_class",
+            "type": "string",
+            "description": "The S3 class the items will sit in.",
+            "example": "DEEP_ARCHIVE"
+          },
+          {
+            "path": "target_tier",
+            "type": "string",
+            "description": "online, nearline or offline.",
+            "example": "offline"
+          },
+          {
+            "path": "item_count",
+            "type": "number",
+            "description": "Items requested after purpose filtering."
+          },
+          {
+            "path": "queued",
+            "type": "number",
+            "description": "Items whose move was queued."
+          },
+          {
+            "path": "already_in_class",
+            "type": "number",
+            "description": "Items already in the target class."
+          },
+          {
+            "path": "refused",
+            "type": "array",
+            "description": "Items the service refused, each with asset_id, representation_id, reason and message."
+          },
+          {
+            "path": "refused_count",
+            "type": "number",
+            "description": "How many items were refused."
+          },
+          {
+            "path": "reused",
+            "type": "boolean",
+            "description": "True when the same request id had already been accepted (a retried step)."
+          },
+          {
+            "path": "dry_run",
+            "type": "boolean",
+            "description": "True when nothing was queued (preview only)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the request is refused as a whole, or when fail_on_refused is on and any item was refused.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "What to move: a {{...}} reference to a batch's produced list or a representations[] output. Leave empty to read params.batch.produced, representations, or the trigger's asset from the upstream payload.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, or an object carrying one under produced/representations."
+      }
+    },
+    {
+      "name": "tier",
+      "type": "select",
+      "label": "Storage Tier",
+      "description": "Where the bytes should sit. The connector maps each tier to an S3 class (defaults: STANDARD, GLACIER_IR, DEEP_ARCHIVE). Leave empty to name an exact class instead.",
+      "required": false,
+      "default": "offline",
+      "face": true,
+      "options": [
+        {
+          "value": "online",
+          "label": "Online"
+        },
+        {
+          "value": "nearline",
+          "label": "Nearline"
+        },
+        {
+          "value": "offline",
+          "label": "Offline"
+        }
+      ]
+    },
+    {
+      "name": "storage_class",
+      "type": "select",
+      "label": "Storage Class (advanced)",
+      "description": "An exact S3 storage class instead of a tier. When set, the tier is ignored.",
+      "required": false,
+      "face": false,
+      "options": [
+        {
+          "value": "STANDARD",
+          "label": "STANDARD"
+        },
+        {
+          "value": "INTELLIGENT_TIERING",
+          "label": "INTELLIGENT_TIERING"
+        },
+        {
+          "value": "STANDARD_IA",
+          "label": "STANDARD_IA"
+        },
+        {
+          "value": "ONEZONE_IA",
+          "label": "ONEZONE_IA"
+        },
+        {
+          "value": "GLACIER_IR",
+          "label": "GLACIER_IR"
+        },
+        {
+          "value": "GLACIER",
+          "label": "GLACIER"
+        },
+        {
+          "value": "DEEP_ARCHIVE",
+          "label": "DEEP_ARCHIVE"
+        }
+      ]
+    },
+    {
+      "name": "include_derived",
+      "type": "boolean",
+      "label": "Include Derived Representations",
+      "description": "For items naming only an asset: move every representation, not just the sources (proxies, thumbnails and sprites stay where they are by default).",
+      "default": false,
+      "face": true
+    },
+    {
+      "name": "purposes",
+      "type": "multiselect",
+      "label": "Purposes",
+      "description": "Keep only items carrying one of these purposes (entries without purposes are kept). Empty keeps everything.",
+      "default": [],
+      "face": false,
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing Proxy"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        }
+      ],
+      "options_strict": false
+    },
+    {
+      "name": "fail_on_refused",
+      "type": "boolean",
+      "label": "Fail When Any Item Is Refused",
+      "description": "Fail the step when the service refused any item (the default reports them and continues).",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Decide every item and report the outcomes without queueing anything.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "storage",
+    "tiering",
+    "archive",
+    "glacier",
+    "lifecycle"
+  ]
+}

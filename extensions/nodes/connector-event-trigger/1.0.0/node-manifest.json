@@ -1,0 +1,164 @@
+{
+  "node_id": "connector-event-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Connector Event Trigger",
+  "description": "Triggers the pipeline on connector events: lifecycle, sync, object changes and the TAMS store events. An ordered trigger runs once at a time per watched source.",
+  "icon": "zap",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Event",
+        "description": "Emitted when a matching connector event occurs"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "event_types",
+      "type": "multiselect",
+      "label": "Event Types",
+      "description": "Connector event types to listen for. Select one or more.",
+      "required": true,
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "ConnectorSyncStarted",
+          "label": "Connector Sync Started"
+        },
+        {
+          "value": "ConnectorSyncCompleted",
+          "label": "Connector Sync Completed"
+        },
+        {
+          "value": "ConnectorSyncFailed",
+          "label": "Connector Sync Failed"
+        },
+        {
+          "value": "ObjectIngested",
+          "label": "Object Ingested"
+        },
+        {
+          "value": "ObjectUpdated",
+          "label": "Object Updated"
+        },
+        {
+          "value": "ObjectDeleted",
+          "label": "Object Deleted"
+        },
+        {
+          "value": "DuplicateDetected",
+          "label": "Duplicate Detected"
+        },
+        {
+          "value": "ConnectorEnabled",
+          "label": "Connector Enabled"
+        },
+        {
+          "value": "ConnectorDisabled",
+          "label": "Connector Disabled"
+        },
+        {
+          "value": "TamsFlowSegmentsAdded",
+          "label": "TAMS Flow Segments Added"
+        },
+        {
+          "value": "TamsFlowSegmentsDeleted",
+          "label": "TAMS Flow Segments Deleted"
+        },
+        {
+          "value": "TamsFlowCreated",
+          "label": "TAMS Flow Created"
+        },
+        {
+          "value": "TamsFlowUpdated",
+          "label": "TAMS Flow Updated"
+        },
+        {
+          "value": "TamsFlowDeleted",
+          "label": "TAMS Flow Deleted"
+        },
+        {
+          "value": "TamsSourceCreated",
+          "label": "TAMS Source Created"
+        },
+        {
+          "value": "TamsSourceUpdated",
+          "label": "TAMS Source Updated"
+        },
+        {
+          "value": "TamsSourceDeleted",
+          "label": "TAMS Source Deleted"
+        },
+        {
+          "value": "TamsSourceWatched",
+          "label": "TAMS Source Watched"
+        },
+        {
+          "value": "TamsSourceIdle",
+          "label": "TAMS Source Idle"
+        },
+        {
+          "value": "TamsRenditionsRefreshDue",
+          "label": "TAMS Renditions Refresh Due"
+        }
+      ],
+      "min_items": 1
+    },
+    {
+      "name": "connectors",
+      "type": "multiselect",
+      "label": "Connectors",
+      "description": "Filter by specific connectors. Leave empty to match events from any connector.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=connectors"
+    },
+    {
+      "name": "detail_filter",
+      "type": "json",
+      "label": "Detail Filter",
+      "description": "Advanced EventBridge detail filter for fine-grained matching. Uses EventBridge content filter syntax.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "ordered",
+      "type": "boolean",
+      "label": "Run in order per source",
+      "description": "Queue matching events on the pipeline's FIFO queue, grouped by the event's event_group_id (one group per watched source), so the pipeline runs once at a time per group, in order, and a redelivered event starts no second run. Only events that carry event_group_id and deduplication_id (the TAMS events) can be ordered; any other event is refused to the dead-letter queue.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "supersede_waiting",
+      "type": "boolean",
+      "label": "Coalesce waiting events",
+      "description": "While a run for a group is in progress, start the next run from the waiting events of the same type at once: the one with the greatest head (TAMS Flow Segments Added) or available_from (TAMS Flow Segments Deleted), else the latest. Requires Run in order per source.",
+      "default": false,
+      "face": false,
+      "visible_when": {
+        "field": "ordered",
+        "equals": true
+      }
+    }
+  ],
+  "tags": [
+    "trigger",
+    "connector",
+    "event",
+    "lifecycle",
+    "tams",
+    "ordered"
+  ]
+}

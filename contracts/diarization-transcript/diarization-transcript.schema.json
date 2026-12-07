@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/diarization-transcript/diarization-transcript.schema.json",
+  "title": "DiarizationTranscript",
+  "description": "The speaker-attributed transcript document a diarization producer writes to S3 as final_transcript.json and a consumer fetches through a pointer stored on the asset. The shape was read off a real Media2Cloud V6 (m2cv6) execution; build-diarization-output emits the same shape so the native subgraph is a drop-in for the external state machine with no change to any reader. Times are SECONDS on the asset timeline. Open-content: a reader must ignore fields it does not know, and a producer may add optional fields without a new contract version. Removing or retyping a required field is a breaking change to every registered consumer.",
+  "type": "object",
+  "required": [
+    "audio_duration_sec",
+    "language",
+    "language_confidence",
+    "model_variant",
+    "num_global_speakers",
+    "num_sentences",
+    "sentences"
+  ],
+  "properties": {
+    "audio_duration_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Duration of the analysed audio. Reported as fact, never derived from the last sentence end — that would understate it by however much trailing silence the asset has."
+    },
+    "language": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Language tag of the transcript, e.g. 'en'."
+    },
+    "language_confidence": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "How sure the transcriber was about `language`. null means the language was not detected (supplied, or unreported) and is DISTINCT from 0, which claims the language is almost certainly wrong."
+    },
+    "confidence_coverage": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of aligned words carrying measured ASR probability. null means no ASR probability artifact was supplied."
+    },
+    "confidence_method": {
+      "type": "string",
+      "description": "Method used to aggregate sentence and turn confidence."
+    },
+    "model_variant": {
+      "type": "string",
+      "description": "The ASR model variant that produced the text, e.g. 'turbo'."
+    },
+    "num_global_speakers": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Distinct non-empty speaker_id values in `sentences`. A header that disagrees with its own body is a defect the conformance suite checks; JSON Schema cannot."
+    },
+    "num_sentences": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Length of `sentences`."
+    },
+    "sentences": {
+      "type": "array",
+      "description": "Speaker-attributed sentences in time order. This is the array every reader maps (load-output's diarization-json preset, the parity scorers).",
+      "items": {
+        "$ref": "#/$defs/sentence"
+      }
+    },
+    "words": {
+      "type": "array",
+      "description": "OPTIONAL word-level alignment. A producer may omit it (build-diarization-output includeWords: false); no registered consumer reads it.",
+      "items": {
+        "$ref": "#/$defs/word"
+      }
+    }
+  },
+  "$defs": {
+    "sentence": {
+      "type": "object",
+      "required": ["id", "text", "start", "end", "confidence", "speaker_id"],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds on the asset timeline."
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds on the asset timeline; not before `start`."
+        },
+        "confidence": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Mean measured ASR word probability for the sentence. null means no word in the sentence carried an ASR measurement; it is not equivalent to zero confidence."
+        },
+        "speaker_id": {
+          "type": "string",
+          "description": "The GLOBAL speaker label from clustering (SPEAKER_00…), never a chunk-local one: readers key participants on {assetId}:{speaker_id}. The EMPTY STRING means the sentence is unattributed — native producers keep such rows (they have text; only the voice did not cluster) where m2cv6 never emits them. A reader must treat '' as 'no speaker', not as a speaker called ''."
+        },
+        "word_id_range": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "OPTIONAL and NOT portable between producers: m2cv6 writes an INCLUSIVE [first, last] pair and build-diarization-output a HALF-OPEN [first, last+1) pair. A reader must not rely on either convention; none of the registered consumers reads this field."
+        }
+      }
+    },
+    "word": {
+      "type": "object",
+      "required": ["id", "word", "start", "end", "probability"],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "word": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "probability": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Whisper probability globally aligned to this timed word. null means tokenization prevented an honest ASR match."
+        }
+      }
+    }
+  }
+}

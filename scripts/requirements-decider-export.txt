@@ -1,0 +1,14 @@
+# Tools for the decider-onnx-q8 recipe (scripts/decider_export/) — installed by the artifact
+# build ONLY for a model whose export pin names this recipe. Separate from
+# requirements-audio-export.txt because the Decider needs onnxruntime >= 1.25.1 (the 8-bit
+# MatMulNBits packer and the fused Qwen3.5 linear-attention ops) and the same ORT the
+# decider-inference image runs; bumping the shared file would change the other recipes'
+# output bytes and fail their pins.
+#
+# EXACT versions: the exported bundle's SHA-256s are recorded in the registry and verified
+# after the export, so moving any of these fails the build until the model is re-pinned.
+torch==2.9.1
+safetensors==0.6.2
+onnx==1.19.1
+onnxruntime==1.26.0
+numpy==2.2.6

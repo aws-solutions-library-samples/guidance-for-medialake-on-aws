@@ -1,0 +1,38 @@
+{
+  "description": "Baseline document mappings of the vectors content index. Vector documents carry no document_kind: vector_field tells them apart, and each route revision adds its own knn_vector field at runtime.",
+  "family": "vectors",
+  "kinds": {
+    "vector": {
+      "mappings": {
+        "dynamic": false,
+        "properties": {
+          "asset_id": {
+            "type": "keyword"
+          },
+          "end_ms": {
+            "type": "long"
+          },
+          "indexed_at": {
+            "type": "date"
+          },
+          "segment_id": {
+            "type": "keyword"
+          },
+          "start_ms": {
+            "type": "long"
+          },
+          "tenant_id": {
+            "type": "keyword"
+          },
+          "vector_field": {
+            "type": "keyword"
+          }
+        }
+      },
+      "settings": {
+        "index.knn": true,
+        "number_of_shards": 1
+      }
+    }
+  }
+}

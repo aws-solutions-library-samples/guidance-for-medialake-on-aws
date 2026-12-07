@@ -1,0 +1,16 @@
+{
+  "preset_id": "audio-stem-mp3-128k",
+  "name": "Audio Stem MP3 128 kbps",
+  "description": "The Default Audio and Default Video pipelines' audio stem: a full-length stereo MP3 at 128 kbps / 48 kHz extracted straight from the source original with ffmpeg on Fargate. Extracted from the original rather than from a MediaConvert output because every output of a MediaConvert job is conformed to the job's video timeline and silently truncates audio that outlives the video track; ffmpeg has no such constraint, so transcription and audio analysis get the complete program. `timeout_seconds` (4 h) is the Fargate wall clock and `heartbeat_seconds` (10 min) fails the step promptly if the container never starts.",
+  "tags": ["audio", "stem", "mp3", "default-pipeline"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "audio_bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "timeout_seconds": 14400,
+    "heartbeat_seconds": 600
+  }
+}

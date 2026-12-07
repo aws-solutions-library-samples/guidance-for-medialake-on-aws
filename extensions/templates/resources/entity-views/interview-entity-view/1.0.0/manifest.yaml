@@ -1,0 +1,94 @@
+# Standalone resource: Interview Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+#
+# Part of the NEWS PERSONA DIARIZATION LOWER-THIRD SUITE. Without this view an
+# interview page resolves to the Generic Fallback View — the legacy detail screen
+# with its metadata dump, appearances and identity panels.
+#
+# `scope: tenant`, NOT `platform`, for the same load-bearing reason the episodic
+# views give: a `scope: platform` definition routes into the reserved SYSTEM
+# partition, which `definition_gate` fences to the deploy-time installer
+# (ENTITYVIEW-005), and the import engine signs on the initiating USER's behalf.
+#
+# ── The composition ────────────────────────────────────────────────────────────
+#
+# `arrangement: stacked` with `header.mediaSize: feature`: the interview's primary
+# VIDEO fills roughly half the header width on the LEFT, 16:9, as a poster with the
+# pooled inline player armed over it and CUED to the interview's start — the
+# `startTime` the pipeline writes onto the asset -> interview `contains-interview`
+# edge. Title (two lines, clamped) and description sit to its right. `keyArt: true`
+# so an editor can pick a different primary video through the platform asset picker,
+# exactly as on every other type.
+#
+# Every relationship section binds vocabulary THIS SUITE SHIPS, and on every one of
+# them the interview is the SOURCE and never a target, so the direction the renderer
+# derives is unambiguous (see episode-entity-view for why that matters):
+#
+# * `participants`  — `has-participant`, cards. Each card is the PERSON's entity card
+#   carrying their server-resolved art (key art -> primary asset poster, playing
+#   inline when it is video).
+# * `mentions`      — `mentions`, cards, `counterpartTypes: [person]`. The pipeline
+#   also emits `mentions` -> location; without the filter this section would mix
+#   people with places. Locations are still one click away in the graph.
+# * `organizations` — `features-organization`, cards,
+#   with the participant's on-screen `role` as the edge column.
+# * `topics`        — `about-topic`, `renderer: chips`. A topic has no asset and no
+#   face, so a 2:3 poster card is a monogram in a tall frame; the chip renderer draws
+#   a compact type-tinted pill with the edge's `note` instead.
+# * `assets-gallery` — the interview's own media, one tile per EDGE with its in-point
+#   caption and a `?t=` jump, which the asset section already does.
+# * `entities`      — the INLINE neighbourhood (`entity-graph`): every related entity at
+#   once, as a TABLE or as a graph behind one toggle. It is the only section that can be
+#   a whole-entity table — every relationship section above is one (type, direction)
+#   group by construction — and the toggle is why one section serves both the
+#   table reading and the graph reading of the same read.
+# * `graph`         — the launcher for the same surface in a MODAL, depth 1–3. Kept
+#   beside the inline panel deliberately: the modal is where a dense neighbourhood gets
+#   the whole viewport, and neither placement implies the other.
+#
+# What it deliberately does NOT carry: a `metadata-table` (the fallback page's
+# metadata dump is the thing this view replaces), and the person-only identity
+# surfaces (evidence, face profile) which the rail renders for `person` alone.
+#
+# * `locations` (2.1.0) — `mentions`, chips, `counterpartTypes: [location]`: the places the
+#   interview names, which the people-only `mentions` section leaves out. A location has no
+#   art, so it is a chip, like a topic.
+# * `story` (2.0.0) — `part-of-story`, cards, no label: the story this interview is a part
+#   of, at the head of the context group.
+#
+# NOT auto-hydrated: no `spec.hydration.auto`, pinned in no HYDRATED_* tuple. A
+# tenant that does not run the news-persona graph should not find an interview page.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: interview-entity-view
+  name: Interview Entity View
+  kind: entity-view
+  description: >-
+    Entity Page for Interview — feature video cued to the interview's start, title and description, then participants, mentions, organizations, topics, places, related assets and the relationship graph.
+  category: entity-view
+  tags: [entity-view, default-entity-page, interview, news-persona]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/interview-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies:
+    - type: references
+      target: interview-entity-type
+    - type: references
+      target: has-participant-relationship-type
+    - type: references
+      target: mentions-relationship-type
+    - type: references
+      target: features-organization-relationship-type
+    - type: references
+      target: about-topic-relationship-type
+    - type: references
+      target: part-of-story-relationship-type
+    - type: references
+      target: story-entity-type

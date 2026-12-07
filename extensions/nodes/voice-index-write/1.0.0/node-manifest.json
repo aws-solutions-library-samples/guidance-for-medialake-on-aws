@@ -1,0 +1,122 @@
+{
+  "node_id": "voice-index-write",
+  "version": "1.0.0",
+  "title": "Prepare Voice Index Write",
+  "description": "Shapes labelled sentence voiceprints into the envelope Store Embeddings consumes, so they land in the speaker voiceprint index through the route layer.",
+  "category": "content_analysis",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "voiceprint",
+    "speaker",
+    "vector",
+    "index",
+    "identity",
+    "audio"
+  ],
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset Id",
+      "description": "The asset these voiceprints came from. Needed by both the vector key and any later cross-asset query. Falls back to asset_id in the upstream payload.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "representationId",
+      "type": "text",
+      "label": "Representation Id",
+      "description": "Optional representation id for the vector key.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "embeddingsPath",
+      "type": "text",
+      "label": "Embeddings Path",
+      "description": "Dot path to Collect Voiceprints' output. Each row needs id, embedding and times.",
+      "input_mode": "wired",
+      "default": "embeddings"
+    },
+    {
+      "name": "embeddingsRef",
+      "type": "array",
+      "label": "Embeddings Ref",
+      "description": "The voiceprints supplied directly, normally as a whole-value reference such as {{nodes.embed.output.embeddings}}. Needed when the voiceprints are not this node's primary upstream.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "labelsPath",
+      "type": "text",
+      "label": "Labels Path",
+      "description": "Dot path to Cluster Speakers' labelled rows. Joined onto the voiceprints BY ID.",
+      "input_mode": "wired",
+      "default": "utterances"
+    },
+    {
+      "name": "labelsRef",
+      "type": "array",
+      "label": "Labels Ref",
+      "description": "The speaker labels supplied directly, as a whole-value reference. The voiceprints and the labels come from two different upstreams, so at least one arrives this way.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "requireSpeakerLabel",
+      "type": "boolean",
+      "label": "Require Speaker Label",
+      "description": "Skip a voiceprint with no speaker label instead of indexing it. An unlabelled vector is not wrong, it is unattributable: writing it puts a row in the index that no speaker_id query can find and that no later run can distinguish from a labelled one it failed to match. Turning this off is a deliberate choice to index anonymous voiceprints.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "embeddingsArtifact",
+      "type": "json",
+      "label": "Embeddings Artifact",
+      "description": "The sentence voiceprints, as an artifact reference — normally {{nodes.<embed>.output.embeddings_artifact}}. Preferred over embeddingsRef and embeddingsPath for the size reason above.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "voiceprints",
+        "kinds": [
+          "any"
+        ],
+        "label": "Voiceprints and labels",
+        "description": "Cluster Speakers' labelled rows, with the voiceprints arriving from Collect Voiceprints by reference."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Vector envelope",
+        "description": "vectors in the inline shape Store Embeddings reads, each tagged speaker/clip and carrying tenant_id, asset_id and speaker_id. Plus the voiceprints that were skipped and why."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/task-run-start.schema.json",
+  "title": "TaskRunStart",
+  "description": "Response of POST /agents/tasks. The node then calls InvokeAgentRuntime with runtimeArn, qualifier and runtimeSessionId, payload { runId }. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["runId", "status", "runtimeArn", "qualifier", "runtimeSessionId"],
+  "properties": {
+    "runId": { "type": "string" },
+    "status": { "type": "string", "enum": ["starting", "awaiting-approval"] },
+    "approvalActionId": { "type": "string", "description": "Present when status is awaiting-approval." },
+    "runtimeArn": { "type": "string", "description": "The IAM-inbound deployment the node invokes." },
+    "qualifier": { "type": "string" },
+    "runtimeSessionId": { "type": "string" }
+  }
+}

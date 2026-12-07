@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "monologue",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [],
+    "badgeBindings": [],
+    "keyArt": true,
+    "aspect": "16:9",
+    "mediaSize": "feature",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "story",
+      "component": "relationship-list",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-story",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 5,
+        "previewSize": 1
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

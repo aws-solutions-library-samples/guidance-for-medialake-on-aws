@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. One run per video window of a live hour: stages the clip and appends its
+  frames to the hour's still/filmstrip in Media Lake's managed S3, for the player's scrub
+  and name cards.

@@ -1,0 +1,275 @@
+{
+ "version": 1,
+ "k": 10,
+ "notes": "Synthetic judged set in the platform judged-set format. Names, phrases and ids are invented. Judgments derive from the data model (titles, entity links, transcript rows), never from search output. Channel captures are added by record_judged_run.py.",
+ "queries": [
+  {
+   "query": "news-markets-a.mp4",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0001": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "episode-104-master.mxf",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0002": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "camera-clip-a.mov",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0003": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "news-politics-a.mp4",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0004": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "example-feature.fountain",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0005": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "news-markets-b.mp4",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0006": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "news-politics-b.mp4",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0007": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "news-regional-a.mp4",
+   "queryClass": "identifier",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0008": 3
+   },
+   "source": "asset.title exact"
+  },
+  {
+   "query": "Example Presenter",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0008": 3,
+    "asset-0009": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0001"
+  },
+  {
+   "query": "Dana Whitfield",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0010": 3,
+    "asset-0011": 3,
+    "asset-0009": 1
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0002"
+  },
+  {
+   "query": "Marcus Ellery",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0012": 3,
+    "asset-0013": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0003"
+  },
+  {
+   "query": "Priya Lindqvist",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0014": 3,
+    "asset-0004": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0004"
+  },
+  {
+   "query": "Tomas Rennick",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0015": 3,
+    "asset-0010": 3,
+    "asset-0011": 3,
+    "asset-0016": 3,
+    "asset-0014": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0005"
+  },
+  {
+   "query": "Helen Ashcombe",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0010": 3,
+    "asset-0015": 3,
+    "asset-0017": 3,
+    "asset-0018": 3,
+    "asset-0007": 1
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0006"
+  },
+  {
+   "query": "Jonah Pellew",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0010": 3,
+    "asset-0006": 3,
+    "asset-0004": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0007"
+  },
+  {
+   "query": "Rosa Quintrell",
+   "queryClass": "entity",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0006": 3,
+    "asset-0019": 3
+   },
+   "source": "has-participant (3) / mentions (1) links of entity-0008"
+  },
+  {
+   "query": "quiet morning on the harbour",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0009": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "the orchard stall reopened early",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0002": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "budget for the riverside library",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0020": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "rain delayed the regatta again",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0006": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "bakery queue reached the square",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0021": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "council votes on cycle lanes",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0022": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "the ferry timetable changes monday",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0018": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "lanterns lined the old bridge",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0019": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "students restored the town clock",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0015": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "museum opens a textile wing",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0001": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "farmers market moves indoors tonight",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0011": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  },
+  {
+   "query": "volunteers painted the bandstand green",
+   "queryClass": "free-text",
+   "judgmentScope": "asset",
+   "judgments": {
+    "asset-0023": 3
+   },
+   "source": "5-word run unique to this asset's audio.speaker-turns transcript"
+  }
+ ]
+}

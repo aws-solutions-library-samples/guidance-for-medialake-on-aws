@@ -1,0 +1,4 @@
+# Frame quality gates (Pillow + numpy). Pinned exactly: the gate thresholds were measured with
+# these versions.
+numpy==2.2.6
+pillow==13.0.0

@@ -1,0 +1,13 @@
+{
+  "detail-type": "BlockVersionArchived",
+  "source": "media-lake.schema",
+  "detail": {
+    "tenant_id": "t-acme",
+    "block_id": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "namespace": "technical.audio",
+    "major": 1,
+    "event_id": "evt-01J8Z4K2QY",
+    "at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

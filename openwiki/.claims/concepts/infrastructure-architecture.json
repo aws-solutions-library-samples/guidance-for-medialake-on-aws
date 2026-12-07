@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a3405507de59fc035a3aa857e8059ede4638c5fc4b2124bbc3916c3195ba306a",
+  "claims": [
+    {
+      "id": "claim_b9c6ed6f38fa4030bab1b19bd4d54e7d",
+      "statement": "EntityServiceStack creates two DynamoDB tables with KEYS_ONLY GSIs: entities-data with the GSI_ENTITY_ENUM, GSI_TRASH, GSI_RELAY_EVENT and GSI_RELAY_INDEX indexes and a NEW_IMAGE stream, and entities-control with GSI_JOB and a ttl attribute. Removal policy, deletion protection and PITR days come from entities.storage, and functions receive both table names in ENTITIES_DATA_TABLE_NAME and ENTITIES_CONTROL_TABLE_NAME.",
+      "evidence": [
+        {
+          "resource": "repo://infra/stacks/entity_service_stack.py#L326-L386",
+          "version": "repo-lines-v1:sha256:4b661502a523ce17bee575a2520f02a3221d1e1131f551e76726a75b6beae530:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkMmY5OTZlODE5ZTQ0YzczM2Q0MmFjZDE1ZDhlOGMwNTk0YWRjYTNjMjM2MGNiZjkyZWM5NWZjY2NhMzA5NTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5NjAzNmViYTY2MmI0MGUwNTBjNDI0YTJlZjIwNDRiNmQ1NTY0YzVlMmM0YzE3OTk1YmVlZTExYzFhZTA3MDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczOWQzYjhiZDMwNWI1MjQwNDc0YmY4NTMzOWQyYzg5MWFhYzE0ZGYxOWI3NGZhNGZjY2QxN2EzODc2ODI5ODkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad4c75ef645243d09e4c83a29ed07e44",
+      "statement": "LambdaFactory resolves each function's concurrency from the environment's infrastructure.lambda settings, which app.py registers once per environment as a LambdaSettings construct at the App root. Provisioned concurrency resolves functions > categories (api for the api/api_parallel/api_max profiles) > default and is applied only when the call site set none and the result is above 0; reserved concurrency honours a global enabled switch, then functions > the value set in code (call site or profile) > categories > default, and the profile's own reservation is cleared so the resolved value is the only one applied.",
+      "evidence": [
+        {
+          "resource": "repo://infra/app.py#L338-L345",
+          "version": "repo-lines-v1:sha256:208b95fc177fa4cc8182f479b47ebce8e48ffdd42d1882a8a77c1f65993f5ab3:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBhMWQ4Y2E4MzBiOGYwY2NlM2FiMDNiOTMxNTlmMGY2ZWEyYWJlYWU5ZDliZjkwYjc2ZTEyODE5NGYzMTIxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkwOWE1M2E2MThkMDI4ZTFkMzAwMGMwYTdhYmNlZWNiZTVmYjM3ZjRlNTExZWZlNDY2NDNmYWQ2ZTY2ODcyZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTA4NTFlMzY4MDU2ZjgwMjg5ZWVjM2UxNjFmYzgxMTY2ZTE5OWRmNjRmYWM0YzJkZTJiOWZmNDFiNjQ1ZDliNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTQyNmJiOGU5MTg4YWQ2MmQyOTAxYmM3N2QyZThhNTg2OWM0Y2NkMGExYWIzZjY3OWMzMmIxZDEwOGFlOTVlNCJ9"
+        },
+        {
+          "resource": "repo://infra/config/models/merged_models.py#L363-L380",
+          "version": "repo-lines-v1:sha256:501beee09b112ed73da4594b75ce04e47429386afdaa6fb1a9559c0634333d55:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5NzI0ODFiMzViNjFiYTNjODQ2MTgwNGU1MDRjOGQ4ODY4MTRlNDRhNjhiMWNlZTc5NDVkNzg1MmRmNzFiYjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhZDNkNzAzYjEwNzRjMDNjYjNhMWFjYWY1NDQyNDlhYzZhZmMwYzEwZjgzZTQxYTEwODg5MGVlNTAyZGEzNDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMDIxZDUwMzlkNThhYzJkYjMwZDE5YjdlNjM2MTQyNDg1Y2NjZDRmYTQ2MjcxNzcxZjA5YzM5YzY4ZGEyMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4ODkxNGIyNjg1YjkyNWFhY2JjMWMzZDg5YmRiMjM1ZWFhNDA3Yjg3ZDA0M2M5YTYyNDlhYTg5ZDVlYWZmZjgifQ"
+        },
+        {
+          "resource": "repo://infra/config/models/merged_models.py#L454-L478",
+          "version": "repo-lines-v1:sha256:b307b0907f4650fd273e73022f81479402feb2987f8f2f65a4b8e8880a3eae17:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5NzRjZDQ3MGQ4NmIwN2E3NDcwZGNmODZhYzJlNTRhNzA4ZWRjZWYyMTg1YWZjOGY2ZjdhZTM2YjEwOGI3YzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhZDNkNzAzYjEwNzRjMDNjYjNhMWFjYWY1NDQyNDlhYzZhZmMwYzEwZjgzZTQxYTEwODg5MGVlNTAyZGEzNDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNWM0YzMyMzIzODIyNDZkZjQzOTQ5MTJkYzQ3YWM4Njg1MWNlMjM4YzMxOTAzN2U5MTk5YTJkNDI3MGU0NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjNDVlOTQwMWYzYTJmZDJjMDliZDViNzllOGVlNjVjNWIxYTRmMGViMDRhYzM0ZjM1NmFhY2U4ZDMwNjJkMDcifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/lambda_factory.py#L178-L209",
+          "version": "repo-lines-v1:sha256:5835954bdf6ccb57182949189e1d2930bc0498af62d979afba823010a0aadc81:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwY2QxNGYyZTU1Mjc0OGU5ZTg5YmI2YWU2YjgzYTI4OGIyMzgzYzNlMDVjZjFhNjg1YWRiZjkxYzQ0ZTMxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlM2FmODExMWQxYWJiOWY5NjA4M2IxNTA4NzgwNDgwNzEwMWMxNTI4NWQ5NmFjMTJhMmJjZDA2ZGNjOWNhMWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljYTkwZTM2M2NhMDcyMTI0ZTRiMDczNWZkYTcwMzI4NTAxYmEwOGFhNTg2MWUwMzQ0NTNjYTAyMzI3Y2Y5OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3Y2I3YTFkNjFiOTU0M2JlODVjZDg5NzQ4NDQwN2Q1NjVlNTRmMGVlZDkyZGJmNjAxMzczYzZhYmYxOTU3Y2EifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/lambda_settings.py#L32-L54",
+          "version": "repo-lines-v1:sha256:1c9e9365265e4314c295fb4aeed08a5f6c088704d503028a9e9351174135a1f2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNWE1ZjI0OTU1MTVjYmU1ZTk2Mzc0ODU4NjUwOGVlZWEzNTA2OWJkZDNjYzUyNjM0ZGExYjgzZGEyMzdjNWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyMDBmYWU3MTExNmY4ZjU4YWRmZjMyMDc2NjBmNWIxYWIwOTJjNTA4MTg5ODZmNmRiYmFhZGQ4M2RjY2QwOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0YTA1ODM0YTI0ODIwMjI5OTk5NGUyODM4ODFlMDgzMjhkMzA3YzgyYzBmYTgzNTRlYzY2YTNhYmI3YTg3ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3eeab1443eb948eb8067bda3b4f9c757",
+      "statement": "The shipped base-config.json provisions 30 warm instances for the custom authorizer category and per-function warm instances for media-api (3), assets-api (2) and search-api (1), leaves every other function at 0, and enables reserved concurrency with no default, category or per-function reservation.",
+      "evidence": [
+        {
+          "resource": "repo://infra/base-config.json#L29-L45",
+          "version": "repo-lines-v1:sha256:0d292d11eae6296a21fbca35dd0eac87e3041fa3a5ecfec4848153affd71de47:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzN2M1OTVmM2I5N2EyNjk4ODBmYmVkNmI5YTZhMGQ3NzBkNThhYWI5MWQ0ODgwN2Y0MDIyYzc5MzYwNzUzZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5MTQxOGU3MGVhOWI5ZjcyZWU1YWJkOWI1ZmVkNDZkZTRhMTk4ODAwYjMxOGEzYWNlY2E4YWVhZjNlNDEzYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxYzhiODYyODgyOGEyYzE0YzQ2Y2NkMDUwOGYyNmM0YmU5Nzk4ZDlkY2QwNjU1MWEwZmQwZjk4MmIzZjMwNDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c66aed595d414bcab58c99eaea1f5981",
+      "statement": "domain_layer_source_digest hashes the paths and bytes of backend/src/{domain}/domain, infra and stubs (skipping __pycache__ and bytecode), layers/pyproject.toml, layers/uv.lock and the domain layer's own pyproject.toml.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/compute/domain_layer_digest.py#L35-L61",
+          "version": "repo-lines-v1:sha256:3430faaba16da5bb095f8f12a313f48a68ccc7cae6e90b4a2443e3545cdf986b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZTYwZjg5ODkwN2Q2NDZiOWFkNGQ2NGM2M2JiMWJmYjMwMDE1Njk3ZWI1MTk5NTJjYjFjM2FhMWVmMDZlODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ2YzdiODg0ZTJmOGMwMTBhYTIxYzQ1MGUxOTM3NzNmZDdjNGZmNjAzYjgzNTdlNTYwODE3YWQzNTM5MjIwMzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmZWY2NjFkNTc2MzQ0YWVjNzBhMmVkNGU3MTA5MzA3ZmNmMjM5YTYwY2NhN2RhZGQ3YTEzOThiYjQxYzBjZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dc5793308f32496589b9d5e46dce8f0c",
+      "statement": "LayerBuildStack passes each domain layer's source digest to its build as SOURCE_DIGEST, and the domain-layer buildspec writes it to the layer's source-digest SSM parameter after the layer ARN, version and build time are stored.",
+      "evidence": [
+        {
+          "resource": "repo://infra/stacks/layer_build_stack.py#L548-L559",
+          "version": "repo-lines-v1:sha256:d110cbb5600177ae28290d339aafd8f39de381c4de499af41773f2e237ccbb0f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkNDgyMTI5M2Y1YmRmYTNkOGZhODU3NDNkNWU4MmViZGIzYmJlMzYyZGQ3NGViODhmY2ZhYWE3NWExYzQ0MGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmNGY1YTAwMDRlZTYyYmQxZGQ1OWYzZjdkZWM2MjM0YzA2ODUzNzEyOTFkNzhhYzJjMjZlMjdjM2YzZjkwMzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjZWQxZmJhZTdkZGJhOGI2ZDBhNTJiMjQxMDEyZjRhMWYwMThjMTlhOTM2YTY5ZDQxMjE0YTg0ZTE1ZWRiMzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlZTZjMGI5Nzg5MWFkZTMwOGFhMTMwNzJhZDVmYjk2MDNkZWMzNTgzNTZkOTExMDIzYzBhMzA2M2M0OWNiMTEifQ"
+        },
+        {
+          "resource": "repo://layers/buildspecs/build-domain-layer.yml#L276-L287",
+          "version": "repo-lines-v1:sha256:ffe3b3401968cb91b008ef3d37b0b81e62a6d75ea112c644bd8eb58f6e309b1f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0MWZlMzVmMjkwODkzMjc1NWEwNmQ1OTJjMTE2ZTZkNDE4MzBhNDM3NmQ0YzE0MjM0YWRmMWRjZGY2Y2Q0MDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5NTE0ZmU4NGFkY2Q1ODQxZjk5M2ExNmQwM2ZkMGUzOTcxYTU5YmYyODNlMGFlZTNiZTk2ZWM0NGFlYzhmMDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1NjVhZTJiOThmODc1NGRhMTFlMzBlMmEyMGJjMjNlZDJiMzBlNDg0MGVhN2U1MTM3ZTUxN2E0ZTAzNjVlMTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFiNmY2MGQ2NTdhODNiNmU0OGE5NDA0MTg1YjhhMzIyN2Q1M2FjYzEyNzMxYjQ2ZTdlZWZlOTYzYmM2MzM1MzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c43f0a35e27149e393fb234091e8e174",
+      "statement": "lookup_domain_layer adds one CloudFormation Rule per domain layer per stack that compares the layer's source-digest SSM parameter with the digest computed at synth and names LayerBuildStack in its failure message; the allowStaleDomainLayers context flag skips it.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/compute/python_lambda.py#L255-L306",
+          "version": "repo-lines-v1:sha256:17dd52a5bb8771982631d3dc8fd1382eeccf67a2d5eb4e2223826697fc201019:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjOTVkMGU3YmIyYzBiZDgxMDI5MjZhNDkyMDNiNmU4NzJhODY5NGM1ODIzMWIwOTMzYjYyZDAyYWU2MDYyMGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1N2U2YjVlN2U5ZTAwZWViNzAzNjhiZDdiNjcxZGJkNGQ2YzY0ZTkwYjRiNDBiMTBkYzA2NzQ1OWI0MjcwMzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4MzQ2MWJlOWJiMmU0Y2FmZmVmNmM5ODhhZThjMWJjN2RlNTZhZmQyOGZlYjVhNzViYTM4YTgwZWUwYWNjMTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f9e23dd14eb7415793fd898e34b8f4b6",
+      "statement": "A BaseLambda function with provisioned concurrency gets a `live` alias whose version comes from a `Custom::LambdaPublishedVersion` resource rather than `fn.current_version`; functions without provisioned concurrency get neither alias nor custom resource.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/compute/base_lambda.py#L392-L411",
+          "version": "repo-lines-v1:sha256:7f9a9b27ce8a578504015f6efb9e347b0515a3698f4dcd0cd178c91c2156b2ec:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjZjVmY2U0NmM1YTQwNTE0OTI0Y2I1MDliYjM4MDRkMGYzOTA1MDkxYWNhMzYyMjk1ZjkyMzFmNjE4OWVhMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMTUwZWJjY2NiNzZmNWU1NWJkMTVkNWI3MjlhYmYxZTBlYWJiNzZiNjBkMjRiN2ZiYTRhYTQ2NmNkNzdkYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzMDBiNTJhNTBjY2NkM2Y1YjE5Y2EwMDIyNjRjNTFkNzNhNTU1NzY0MzY3MGI2YTZkN2Y0ZjViY2MyOTU4YWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZmZjg2MWUxYjNjMTY3MDNlNTU1Yjc2ZTNhOTY3Zjg0ZDNhMDBmMDFhY2EzNTkzZGFjMzBmOTM2NzNmOGY0ZWUifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/published_version.py#L234-L253",
+          "version": "repo-lines-v1:sha256:d1c0b8af2b051ca624e40749f0068993195e2b72706edf9c449fd18740934e1a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3ZTZmNmM3ZmU2MGY2YTAwMmI1YWU1MzNhMmViOTA2YjFhNTE0ODBjZGE5Yjg3Njc1MTMzYzhhNjE4OTFkYmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyNzAxNTMxZmY0ZTIzYmQwYzQxZjBhYTNjYjJjMzdiMjlhOWIwNmFkOGUxNmNmNGU4MDU2M2NhNTgxMjljNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b126dd67ed3c4514807910d6cc8702b5",
+      "statement": "One version-publisher Lambda and Provider exists per stack, found or created at the stack root, and each warm function's custom resource carries a digest of the function's L1 properties and the intrinsic leaves inside them, so it updates when the function's configuration (including deploy-time values such as SSM layer ARNs) may have changed.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/compute/published_version.py#L128-L147",
+          "version": "repo-lines-v1:sha256:36fa49ef61e2a65b40cddfef47992138448b0978635637567ad1ab77de36e260:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1OThhNzE0ZTY1MjQwNjdhZmNlMjlmNTY3NmYzNDRmMTJhZDA3NjU4MDdmMjExZWJlODU4MThmODdjZDhhZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY4MmQ4MjlmNTQ0Yjc1NGFmYjBiNzE2ZjI4NzViY2NiYjQyMjA1YTExYjlhYTRmYzIyOWMxNzM3NGM5OTdhZDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzMzEwOTVkNWZkOTQ5N2Y0M2RkNjkwMWE5M2Y3NDNiYjY1NTUwNmEwNTBlMTVjMjgxNWJmMWM5ZDRmMTMyOTgifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/published_version.py#L234-L247",
+          "version": "repo-lines-v1:sha256:bee85bf30baa38d5ca84bf88e96db75571750692991fca842317685bc1e3b1cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3ZTZmNmM3ZmU2MGY2YTAwMmI1YWU1MzNhMmViOTA2YjFhNTE0ODBjZGE5Yjg3Njc1MTMzYzhhNjE4OTFkYmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyNzAxNTMxZmY0ZTIzYmQwYzQxZjBhYTNjYjJjMzdiMjlhOWIwNmFkOGUxNmNmNGU4MDU2M2NhNTgxMjljNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5OTg3Y2FiNDhlYWFiZGY3ZmU3NDMxNmE1OWM1ZTI3OGI1MzMyODlhNWYwNzM4YWIyZTcxZTUwNjcwMGM3ZDcifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/published_version.py#L78-L102",
+          "version": "repo-lines-v1:sha256:f885a019a0311bb6151dbd6dec252eff059dcb03470505a2a6485fcb1c3c3b07:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2Mjc2Yjk2YTgyZjA5NjcxOWIzMmE3NWEzMmQ3Y2EzZjJjOTc3NDkxOTllMDhiN2M2MGE4ZjllMWVlY2Y0MzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyYjA0MjY0OTRmYjFlNTQ3NWE4Y2E0MzQ0OTg1MzBmYjY5MGY2NDAwODMwZWM4MWIwMjA4MTEwZDNhZDM4ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZhMDFjNmY2N2Q2YjlmNTg2M2U5NmQ5ZDRhMWZhNzFlYTU2ZTE1MDE2ZTkwOGRjNWZmYjM4YWM5MWYyYjI4ZjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ffba90138a2b415199ee8abd24fca8a2",
+      "statement": "The publisher handler waits for any in-flight function update, then calls Lambda PublishVersion and returns its Version; only ResourceConflictException is retried, and Lambda returns the existing version when the function is unchanged.",
+      "evidence": [
+        {
+          "resource": "repo://infra/custom_resources/publish_function_version/handler.py#L73-L85",
+          "version": "repo-lines-v1:sha256:888b54d715d2c275d4fb2d38c4461d5304540d3103105df59bdcbf7efdff3012:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzZWY2MDE0MTYzMDM1YWI3ODI2ZmZmODhkNTM4ZjI1ODkzODZjMmQ0N2JhMWU1YzE1NjQzZWY4YzA2MWM5ZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYjUxMTZkZTZmNGQxNjNiOTUzZTBjNThiNzIzZWM3MmVlYjAyZGI2NGMyM2EzOTdkNDczZTQ3NGJiZGJiMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0NzYyY2YzY2M0OTZhZGU4YjdmYTNkMWE4YzVkODFjOGU4ZjI2ZDAwM2NjNzkwNjM1MTFmYzBlN2NjMmJmMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5NTI2YzVjZGFmZWZlMzdhNGJmOTczMGY4MmM2N2YwMjEwZGRkOTAyNDVmZjJmYjdmZGJkNjM5OTI1NDQ0MDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fac7feab88fd40b3bd3f9064e756d6b2",
+      "statement": "SdkRetryDefaults, added as a mutating aspect on the app root, sets AWS_RETRY_MODE=standard and AWS_MAX_ATTEMPTS on every AWS::Lambda::Function, with Lambda.sdk_retry_env choosing 4 attempts for a timeout of at most 60 seconds and 8 otherwise; CDK provider handlers that are plain CfnResources get the 900-second budget.",
+      "evidence": [
+        {
+          "resource": "repo://infra/app.py#L2248-L2252",
+          "version": "repo-lines-v1:sha256:524e66452c843bdd7ebe8f05f3600ed4d7907d0a2f2cfccd0a1611d53b87fe18:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWVhN2Q0ZTg3NDUwODBlOTY3ZGEwMTNmZThjY2Y1MDFiODkzOThjNGNiYjc3NjY0ZGUyZTg2YzUwNjI1MzNmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjg1NzI2OGJlZmE2NWRlYTg2YTg4ZmRmMzA1NzU4N2NkZDJlMjM0MjlkYTNjZTI5MjY2NTVmOTE4ZWZmYzIxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTQ3NzJhMTgyY2RjNWE5M2JmMDliYzQ3NDVlNmM3MzQzMzZiNGE4NWExZThiNjkxZWQ3OWQxMWEwYjRlMjdiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTdjYWRmZjE3ZmI1MTgxYWU0ZmNjZGQxYTg3Mzc5YzUwMmFmNGUwMjU3N2VhODg0NmUwMjc0NDhiNmQzODgzMyJ9"
+        },
+        {
+          "resource": "repo://infra/constants/_infrastructure.py#L217-L237",
+          "version": "repo-lines-v1:sha256:8c0a9d4e286eaf1f41e0a589c661d068cdbaf839dc406d180406b2b860187bf5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5ZDQwZDU4OGRiNWFlMjZkNTZmMTYxZWRiYjExZTRjNWI1YmFlNTk4ZWVjOTA4OGQ0ZmMyZjM4YjUzNDQ0MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmOWI3NjMwZGY2NTM5ZTJiOTBmMmFkMTZmOWU0YmVjY2NlZjRjZThkOWNhYmY5N2I5NTk0ZTdmNGY0ZGJhZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlOGE4NjVhYmQzMTZiNTc0NmE5YWVmOWM0MTA2MTc2MDU5ZDk4MDZhNTFlMzNmOWM0NWZlMDVkYTNiNmMzNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjNjE1NjI5NmUwZjkwZmI1N2M3MzUxMjhlOGQzNmVkZjdhN2Y0MDdiMjc1NzEyYjE4ZDZkMTM3YzFlMTUxYTQifQ"
+        },
+        {
+          "resource": "repo://infra/constructs/compute/sdk_retry.py#L37-L59",
+          "version": "repo-lines-v1:sha256:1b529af9654cfdb2b979069d87bb3bccd460e73e399848902a36992e1d2f0d1a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5YTlkOWI0MzE0MjkxMTQ5MmE2OGM5NGY2OThjOTczYmVmNDUzYmRmNzI2ODJlZjdiOTlhNWNhMzI2OGI1OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNTA3OTA0NjE5NDkxNTIzZWY4YzRkNDc3MzkxZDQyMDNkNTlmYzBlY2E3ZTJkMjkyYTc3M2MzOWY1MzlkNmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiYjVhZjczNTM1NGY0YjA2NjZmOTU3NzZmZDE1MzI1MjQxZmQyOTcxOGZmMDg4OWM4YzE5Yzg3NDQ5NGJmMWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_04ef4f00e9bf44738de2ff19d9fa22e4",
+      "statement": "The provisioners add the same AWS_RETRY_MODE/AWS_MAX_ATTEMPTS policy to the compute they create at run time through shared_utilities.sdk_retry: node Lambdas from their timeout, the trigger Lambda from its 60-second timeout, an env-only node update from the live function timeout, Fargate task and Batch job definitions with the background budget, and the connector ingest Lambda from its timeout, with the same attempt rule as Lambda.sdk_retry_env.",
+      "evidence": [
+        {
+          "resource": "repo://backend/src/connectors/api/provisioner.py#L1132-L1138",
+          "version": "repo-lines-v1:sha256:575c038ea033cb1309d49bcc528add2bc06804462240fc1ca119d72fd585dd39:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmU5ZjcxMTMwNzE2MjViZDEzMThhMWZjZTAyZDc2MGUzMDViNTg2ZWUyNjkzMTlhZjJkY2ZiYzg2YWE4YmY5MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk5ZDg5NGU2ODhhN2FhNTgzZjIzZTU1ZjVlNzc0MTJmYTMwOWY5ZDBmMTY1MmY5NDhlNWViNjk1MDEyZDY0YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTViMTA3OWE3ZDE1YWFiNjljOTM3YjQ0YzcwMzU3OTI0OGJmMzAxMDA1MGJiNGZlMGEwMWY3ZDZiYTEwNWI0ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzI0YTc0NGE2ZWRiNGE2NmViMTY2MWFiZDk5MGMzMWFhNTA2YzdmZWE4MjY3ZmUyZDU5MWNjNjMyZDI2ZjViNCJ9"
+        },
+        {
+          "resource": "repo://backend/src/pipelines/infra/provisioner.py#L1450-L1464",
+          "version": "repo-lines-v1:sha256:7fa5b147d431235683a49a6fb6d063ff6f57de4e674895081d57061ca9ee5b41:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxMWU5NmJhODM1YjcwYmM3M2YyZWRhMDllYWY1MDhjNDYxY2U0YmE5YzQ3ODQzZmUyZjc0YmYyNjc3NTJkZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1MjJjNDJjZDE5YzZkMDNkODA4YzQ1MjcyMDU1MjgyNWI3ZWExYzViNDkxYjIxODUxMWNhYzc0MTVjZjlkOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmMmZiNjgzZGU4Y2NhNjUwYmI2ZmIzM2RiMTMzZmFmMjUwMzE1YzYzNzdlOWUwMGNkZjAxYWMyYTdjOGNjNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiNTRhMjI5NTg3M2FlMDBkN2Y0ZWYwZDU3ZWY5YTMzMTcxODg5NjI2ZjMxOGJhMjAzMmQ5N2NiNWFkZTk0NDEifQ"
+        },
+        {
+          "resource": "repo://backend/src/pipelines/infra/provisioner.py#L3698-L3701",
+          "version": "repo-lines-v1:sha256:7b7fa2cfb5c046f7252eafaa89f6bffa2b8c9e1a2b14adbddcaaddcc8bd595c4:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmU1NjlkNmNhMTBjNjRmOWMxZjYzNTJlZmMyNzc1NDlhMjJkMzgxMjViNTVjZDc5ZDA0OWViZGJiYWRkOGUwNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZhYTg5YTQxY2FmMGM5MjBjNzQyNGQ2ZDhiODc2ODNkNzcxMDQyMGM5OWYxNTFhNmJhNzA3MGUzNmQ3M2EzYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWY5MWU1ZjAyZGU3OTU0ZGRkYTBmYWQ4NTNlZjY0MmYyMjRlNTU1NmYxYmE4OGY5ZTliNGYzZDYzZWY2MDU4OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjkzNjg5MjNmZDM2MTZkMTMyYjQzMDU2M2Q1Y2I2YmJjMzk3NmRhZjI3MDk5ODRjOTE1MmYzMTI1OTE1MjE1MSJ9"
+        },
+        {
+          "resource": "repo://backend/src/pipelines/infra/provisioner.py#L4306-L4306",
+          "version": "repo-lines-v1:sha256:f7ce2ad77a926da2d55a2db9078ccfd940d67c7a7d40633d63be20fbe492a473:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdjZTJhZDc3YTkyNmRhMmQ1NWEyZGI5MDc4Y2NmZDk0MGQ2N2M3YTdkNDA2MzNkNjNiZTIwZmJlNDkyYTQ3MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdjZTJhZDc3YTkyNmRhMmQ1NWEyZGI5MDc4Y2NmZDk0MGQ2N2M3YTdkNDA2MzNkNjNiZTIwZmJlNDkyYTQ3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTAyODI5OGJmNDVkZTYwZTZhNzlmNTI2OGY5YTVhNjg3MzM4ZTZlMGFmOTU1MGFlMmVlZTQ1NzUzMjgzMTgzNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzM3YTRiMzQ0ZTRhMGMyNzRkZDNhYTM1NjA5ZTZlZmM1ZGViZjQzNjM2YmFjYjFhOTRiOTRhNWE5OTQ0NzkwMiJ9"
+        },
+        {
+          "resource": "repo://backend/src/pipelines/infra/provisioner.py#L4477-L4477",
+          "version": "repo-lines-v1:sha256:f7ce2ad77a926da2d55a2db9078ccfd940d67c7a7d40633d63be20fbe492a473:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdjZTJhZDc3YTkyNmRhMmQ1NWEyZGI5MDc4Y2NmZDk0MGQ2N2M3YTdkNDA2MzNkNjNiZTIwZmJlNDkyYTQ3MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdjZTJhZDc3YTkyNmRhMmQ1NWEyZGI5MDc4Y2NmZDk0MGQ2N2M3YTdkNDA2MzNkNjNiZTIwZmJlNDkyYTQ3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzRkYjg2ZmU4N2MyNjZjMjBlNjllZmFlNjI4ZTA3MzkzYmJiMjMyNDc0MDg0YTg1OWIxOWRkOWQwNzUxZGY1MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDZmNjQ1NzNkZjQ2MzAzODAwYjZlMzQ3ZTIwN2JjZWZlYTkxYmJlM2JhNjUxMDc1ZTUyNzY0YjY3NmJmNWIwOCJ9"
+        },
+        {
+          "resource": "repo://backend/src/pipelines/infra/provisioner.py#L816-L818",
+          "version": "repo-lines-v1:sha256:38c883ac70d4fcf196b71e41bee5facef98ac25044cd956f34d9ac1d3e408109:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmQyZjc5OWU0NGZiYmNiMmRlYzUxNmQ4MmZiMDIzZmRhMGRkODg5MzA3MDcyZDdkZTM3M2FkMjNhZDE0NDBlZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjEyODdiZGQxNjI3N2MzMThmZGZiZmUyNTc1MmI5YjJmZjllZDkxZjFjMGNlZjA3YmQxMjViNGI3MjMxNTNiNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWEwZjVjZjI4NmQ0ZTFlYjRmNGFhN2E3Yzg3ZTMxZmVhNTZmOTIyOTQwZmEwNTllMjFjMjg5YTc5ZjMyOWY1YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTNkNTViNDRhM2I3NmI1MzQzYWJkZDllNjg2MTcxZWRjZTY0YTk2NmM5MzMzYjEzMTY2Mzg0YTYwMDc3MmY3ZCJ9"
+        },
+        {
+          "resource": "repo://layers/shared-utilities/python/shared_utilities/sdk_retry.py#L31-L56",
+          "version": "repo-lines-v1:sha256:960aa895294dedecdb7b81409db895d05cad0ea8d788d300a0a0fd02759c40b4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1M2NhOTIzNzkwYTM3Yzc3M2M2ZWQ1OTQ1ODk5ZWQwM2UxZjBhZDkzOTNhYzRmYWJmMmY3OGI0MzU0OTMxMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwZDA1YzdiMmEyYzRmOTIxZDIyZGFlNTEwYWMxOTE0MDM5YTViZmU5YTcyNTY3ZjFkZjI5ZmEzN2RkNTk4NjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM2ZDMxNjU3NzljMGEwNDc2YTdjYmE2OWUwY2QxZGNkMzZlMmZkZjhkMDczNjEwZTg5NDEyYTI5ODQxNzFjMTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f40825bc06242179d40e878d80c08bb",
+      "statement": "RuleTargetDlqs creates one customer-managed KMS key with rotation for EventBridge target dead-letter queues, and its key policy admits the EventBridge service principal in the same account. EntityServiceStack gives each rule target a queue and a retry policy of 4 attempts over at most 2 hours, and targets sharing a key name share a queue.",
+      "evidence": [
+        {
+          "resource": "repo://infra/constructs/core/rule_target_dlq.py#L29-L31",
+          "version": "repo-lines-v1:sha256:7371c539f34c936de236a5c2d36f23798d3a47cdd8ae71f04778331726e41089:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDNhNzRkOTgyM2E1YmNjMWEyYjNmMjdmMGMyM2VlNTA3ZjRhMjQ3YTI0MzBiYjZlNDQ1NTAwYzI4N2E0MjE1YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGJhMjdjNzhkZGFjYzJiMTJlNzA3YTE1NWE2ZTQ4ZjY3OTI1YzI4MDc3NzI3OTM5YzQ5NTNiZjc4MjI3YjcxZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWUwYzJlNWJlNTRjMGZjYWM1MmQ4YjViYjljNzc5MGRmNTcxZGFlYmE0ODI1ZGFhODY5ZmJmOGI3NTliYTQ1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWQ4Y2Q0Y2ExM2JkNjRkODgxNjY4MTQxMTg2NTc2MGEzZWJjZGVmYTFmOGU5NDU5Y2MwNjUyMDdiOGZiZmNkMiJ9"
+        },
+        {
+          "resource": "repo://infra/constructs/core/rule_target_dlq.py#L58-L109",
+          "version": "repo-lines-v1:sha256:20f115451d916ea399f0b253a5572424d2690d0cf051182fcb8a65664a081406:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyOGViMDYxZTExNTMzMWMzZWJlNTI5MGZkMDYwYzRjZmIwMTVkYWI2YzIyMjVmYTViYTA4OGU2ZGYyYzgyMTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhYjliYzYyYzNmNmYwOWYxNTIxZjhjY2ZiYzEzOGNkZGQyNTYxYzI4ZTU2YjEzZWQ5NjE4M2E5MmFiNTUyNDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://infra/stacks/entity_service_stack.py#L3140-L3155",
+          "version": "repo-lines-v1:sha256:8151bf18ad7519df4aefb23498f815627e08fe5cb61f4535d02d8790e4e35f80:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmYWM3MzczZTFhY2M2ODFjNTNkNDU4Y2EyZDRiMzJkNzIzMWI4MjM0MDJkYTZiMjUzZmM0ZWFlMWZiZmYxNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxZTExZWQyZmQ3MTU3YTBjMTgyNDFmYjEwZjJiNDY3NTA1OWEyYmU5MDg2MTZlZDcwMGVmOGY1YWM0YzU0ZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE2ZGUxMmFlZjdlOWViODZmYTQ1MmJlNTNiZmFhYTkzM2U4NmEwNTc3M2UzOTQ4ZDhmZmU5MTljNzVjNWEwZTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9ac8d554ecd94e239bd78754d7f7bbe8",
+      "statement": "The entity count-drift function runs on a daily EventBridge schedule and has two alarms: CountDrift above zero over a one-hour period that keeps its state between runs (so the latest run decides it), and function errors above zero. ProjectionVerifierFn is a VPC worker on the read role whose name is passed to the erasure function with an invoke grant.",
+      "evidence": [
+        {
+          "resource": "repo://infra/stacks/entity_service_stack.py#L2952-L3032",
+          "version": "repo-lines-v1:sha256:e16ffda90a605cfad4ac7221f6e1d77974e17b4bb09cfb24418320f919db335b:eyJzZWxlY3RlZExpbmVDb3VudCI6ODEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjNzE3YmZlNDQ4OGM3MmVjNmRjMTAyOGFmZjUwNGRjOTNmZWM5YmIxMGYxYjBmZGI3NmQ0NzhhNmYwMDRmZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlMDk0YmY1MTZiM2I5YzRkNmY4NTdmNjE4NTkxNDFjNjZhYmUwODFkMTc0Zjc3MTY5ZGQ5OGVhMTUwMWU5MjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyYjIzZDM0N2RkOWM2OTY0NWMyOTE4NWM2MTdjZmRjZGM5MDIzN2JiMjMyYjMxN2EyM2ExZmIzMDU1YWFlMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMxOGMyNGY3OGY1OTVlZWJkZTFiZThmN2Q0MmQwNDk1MWFiMmE2ZTU0YmQ4ZjRlMGExZmI5ZGM1YTExZTA3MDgifQ"
+        },
+        {
+          "resource": "repo://infra/stacks/entity_service_stack.py#L3315-L3373",
+          "version": "repo-lines-v1:sha256:022a4ee0e8d43f1a6b6005c1a7cd4f93c7a1c5b299f1a1d2d1e2015735425e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2YTUwY2UzMTI1N2Q2Mjc0ZTI3NTIzMzIwYTM2N2RiZjZhZjVjZmE0Y2Y4OGYwMjkwZTRmYjgyN2Y2ZjZiY2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNDJjMzMzYjRmOWI0MjIzNmQ3N2M4YjJkYjIwOWM0NjA2M2ZjMmE1YTgzZTEyOTE2MzFhN2QxZTQ2Y2ZkN2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFjNTdmZTA3Y2ZjMzBjZWY4NDgzY2EyMmQ3ZTU2OTU4Mjg3NDA5NDYwZTUwY2RlYzQ1ZDlhNzhkN2M5NzAyMzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlYzVjNjNiYzk2MWNmYWFkYjFmOTJhOTkwOTg4NDE0ODQxZDE0Njk1NzI1MTRlNTVlNDMwZjBkNmNjY2JmZGEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.1",
+    "at": "2026-12-05T19:47:42.063Z"
+  }
+}

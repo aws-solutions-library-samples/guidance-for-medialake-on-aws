@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tenant-data-erased.schema.json",
+  "title": "TenantDataErased",
+  "description": "One domain finished erasing a deleted tenant's data. Audit's erasure verification waits for an acknowledgement from every expected `domain`. Published by the templates deprovision worker (`media-lake.templates`, with `items_deleted`) and by the indexes content-index reconciler once per family (`media-lake.indexes`, `domain: indexes`, with `family`, `erased` and `erased_at`). Open-content.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "TenantDataErased" },
+    "source": { "enum": ["media-lake.templates", "media-lake.indexes"] },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "domain"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "domain": { "type": "string", "minLength": 1 },
+        "family": { "enum": ["assets", "entities", "vectors"] },
+        "erased": {
+          "type": "array",
+          "description": "The physical index names deleted.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "erased_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "items_deleted": { "type": "integer", "minimum": 0 },
+        "erasure_contract_version": { "type": "string" }
+      }
+    }
+  }
+}

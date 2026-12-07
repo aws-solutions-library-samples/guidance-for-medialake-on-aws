@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/connector.defs.schema.json",
+  "title": "Connector lifecycle definitions",
+  "description": "Shared detail of the connector lifecycle events (ConnectorCreated, ConnectorUpdated, ConnectorEnabled, ConnectorDisabled, ConnectorDeleted). Each carries the connector's whole state AFTER the change, so a projection needs nothing but the events: apply one only when its config_rev is newer than the one held. Recorded in the connectors domain's transactional outbox with the change, so a committed change always produces its event (at least once; deduplicate by event_id). Credentials (role ARN, external id) are never included. Open-content.",
+  "$defs": {
+    "storage": {
+      "type": "object",
+      "description": "The connector's storage identity, fixed at creation.",
+      "required": [
+        "provider",
+        "bucket",
+        "region",
+        "prefix",
+        "ownership"
+      ],
+      "properties": {
+        "provider": {
+          "const": "s3"
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 3
+        },
+        "region": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string",
+          "description": "Key prefix; empty for the whole bucket."
+        },
+        "ownership": {
+          "enum": [
+            "customer",
+            "managed"
+          ]
+        },
+        "account_id": {
+          "type": "string",
+          "description": "The bucket's account when it is not this deployment's."
+        },
+        "deployment_region": {
+          "type": "string"
+        }
+      }
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "connector_id",
+        "config_rev",
+        "connector_type",
+        "status",
+        "ingest_state",
+        "event_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "connector_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config_rev": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Incremented by every change to the connector's configuration or state."
+        },
+        "connector_type": {
+          "enum": [
+            "s3",
+            "tams"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "ingest_state": {
+          "enum": [
+            "enabled",
+            "paused",
+            "deleted"
+          ],
+          "description": "Whether the connector accepts new objects."
+        },
+        "storage": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/storage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent or null for a connector with no bucket (TAMS)."
+        },
+        "upload_permission": {
+          "enum": [
+            "read_only",
+            "read_write"
+          ]
+        },
+        "prefix_filter": {
+          "type": "object"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "tiering": {
+          "type": "object",
+          "description": "Storage-tiering settings: {enabled: bool, classes: {online, nearline, offline -> S3 class}}. Absent or empty means the platform defaults with colder moves disabled.",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "classes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+// Reference Java pipeline node (java21 managed runtime, x86_64 or arm64 — a
+// pure-JVM node is arch-portable). Produces a SHADED uber jar via the Shadow
+// plugin (node classes + middleware + Jackson + AWS SDK in one jar) so the
+// Lambda java21 runtime finds everything on the classpath. The zip buildspec's
+// Java branch runs `shadowJar` and ships build/libs/*-all.jar at the zip root.
+plugins {
+    id 'java'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+}
+
+group = 'com.medialake.node'
+version = '1.0.0'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    // The middleware library (composite build; brings Jackson + AWS SDK + core).
+    implementation 'com.medialake.node:node-middleware-java'
+}
+
+shadowJar {
+    archiveClassifier = 'all'
+    // Merge service files so the AWS SDK's service loaders resolve at runtime.
+    mergeServiceFiles()
+}
+
+// `build` should produce the shaded jar too.
+tasks.named('build') { dependsOn tasks.named('shadowJar') }

@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Output contract for a single timed cue on a text or subtitle track — what a
+  subtitle or caption producer may emit, coalesced into segments rather than stored per cue.

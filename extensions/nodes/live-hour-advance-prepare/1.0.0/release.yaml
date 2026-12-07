@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Classifies a live-hour run (window, completion, explicit start, stories-
+  only or finalize sweep), creates the hour's state, then cuts the new stretch with the
+  source's open stories.

@@ -1,0 +1,1319 @@
+{
+  "node_id": "assign-hour-speakers",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Assign Hour Speakers",
+  "description": "Gives a live hour's window-local speakers one id per voice across the hour, resolves them to tenant-wide global speakers when voiceprints are persistent, and writes its speaker-turns lane by range.",
+  "icon": "users",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 1024,
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read"
+      }
+    ],
+    "step": {
+      "access": "read_write",
+      "schema_version": 1,
+      "sensitive": true
+    }
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "plan: the prepare step's output; assign: the plan step (direct) or the voiceprint collect step (voice); match and relabel: the assign step; turns: the materialize step. Every value the step reads is wired as a setting.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "voice",
+        "kinds": [
+          "data"
+        ],
+        "label": "Voiceprint",
+        "description": "plan: voiceprint mode with new speech; wire the stretch's audio staging and the voiceprint steps here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "step",
+            "type": "string",
+            "description": "plan, assign, match or turns."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "The output this run took: voice or direct (plan), match or done (assign), done (match), write or skip (turns)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "plan: new_speech, no_new_speech, model_hint or window; assign: probes or the mode; match: matched; turns: changed, or why it skipped (no_change, no_rows, no_range, no_speaker_map, shadow, entity_check_degraded)."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The speaker mode: voiceprint, model_hint or window (from the tenant switch, never above it)."
+          },
+          {
+            "path": "voice_persistence",
+            "type": "string",
+            "description": "The tenant's effective voiceprint switch: off, hour_only or persistent."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "plan: the new stretch's start on the hour's timeline (ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "plan: the new stretch's end (ms)."
+          },
+          {
+            "path": "range_seconds",
+            "type": "object",
+            "description": "plan: {start, end} of the new stretch in seconds, for stage-media-range's rangeSeconds; null with nothing to voiceprint."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "plan: the utterances to voiceprint as {id, start, end}, seconds from the stretch's start (voice-embed-submit's utterancesPath)."
+          },
+          {
+            "path": "utterances",
+            "type": "array",
+            "description": "plan: {id, speaker_id, start_ms, end_ms} per utterance, so the assign step attributes each voiceprint by id."
+          },
+          {
+            "path": "utterance_count",
+            "type": "number",
+            "description": "plan: how many utterances go to the voiceprint model."
+          },
+          {
+            "path": "overlap_regions",
+            "type": "array",
+            "description": "plan: always empty; the live transcript carries no overlap timeline (voice-embed-submit's overlapPath)."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "assign: the tail's prompt cues as JSON, relabelled to hour speakers."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "assign: the tail's frame rows {start, end, speaker_id}, relabelled (extract-lower-third-frames' segments)."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "assign: the earlier frame readings, relabelled (merge-onscreen-names' priorReadings)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "assign: the prompt's hour_speakers slot as JSON; in model_hint mode with hour_speaker ids and recent lines."
+          },
+          {
+            "path": "speaker_map",
+            "type": "object",
+            "description": "assign: local speaker id -> hour speaker id."
+          },
+          {
+            "path": "merges",
+            "type": "array",
+            "description": "assign: hour speakers merged this run, {from, into, score}."
+          },
+          {
+            "path": "refused_merges",
+            "type": "array",
+            "description": "assign: converged pairs not merged because the hour knows them as two people (card or confirmed names, or bound persons), {a, b, score, reason}."
+          },
+          {
+            "path": "new_speakers",
+            "type": "array",
+            "description": "assign: hour speakers minted this run."
+          },
+          {
+            "path": "unvoiced",
+            "type": "array",
+            "description": "assign: local speakers with no voiceprint, given an hour speaker of their own."
+          },
+          {
+            "path": "voice_candidates",
+            "type": "object",
+            "description": "assign (switch persistent): per hour speaker, its best voiceprints {key, sentence_id, start_ms, end_ms, retained_sec, vector}: what the reconcile step may store."
+          },
+          {
+            "path": "probes",
+            "type": "array",
+            "description": "assign (switch persistent): {speaker_id, sentence_id, vector} for untagged speakers with three clean voiceprints, matched across hours."
+          },
+          {
+            "path": "matches",
+            "type": "array",
+            "description": "match: per probed speaker {speaker_id, sentences, candidates: [{entity_id, name, votes, mean_score}]}, votes per person."
+          },
+          {
+            "path": "queries",
+            "type": "number",
+            "description": "match: index queries made."
+          },
+          {
+            "path": "global_speakers",
+            "type": "object",
+            "description": "assign: {H: {globalSpeakerId, number, personId}} for every hour speaker the voice registry resolved (switch persistent); every run, whether or not it called the registry."
+          },
+          {
+            "path": "assignment_id",
+            "type": "string",
+            "description": "assign: the id of this hour's speaker assignment (a new one after a state reset), so the registry and the turn rows tell a reused H apart."
+          },
+          {
+            "path": "global_degraded",
+            "type": "boolean",
+            "description": "assign: the voice registry call failed this run; the previous global ids stand and the next run retries."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "turns: the speaker-turn rows of the slice to write (update-asset-metadata's itemsSourcePath)."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice starts (s); null on skip."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice ends (s); null on skip."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "turns: how many turn rows the hour has now."
+          },
+          {
+            "path": "numbering_reset",
+            "type": "boolean",
+            "description": "turns: the speaker mode changed since the last run, so the turn numbering restarted."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "relabel: the rows with each speaker_id mapped to its hour speaker."
+          }
+        ]
+      },
+      {
+        "name": "direct",
+        "kinds": [
+          "data"
+        ],
+        "label": "No Voiceprint",
+        "description": "plan: model_hint or window mode, or no new speech; wire the assign step here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "step",
+            "type": "string",
+            "description": "plan, assign, match or turns."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "The output this run took: voice or direct (plan), match or done (assign), done (match), write or skip (turns)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "plan: new_speech, no_new_speech, model_hint or window; assign: probes or the mode; match: matched; turns: changed, or why it skipped (no_change, no_rows, no_range, no_speaker_map, shadow, entity_check_degraded)."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The speaker mode: voiceprint, model_hint or window (from the tenant switch, never above it)."
+          },
+          {
+            "path": "voice_persistence",
+            "type": "string",
+            "description": "The tenant's effective voiceprint switch: off, hour_only or persistent."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "plan: the new stretch's start on the hour's timeline (ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "plan: the new stretch's end (ms)."
+          },
+          {
+            "path": "range_seconds",
+            "type": "object",
+            "description": "plan: {start, end} of the new stretch in seconds, for stage-media-range's rangeSeconds; null with nothing to voiceprint."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "plan: the utterances to voiceprint as {id, start, end}, seconds from the stretch's start (voice-embed-submit's utterancesPath)."
+          },
+          {
+            "path": "utterances",
+            "type": "array",
+            "description": "plan: {id, speaker_id, start_ms, end_ms} per utterance, so the assign step attributes each voiceprint by id."
+          },
+          {
+            "path": "utterance_count",
+            "type": "number",
+            "description": "plan: how many utterances go to the voiceprint model."
+          },
+          {
+            "path": "overlap_regions",
+            "type": "array",
+            "description": "plan: always empty; the live transcript carries no overlap timeline (voice-embed-submit's overlapPath)."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "assign: the tail's prompt cues as JSON, relabelled to hour speakers."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "assign: the tail's frame rows {start, end, speaker_id}, relabelled (extract-lower-third-frames' segments)."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "assign: the earlier frame readings, relabelled (merge-onscreen-names' priorReadings)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "assign: the prompt's hour_speakers slot as JSON; in model_hint mode with hour_speaker ids and recent lines."
+          },
+          {
+            "path": "speaker_map",
+            "type": "object",
+            "description": "assign: local speaker id -> hour speaker id."
+          },
+          {
+            "path": "merges",
+            "type": "array",
+            "description": "assign: hour speakers merged this run, {from, into, score}."
+          },
+          {
+            "path": "refused_merges",
+            "type": "array",
+            "description": "assign: converged pairs not merged because the hour knows them as two people (card or confirmed names, or bound persons), {a, b, score, reason}."
+          },
+          {
+            "path": "new_speakers",
+            "type": "array",
+            "description": "assign: hour speakers minted this run."
+          },
+          {
+            "path": "unvoiced",
+            "type": "array",
+            "description": "assign: local speakers with no voiceprint, given an hour speaker of their own."
+          },
+          {
+            "path": "voice_candidates",
+            "type": "object",
+            "description": "assign (switch persistent): per hour speaker, its best voiceprints {key, sentence_id, start_ms, end_ms, retained_sec, vector}: what the reconcile step may store."
+          },
+          {
+            "path": "probes",
+            "type": "array",
+            "description": "assign (switch persistent): {speaker_id, sentence_id, vector} for untagged speakers with three clean voiceprints, matched across hours."
+          },
+          {
+            "path": "matches",
+            "type": "array",
+            "description": "match: per probed speaker {speaker_id, sentences, candidates: [{entity_id, name, votes, mean_score}]}, votes per person."
+          },
+          {
+            "path": "queries",
+            "type": "number",
+            "description": "match: index queries made."
+          },
+          {
+            "path": "global_speakers",
+            "type": "object",
+            "description": "assign: {H: {globalSpeakerId, number, personId}} for every hour speaker the voice registry resolved (switch persistent); every run, whether or not it called the registry."
+          },
+          {
+            "path": "assignment_id",
+            "type": "string",
+            "description": "assign: the id of this hour's speaker assignment (a new one after a state reset), so the registry and the turn rows tell a reused H apart."
+          },
+          {
+            "path": "global_degraded",
+            "type": "boolean",
+            "description": "assign: the voice registry call failed this run; the previous global ids stand and the next run retries."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "turns: the speaker-turn rows of the slice to write (update-asset-metadata's itemsSourcePath)."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice starts (s); null on skip."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice ends (s); null on skip."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "turns: how many turn rows the hour has now."
+          },
+          {
+            "path": "numbering_reset",
+            "type": "boolean",
+            "description": "turns: the speaker mode changed since the last run, so the turn numbering restarted."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "relabel: the rows with each speaker_id mapped to its hour speaker."
+          }
+        ]
+      },
+      {
+        "name": "write",
+        "kinds": [
+          "data"
+        ],
+        "label": "Write Turns",
+        "description": "turns: the speaker-turns lane changed; wire update-asset-metadata (segments grain, audio.speaker-turns, itemsSourcePath items, the slice) here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "step",
+            "type": "string",
+            "description": "plan, assign, match or turns."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "The output this run took: voice or direct (plan), match or done (assign), done (match), write or skip (turns)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "plan: new_speech, no_new_speech, model_hint or window; assign: probes or the mode; match: matched; turns: changed, or why it skipped (no_change, no_rows, no_range, no_speaker_map, shadow, entity_check_degraded)."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The speaker mode: voiceprint, model_hint or window (from the tenant switch, never above it)."
+          },
+          {
+            "path": "voice_persistence",
+            "type": "string",
+            "description": "The tenant's effective voiceprint switch: off, hour_only or persistent."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "plan: the new stretch's start on the hour's timeline (ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "plan: the new stretch's end (ms)."
+          },
+          {
+            "path": "range_seconds",
+            "type": "object",
+            "description": "plan: {start, end} of the new stretch in seconds, for stage-media-range's rangeSeconds; null with nothing to voiceprint."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "plan: the utterances to voiceprint as {id, start, end}, seconds from the stretch's start (voice-embed-submit's utterancesPath)."
+          },
+          {
+            "path": "utterances",
+            "type": "array",
+            "description": "plan: {id, speaker_id, start_ms, end_ms} per utterance, so the assign step attributes each voiceprint by id."
+          },
+          {
+            "path": "utterance_count",
+            "type": "number",
+            "description": "plan: how many utterances go to the voiceprint model."
+          },
+          {
+            "path": "overlap_regions",
+            "type": "array",
+            "description": "plan: always empty; the live transcript carries no overlap timeline (voice-embed-submit's overlapPath)."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "assign: the tail's prompt cues as JSON, relabelled to hour speakers."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "assign: the tail's frame rows {start, end, speaker_id}, relabelled (extract-lower-third-frames' segments)."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "assign: the earlier frame readings, relabelled (merge-onscreen-names' priorReadings)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "assign: the prompt's hour_speakers slot as JSON; in model_hint mode with hour_speaker ids and recent lines."
+          },
+          {
+            "path": "speaker_map",
+            "type": "object",
+            "description": "assign: local speaker id -> hour speaker id."
+          },
+          {
+            "path": "merges",
+            "type": "array",
+            "description": "assign: hour speakers merged this run, {from, into, score}."
+          },
+          {
+            "path": "refused_merges",
+            "type": "array",
+            "description": "assign: converged pairs not merged because the hour knows them as two people (card or confirmed names, or bound persons), {a, b, score, reason}."
+          },
+          {
+            "path": "new_speakers",
+            "type": "array",
+            "description": "assign: hour speakers minted this run."
+          },
+          {
+            "path": "unvoiced",
+            "type": "array",
+            "description": "assign: local speakers with no voiceprint, given an hour speaker of their own."
+          },
+          {
+            "path": "voice_candidates",
+            "type": "object",
+            "description": "assign (switch persistent): per hour speaker, its best voiceprints {key, sentence_id, start_ms, end_ms, retained_sec, vector}: what the reconcile step may store."
+          },
+          {
+            "path": "probes",
+            "type": "array",
+            "description": "assign (switch persistent): {speaker_id, sentence_id, vector} for untagged speakers with three clean voiceprints, matched across hours."
+          },
+          {
+            "path": "matches",
+            "type": "array",
+            "description": "match: per probed speaker {speaker_id, sentences, candidates: [{entity_id, name, votes, mean_score}]}, votes per person."
+          },
+          {
+            "path": "queries",
+            "type": "number",
+            "description": "match: index queries made."
+          },
+          {
+            "path": "global_speakers",
+            "type": "object",
+            "description": "assign: {H: {globalSpeakerId, number, personId}} for every hour speaker the voice registry resolved (switch persistent); every run, whether or not it called the registry."
+          },
+          {
+            "path": "assignment_id",
+            "type": "string",
+            "description": "assign: the id of this hour's speaker assignment (a new one after a state reset), so the registry and the turn rows tell a reused H apart."
+          },
+          {
+            "path": "global_degraded",
+            "type": "boolean",
+            "description": "assign: the voice registry call failed this run; the previous global ids stand and the next run retries."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "turns: the speaker-turn rows of the slice to write (update-asset-metadata's itemsSourcePath)."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice starts (s); null on skip."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice ends (s); null on skip."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "turns: how many turn rows the hour has now."
+          },
+          {
+            "path": "numbering_reset",
+            "type": "boolean",
+            "description": "turns: the speaker mode changed since the last run, so the turn numbering restarted."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "relabel: the rows with each speaker_id mapped to its hour speaker."
+          }
+        ]
+      },
+      {
+        "name": "skip",
+        "kinds": [
+          "data"
+        ],
+        "label": "No Turns Change",
+        "description": "turns: nothing to write (no change, shadow, no range, or a degraded entity check); wire the next step here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "step",
+            "type": "string",
+            "description": "plan, assign, match or turns."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "The output this run took: voice or direct (plan), match or done (assign), done (match), write or skip (turns)."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "plan: new_speech, no_new_speech, model_hint or window; assign: probes or the mode; match: matched; turns: changed, or why it skipped (no_change, no_rows, no_range, no_speaker_map, shadow, entity_check_degraded)."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The speaker mode: voiceprint, model_hint or window (from the tenant switch, never above it)."
+          },
+          {
+            "path": "voice_persistence",
+            "type": "string",
+            "description": "The tenant's effective voiceprint switch: off, hour_only or persistent."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "plan: the new stretch's start on the hour's timeline (ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "plan: the new stretch's end (ms)."
+          },
+          {
+            "path": "range_seconds",
+            "type": "object",
+            "description": "plan: {start, end} of the new stretch in seconds, for stage-media-range's rangeSeconds; null with nothing to voiceprint."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "plan: the utterances to voiceprint as {id, start, end}, seconds from the stretch's start (voice-embed-submit's utterancesPath)."
+          },
+          {
+            "path": "utterances",
+            "type": "array",
+            "description": "plan: {id, speaker_id, start_ms, end_ms} per utterance, so the assign step attributes each voiceprint by id."
+          },
+          {
+            "path": "utterance_count",
+            "type": "number",
+            "description": "plan: how many utterances go to the voiceprint model."
+          },
+          {
+            "path": "overlap_regions",
+            "type": "array",
+            "description": "plan: always empty; the live transcript carries no overlap timeline (voice-embed-submit's overlapPath)."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "assign: the tail's prompt cues as JSON, relabelled to hour speakers."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "assign: the tail's frame rows {start, end, speaker_id}, relabelled (extract-lower-third-frames' segments)."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "assign: the earlier frame readings, relabelled (merge-onscreen-names' priorReadings)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "assign: the prompt's hour_speakers slot as JSON; in model_hint mode with hour_speaker ids and recent lines."
+          },
+          {
+            "path": "speaker_map",
+            "type": "object",
+            "description": "assign: local speaker id -> hour speaker id."
+          },
+          {
+            "path": "merges",
+            "type": "array",
+            "description": "assign: hour speakers merged this run, {from, into, score}."
+          },
+          {
+            "path": "refused_merges",
+            "type": "array",
+            "description": "assign: converged pairs not merged because the hour knows them as two people (card or confirmed names, or bound persons), {a, b, score, reason}."
+          },
+          {
+            "path": "new_speakers",
+            "type": "array",
+            "description": "assign: hour speakers minted this run."
+          },
+          {
+            "path": "unvoiced",
+            "type": "array",
+            "description": "assign: local speakers with no voiceprint, given an hour speaker of their own."
+          },
+          {
+            "path": "voice_candidates",
+            "type": "object",
+            "description": "assign (switch persistent): per hour speaker, its best voiceprints {key, sentence_id, start_ms, end_ms, retained_sec, vector}: what the reconcile step may store."
+          },
+          {
+            "path": "probes",
+            "type": "array",
+            "description": "assign (switch persistent): {speaker_id, sentence_id, vector} for untagged speakers with three clean voiceprints, matched across hours."
+          },
+          {
+            "path": "matches",
+            "type": "array",
+            "description": "match: per probed speaker {speaker_id, sentences, candidates: [{entity_id, name, votes, mean_score}]}, votes per person."
+          },
+          {
+            "path": "queries",
+            "type": "number",
+            "description": "match: index queries made."
+          },
+          {
+            "path": "global_speakers",
+            "type": "object",
+            "description": "assign: {H: {globalSpeakerId, number, personId}} for every hour speaker the voice registry resolved (switch persistent); every run, whether or not it called the registry."
+          },
+          {
+            "path": "assignment_id",
+            "type": "string",
+            "description": "assign: the id of this hour's speaker assignment (a new one after a state reset), so the registry and the turn rows tell a reused H apart."
+          },
+          {
+            "path": "global_degraded",
+            "type": "boolean",
+            "description": "assign: the voice registry call failed this run; the previous global ids stand and the next run retries."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "turns: the speaker-turn rows of the slice to write (update-asset-metadata's itemsSourcePath)."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice starts (s); null on skip."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice ends (s); null on skip."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "turns: how many turn rows the hour has now."
+          },
+          {
+            "path": "numbering_reset",
+            "type": "boolean",
+            "description": "turns: the speaker mode changed since the last run, so the turn numbering restarted."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "relabel: the rows with each speaker_id mapped to its hour speaker."
+          }
+        ]
+      },
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Output",
+        "description": "assign, match and relabel (1.3.0): the step's result, with no routing, so each step can sit inside a parallel branch. Wire the next step here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "step",
+            "type": "string",
+            "description": "plan, assign, match or turns."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "The output this run took: voice or direct (plan), write or skip (turns). assign, match and relabel take no route (1.3.0) and leave the value they would have routed here for logs."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "plan: new_speech, no_new_speech, model_hint or window; assign: probes or the mode; match: matched; turns: changed, or why it skipped (no_change, no_rows, no_range, no_speaker_map, shadow, entity_check_degraded)."
+          },
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "The speaker mode: voiceprint, model_hint or window (from the tenant switch, never above it)."
+          },
+          {
+            "path": "voice_persistence",
+            "type": "string",
+            "description": "The tenant's effective voiceprint switch: off, hour_only or persistent."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "plan: the new stretch's start on the hour's timeline (ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "plan: the new stretch's end (ms)."
+          },
+          {
+            "path": "range_seconds",
+            "type": "object",
+            "description": "plan: {start, end} of the new stretch in seconds, for stage-media-range's rangeSeconds; null with nothing to voiceprint."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "plan: the utterances to voiceprint as {id, start, end}, seconds from the stretch's start (voice-embed-submit's utterancesPath)."
+          },
+          {
+            "path": "utterances",
+            "type": "array",
+            "description": "plan: {id, speaker_id, start_ms, end_ms} per utterance, so the assign step attributes each voiceprint by id."
+          },
+          {
+            "path": "utterance_count",
+            "type": "number",
+            "description": "plan: how many utterances go to the voiceprint model."
+          },
+          {
+            "path": "overlap_regions",
+            "type": "array",
+            "description": "plan: always empty; the live transcript carries no overlap timeline (voice-embed-submit's overlapPath)."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "assign: the tail's prompt cues as JSON, relabelled to hour speakers."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "assign: the tail's frame rows {start, end, speaker_id}, relabelled (extract-lower-third-frames' segments)."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "assign: the earlier frame readings, relabelled (merge-onscreen-names' priorReadings)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "assign: the prompt's hour_speakers slot as JSON; in model_hint mode with hour_speaker ids and recent lines."
+          },
+          {
+            "path": "speaker_map",
+            "type": "object",
+            "description": "assign: local speaker id -> hour speaker id."
+          },
+          {
+            "path": "merges",
+            "type": "array",
+            "description": "assign: hour speakers merged this run, {from, into, score}."
+          },
+          {
+            "path": "refused_merges",
+            "type": "array",
+            "description": "assign: converged pairs not merged because the hour knows them as two people (card or confirmed names, or bound persons), {a, b, score, reason}."
+          },
+          {
+            "path": "new_speakers",
+            "type": "array",
+            "description": "assign: hour speakers minted this run."
+          },
+          {
+            "path": "unvoiced",
+            "type": "array",
+            "description": "assign: local speakers with no voiceprint, given an hour speaker of their own."
+          },
+          {
+            "path": "voice_candidates",
+            "type": "object",
+            "description": "assign (switch persistent): per hour speaker, its best voiceprints {key, sentence_id, start_ms, end_ms, retained_sec, vector}: what the reconcile step may store."
+          },
+          {
+            "path": "probes",
+            "type": "array",
+            "description": "assign (switch persistent): {speaker_id, sentence_id, vector} for untagged speakers with three clean voiceprints, matched across hours."
+          },
+          {
+            "path": "matches",
+            "type": "array",
+            "description": "match: per probed speaker {speaker_id, sentences, candidates: [{entity_id, name, votes, mean_score}]}, votes per person."
+          },
+          {
+            "path": "queries",
+            "type": "number",
+            "description": "match: index queries made."
+          },
+          {
+            "path": "global_speakers",
+            "type": "object",
+            "description": "assign: {H: {globalSpeakerId, number, personId}} for every hour speaker the voice registry resolved (switch persistent); every run, whether or not it called the registry."
+          },
+          {
+            "path": "assignment_id",
+            "type": "string",
+            "description": "assign: the id of this hour's speaker assignment (a new one after a state reset), so the registry and the turn rows tell a reused H apart."
+          },
+          {
+            "path": "global_degraded",
+            "type": "boolean",
+            "description": "assign: the voice registry call failed this run; the previous global ids stand and the next run retries."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "turns: the speaker-turn rows of the slice to write (update-asset-metadata's itemsSourcePath)."
+          },
+          {
+            "path": "slice_start_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice starts (s); null on skip."
+          },
+          {
+            "path": "slice_end_seconds",
+            "type": "number",
+            "description": "turns: where the rewritten slice ends (s); null on skip."
+          },
+          {
+            "path": "rows",
+            "type": "number",
+            "description": "turns: how many turn rows the hour has now."
+          },
+          {
+            "path": "numbering_reset",
+            "type": "boolean",
+            "description": "turns: the speaker mode changed since the last run, so the turn numbering restarted."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "relabel: the rows with each speaker_id mapped to its hour speaker."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a voiceprint that names no planned utterance, a missing hour document, or a refusal from the entities or indexes service, or a failed lane read; 5xx and 429 are retried. Voice registry and labels failures never fail the step.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "step",
+      "type": "select",
+      "label": "Step",
+      "description": "plan: read the tenant's voiceprint switch, pick the mode, list the new stretch's utterances. assign: map local speakers to hour speakers and relabel the tail. match: match untagged hour speakers across hours. relabel: map the frame readings' window speaker ids to hour speakers. turns: write the hour's speaker-turns lane by range.",
+      "default": "assign",
+      "options": [
+        {
+          "value": "plan",
+          "label": "Plan"
+        },
+        {
+          "value": "assign",
+          "label": "Assign"
+        },
+        {
+          "value": "match",
+          "label": "Match"
+        },
+        {
+          "value": "relabel",
+          "label": "Relabel"
+        },
+        {
+          "value": "turns",
+          "label": "Turns"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "speakers",
+      "type": "select",
+      "label": "Speaker Mode",
+      "description": "plan: auto (default) follows the tenant switch: off gives model_hint, hour_only and persistent give voiceprint. A pinned mode never exceeds the switch: voiceprint under off runs model_hint.",
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Follow the tenant switch"
+        },
+        {
+          "value": "voiceprint",
+          "label": "Voiceprint"
+        },
+        {
+          "value": "model_hint",
+          "label": "Prompt speaker map"
+        },
+        {
+          "value": "window",
+          "label": "Window ids"
+        }
+      ]
+    },
+    {
+      "name": "hourAssetId",
+      "type": "text",
+      "label": "Hour Asset",
+      "description": "The derived hour asset.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.hour_asset_id}}"
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Tail Transcript",
+      "description": "plan and assign: the prepare step's prompt cues (JSON).",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.transcript}}"
+    },
+    {
+      "name": "fromMs",
+      "type": "text",
+      "label": "Stretch Start (ms)",
+      "description": "plan: where the new stretch starts.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.from_ms}}"
+    },
+    {
+      "name": "toMs",
+      "type": "text",
+      "label": "Stretch End (ms)",
+      "description": "plan: where the new stretch ends.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.to_ms}}"
+    },
+    {
+      "name": "maxUtterances",
+      "type": "number",
+      "label": "Most Utterances",
+      "description": "plan: most utterances one run voiceprints (the model's request takes 200); the longest are kept.",
+      "default": 200,
+      "integer": true,
+      "min": 1,
+      "max": 200
+    },
+    {
+      "name": "mode",
+      "type": "text",
+      "label": "Mode",
+      "description": "assign: the plan step's mode; turns: the assign step's mode (null on the close route, where the last recorded mode is used).",
+      "default": "",
+      "placeholder": "{{nodes.speakers_plan.output.mode}}"
+    },
+    {
+      "name": "voicePersistence",
+      "type": "text",
+      "label": "Voiceprint Switch",
+      "description": "assign and turns: the plan step's voice_persistence (the registry is called only under persistent).",
+      "default": "",
+      "placeholder": "{{nodes.speakers_plan.output.voice_persistence}}"
+    },
+    {
+      "name": "utterances",
+      "type": "text",
+      "label": "Utterances",
+      "description": "assign: the plan step's utterances, to attribute each voiceprint by id.",
+      "default": "",
+      "placeholder": "{{nodes.speakers_plan.output.utterances}}"
+    },
+    {
+      "name": "embeddings",
+      "type": "text",
+      "label": "Voiceprints",
+      "description": "assign: voice-embed's embeddings_artifact; null when the voiceprint steps did not run.",
+      "default": "",
+      "placeholder": "{{nodes.voice.output.embeddings_artifact ?? null}}"
+    },
+    {
+      "name": "segments",
+      "type": "text",
+      "label": "Frame Rows",
+      "description": "assign: the prepare step's tail rows, relabelled for the frame selection.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.segments}}"
+    },
+    {
+      "name": "priorReadings",
+      "type": "text",
+      "label": "Earlier Readings",
+      "description": "assign: the prepare step's earlier frame readings, relabelled.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.prior_readings}}"
+    },
+    {
+      "name": "hourSpeakers",
+      "type": "text",
+      "label": "Hour Speakers Slot",
+      "description": "assign: the prepare step's hour_speakers slot, passed on in voiceprint and window mode.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.hour_speakers}}"
+    },
+    {
+      "name": "similarityThreshold",
+      "type": "number",
+      "label": "Same Voice (in the hour)",
+      "description": "assign: cosine similarity at which a new local speaker is an existing hour speaker (link-speakers-by-voiceprint's default).",
+      "default": 0.6,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "mergeThreshold",
+      "type": "number",
+      "label": "Merge Two Hour Speakers",
+      "description": "assign: cosine similarity at which two hour speakers that never spoke in one window merge.",
+      "default": 0.75,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "storeMinSeconds",
+      "type": "number",
+      "label": "Clean Audio To Keep (s)",
+      "description": "assign: clean audio a voiceprint needs to be one of a speaker's best (what may be stored and matched).",
+      "default": 2.0,
+      "min": 0,
+      "max": 30
+    },
+    {
+      "name": "policyRef",
+      "type": "text",
+      "label": "Policy",
+      "description": "assign and turns: the policyRef the voice registry calls are authorized by.",
+      "default": "live-hour-interviews"
+    },
+    {
+      "name": "sourceAssetId",
+      "type": "text",
+      "label": "Source Asset",
+      "description": "assign: the live source asset (the registry's asset pointer).",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.source_asset_id}}"
+    },
+    {
+      "name": "finalize",
+      "type": "text",
+      "label": "Finalize",
+      "description": "assign: the run finalizes the hour, so every speaker is resolved once more.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.finalize ?? false}}"
+    },
+    {
+      "name": "speakerMap",
+      "type": "text",
+      "label": "Speaker Map",
+      "description": "turns: the assign step's speaker_map; null on the close route (a names-only pass). relabel: the assign step's speaker_map.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.speaker_map ?? null}}"
+    },
+    {
+      "name": "rows",
+      "type": "text",
+      "label": "Rows To Relabel",
+      "description": "relabel: the rows to relabel; blank reads the step's input's frames (wire read-lower-thirds' frames output as the input). Each row's speaker_id is mapped to its hour speaker.",
+      "default": "",
+      "placeholder": ""
+    },
+    {
+      "name": "speakerMerges",
+      "type": "text",
+      "label": "Speaker Merges",
+      "description": "relabel: the assign step's merges; a merged speaker's rows take the speaker it merged into, as assign relabels the tail.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.merges ?? []}}"
+    },
+    {
+      "name": "globalSpeakers",
+      "type": "text",
+      "label": "Global Speakers",
+      "description": "turns: the assign step's global_speakers.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.global_speakers ?? null}}"
+    },
+    {
+      "name": "assignmentId",
+      "type": "text",
+      "label": "Assignment",
+      "description": "turns: the assign step's assignment_id.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.assignment_id ?? null}}"
+    },
+    {
+      "name": "headMs",
+      "type": "text",
+      "label": "Head (ms)",
+      "description": "turns: the prepare step's head_ms, the end of the range to write.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.head_ms ?? null}}"
+    },
+    {
+      "name": "closeHeadMs",
+      "type": "text",
+      "label": "Close Head (ms)",
+      "description": "turns: the classify step's head_ms, used on the close route when prepare did not run.",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.head_ms ?? null}}"
+    },
+    {
+      "name": "closeHourEndMs",
+      "type": "text",
+      "label": "Close Hour End (ms)",
+      "description": "turns: the classify step's hour_end_ms (informational; the hour document's hour_end_ms is the fallback range).",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.hour_end_ms ?? null}}"
+    },
+    {
+      "name": "shadow",
+      "type": "boolean",
+      "label": "Shadow",
+      "description": "turns: a shadow install writes no lanes, so the step skips.",
+      "default": false
+    },
+    {
+      "name": "probes",
+      "type": "text",
+      "label": "Probes",
+      "description": "match: the assign step's probes.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.probes}}"
+    },
+    {
+      "name": "routeAlias",
+      "type": "text",
+      "label": "Voiceprint Route",
+      "description": "match: the speaker voiceprint route alias.",
+      "default": "audio-speaker-segment"
+    },
+    {
+      "name": "vectorIndexId",
+      "type": "text",
+      "label": "Voiceprint Index Id",
+      "description": "match: the index id voice evidence pointers name (vector_index_id).",
+      "default": "vidx-audio-speaker-segment"
+    },
+    {
+      "name": "k",
+      "type": "number",
+      "label": "Neighbours Per Sentence",
+      "description": "match: neighbours fetched per probe sentence.",
+      "default": 25,
+      "integer": true,
+      "min": 1,
+      "max": 100
+    },
+    {
+      "name": "minScore",
+      "type": "number",
+      "label": "Vote Floor",
+      "description": "match: similarity below which a hit does not vote (voice-index-match's 0.8).",
+      "default": 0.8,
+      "min": 0,
+      "max": 1
+    }
+  ],
+  "tags": [
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "speaker",
+    "voiceprint",
+    "identity",
+    "diarization",
+    "global-speaker",
+    "speaker-turns"
+  ]
+}

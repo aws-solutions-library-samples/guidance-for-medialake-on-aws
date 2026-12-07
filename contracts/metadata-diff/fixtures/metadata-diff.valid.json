@@ -1,0 +1,10 @@
+{
+  "namespace": "dc",
+  "fromVersion": 1,
+  "toVersion": 3,
+  "changes": [
+    { "field": "title", "change": "modified", "oldValue": "Boat", "newValue": "Sailboat" },
+    { "field": "caption", "change": "added", "newValue": "A boat at sea" },
+    { "field": "draftNote", "change": "removed", "oldValue": "TODO" }
+  ]
+}

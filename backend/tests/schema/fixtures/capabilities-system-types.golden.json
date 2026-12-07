@@ -1,0 +1,804 @@
+{
+  "grammar": {
+    "omittedKey": "type.defaultKeyPolicy (ordered, first match wins)",
+    "pattern": "#{type}:{key}:{value}",
+    "quoting": "double-quotes for values with spaces",
+    "sigil": "#"
+  },
+  "resolvableTypes": {
+    "asset": {
+      "defaultKeyPolicy": [
+        "title"
+      ],
+      "displayField": "title",
+      "displayName": "Asset",
+      "keys": {
+        "contentHash": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        },
+        "externalId": {
+          "editable": true,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        },
+        "filename": {
+          "editable": false,
+          "filterable": false,
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "searchable": true,
+          "sortable": true,
+          "type": "string"
+        },
+        "id": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        },
+        "title": {
+          "editable": true,
+          "filterable": false,
+          "match": [
+            "prefix",
+            "semantic"
+          ],
+          "searchable": true,
+          "sortable": true,
+          "type": "string"
+        },
+        "type": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": true,
+          "type": "enum"
+        }
+      },
+      "kind": "resourceFamily",
+      "pluralDisplayName": "Assets",
+      "resolver": {
+        "endpointTemplate": "search?q={value}",
+        "service": "search"
+      }
+    },
+    "collection": {
+      "defaultKeyPolicy": [
+        "title"
+      ],
+      "displayField": "title",
+      "displayName": "Collection",
+      "dormant": true,
+      "keys": {
+        "id": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        }
+      },
+      "kind": "resourceFamily",
+      "pluralDisplayName": "Collections",
+      "resolver": null
+    },
+    "location": {
+      "defaultKeyPolicy": [
+        "slug",
+        "name"
+      ],
+      "displayField": "name",
+      "displayName": "Location",
+      "keys": {
+        "address": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "aliases": {
+          "allowedOperators": [
+            "containsAny",
+            "containsAll"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "alias"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "array",
+          "valueSuggestEligible": false
+        },
+        "coordinates": {
+          "allowedOperators": [
+            "equals"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "geoPoint",
+          "valueSuggestEligible": false
+        },
+        "country": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "countryCode": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "description": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "semantic"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "externalIds": {
+          "allowedOperators": [
+            "equals"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "object",
+          "valueSuggestEligible": false
+        },
+        "id": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        },
+        "keyArt": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "locality": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "locationType": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "mapView": {
+          "allowedOperators": [
+            "containsAny",
+            "containsAll"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "array",
+          "valueSuggestEligible": false
+        },
+        "name": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "fullText",
+          "match": [
+            "exact",
+            "prefix",
+            "alias",
+            "semantic"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": true,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "placeId": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "placeProvider": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "placeType": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "postalCode": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "region": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "slug": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": true,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "timezone": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        }
+      },
+      "kind": "entityType",
+      "pluralDisplayName": "Locations",
+      "resolver": {
+        "endpointTemplate": "entities?type=location&q={value}",
+        "service": "entity"
+      }
+    },
+    "person": {
+      "defaultKeyPolicy": [
+        "slug",
+        "name"
+      ],
+      "displayField": "name",
+      "displayName": "Person",
+      "keys": {
+        "aliases": {
+          "allowedOperators": [
+            "containsAny",
+            "containsAll"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "alias"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "array",
+          "valueSuggestEligible": false
+        },
+        "birthDate": {
+          "allowedOperators": [
+            "gte",
+            "lte",
+            "between"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "date",
+          "valueSuggestEligible": false
+        },
+        "description": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "fullText",
+          "match": [
+            "semantic"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "externalIds": {
+          "allowedOperators": [
+            "equals"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "object",
+          "valueSuggestEligible": false
+        },
+        "id": {
+          "editable": false,
+          "filterable": true,
+          "match": [
+            "exact"
+          ],
+          "searchable": false,
+          "sortable": false,
+          "type": "string"
+        },
+        "identityKind": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": false,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "keyArt": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": false,
+          "filterable": false,
+          "inlineFilterEligible": false,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "lifecycleState": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": false,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "mergedInto": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": false,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "name": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "fullText",
+          "match": [
+            "exact",
+            "prefix",
+            "alias",
+            "semantic"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": true,
+          "sortable": true,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "nationality": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "role": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        },
+        "slug": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": true,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact",
+            "prefix"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": true,
+          "type": "string",
+          "valueSuggestEligible": false
+        },
+        "verificationState": {
+          "allowedOperators": [
+            "equals",
+            "notEquals",
+            "containsAny"
+          ],
+          "editable": false,
+          "facetEligible": true,
+          "filterable": true,
+          "inlineFilterEligible": true,
+          "keywordEligible": "none",
+          "match": [
+            "exact"
+          ],
+          "resultReturnEligible": "always",
+          "searchable": false,
+          "sortable": false,
+          "type": "enum",
+          "valueSuggestEligible": false
+        }
+      },
+      "kind": "entityType",
+      "pluralDisplayName": "People",
+      "resolver": {
+        "endpointTemplate": "entities?type=person&q={value}",
+        "service": "entity"
+      }
+    }
+  }
+}

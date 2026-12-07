@@ -1,0 +1,53 @@
+{
+  "node_id": "voice-embed",
+  "version": "1.0.0",
+  "title": "Collect Voiceprints",
+  "description": "Reads a finished voiceprint job and returns one 256-d WeSpeaker vector per utterance, plus every utterance that could not be embedded and why.",
+  "category": "content_analysis",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "voiceprint",
+    "embedding",
+    "speaker",
+    "audio",
+    "wespeaker"
+  ],
+  "parameters": [],
+  "connections": {
+    "inputs": [
+      {
+        "name": "job",
+        "kinds": [
+          "any"
+        ],
+        "label": "Finished voiceprint job",
+        "description": "The resumed Wait For Async Job payload carrying the job handle and the submit step's skip list."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Voiceprints",
+        "description": "embeddings (id + 256 floats) and unembeddable (id + reason), covering every utterance submitted. Consumed by Cluster Speakers."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

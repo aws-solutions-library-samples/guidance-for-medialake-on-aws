@@ -1,0 +1,289 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "purpose": "analysis/audio",
+        "fallbackPurposes": [],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect_submit",
+      "nodeType": "audio-analysis-submit",
+      "alias": "detect_submit",
+      "label": "Submit Music Detection",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 220
+      },
+      "configuration": {
+        "analysis": "detect-music",
+        "model": "${detection_model}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "audioUri": "{{nodes.resolve_audio.output.uri}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_detection",
+      "label": "Await Music Detection",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1500,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect_collect",
+      "nodeType": "audio-analysis-collect",
+      "alias": "detect_collect",
+      "label": "Collect Music Detection",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect_write",
+      "nodeType": "update-asset-metadata",
+      "alias": "detection_lane",
+      "label": "Write Music Detection Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.music-detection",
+        "itemsSourceUri": "{{nodes.detect_collect.output.items_uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_identify_submit",
+      "nodeType": "audio-analysis-submit",
+      "alias": "identify_submit",
+      "label": "Submit Music Identification",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2400,
+        "y": 220
+      },
+      "configuration": {
+        "analysis": "identify-music",
+        "model": "${identification_model}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "audioUri": "{{nodes.resolve_audio.output.uri}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_identify_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_identification",
+      "label": "Await Music Identification",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 2700,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_identify_collect",
+      "nodeType": "audio-analysis-collect",
+      "alias": "identify_collect",
+      "label": "Collect Music Identification",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3000,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "minIdentificationConfidence": "${min_identification_confidence}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_identify_write",
+      "nodeType": "update-asset-metadata",
+      "alias": "identification_lane",
+      "label": "Write Music Identification Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3300,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.music-identification",
+        "itemsSourceUri": "{{nodes.identify_collect.output.items_uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_resolve",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_detect_submit_wait",
+      "source": "n_detect_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_detect_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_detect_wait_collect",
+      "source": "n_detect_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_detect_collect",
+      "targetHandle": "completion_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_detect_collect_write",
+      "source": "n_detect_collect",
+      "sourceHandle": "analysis",
+      "target": "n_detect_write",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_detect_write_identify_submit",
+      "source": "n_detect_write",
+      "sourceHandle": "metadata_updated",
+      "target": "n_identify_submit",
+      "targetHandle": "audio",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_identify_submit_wait",
+      "source": "n_identify_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_identify_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_identify_wait_collect",
+      "source": "n_identify_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_identify_collect",
+      "targetHandle": "completion_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_identify_collect_write",
+      "source": "n_identify_collect",
+      "sourceHandle": "analysis",
+      "target": "n_identify_write",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_detect_submit",
+      "source": "n_media_info",
+      "sourceHandle": "presigned",
+      "target": "n_detect_submit",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

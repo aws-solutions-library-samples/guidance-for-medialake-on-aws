@@ -1,0 +1,270 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Start",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_presign",
+      "nodeType": "presign-url",
+      "alias": "presign",
+      "label": "Presign Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "purpose": "proxy/audio",
+        "fallbackPurposes": [
+          "proxy/viewing",
+          "source/original"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 900,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_transcribe",
+      "nodeType": "transcribe-audio",
+      "alias": "transcribe",
+      "label": "Transcribe + Label Speakers",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "model": "${transcription_model}",
+        "language": "",
+        "translate": false,
+        "diarize": true,
+        "maxSpeakers": "${expected_speakers}",
+        "failOnEmpty": false,
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_transcript",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_transcript",
+      "label": "Publish Transcript Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 40
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "transcribe.output.segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "blockInstanceId": "transcribe-to-metadata-1",
+      "sourceBlockId": "transcribe-to-metadata",
+      "sourceBlockVersion": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_names",
+      "nodeType": "analyze-text",
+      "alias": "extract_names",
+      "label": "Extract Speaker Names",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 360
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "speaker-name-extraction-prompt",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "amazon.nova-micro-v1:0",
+          "region": "us-east-1"
+        },
+        "maxTokens": 4096,
+        "slots": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_speaker_identify",
+      "nodeType": "speaker-identify",
+      "alias": "speaker_identify",
+      "label": "Bind Voice Identities",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "reviewMode": "${review_mode}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_identify",
+      "nodeType": "appearance-identify",
+      "alias": "voice_identify",
+      "label": "Join personId onto Turns",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "joinKey": "speaker",
+        "segmentsNamespace": "audio.speaker-turns"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_turns",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_turns",
+      "label": "Publish Speaker-Turns Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1920,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.speaker-turns",
+        "itemsSourceUri": "{{nodes.voice_identify.output.segments.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_presign",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_presign",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_presign_transcribe",
+      "source": "n_presign",
+      "sourceHandle": "presigned",
+      "target": "n_transcribe",
+      "targetHandle": "audio",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_transcribe_write_transcript",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_write_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": false
+    },
+    {
+      "id": "e_transcribe_extract",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_extract_names",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": false
+    },
+    {
+      "id": "e_transcribe_speakers",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_speaker_identify",
+      "targetHandle": "speaker_turns",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_extract_speakers",
+      "source": "n_extract_names",
+      "sourceHandle": "analysis",
+      "target": "n_speaker_identify",
+      "targetHandle": "transcript_evidence",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_speakers_identify",
+      "source": "n_speaker_identify",
+      "sourceHandle": "resolutions",
+      "target": "n_identify",
+      "targetHandle": "overlays",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_transcribe_identify",
+      "source": "n_transcribe",
+      "sourceHandle": "transcript",
+      "target": "n_identify",
+      "targetHandle": "appearances",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_identify_write_turns",
+      "source": "n_identify",
+      "sourceHandle": "segments",
+      "target": "n_write_turns",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ]
+}

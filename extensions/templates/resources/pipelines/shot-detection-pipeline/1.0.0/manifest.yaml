@@ -1,0 +1,96 @@
+# Standalone resource: Shot Detection — Video (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: shot-detection-pipeline
+  name: Shot Detection — Video
+  kind: pipeline
+  description: >-
+    Detects camera-shot boundaries in a video using DINOv2 embeddings and publishes the
+    'video.shots' lane: cuts, fades and dissolves, sync-pop and flash-frame marks, shot
+    types (content/black/static)…
+  category: content-analysis
+  tags: [shots, cuts, segments, dinov2, embeddings, video, structure, timeline, ffmpeg]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/shot-detection-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: shot_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in a package declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Shot-Detection-Video
+      description: Display name for the instantiated pipeline.
+    - name: coarse_fps
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 30
+      description: >-
+        Frames extracted per second, and THE calibration knob. 4 is the rate every shot
+        distance threshold was measured at; lowering it saves extraction time and money and
+        de-calibrates the detector, which then over-cuts without erroring. It also sets the
+        width of each window's ordinal block, which is why ONE variable feeds both the
+        planner and the extractor — two values that disagreed would make windows collide.
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: >-
+        Content seconds per extraction invocation. Sized against the DECODE budget rather
+        than the frame count: the HEAVY profile allows 900 s, and five minutes of content
+        plus its uploads finishes with wide margin even if a proxy decodes only at real time.
+        Raising it toward the ceiling risks the single failure this fan-out exists to remove;
+        lowering it only adds invocations.
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows extract in parallel. Lower than the embed concurrency on purpose:
+        each window is a HEAVY (4 GB) function doing sustained decode, so this is the knob
+        that decides how much of the account's Lambda concurrency one asset consumes. Four
+        five-minute windows at a time keeps a six-hour programme to roughly 18 sequential
+        rounds without monopolising the account.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many embed batches run in parallel. This is genuine throughput — each batch is
+        one synchronous call to the Models Service — but it is capped well below the Map
+        ceiling because every parallel batch is concurrent inference load on a shared
+        function, and the work behind it is bounded (tens of batches per asset, not
+        thousands).
+    - name: shot_centroid_route_alias
+      type: string
+      required: false
+      default: video-visual-segment-shot
+      description: >-
+        Vector route alias the per-shot centroids are written into. PINNED rather than
+        resolved: a shot centroid is a video-derived vector but is 384-dimensional, while the
+        default video route is 512, so resolving by selector would hand back a route that
+        rejects the width. An ALIAS rather than an index id (which is what earlier versions
+        pinned) so a model migration is a route repoint rather than a template edit — the
+        route's targets change underneath this name. Override only when writing to a
+        replacement route during a model migration.

@@ -1,0 +1,118 @@
+{
+  "node_id": "delay",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Delay",
+  "description": "Pauses the run for a number of seconds (1-900), or until a date and time that is fixed or comes from an earlier step. Compiles to native Step Functions states; no Lambda runs.",
+  "icon": "timer",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Passed through unchanged after the wait"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The upstream payload, untouched"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "flow_type",
+      "type": "select",
+      "label": "Flow Type",
+      "description": "Compiles to a native Step Functions Wait state.",
+      "required": true,
+      "default": "wait",
+      "options": [
+        {
+          "value": "wait",
+          "label": "Wait"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Wait",
+      "description": "Wait for a number of seconds, or until a date and time.",
+      "required": true,
+      "default": "duration",
+      "face": true,
+      "options": [
+        {
+          "value": "duration",
+          "label": "For a duration"
+        },
+        {
+          "value": "until",
+          "label": "Until a date and time"
+        }
+      ]
+    },
+    {
+      "name": "seconds",
+      "type": "number",
+      "label": "Seconds",
+      "description": "How long the workflow waits.",
+      "required": true,
+      "face": true,
+      "integer": true,
+      "min": 1.0,
+      "max": 900.0,
+      "visible_when": {
+        "field": "mode",
+        "equals": "duration"
+      },
+      "default": 10
+    },
+    {
+      "name": "until",
+      "type": "text",
+      "label": "Until",
+      "description": "The date and time to wait until: a fixed RFC 3339 value with a time zone (2027-01-15T09:00:00Z), or one reference to an earlier step's output, {{nodes.<step>.output.<path>}}, whose value is RFC 3339. A fixed time is at most a year after the pipeline is saved; a referenced one is checked when the run gets there. A time already past continues at once.",
+      "required": false,
+      "face": true,
+      "max_length": 256,
+      "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})|\\{\\{\\s*nodes\\.[A-Za-z0-9_]+\\.output\\.[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+|\\[[0-9]+\\])*\\s*\\}\\})$",
+      "placeholder": "2027-01-15T09:00:00Z or {{nodes.plan.output.publish_at}}",
+      "visible_when": {
+        "field": "mode",
+        "equals": "until"
+      },
+      "allow_expression": true
+    }
+  ],
+  "tags": [
+    "wait",
+    "until",
+    "schedule",
+    "embargo"
+  ]
+}

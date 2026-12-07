@@ -1,0 +1,20 @@
+{
+  "description": "Gate G15's frozen backlog. SHRINK ONLY: delete an entry when it is fixed; never add one. 'pending_producers' are node versions shipped bodies reference that declare no output_schema, so G15 cannot check references into them (a reference into an unschemaed version NOT listed here fails). 'known_unresolved' are shipped references G15 CAN check and that nothing produces - each one reaches its node as the literal '{{...}}' text at runtime. An entry that is fixed, renamed or no longer referenced fails G15 until it is removed, so the file cannot quietly rot. `no_longer_published`: references in superseded bodies to a trigger field the pinned trigger manifest still declares but the platform no longer emits (G15 resolves them against the manifest; the trigger output test and G16 check what is really published).",
+  "pending_producers": [
+    "appearance-identify@1.0.0",
+    "diarize-segment@1.0.0",
+    "external-sfn-step@1.0.0",
+    "face-plan@1.0.0",
+    "identity-apply@1.0.0",
+    "lyrics-collect@1.0.0",
+    "map-items@1.0.0",
+    "shot-plan@1.0.0",
+    "split-sentences@1.0.0",
+    "structure-collect@1.0.0",
+    "transcribe-speech-submit@1.0.0",
+    "voice-embed@1.0.0",
+    "voice-index-write@1.0.0"
+  ],
+  "known_unresolved": [],
+  "no_longer_published": []
+}

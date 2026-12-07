@@ -1,0 +1,244 @@
+{
+  "node_id": "frame-extract-plan",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Frame Extract Plan",
+  "description": "Splits a video into extraction windows for a 'map-items' fan-out over 'extract-frames', which is what removes the ~2-hour ceiling a single invocation has.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Proxy + Technical Metadata",
+        "description": "The upstream carrying both the video location and its duration. 'mediaconvert-proxy-finalize' emits 'output_location' and 'technical.duration_seconds', which is exactly the pair this node needs and the reason it sits after it.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "plan",
+        "kinds": [
+          "data"
+        ],
+        "label": "Extraction Plan",
+        "description": "Carries 'windows' (the map items), 'frames_prefix' (the one prefix every window writes into and shot-plan lists), and the three numbers that DEFINE the frame ordinal: 'extracted_fps', 'window_seconds' and 'ordinal_margin'. The last two used to be internal, which was only safe for a consumer that LISTS the prefix; one that turns a time into a key by arithmetic needs them, and a copy it re-derives is a second place they can drift.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "windows",
+            "type": "array",
+            "description": "One descriptor per extract-frames invocation, contiguous and non-overlapping. This is the map-items payload: items_path 'windows'."
+          },
+          {
+            "path": "windows[].window_index",
+            "type": "number",
+            "description": "Dense 0-based position. It is also the multiplier on ordinal_margin, so it is what makes each window's ordinal block disjoint from every other's."
+          },
+          {
+            "path": "windows[].start_seconds",
+            "type": "number",
+            "description": "Where this window starts in the asset, rounded to milliseconds. ffmpeg's -ss."
+          },
+          {
+            "path": "windows[].duration_seconds",
+            "type": "number",
+            "description": "Content seconds this window extracts. ffmpeg's -t. The last window is short rather than padded."
+          },
+          {
+            "path": "windows[].first_frame_index",
+            "type": "number",
+            "description": "The ordinal block this window owns: floor(start_seconds * fps) + window_index * ordinal_margin. extract-frames passes first_frame_index + 1 as -start_number, so the window's FIRST picture is the ordinal after this one.",
+            "example": "1208"
+          },
+          {
+            "path": "windows[].expected_frame_count",
+            "type": "number",
+            "description": "ceil(duration_seconds * fps). Reported so a window that emits fewer is visible in the run rather than inferred later from a boundary that looks slightly wrong."
+          },
+          {
+            "path": "windows[].fps",
+            "type": "number",
+            "description": "Carried per item because a map iteration sees one item, not the envelope."
+          },
+          {
+            "path": "windows[].source_uri",
+            "type": "string",
+            "description": "The video every window extracts from — a viewing proxy when the asset has one."
+          },
+          {
+            "path": "windows[].asset_id",
+            "type": "string",
+            "description": "Scopes the shared frames prefix."
+          },
+          {
+            "path": "windows[].output_prefix",
+            "type": "string",
+            "description": "Where this window's frames land. The SAME value on every window of this plan: shot-plan lists one prefix, so a window writing elsewhere would make the lane describe a shorter video. DIFFERENT from any other plan's in the same run, which is what stops two rates sharing keys."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Length of windows, i.e. the number of extract-frames invocations the fan-out will make."
+          },
+          {
+            "path": "frames_prefix",
+            "type": "string",
+            "description": "s3:// prefix every window of THIS plan writes into and shot-plan lists. Scoped by node instance, so a second extraction of the same asset in the same run (the scene pipeline runs a 4 fps shot grid and a 1 fps face grid) cannot overwrite this one's frames. Emitted here because after a fan-out the map's own output is a manifest, not a prefix.",
+            "example": "s3://data-bucket/executions/t-1/p-1/e-1/frames/a-1/n_extract_plan/"
+          },
+          {
+            "path": "extracted_fps",
+            "type": "number",
+            "description": "The rate the frames REPRESENT, and the first of the three numbers that define the ordinal. shot-plan's sourceFps."
+          },
+          {
+            "path": "frame_interval_seconds",
+            "type": "number",
+            "description": "The same rate as an INTERVAL, which is the unit face-plan wants (frameIntervalSec). Derived here rather than configured separately: a rate and an interval that disagree put every appearance at the wrong timestamp with nothing failing."
+          },
+          {
+            "path": "window_seconds",
+            "type": "number",
+            "description": "The window PITCH, and the second of the three numbers that define the ordinal: it is what says which block a given time falls in."
+          },
+          {
+            "path": "ordinal_margin",
+            "type": "number",
+            "description": "Spare ordinals reserved at the END of every window's block, so a window emitting one frame more than predicted cannot overwrite the next window's first frame. They are NEVER written — a consumer that ignores them addresses a reserved gap or a frame from earlier in the programme.",
+            "example": "8"
+          },
+          {
+            "path": "expected_frame_count",
+            "type": "number",
+            "description": "Sum over the windows. Not the highest ordinal: the reserved margins make the ordinal range wider than the frame count by ordinal_margin * (window_count - 1)."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "The asset duration the plan was built against, from config, the upstream technical block, or the asset's own probed value."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the plan is for."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The resolved video, which is what removed this pipeline's MediaConvert leg: the subject's registered proxy rather than a freshly transcoded one."
+          },
+          {
+            "path": "grid_is_calibrated",
+            "type": "boolean",
+            "description": "Whether fps is at or above the rate every shot-detection distance threshold was calibrated on. Reported so an operator can see from the run whether the boundaries downstream are trustworthy."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when no source or no duration can be resolved, or when the window count exceeds the plan cap — which in practice means the duration was reported in the wrong unit rather than the asset being that long.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source Video URI",
+      "description": "s3:// URI every window extracts from. Leave empty to take it from the wired upstream. Point it at a viewing proxy, not an original.",
+      "default": "",
+      "placeholder": "{{nodes.frames_finalize.output.output_location}}",
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Scopes the shared frames prefix. Required rather than optional: every window must be handed the SAME prefix, or shot-plan lists only part of the grid and the lane describes a shorter video than the one that ran.",
+      "required": true,
+      "default": "",
+      "placeholder": "{{trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "fps",
+      "type": "number",
+      "label": "Frames Per Second",
+      "description": "Extraction rate, defaulting to 4 — taken from the algorithm's own COARSE_FPS constant rather than written here again. It also sets the ordinal block width per window, so it must match what 'extract-frames' is configured with; wire both from one variable.",
+      "default": 4,
+      "placeholder": "4",
+      "face": true,
+      "min": 0.0,
+      "exclusive_min": true
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Duration (seconds)",
+      "description": "Asset duration. Empty reads 'technical.duration_seconds' from the upstream. If neither is available the node REFUSES rather than guessing: a wrong duration does not fail, it truncates the asset or fans out windows past its end.",
+      "default": "",
+      "placeholder": "",
+      "min": 0.0,
+      "exclusive_min": true,
+      "face": false
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Window (seconds)",
+      "description": "Content seconds per 'extract-frames' invocation, default 300. Sized against the DECODE budget rather than the frame count: the HEAVY profile allows 900 s, and five minutes of content plus its uploads finishes with wide margin even if a proxy decodes only at real time. Raising it risks the single failure this fan-out exists to avoid; lowering it only adds invocations.",
+      "default": 300,
+      "placeholder": "300",
+      "min": 0.0,
+      "exclusive_min": true,
+      "face": false
+    },
+    {
+      "name": "outputPrefix",
+      "type": "text",
+      "label": "Output Prefix (override)",
+      "description": "Where every window's frames land, relative to the run's data bucket. Defaults to a per-asset, PER-NODE-INSTANCE path under the execution prefix: the instance is what keeps two extraction plans for one asset in one run apart, and the execution prefix is what makes the grid expire with the run rather than accumulating. Overriding this takes both guarantees away — two plans given the same literal prefix overwrite each other's frames, and a consumer that lists it reads a mixture of two rates.",
+      "default": "",
+      "placeholder": "",
+      "face": false
+    }
+  ],
+  "tags": [
+    "frames",
+    "planning",
+    "map-items",
+    "shots",
+    "video",
+    "extraction"
+  ]
+}

@@ -1,0 +1,6 @@
+# Lambda Runtime Interface Client — this node uses a Debian base (Blender is
+# unavailable on the AWS AL2023 Lambda base), so the RIC provides the Lambda
+# runtime. boto3 is the node middleware's only external dependency (bundled in
+# AWS base images, absent from python:slim).
+awslambdaric==3.1.1
+boto3==1.40.21

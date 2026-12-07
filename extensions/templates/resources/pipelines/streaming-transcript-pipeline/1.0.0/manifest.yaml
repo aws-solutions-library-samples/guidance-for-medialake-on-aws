@@ -1,0 +1,41 @@
+# Standalone resource: Streaming Transcript (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: streaming-transcript-pipeline
+  name: Streaming Transcript
+  kind: pipeline
+  description: >-
+    Transcribes a video in 15-second chunks while it is still uploading and adds each
+    chunk to the asset's transcript lane as it is ready.
+  category: audio
+  tags: [audio, speech, transcript, transcription, segments, aws-transcribe,
+         amazon-transcribe, async, streaming, getpart, fan-out, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/streaming-transcript-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: transcript_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Streaming-Transcript" when omitted.
+      default: Streaming-Transcript
+    - name: transcribe_language
+      substitute_into: body
+      type: string
+      required: false
+      description: >
+        The language Amazon Transcribe listens for, as a BCP-47 code. Language
+        identification is not reliable on a 15-second chunk, so it is named.
+      default: en-US
+  dependencies: []

@@ -1,0 +1,60 @@
+# Retrieve Offline Media
+
+`retrieve-offline-media` · latest **1.0.0** · runs as `task_token`
+
+> Makes an offline representation (Glacier, Deep Archive, Intelligent-Tiering archive) readable before the next step: passes through when readable, else retrieves and pauses the run.
+
+Puts offline media within reach of the next step. A processing node that resolves a file a
+lifecycle rule moved to Glacier or Deep Archive fails fast with `SubjectArchivedError`; placed
+in front of it, this node reads the representation's storage facts, **passes straight through
+when the bytes are readable** (online, nearline, or a retrieved copy that has not expired), and
+otherwise **asks for a retrieval and pauses the run** until the asset service announces that
+the bytes are readable.
+
+The representation is the one named by the `representation_id` parameter, else the upstream
+payload's `representationId`, else the asset's source representation. `retrieval_tier` picks
+the speed (`Standard` by default; `Expedited` is not offered for Deep Archive and falls back to
+`Standard` when S3 refuses it for capacity) and `days` how long the copy stays readable
+(1-30; ignored for Intelligent-Tiering, where the object returns to Frequent Access for good).
+The step waits up to `timeout_minutes`, or the documented high end of the wait for the chosen
+speed and class plus an hour.
+
+The node acts as the service identity, not on behalf of a user: a scheduled run has nobody
+who clicked. `assets:restore` is in the `pipeline-node` service ceiling for this purpose.
+
+Output (`readable` handle): `asset_id`, `representation_id`, `readable`, `waited` (false on a
+pass-through), `request_id`, `storage_class`, `storage_tier`, `restore_expiry`.
+
+## Inputs
+
+| Handle | Types | Description |
+|---|---|---|
+| `subject` |  | The upstream payload naming the asset (and optionally the representation) whose bytes the next step needs. |
+
+## Outputs
+
+| Handle | Types | Description |
+|---|---|---|
+| `readable` |  | The representation, readable: either it already was, or the retrieval the node waited for completed. |
+| `failure` |  | Emitted when the retrieval is refused, fails in storage or does not complete within the timeout. |
+
+## Parameters
+
+Mode: **config** — you set it in the settings form; **wired** — it arrives from an upstream node via a `{{…}}` reference and has no form control; **either** — both.
+
+| Name | Label | Type | Mode | Default | Help | Description |
+|---|---|---|---|---|---|---|
+| `representation_id` | Representation | `text` | config |  |  | The representation to make readable. Leave empty to use the upstream payload's representation, else the asset's source representation. |
+| `retrieval_tier` | Retrieval Speed | `select` | config | `Standard` |  | How fast S3 should bring the bytes back. Expedited is not offered for Deep Archive; when S3 refuses it for capacity the retrieval goes on as Standard. |
+| `days` | Keep Readable For (days) | `number` | config | `7` |  | How long the retrieved copy stays readable (1-30). Ignored for Intelligent-Tiering, where the object returns to Frequent Access permanently. |
+| `timeout_minutes` | Timeout (minutes) | `number` | config |  |  | How long to wait for the retrieval before the step fails. Leave empty for the high end of the documented wait for the chosen speed and class, plus an hour. |
+
+## Versions
+
+| Version | Released | Change | Notes |
+|---|---|---|---|
+| `1.0.0` | 2026-11-30 | feature | Initial release. Makes an offline representation (Glacier, Deep Archive, Intelligent-Tiering |
+
+---
+
+*Generated from the node's manifests and release records by `scripts/gen-node-reference.py`. Do not edit by hand — edit the source and regenerate (`make gen-docs`).*

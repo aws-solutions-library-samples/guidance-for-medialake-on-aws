@@ -1,0 +1,250 @@
+{
+  "node_id": "connector-ingest-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Connector Ingest Trigger",
+  "description": "Triggers the pipeline when a connector ingests an asset, or when a multipart upload's first part registers it and when that upload completes. Filter by connector, asset type, or sub-type.",
+  "icon": "download-cloud",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "New Asset",
+        "description": "Emitted for each selected ingest event that matches the filter criteria",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/3"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset — the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order — one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'connector'."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "Empty: a connector ingest is not started by a person."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Producer parameters: {connectorId}."
+          },
+          {
+            "path": "params.connectorId",
+            "type": "string",
+            "description": "The connector that ingested the asset."
+          },
+          {
+            "path": "params.uploadId",
+            "type": "string",
+            "description": "The multipart upload, on an Object Ingest Started run (S3 GetPart first-part intake). Absent otherwise."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "ingest_events",
+      "type": "multiselect",
+      "label": "Ingest Events",
+      "description": "Which connector ingest events start a run. Object Ingested: the object is in the catalog (the default). Object Ingest Started: the first part of a multipart upload registered it, before the upload completes; pair it with Wait for Ingest. Object Ingest Completed: that upload completed. Select Started and Ingested together to start once per object, as early as possible.",
+      "default": [
+        "ObjectIngested"
+      ],
+      "required": false,
+      "face": true,
+      "min_items": 1,
+      "options": [
+        {
+          "value": "ObjectIngested",
+          "label": "Object Ingested"
+        },
+        {
+          "value": "ObjectIngestStarted",
+          "label": "Object Ingest Started"
+        },
+        {
+          "value": "ObjectIngestCompleted",
+          "label": "Object Ingest Completed"
+        }
+      ]
+    },
+    {
+      "name": "decodable_from_start",
+      "type": "select",
+      "label": "Decodable From Start",
+      "description": "For Object Ingest Started: whether the upload can be decoded from its first part (an MP4/MOV with its index before the media, MPEG-TS, Matroska). Only: start just for those, e.g. a streaming transcode. Exclude: never for those, so a pipeline can step aside for one that streams them. Any: no filter. Events without the flag (every other ingest event) pass Exclude and fail Only.",
+      "default": "any",
+      "face": false,
+      "options": [
+        {
+          "value": "any",
+          "label": "Any"
+        },
+        {
+          "value": "only",
+          "label": "Only decodable"
+        },
+        {
+          "value": "exclude",
+          "label": "Exclude decodable"
+        }
+      ]
+    },
+    {
+      "name": "connectors",
+      "type": "multiselect",
+      "label": "Connectors",
+      "description": "Filter by specific connectors. Leave empty for any connector.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=connectors"
+    },
+    {
+      "name": "asset_types",
+      "type": "multiselect",
+      "label": "Asset Types",
+      "description": "Filter by asset type. Leave empty for any type.",
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "image",
+          "label": "Image"
+        },
+        {
+          "value": "video",
+          "label": "Video"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "document",
+          "label": "Document"
+        },
+        {
+          "value": "data",
+          "label": "Data"
+        },
+        {
+          "value": "model",
+          "label": "3D Model"
+        },
+        {
+          "value": "archive",
+          "label": "Archive / Package"
+        },
+        {
+          "value": "timed_text",
+          "label": "Timed Text / Captions"
+        },
+        {
+          "value": "project",
+          "label": "Project"
+        },
+        {
+          "value": "other",
+          "label": "Other"
+        }
+      ]
+    },
+    {
+      "name": "asset_sub_types",
+      "type": "multiselect",
+      "label": "Asset Sub-Types",
+      "description": "Filter by sub-type within the selected asset types. Leave empty for all.",
+      "default": [],
+      "options_source": "dynamic:asset_types",
+      "depends_on": "asset_types",
+      "face": false
+    },
+    {
+      "name": "exclude_asset_sub_types",
+      "type": "multiselect",
+      "label": "Exclude Sub-Types",
+      "description": "Sub-types (within the selected asset types) this trigger must NOT fire for. Lets one pipeline claim a format — e.g. the RED pipeline takes video/r3d while the default video pipeline excludes it — instead of both running on every clip. Leave empty to exclude nothing.",
+      "default": [],
+      "options_source": "dynamic:asset_types",
+      "depends_on": "asset_types",
+      "face": false
+    },
+    {
+      "name": "versions",
+      "type": "select",
+      "label": "Run On",
+      "description": "Every version: run each time an object is ingested, including each new version of an object already in the catalog, so outputs always describe the current bytes. First version only: run when an object first becomes an asset, and not again when it changes (for expensive pipelines whose results do not depend on content changes).",
+      "default": "all",
+      "options": [
+        {
+          "value": "all",
+          "label": "Every version"
+        },
+        {
+          "value": "first_only",
+          "label": "First version only"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "include_multi_component",
+      "type": "boolean",
+      "label": "Include Multi-Component Packages",
+      "description": "Also trigger for multi-component asset families (IMF packages, sidecars). When enabled, triggers on the package root ingest, not each individual component.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "connector",
+    "ingest",
+    "asset"
+  ]
+}

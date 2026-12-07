@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Parses a delivered subtitle/caption file (srt, vtt, ttml, itt, dfxp, sbv,
+  lrc, scc, smi, ass, ssa, sub) into normalized cues with speakers preserved (WebVTT <v> voices,
+  TTML/ITT ttm:agent, SSA Name,…

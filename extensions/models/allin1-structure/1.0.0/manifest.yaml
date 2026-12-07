@@ -1,0 +1,92 @@
+# All-In-One music structure. Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: allin1-structure
+  version: 1.0.0
+  name: All-In-One music structure
+  description: Song structure analysis (sections, labels, BPM, beats and downbeats) with All-In-One on
+    a scale-to-zero GPU SageMaker async endpoint.
+  capability: audio
+  license: MIT
+  source:
+    type: huggingface
+    repo: taejunkim/allinone
+    revision: 379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: sagemaker-async
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: sagemaker-serving-v1
+      architectures:
+      - amd64
+      config:
+        instance_types:
+        - ml.g4dn.xlarge
+        provision_timeout_seconds: 1200
+        max_capacity: 2
+        scale_in_idle_minutes: 15
+        invocation_timeout_seconds: 900
+  images:
+  - contract: sagemaker-serving-v1
+    architecture: amd64
+    ref: extensions/images/allin1-serving/1.0.0
+  weights:
+  - path: harmonix-fold0-0vra4ys2.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold0-0vra4ys2.pth
+    member: ''
+    sha256: 0db596dfb0995f41d62f6267d76a9d54c046f1649bd35e1dbeca0c5f9a7b8acd
+  - path: harmonix-fold1-3ozjhtsj.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold1-3ozjhtsj.pth
+    member: ''
+    sha256: 607b4864eaabccd4f6951410d5ea6676666ad1cfa6ce2e18bc99f3824b77c3b7
+  - path: harmonix-fold2-gmgo0nsy.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold2-gmgo0nsy.pth
+    member: ''
+    sha256: 67c28ec7ca612d365e5fcb152f6530eb53e34c4303940afb30fd17a295c958a4
+  - path: harmonix-fold3-i92b7m8p.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold3-i92b7m8p.pth
+    member: ''
+    sha256: 446d05672b2669cdb7d9b8bbbc228a4f3592484335a7995cca89a744e3950ddc
+  - path: harmonix-fold4-1bql5qo0.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold4-1bql5qo0.pth
+    member: ''
+    sha256: 96327222ab9b33c005388b788ba602f529aa03cc4dde1c859c011f1004490493
+  - path: harmonix-fold5-x4z5zeef.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold5-x4z5zeef.pth
+    member: ''
+    sha256: c87f162a1090290bcbb863688746784919cf912c56744fb3d81a1a7dba3b114e
+  - path: harmonix-fold6-x7t226rq.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold6-x7t226rq.pth
+    member: ''
+    sha256: 13e7e639bf30fcd3fa049ad863088773a4e57b06d7c68581385b3ef625c60688
+  - path: harmonix-fold7-qwwskhg6.pth
+    upstream:
+      type: https
+      url: https://huggingface.co/taejunkim/allinone/resolve/379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19/harmonix-fold7-qwwskhg6.pth
+    member: ''
+    sha256: b888b7fba95efa3d5a37ca013fe7efe2741621ea9ca335e6b2723e4fd0fade57
+  reuses_outputs_from:
+  - demucs-htdemucs
+  limits:
+    max_input_duration_seconds: 7200
+  billing:
+    basis: instance_hour

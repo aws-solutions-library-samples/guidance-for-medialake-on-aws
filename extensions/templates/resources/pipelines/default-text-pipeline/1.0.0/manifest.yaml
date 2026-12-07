@@ -1,0 +1,47 @@
+# Standalone resource: Default Text Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-text-pipeline
+  name: Default Text Pipeline
+  kind: pipeline
+  description: >-
+    Ingests plain-text assets (txt, markdown, csv, html, xml, json, and caption
+    sidecars) from any connector: copies the source verbatim to the managed Derived
+    bucket as the viewing_proxy (the…
+  category: document
+  tags: [text, document, markdown, json, caption, proxy, thumbnail, ingest]
+spec:
+  # The trigger matches asset_types x asset_sub_types as a CROSS PRODUCT
+  # (EventBridge pattern semantics). That is safe here because every matched
+  # combination is text the node can proxy — and it is what lets ONE trigger
+  # cover document text sub-types, every caption, and other/json without
+  # duplicating the graph per media type. asset_sub_type carries the
+  # connector's classification["format"]: the MIME subtype TAIL when content
+  # detection resolved one ("plain", "markdown"), the file extension when it
+  # did not ("txt", "md") — both spellings are listed for that reason; a full MIME
+  # type never matches.
+  # Timed text and the caption sub-types belong to default-subtitle-pipeline, which
+  # parses and validates them; this pipeline handles document text and JSON.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-text-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Text-Pipeline" when omitted.
+      default: Default-Text-Pipeline
+  dependencies: []

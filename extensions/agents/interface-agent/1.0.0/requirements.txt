@@ -1,0 +1,193 @@
+# Interface-agent container dependencies — EXACT pins, deliberately.
+#
+# WHY EXACT PINS AND NOT FLOORS
+#
+# The Dockerfile runs a plain `pip install -r requirements.txt` with no lock, so
+# the resolution happens at IMAGE BUILD time, not at commit time. With floors
+# (`>=`) that made the deployed agent a function of the date its image happened
+# to be built, and two accounts deploying the SAME COMMIT four days apart got
+# materially different agents.
+#
+# That is not hypothetical. Measured from the two CodeBuild logs:
+#
+#   env A, image built Sep 6:  mcp 1.29.1, strands-agents 1.54.0  → working
+#   env B, image built Sep 10: mcp 2.1.1,  strands-agents 1.55.1  → no tools
+#
+# The mechanism was a transitive ceiling moving. `mcp` was floored at >=1.0.0
+# here, so its real upper bound came from whatever strands-agents asked for:
+#
+#   strands-agents 1.54.0 → mcp<2.0.0,>=1.23.0  → resolved mcp 1.29.1
+#   strands-agents 1.55.1 → mcp<2.2,>=1.23.0    → resolved mcp 2.1.1
+#
+# and mcp 2.x RENAMED the streamable-HTTP client factory
+# (`streamablehttp_client` → `streamable_http_client`). tools.py caught the
+# resulting ImportError and returned None, which silently downgraded the agent
+# from the full Gateway toolset to a single local tool. The agent then told users
+# their requests were impossible. See tools.py for the import that now tolerates
+# both spellings — but tolerance is the second line of defence; this file is the
+# first, and a floated dependency is what made a four-day-old commit behave
+# differently from itself.
+#
+# HOW TO BUMP
+#
+# Change a pin here deliberately, in its own commit, and drive one live turn
+# afterwards (the Gateway MCP handshake, tool discovery and a tool call are all
+# runtime behaviour that no unit test in tests/ can reach). `make test-scope`
+# covers the import contract only.
+#
+# PINNED SET (plan Step 8, Decision 1, 2026-10-24)
+#
+# Every library moved to the newest release that works with the others (the
+# maintainer's direction), each with its own deploy and passing live turn on
+# a dev account, us-east-1, through the DEFAULT endpoint:
+#
+#   boto3                     1.43.91 -> 1.43.118   turn at aae26a270  (lib-boto3-aae26a270)
+#   bedrock-agentcore         1.22.0  -> 1.25.0     via 1.23.0 at a6eb28d65; 1.25.0 with strands
+#   strands-agents            1.55.1  -> 1.62.0     coupled step, turn at 58f851bf0
+#   mcp                       1.30.0  (kept)        2.1.1 has GHSA-84m7-p3x7-pcfv; 2.2.0 out of range
+#   ag-ui-strands             0.3.0   -> 1.0.2      turn at d323e5a9b
+#   aws-opentelemetry-distro  (new)      0.21.0     --no-deps on the 1.45.2 OpenTelemetry line
+#                                                   (requirements-otel.txt), turn at 33b9f4b93
+#
+# Summaries: the per-library live-check notes. The pinned set as a whole is confirmed
+# by a full `make deploy-clean` and `make agents-live-check ONLY=turn LIB=pinned-set`.
+
+# CVE-2026-16796 (GHSA-j6g5-3hh3-pgw8): improper neutralization of argument
+# delimiters in the Code Interpreter client's install_packages() allows command
+# execution inside the sandbox. Fixed in 1.18.1, so any future pin must stay at
+# or above 1.18.1 — this container does not call install_packages(), but a
+# version that permits a vulnerable resolution is one that will eventually be
+# resolved to it.
+#
+# 1.25.0 (from 1.22.0, via 1.23.0, on 2026-10-24; release notes 1.22.0..1.25.0
+# read). Bumped TOGETHER with strands-agents 1.62.0 in one commit, by the
+# maintainer's direction ("bump all to the latest that work together"), because
+# neither moves alone: from 1.23.1 the Strands memory integration `server.py`
+# imports (`AgentCoreMemorySessionManager`) needs `strands.experimental.bidi.hooks`
+# (#664), first in strands-agents 1.56.0, and 1.23.0 imports
+# `BidiAfterInvocationEvent` from `strands.experimental.hooks.events`, which every
+# strands-agents >= 1.56.0 has removed. Measured in a clean venv by importing the
+# container's real `server.py` on 2026-10-24 (strands 1.56/1.58/1.60/1.61/1.62 x
+# agentcore 1.23.0/1.24.2, then this exact set with agentcore 1.25.0). Notes for this container: 1.24.2 passes the
+# boto3 session to MemoryClient in the session manager (#682) and restores the
+# latest agent snapshot from batched events (#700); 1.24.0 handles an empty
+# payload gracefully (#683); 1.25.0 is evaluation and payments only. Declares
+# boto3>=1.43.115 and pydantic<2.41.3.
+bedrock-agentcore==1.25.0
+
+# boto3 1.43.118 (bumped from 1.43.91 on 2026-10-23; boto3/botocore release notes
+# for 1.43.92..1.43.118 read). Floor holds for BOTH the bedrock-agentcore pinned
+# today and the one the Decision 1 resolve targets: today's bedrock-agentcore
+# 1.22.0 declares boto3>=1.43.72, and the resolve's newer bedrock-agentcore
+# (1.24.2, declaring boto3>=1.43.103) also passes, since 1.43.118 >= 1.43.103.
+#
+# Release-notes scan over 1.43.92..1.43.118 for the services this runtime touches
+# (bedrock-agentcore, bedrock-agentcore-control, bedrock-runtime, s3, sts, ssm,
+# secretsmanager). Every change is additive or relaxing; none removes or renames
+# a field, operation or signature this container calls:
+#   - bedrock-agentcore / bedrock-agentcore-control: new DELETE_FAILED status for
+#     Runtimes and Runtime Endpoints, a new optional platformVersion field on
+#     CreateAgentRuntime/UpdateAgentRuntime/GetAgentRuntime, Gateway model-based
+#     routing/fallback rules, rate-limit scoping by header/body, private-CA
+#     gateway targets, single-response (unpaginated) MCP tools list (limited
+#     preview), invocation/tool-call lifecycle hooks, and Memory TTL. The calls
+#     this runtime makes (GetAgentRuntime, GetAgentRuntimeEndpoint and the
+#     gateway MCP handshake) see only new optional fields.
+#   - bedrock-runtime: no changes in this window.
+#   - s3: additive only (new optional Inventory field
+#     IntelligentTieringReferenceDate; Object Lock doc-only update).
+#   - sts: max session-token size raised to 4096 bytes, packed-policy-size limit
+#     removed, new SessionTokenSize/SessionTokenUtilization fields,
+#     PackedPolicySize deprecated — relaxing, no caller change needed.
+#   - ssm: additive (share SSM documents with orgs/OUs via RAM); the runtime's
+#     parameter reads are unaffected.
+#   - secretsmanager: no direct api-change affecting this runtime's secret reads.
+#   Cross-cutting botocore change of note: W3C traceparent/tracestate/baggage are
+#   now excluded from SigV4 signing (helps trace propagation, IC-11), plus a
+#   get_frozen_credentials() refresh race fix and a urllib3 v2 truncated-body fix.
+boto3==1.43.118
+
+# No `[bedrock]` extra: strands-agents declares
+# a2a/all/anthropic/bidi*/cedar/dev/docs/gemini/litellm/llamaapi/mistral/ollama/
+# openai/otel/sagemaker/writer and nothing named bedrock. Bedrock support comes
+# from the core boto3/botocore dependencies, so the extra resolved to nothing and
+# only produced a pip warning.
+#
+# 1.62.0 (from 1.55.1 on 2026-10-24, together with bedrock-agentcore 1.25.0 — see
+# that pin for why the two move as one). Release notes 1.56..1.62 read; the ones
+# that touch this container: OTel baggage propagation (#4840), client-level MCP
+# request `_meta` on tool calls (#4660), a fix that keeps a shared MCP connection
+# when its creator aborts (#5065), and removal of the legacy
+# `streamablehttp_client` from the MCP examples (#4938; `tools.py` already opens
+# the newer factory by its real signature). Declares `mcp<2.2,>=1.23.0` and
+# `opentelemetry-api<2.0.0,>=1.30.0`.
+strands-agents==1.62.0
+
+# MCP client — the runtime connects to the AgentCore Gateway MCP endpoint
+# (strands.tools.mcp imports mcp.client.streamable_http).
+#
+# 1.30.0 specifically: it is the last 1.x line and a TRANSITION release that
+# exports BOTH `streamablehttp_client` and `streamable_http_client`, so it is
+# compatible with strands-agents 1.55.1 (which permits mcp<2.2) and with either
+# import spelling. Verified in a clean venv against this exact pin set.
+#
+# CAUTION: the two spellings it exports are NOT interchangeable. `streamablehttp_client`
+# takes `headers=`; the newer `streamable_http_client` takes a pre-built `http_client=`
+# and rejects `headers=`. tools.py resolves the newer name first, so it must open the
+# transport by the factory's actual signature (`_open_streamable_http`) — passing
+# `headers=` unconditionally raised TypeError on every turn and served the agent with
+# no tools. A `headers`-swallowing `**kwargs` stub hid this in the unit tests; the
+# transport tests now mirror the real signatures.
+#
+# Moving to mcp 2.x is a deliberate, separate change: 2.x drops the old name
+# entirely, so it depends on tools.py's compatibility import being present and on
+# a live turn confirming the Gateway handshake still completes.
+#
+# Kept at 1.30.0 in the Step 8 bump (2026-10-24), deliberately, although
+# strands-agents 1.62.0 allows up to mcp<2.2. The newest release in that range,
+# 2.1.1, carries GHSA-84m7-p3x7-pcfv (Streamable-HTTP server session-state DoS;
+# fixed in 1.30.0 and 2.2.0). This container is an MCP client, so the exploit path
+# does not apply, but 2.2.0 is outside strands' range and 1.30.0 is the newest
+# release that both fits the set and audits clean. Both 1.30.0 and 2.1.1 import
+# with the rest of the newest set (verified in a clean venv). Revisit when a
+# strands-agents release admits mcp >= 2.2.0.
+mcp==1.30.0
+
+# First-party AG-UI runtime for Strands. Provides the protocol event stream plus
+# the two things a downstream emitter cannot do: interrupt_on_call (pause BEFORE a
+# mutating tool runs, for human approval) and predict_state (STATE_DELTA while a
+# tool's arguments stream). Brings ag_ui.core, which server.py imports.
+#
+# This library owns the run lifecycle and the exact event shapes the frontend
+# parses, so a minor bump can change the wire format under a client that is
+# deployed separately. Bump deliberately, with a live turn to verify.
+#
+# It also REBUILDS the Strands Agent internally (one per thread_id) rather than
+# running the instance handed to it, which is why token usage is collected
+# through a hook rather than read off the agent object — see
+# `_UsageCollector` in server.py. A bump here must re-verify that hooks are still
+# forwarded to the agent it constructs, or cost reporting silently returns to
+# reporting zero.
+#
+# 1.0.2 (from 0.3.0 on 2026-10-24). Verified against 1.0.2 in a clean venv: every
+# constructor this container calls (`StrandsAgent(agent, name, description,
+# config, hooks)`, `StrandsAgentConfig(tool_behaviors, session_manager_provider,
+# replay_history_into_strands)`, `ToolBehavior(interrupt_on_call, predict_state,
+# custom_result_handler, skip_messages_snapshot)`, `PredictStateMapping(state_key,
+# tool, tool_argument)`) keeps its keywords; `hooks=` is still forwarded to every
+# per-thread agent, now documented as the supported route. Brings ag-ui-protocol
+# 1.0.0. New in 1.x and not used here: `plugins`, `url_fetch_policy`, a2ui, audio
+# input, and the `create_strands_app` CORS/auth options (this container serves
+# through BedrockAgentCoreApp, not create_strands_app, so the new 415 check on
+# non-JSON Content-Type in that endpoint does not apply). The wire format
+# the frontend (@ag-ui/client 0.0.58) parses is confirmed by the live turn and the
+# UI chat check, not by the stubbed suite.
+ag-ui-strands==1.0.2
+
+# Imported directly since Step 57: tools.py's httpx.Auth stamps each tools/call
+# with its Idempotency-Key (C4). mcp already brings it; this is mcp 1.30.0's own
+# range, so the resolver picks the same release it did before.
+httpx>=0.27.1,<1.0.0
+# caller_proof.py (copied from shared-utilities) imports urllib3 for its pooled STS
+# fetch; botocore already installs it, this declares the direct import.
+urllib3>=2.7.0

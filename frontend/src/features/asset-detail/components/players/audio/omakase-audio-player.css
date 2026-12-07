@@ -1,0 +1,17 @@
+/**
+ * Omakase AUDIO chroming container constraints (detail view, FULL size).
+ *
+ * The official stylesheet sizes `.omakase-media-theme` from
+ * `--omakase-player-width/height` (+ optional aspect-ratio). Audio has no
+ * intrinsic video dimensions, so we pin the media theme to fill the player
+ * panel: the audio background + waveform visualization stretch to the panel
+ * and the control bars pin to the bottom.
+ */
+.omakase-audio-player-shell {
+  --omakase-player-width: 100%;
+  --omakase-player-height: 100%;
+}
+
+.omakase-audio-player-shell .omakase-media-theme {
+  height: 100%;
+}

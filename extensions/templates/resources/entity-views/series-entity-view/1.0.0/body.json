@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "series",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "network",
+      "firstAirDate"
+    ],
+    "badgeBindings": [
+      "productionStatus"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "seasons",
+      "label": "Seasons",
+      "chipLabel": "Seasons"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "synopsis",
+      "component": "field-group",
+      "label": "Synopsis",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis"
+        ]
+      }
+    },
+    {
+      "id": "seasons",
+      "component": "relationship-table",
+      "label": "Seasons",
+      "placement": {
+        "group": "seasons"
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production",
+        "renderer": "table",
+        "targetFields": [
+          "name",
+          "seasonNumber",
+          "firstAirDate"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "media",
+      "component": "asset-gallery",
+      "label": "Media",
+      "placement": {
+        "group": "assets"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

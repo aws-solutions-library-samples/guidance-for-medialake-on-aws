@@ -1,0 +1,3970 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "MediaLake Interface Agent Tools",
+  "version": "1.0.0",
+  "description": "Curated read + safe-write surface of the MediaLake REST API, exposed to the interface agent as MCP tools via AgentCore Gateway. Tenant/user identity is injected as headers by the Gateway request interceptor from the validated JWT."
+ },
+ "servers": [
+  {
+   "url": "__API_BASE_URL__",
+   "description": "MediaLake REST API stage"
+  }
+ ],
+ "paths": {
+  "/search": {
+   "post": {
+    "operationId": "search_assets",
+    "summary": "Search media assets",
+    "description": "Search the tenant's media assets by text and filters. Empty `q` lists newest first. Send pageSize 5 (at most 10), and stop after three searches for one question. Filters are keyed by the profile's field ids and every value is a list. For the request fields, read asset-discovery's references/search-filters.md.",
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "q": {
+          "type": "string",
+          "description": "Free-text query (e.g. 'sunset', 'q4 launch'). Empty or absent returns everything newest-first."
+         },
+         "types": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "asset",
+            "segment",
+            "entity"
+           ]
+          },
+          "description": "Kinds to return: ['asset','segment'] for media and moments, ['entity'] for people, places and organisations. Omit for all."
+         },
+         "filters": {
+          "type": "object",
+          "description": "Keyed by field id (asset.assetType, not assetType): values, ranges, presence, entities. Unapplied fields come back in searchPlan.degradations.",
+          "properties": {
+           "values": {
+            "type": "object",
+            "description": "Field id -> LIST of accepted values (OR within a field, AND across fields). Send a list even for one value.",
+            "properties": {
+             "asset.assetType": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "e.g. ['Video'], ['Image'], ['Audio']."
+             },
+             "asset.format": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Sub-type, e.g. ['MP4'], ['JPG']."
+             },
+             "asset.status": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Processing status."
+             },
+             "fld-system-asset-base-tags": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Tag labels."
+             }
+            },
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "ranges": {
+            "type": "object",
+            "description": "Field id -> bounds for numeric and date fields, e.g. `{\"asset.createdAt\": {\"gte\": \"2025-01-01\"}}`.",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "gte": {},
+              "lte": {}
+             },
+             "additionalProperties": false
+            }
+           },
+           "presence": {
+            "type": "object",
+            "description": "Field id -> `exists` or `missing`, to ask whether a field has ANY value: `{\"fld-system-asset-base-tags\": \"missing\"}` finds assets with no tags.",
+            "additionalProperties": {
+             "type": "string",
+             "enum": [
+              "exists",
+              "missing"
+             ]
+            }
+           },
+           "entities": {
+            "type": "object",
+            "description": "Narrow media to assets linked to entity ids or type ids, e.g. {\"ids\":[\"entity-...\"]}. Use ids, never names.",
+            "properties": {
+             "ids": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 32
+             },
+             "typeIds": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 16
+             }
+            },
+            "additionalProperties": false
+           }
+          },
+          "additionalProperties": false
+         },
+         "sort": {
+          "type": "string",
+          "enum": [
+           "relevance",
+           "createdAt",
+           "updatedAt"
+          ],
+          "description": "Sort key. These three need no profile binding; any other field is refused unless the active search profile binds it."
+         },
+         "order": {
+          "type": "string",
+          "enum": [
+           "asc",
+           "desc"
+          ]
+         },
+         "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Send 5, at most 10."
+         },
+         "cursor": {
+          "type": "string",
+          "description": "Opaque pagination cursor from a previous response. Do not construct one."
+         },
+         "semantic": {
+          "type": "boolean",
+          "description": "Request semantic retrieval. Honoured only where the active profile offers the toggle."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Matching assets",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/assets/resolve": {
+   "post": {
+    "operationId": "resolve_refs",
+    "summary": "Resolve asset and asset-segment refs to display details and overlapping lane metadata",
+    "description": "Resolve asset or moment refs in one batch: {kind:'asset', assetId} or {kind:'asset_segment', assetId, extent}. include 'display' (title, thumbnail), 'segmentMetadata' (lane rows overlapping the moment) or 'assetMetadata'. Use it to say what is said or shown during a moment search_assets found. Each item answers on its own.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "refs"
+        ],
+        "properties": {
+         "refs": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "kind",
+            "assetId"
+           ],
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "asset",
+              "asset_segment"
+             ]
+            },
+            "assetId": {
+             "type": "string"
+            },
+            "extent": {
+             "type": "object",
+             "required": [
+              "kind"
+             ],
+             "description": "time_range {timeRange:{start_time,duration}}, time_point {time}, page_range {pageStart,pageEnd}, or region {box:{x,y,width,height},frameTime?}. Times are {value,rate}.",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "time_range",
+                "time_point",
+                "page_range",
+                "region"
+               ]
+              },
+              "timeRange": {
+               "type": "object",
+               "properties": {
+                "start_time": {
+                 "type": "object",
+                 "required": [
+                  "value",
+                  "rate"
+                 ],
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "rate": {
+                   "type": "number",
+                   "description": "Units per second, e.g. 1000 for milliseconds."
+                  }
+                 }
+                },
+                "duration": {
+                 "type": "object",
+                 "required": [
+                  "value",
+                  "rate"
+                 ],
+                 "properties": {
+                  "value": {
+                   "type": "number"
+                  },
+                  "rate": {
+                   "type": "number",
+                   "description": "Units per second, e.g. 1000 for milliseconds."
+                  }
+                 }
+                }
+               }
+              },
+              "time": {
+               "type": "object",
+               "required": [
+                "value",
+                "rate"
+               ],
+               "properties": {
+                "value": {
+                 "type": "number"
+                },
+                "rate": {
+                 "type": "number",
+                 "description": "Units per second, e.g. 1000 for milliseconds."
+                }
+               }
+              },
+              "pageStart": {
+               "type": "integer",
+               "minimum": 1
+              },
+              "pageEnd": {
+               "type": "integer",
+               "minimum": 1
+              },
+              "box": {
+               "type": "object",
+               "properties": {
+                "x": {
+                 "type": "number"
+                },
+                "y": {
+                 "type": "number"
+                },
+                "width": {
+                 "type": "number"
+                },
+                "height": {
+                 "type": "number"
+                }
+               }
+              },
+              "frameTime": {
+               "type": "object",
+               "required": [
+                "value",
+                "rate"
+               ],
+               "properties": {
+                "value": {
+                 "type": "number"
+                },
+                "rate": {
+                 "type": "number",
+                 "description": "Units per second, e.g. 1000 for milliseconds."
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "include": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "display",
+            "assetMetadata",
+            "segmentMetadata"
+           ]
+          },
+          "description": "Defaults to ['display']."
+         },
+         "namespaces": {
+          "description": "'all' (default) or a list of lane namespaces to overlay.",
+          "oneOf": [
+           {
+            "type": "string",
+            "enum": [
+             "all"
+            ]
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          ]
+         },
+         "alias": {
+          "type": "string",
+          "enum": [
+           "production",
+           "candidate"
+          ],
+          "description": "Lane alias to read; defaults to production."
+         },
+         "versions": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "description": "Explicit lane versions by namespace (replay). Not combined with a non-default alias."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "207": {
+      "description": "One result per ref, in order",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Malformed body or too many refs"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/assets/{asset_id}": {
+   "get": {
+    "operationId": "get_asset",
+    "summary": "Get one asset's full detail",
+    "description": "Fetch a single asset by ID: title, description and tags (under base), metadata, representations, versions, relationships. Use search_assets first to find the asset_id. The response carries rev, which update_asset needs as expectedRev, and base.version, which update_asset_details needs as expectedVersion.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "include",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Comma-separated extras: representations, versions, relationships, metadata-summary."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Asset detail",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "patch": {
+    "operationId": "update_asset",
+    "summary": "Rename an asset",
+    "description": "Change an asset's title. This is a write that everyone with access sees: show the user the exact new title and get their agreement first. Pass expectedRev: the rev from get_asset. If the asset changed since then the call fails with REVISION_CONFLICT; fetch it again and show the user the current title before retrying. To change the description or tags use update_asset_details.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "New title."
+         },
+         "expectedRev": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The asset's rev from get_asset."
+         }
+        },
+        "required": [
+         "title",
+         "expectedRev"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/assets/{asset_id}/segments": {
+   "get": {
+    "operationId": "list_asset_segments",
+    "summary": "List an asset's lanes, or one lane's timed rows",
+    "description": "Without namespace: every metadata lane on the asset with its production/candidate versions. With namespace: that lane's rows (startMs, endMs, payload) at the alias or explicit version, paginated by cursor. Use to read a transcript, shot list or speaker turns end to end.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "namespace",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Lane namespace, e.g. audio.transcript."
+     },
+     {
+      "name": "alias",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "production",
+        "candidate"
+       ]
+      },
+      "description": "Defaults to production."
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "description": "Read an explicit lane version instead of the alias."
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "nextCursor from the previous page."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Lanes, or one lane's rows",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines": {
+   "get": {
+    "operationId": "list_pipelines",
+    "summary": "List the tenant's pipelines (workflows)",
+    "description": "List pipelines with names, status, and metadata. Supports text search and filtering.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "active",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Pipelines",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/{pipeline_id}": {
+   "get": {
+    "operationId": "get_pipeline",
+    "summary": "Get a pipeline definition",
+    "description": "Fetch a pipeline's nodes, connections, status, and deployment info by ID.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "include",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "nodeDefinitions to enrich with node catalog."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Pipeline detail",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "delete": {
+    "operationId": "delete_pipeline",
+    "summary": "Delete a pipeline",
+    "description": "Delete a pipeline (workflow) and tear down what it deployed. Cannot be undone; the user approves first. A deployed pipeline answers 202 and finishes tearing down in the background. Name the pipeline and say what it does before calling this.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Deleted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Teardown started",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": true,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/executions": {
+   "get": {
+    "operationId": "list_pipeline_executions",
+    "summary": "List pipeline executions",
+    "description": "List workflow execution runs, filterable by status, pipeline, run group, asset, and time range. Newest first.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pipeline_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "runGroupId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only executions of this run group."
+     },
+     {
+      "name": "assetId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Executions",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/entities": {
+   "get": {
+    "operationId": "list_entities",
+    "summary": "Search or browse entities",
+    "description": "List or search entities (people, orgs, places, etc.). With q it does relevance search; without q it browses.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Entity type id filter."
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Entities",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/entities/{entity_id}": {
+   "get": {
+    "operationId": "get_entity",
+    "summary": "Get one entity's detail",
+    "description": "Fetch an entity by ID: name, aliases, metadata, asset/relationship counts.",
+    "parameters": [
+     {
+      "name": "entity_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Entity detail",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/nodes": {
+   "get": {
+    "operationId": "list_nodes",
+    "summary": "List available pipeline node types (the node catalog)",
+    "description": "Returns the catalog of node definitions the user can place on the pipeline canvas — triggers, media processing, content analysis/generation, transformations, review, asset operations, integrations, and flow control. Each node summary includes nodeId, category, title, description, latestVersion, and connection handles (inputs/outputs). Call get_node_version for a node's config schema before configuring it.",
+    "parameters": [
+     {
+      "name": "category",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Filter by category: trigger, media_processing, content_analysis, content_generation, data_transformation, review, asset_operations, third_party_integration, flow."
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "next_cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/nodes/{node_id}/versions/{version}": {
+   "get": {
+    "operationId": "get_node_version",
+    "summary": "Get a node type's full definition for a specific version",
+    "description": "Returns the node version's fields, configSchema (JSON Schema for the node's parameters), defaultValues, and connection handles. Use this to learn a node's required config and valid handle names before adding it to a canvas change set.",
+    "parameters": [
+     {
+      "name": "node_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/runnable": {
+   "post": {
+    "operationId": "find_runnable_workflows",
+    "summary": "Find workflows that can run on given assets",
+    "description": "The deployed workflows the user can run now on given subjects (assets, or an asset plus an extent), with triggerKind and compatibleSubjectKeys. Use it for 'run a workflow to do X on this asset', then let the user choose.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subjects": {
+          "type": "array",
+          "description": "Subjects to find runnable workflows for. For a whole asset pass {kind: 'asset', assetId, assetType}.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "asset",
+              "asset_segment",
+              "entity"
+             ],
+             "description": "Reference kind. Use 'asset' for a whole asset."
+            },
+            "assetId": {
+             "type": "string",
+             "description": "The asset id (asset and asset_segment)."
+            },
+            "entityId": {
+             "type": "string",
+             "description": "The entity id (entity only)."
+            },
+            "assetType": {
+             "type": "string",
+             "description": "Asset type (image, video, audio, …) for type-eligibility."
+            },
+            "extent": {
+             "type": "object",
+             "description": "asset_segment only: the extent, e.g. {kind: 'time_range', timeRange: {start_time: {value, rate}, duration: {value, rate}}}."
+            }
+           },
+           "required": [
+            "kind"
+           ]
+          }
+         }
+        },
+        "required": [
+         "subjects"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Runnable workflows with per-subject compatibility",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/{pipeline_id}/agent-run": {
+   "post": {
+    "operationId": "run_workflow_on_asset",
+    "summary": "Launch a workflow on an asset (the user chose it)",
+    "description": "Launch the given agent-launchable workflow on the given asset, on behalf of the current user. Call this ONLY after the user has picked a workflow from find_runnable_workflows results. The run is asynchronous: the user is notified when it completes. Returns immediately with launched=true.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "assetId": {
+          "type": "string",
+          "description": "The asset to run the workflow on."
+         }
+        },
+        "required": [
+         "assetId"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Workflow launch accepted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/models/invoke": {
+   "post": {
+    "operationId": "invoke_model",
+    "summary": "Invoke an AI model, optionally on a Media Lake asset",
+    "description": "Invoke a model with chat messages. For an asset, attach a media part with ref {kind:'asset', assetId}; never pass URLs. Model: {providerId, providerModelId}. For video, audio or slow work set async=true and read the result with get_model_job.",
+    "parameters": [
+     {
+      "name": "async",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      },
+      "description": "Run as an asynchronous job. Required for long-running models (video, transcription)."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "object",
+          "description": "Which model to run.",
+          "properties": {
+           "providerId": {
+            "type": "string",
+            "description": "Provider id, e.g. 'bedrock' or 'fal'."
+           },
+           "providerModelId": {
+            "type": "string",
+            "description": "The provider's model id."
+           }
+          },
+          "required": [
+           "providerId",
+           "providerModelId"
+          ]
+         },
+         "input": {
+          "type": "object",
+          "description": "Chat-shaped input.",
+          "properties": {
+           "messages": {
+            "type": "array",
+            "description": "Messages. A user message's content is either a string or an array of parts: {type:'text', text} or {type:'media', mediaType:'image'|'video'|'audio'|'document', ref:{kind:'asset', assetId, accepts?}}.",
+            "items": {
+             "type": "object"
+            }
+           },
+           "maxTokens": {
+            "type": "integer",
+            "description": "Optional output-token cap."
+           }
+          },
+          "required": [
+           "messages"
+          ]
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Synchronous result: output.messages[] and usage/cost.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Async accepted: jobId, status, statusUrl.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/models/jobs/{jobId}": {
+   "get": {
+    "operationId": "get_model_job",
+    "summary": "Get the status and result of an async model job",
+    "description": "Poll an asynchronous model invocation started with invoke_model async=true. Returns the current status and, once complete, the result. Statuses progress queued -> running -> completed|failed; report failures to the user with the error message rather than retrying silently.",
+    "parameters": [
+     {
+      "name": "jobId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Job status and result once available.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/models/generate/image": {
+   "post": {
+    "operationId": "generate_image",
+    "summary": "Generate a new image, or transform an existing Media Lake asset",
+    "description": "Produce an image. Text only: 'amazon.nova-canvas-v1:0'. To transform an asset, pass input.image {kind:'asset', assetId} with a Stability model (e.g. 'stability.stable-image-remove-background-v1:0'). Pass waitSeconds=25; the image returns as mediaOutputs[]. It is working media, not a saved asset. Never pass an S3 URL.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "object",
+          "description": "Which model to run.",
+          "properties": {
+           "providerId": {
+            "type": "string",
+            "description": "Provider id, normally 'bedrock'."
+           },
+           "providerModelId": {
+            "type": "string",
+            "description": "The provider's model id, e.g. 'amazon.nova-canvas-v1:0' to generate or 'stability.stable-image-remove-background-v1:0' to transform."
+           }
+          },
+          "required": [
+           "providerId",
+           "providerModelId"
+          ]
+         },
+         "input": {
+          "type": "object",
+          "properties": {
+           "prompt": {
+            "type": "string",
+            "description": "What to produce. Required even for transformations; some operations ignore it."
+           },
+           "image": {
+            "type": "object",
+            "description": "Source asset to transform. Omit to generate from the prompt alone.",
+            "properties": {
+             "kind": {
+              "type": "string",
+              "description": "Always 'asset'."
+             },
+             "assetId": {
+              "type": "string",
+              "description": "The Media Lake asset id."
+             }
+            },
+            "required": [
+             "kind",
+             "assetId"
+            ]
+           },
+           "sourceAssetIds": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Asset ids this output is made from, even ones the model never sees (an asset you described). Needed to save it linked to its source."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         },
+         "waitSeconds": {
+          "type": "integer",
+          "description": "Always pass 25. Waits for the image and returns it in this same response, so you do not need a second call."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Accepted: jobId, status, statusUrl. Poll with get_model_job.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/models/generate/video": {
+   "post": {
+    "operationId": "generate_video",
+    "summary": "Generate a video from a text description",
+    "description": "Produce a short clip. 'amazon.nova-reel-v1:1' (bedrock) needs durationSeconds 6; kling (fal) takes 5 or 10. Pass waitSeconds=25: a clip usually returns a jobId and the interface shows it when done, so say it is generating. Costs much more than an image.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "object",
+          "properties": {
+           "providerId": {
+            "type": "string",
+            "description": "Provider id."
+           },
+           "providerModelId": {
+            "type": "string",
+            "description": "The provider's model id."
+           }
+          },
+          "required": [
+           "providerId",
+           "providerModelId"
+          ]
+         },
+         "input": {
+          "type": "object",
+          "properties": {
+           "prompt": {
+            "type": "string",
+            "description": "What to produce."
+           },
+           "image": {
+            "type": "object",
+            "description": "Library asset to animate (image-to-video). Also list it in sourceAssetIds.",
+            "properties": {
+             "kind": {
+              "type": "string",
+              "description": "Always 'asset'."
+             },
+             "assetId": {
+              "type": "string",
+              "description": "The Media Lake asset id of an image."
+             }
+            },
+            "required": [
+             "kind",
+             "assetId"
+            ]
+           },
+           "durationSeconds": {
+            "type": "integer",
+            "description": "Clip length in seconds. nova-reel requires 6."
+           },
+           "sourceAssetIds": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Asset ids this output is made from, even ones the model never sees (an asset you described). Needed to save it linked to its source."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         },
+         "waitSeconds": {
+          "type": "integer",
+          "description": "Always pass 25. Returns the finished media in this same response."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Finished job with mediaOutputs[].",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Still running: jobId, statusUrl.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/models/generate/audio": {
+   "post": {
+    "operationId": "generate_audio",
+    "summary": "Generate speech, music or a sound effect",
+    "description": "Produce audio with fal (providerId 'fal'). Speech: 'fal-ai/elevenlabs/tts/multilingual-v2'; sound effects: 'fal-ai/elevenlabs/sound-effects/v2'. Pass waitSeconds=25; the clip returns as mediaOutputs[]. Working media, not a saved asset.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "object",
+          "properties": {
+           "providerId": {
+            "type": "string",
+            "description": "Provider id."
+           },
+           "providerModelId": {
+            "type": "string",
+            "description": "The provider's model id."
+           }
+          },
+          "required": [
+           "providerId",
+           "providerModelId"
+          ]
+         },
+         "input": {
+          "type": "object",
+          "properties": {
+           "prompt": {
+            "type": "string",
+            "description": "What to produce."
+           },
+           "durationSeconds": {
+            "type": "integer",
+            "description": "Requested length in seconds, where the endpoint accepts one."
+           },
+           "sourceAssetIds": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Asset ids this output is made from, even ones the model never sees (an asset you described). Needed to save it linked to its source."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         },
+         "waitSeconds": {
+          "type": "integer",
+          "description": "Always pass 25. Returns the finished media in this same response."
+         }
+        },
+        "required": [
+         "model",
+         "input"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Finished job with mediaOutputs[].",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Still running: jobId, statusUrl.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/models/jobs/{jobId}/save": {
+   "post": {
+    "operationId": "save_generated_media",
+    "summary": "Save a finished generation job's media to the asset library",
+    "description": "Keep a succeeded generation as a library asset, only when the user asks. intent: new_asset, derivative_of (with the generation's sourceAssetIds), representation_of or version_of. Returns the asset ids.",
+    "parameters": [
+     {
+      "name": "jobId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "intent": {
+          "type": "string",
+          "enum": [
+           "new_asset",
+           "derivative_of",
+           "representation_of",
+           "version_of"
+          ],
+          "description": "How the saved media relates to existing assets."
+         },
+         "sourceAssetIds": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Assets the output derives from. Required for derivative_of; representation_of and version_of use the first id as the target."
+         },
+         "owner": {
+          "type": "string",
+          "enum": [
+           "shared",
+           "user"
+          ],
+          "description": "shared (default) puts it in the shared library; user keeps it private to the requesting user."
+         }
+        },
+        "required": [
+         "intent"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Saved asset ids",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The job has not succeeded, so there is nothing to save"
+     },
+     "422": {
+      "description": "The intent and sources do not fit together"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/me/assistant-context": {
+   "get": {
+    "operationId": "get_context",
+    "summary": "Who you are acting as in Media Lake",
+    "description": "Call this first in a session. Returns the signed-in user's id and display name, the active tenant, team names, and a summary of what the user may do (`can`, by area: search, assets, collections, entities, pipelines, models, reviews). Every tool acts as this user with exactly these permissions; a tool that needs more fails with FORBIDDEN. Contains no e-mail address.",
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true,
+     "profile": true
+    },
+    "responses": {
+     "200": {
+      "description": "The acting user's context",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "Stable opaque user id"
+            },
+            "name": {
+             "type": "string",
+             "nullable": true
+            },
+            "tenantId": {
+             "type": "string"
+            },
+            "tenantName": {
+             "type": "string",
+             "nullable": true
+            },
+            "teams": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "can": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "required": [
+            "id",
+            "tenantId",
+            "teams",
+            "can"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/assets/{asset_id}/playback-link": {
+   "post": {
+    "operationId": "get_playback",
+    "summary": "Get a link that opens the Media Lake player at a moment",
+    "description": "A link into Media Lake's player for an asset, optionally at a moment (startMs, endMs from a search hit or list_asset_segments). status: ready, not_ready or unavailable; the link works in every case. Give the user the link and say playback has not started. Never build a player or media URL yourself.",
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    },
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open the player here, in milliseconds."
+         },
+         "endMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "End of the moment to highlight, in milliseconds; must be greater than startMs."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The player link",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "object",
+           "properties": {
+            "assetId": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string",
+             "enum": [
+              "ready",
+              "not_ready",
+              "unavailable"
+             ]
+            },
+            "playerUrl": {
+             "type": "string"
+            },
+            "startMs": {
+             "type": "integer",
+             "nullable": true
+            },
+            "endMs": {
+             "type": "integer",
+             "nullable": true
+            },
+            "durationMs": {
+             "type": "integer",
+             "nullable": true
+            },
+            "clipEnforced": {
+             "type": "boolean"
+            },
+            "note": {
+             "type": "string"
+            },
+            "title": {
+             "type": "string",
+             "nullable": true
+            }
+           },
+           "required": [
+            "assetId",
+            "status",
+            "playerUrl",
+            "clipEnforced"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "INVALID_TIME_RANGE"
+     },
+     "404": {
+      "description": "Asset not found"
+     }
+    }
+   }
+  },
+  "/assets/previews": {
+   "post": {
+    "operationId": "show_assets",
+    "summary": "Show a few assets as cards the user can click to play",
+    "description": "Show up to 12 assets the user is choosing between, as cards with poster, title and duration. Pass the assetIds you already have from search_assets (in the order to show them); this does not search. In Claude Desktop and claude.ai the result renders as a grid and a click plays the asset inline; elsewhere it is a plain list, so still name the assets in your reply. The cards never carry your findings: after this call, write the full answer to the user's question. Use it when showing search results helps the user pick; for one asset the user asked to watch, call get_playback instead. To show a collection, pass its item asset ids and its name as title. Ids that do not resolve come back under missing.",
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "assetIds": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "description": "Asset ids, in display order."
+         },
+         "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional heading over the grid, for example the collection's name when showing a collection."
+         }
+        },
+        "required": [
+         "assetIds"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The cards",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "data": {
+           "type": "object",
+           "properties": {
+            "items": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "assetId": {
+                "type": "string"
+               },
+               "title": {
+                "type": "string"
+               },
+               "assetType": {
+                "type": "string",
+                "nullable": true
+               },
+               "durationMs": {
+                "type": "integer",
+                "nullable": true
+               },
+               "status": {
+                "type": "string",
+                "enum": [
+                 "ready",
+                 "not_ready",
+                 "unavailable"
+                ]
+               }
+              },
+              "required": [
+               "assetId",
+               "title",
+               "status"
+              ]
+             }
+            },
+            "missing": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "items",
+            "missing"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/collections": {
+   "get": {
+    "operationId": "list_collections",
+    "summary": "List the collections the user can see",
+    "description": "List Media Lake collections the user can read, newest activity first. Use search to find one by name. Each item has id, name, description, itemCount and the user's permission on it. Call this before add_to_collection when the user names a collection rather than giving its id.",
+    "parameters": [
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Words in the collection name."
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      },
+      "description": "Page size, 1 to 100 (default 20 is plenty)."
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "nextCursor from the previous page."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "post": {
+    "operationId": "create_collection",
+    "summary": "Create a collection owned by the user",
+    "description": "Create a new, empty manual collection owned by the user. This is a write: confirm the name with the user first, and check list_collections so you do not create a duplicate. Returns the new collection with its id; add assets with add_to_collection.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Collection name."
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional description."
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/collections/{collection_id}": {
+   "get": {
+    "operationId": "get_collection",
+    "summary": "Get one collection's details",
+    "description": "Get a collection's name, description, owner, item count and the user's permission on it.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/collections/{collection_id}/items": {
+   "get": {
+    "operationId": "list_collection_items",
+    "summary": "List the assets and clips in a collection",
+    "description": "List a collection's items. Each item has refKey, ref (kind asset, or asset_segment with a time range for a clip) and when it was added. Pass the assetIds to show_assets to show them as cards. Pass refKey to remove_from_collection.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      },
+      "description": "Page size, 1 to 100."
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "nextCursor from the previous page."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/collections/{collection_id}/items/bulk": {
+   "post": {
+    "operationId": "add_to_collection",
+    "summary": "Add assets or clips to a collection",
+    "description": "Add up to 100 assets, or clips of assets, to a collection the user can edit. This is a write: say which collection and which items first. Re-adding an item that is already there is not an error. The result reports per-item outcomes; tell the user about any that failed.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "Items to add.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "ref": {
+             "type": "object",
+             "description": "{\"kind\":\"asset\",\"assetId\":\"<id>\"} for a whole asset, or A clip of the asset: {\"kind\":\"asset_segment\",\"assetId\":\"<id>\",\"extent\":{\"kind\":\"time_range\",\"timeRange\":{\"start_time\":{\"value\":<startMs>,\"rate\":1000},\"duration\":{\"value\":<endMs-startMs>,\"rate\":1000}}}}. A single moment uses \"extent\":{\"kind\":\"time_point\",\"time\":{\"value\":<ms>,\"rate\":1000}}.",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "asset",
+                "asset_segment"
+               ]
+              },
+              "assetId": {
+               "type": "string"
+              },
+              "extent": {
+               "type": "object"
+              }
+             },
+             "required": [
+              "kind",
+              "assetId"
+             ]
+            }
+           },
+           "required": [
+            "ref"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "items"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/collections/{collection_id}/items/{ref_key}": {
+   "delete": {
+    "operationId": "remove_from_collection",
+    "summary": "Remove one item from a collection",
+    "description": "Remove one item from a collection, by the refKey that list_collection_items returned (for example ASSET#<assetId>). The asset itself is not deleted, only its place in this collection. This is a write: confirm with the user first.",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "ref_key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The item's refKey from list_collection_items."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": true,
+     "idempotent": true
+    }
+   }
+  },
+  "/assets/{asset_id}/comments": {
+   "get": {
+    "operationId": "list_comments",
+    "summary": "Read the comments on an asset",
+    "description": "Read an asset's comment thread: author, text, when, replies (parentCommentId) and, for comments on a moment or clip, the subject's time range. Times in a subject are value/rate seconds.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "post": {
+    "operationId": "add_comment",
+    "summary": "Comment on an asset, a moment or a clip",
+    "description": "Post a comment as the user, on the whole asset or on a moment or clip of it. Everyone with access sees it: show the user the exact text and where it goes, and get their agreement first. Reply to a comment with parentCommentId. Omit subject for the whole asset.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000,
+          "description": "The comment text."
+         },
+         "parentCommentId": {
+          "type": "string",
+          "description": "Reply to this comment."
+         },
+         "subject": {
+          "type": "object",
+          "description": "Where the comment attaches. A clip of the asset: {\"kind\":\"asset_segment\",\"assetId\":\"<id>\",\"extent\":{\"kind\":\"time_range\",\"timeRange\":{\"start_time\":{\"value\":<startMs>,\"rate\":1000},\"duration\":{\"value\":<endMs-startMs>,\"rate\":1000}}}}. A single moment uses \"extent\":{\"kind\":\"time_point\",\"time\":{\"value\":<ms>,\"rate\":1000}}.",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "asset",
+             "asset_segment"
+            ]
+           },
+           "assetId": {
+            "type": "string"
+           },
+           "extent": {
+            "type": "object"
+           }
+          }
+         }
+        },
+        "required": [
+         "body"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/agents/delegations": {
+   "post": {
+    "operationId": "delegate_to_capability",
+    "summary": "Hand a task to another agent by capability",
+    "description": "Start a child agent that offers `capability` on `task`, with `inputs` as its data. It runs on its own and returns at once with `delegationId` and status `started`. Call get_delegation_result with that id to read its status and, once it ends, its answer. The child gets only the tools both you and it have, narrowed further by `requestedToolIds`. Use it when another agent's capability fits the task better than your own tools.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "capability",
+         "task",
+         "inputs"
+        ],
+        "properties": {
+         "capability": {
+          "type": "string",
+          "description": "The capability the child agent must offer, for example 'summarise'."
+         },
+         "task": {
+          "type": "string",
+          "description": "What the child should do, in plain words."
+         },
+         "inputs": {
+          "type": "object",
+          "description": "The data the child needs, such as asset ids."
+         },
+         "requestedToolIds": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Optional: only these tools for the child."
+         },
+         "deadlineSeconds": {
+          "type": "integer",
+          "description": "Optional: at most this long; capped at 840."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Started",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/agents/delegations/{delegationId}": {
+   "get": {
+    "operationId": "get_delegation_result",
+    "summary": "Read a delegated task's status and answer",
+    "description": "Returns the child's status. While it is still working (started, running), wait and call again. If it carries an `interrupt`, the child needs a person's approval or input: tell the user what is needed and stop; the run resumes once they answer. Once it ends (completed, failed, cancelled, partial) it carries the child's answer in `parts` and its `usage`.",
+    "parameters": [
+     {
+      "name": "delegationId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/assets/{asset_id}/base": {
+   "patch": {
+    "operationId": "update_asset_details",
+    "summary": "Change an asset's description or tags",
+    "description": "Change an asset's description and/or tags. Pass expectedVersion (base.version from get_asset); addTags/removeTags edit, tags replaces. On VERSION_CONFLICT fetch it again and show the current values.",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "description": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "New description. An empty string clears it."
+         },
+         "addTags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Tags to add."
+         },
+         "removeTags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Tags to remove."
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Replace all tags with these. Not with addTags/removeTags."
+         },
+         "expectedVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The asset's base.version from get_asset."
+         }
+        },
+        "required": [
+         "expectedVersion"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The asset's new description, tags and base version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Asset not found"
+     },
+     "409": {
+      "description": "The asset changed since it was read (VERSION_CONFLICT) or is not active (INVALID_STATE)"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts": {
+   "get": {
+    "operationId": "list_prompts",
+    "summary": "List or search prompts",
+    "description": "List the tenant's prompts from the Prompt Service, newest first. Use before configuring a node that takes a prompt (analyze-image, generate-text): find existing prompts that fit and show them to the user to choose from before creating one. Filter with q (name/slug text), category (vision for image prompts), inputModality (image), status (active). Each item has promptId, slug, name, category, modalityIo, aliases (name -> version) and latestPublishedVersion; a prompt with no published version cannot be used by a pipeline yet.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "category",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "inputModality",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Prompts",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "post": {
+    "operationId": "create_prompt",
+    "summary": "Create a prompt",
+    "description": "Create a prompt with its first draft, then publish it with publish_prompt (pipelines use only published prompts). For the segment layout a node needs, follow the pipeline-authoring skill.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name",
+         "draft"
+        ],
+        "properties": {
+         "name": {
+          "type": "string",
+          "maxLength": 100
+         },
+         "slug": {
+          "type": "string",
+          "description": "Optional lower-case-hyphen id; derived from name when omitted."
+         },
+         "description": {
+          "type": "string"
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "draft": {
+          "type": "object",
+          "required": [
+           "category",
+           "modalityIo"
+          ],
+          "properties": {
+           "category": {
+            "type": "string",
+            "description": "vision for an image prompt, chat for text."
+           },
+           "modalityIo": {
+            "type": "object",
+            "properties": {
+             "input": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "output": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "description": "e.g. input [text, image], output [text]."
+           },
+           "segments": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "segmentId": {
+               "type": "string"
+              },
+              "role": {
+               "type": "string",
+               "enum": [
+                "system",
+                "user",
+                "assistant"
+               ]
+              },
+              "contentType": {
+               "type": "string",
+               "description": "text, or image_ref for an image the node supplies (templateBody {{image_url}})."
+              },
+              "templateBody": {
+               "type": "string",
+               "description": "The text. {{slot_name}} inserts a slot."
+              },
+              "order": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "conditional": {
+               "type": "string",
+               "description": "Slot name: the segment is skipped when that slot is empty."
+              }
+             }
+            }
+           },
+           "slots": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "required": [
+              "name"
+             ],
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "type": {
+               "type": "string"
+              },
+              "sourceBinding": {
+               "type": "string",
+               "description": "tool_output for a value the node or a mapping supplies, user_input for operator guidance."
+              },
+              "required": {
+               "type": "boolean"
+              },
+              "default": {},
+              "description": {
+               "type": "string"
+              },
+              "maxLength": {
+               "type": "integer",
+               "minimum": 1
+              }
+             }
+            }
+           },
+           "outputContract": {
+            "type": "object",
+            "description": "Optional: {jsonSchema: {...}} for structured output."
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/prompts/{prompt_id}": {
+   "get": {
+    "operationId": "get_prompt",
+    "summary": "Get a prompt",
+    "description": "Read one prompt by id or slug: its metadata, aliases and latest published version. Use get_prompt_draft for the editable text.",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Prompt",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts/{prompt_id}/draft": {
+   "get": {
+    "operationId": "get_prompt_draft",
+    "summary": "Read a prompt's draft",
+    "description": "Read the prompt's editable draft: segments, slots and output contract. Read it before update_prompt_draft, which replaces the whole draft.",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Draft",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   },
+   "put": {
+    "operationId": "update_prompt_draft",
+    "summary": "Replace a prompt's draft",
+    "description": "Replace the prompt's draft with new content (the whole draft: send every segment and slot you want to keep). A write: show the user what changes and get their agreement first. The change is used by pipelines only after publish_prompt.",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "category",
+         "modalityIo"
+        ],
+        "properties": {
+         "category": {
+          "type": "string",
+          "description": "vision for an image prompt, chat for text."
+         },
+         "modalityIo": {
+          "type": "object",
+          "properties": {
+           "input": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "output": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "description": "e.g. input [text, image], output [text]."
+         },
+         "segments": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "segmentId": {
+             "type": "string"
+            },
+            "role": {
+             "type": "string",
+             "enum": [
+              "system",
+              "user",
+              "assistant"
+             ]
+            },
+            "contentType": {
+             "type": "string",
+             "description": "text, or image_ref for an image the node supplies (templateBody {{image_url}})."
+            },
+            "templateBody": {
+             "type": "string",
+             "description": "The text. {{slot_name}} inserts a slot."
+            },
+            "order": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "conditional": {
+             "type": "string",
+             "description": "Slot name: the segment is skipped when that slot is empty."
+            }
+           }
+          }
+         },
+         "slots": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "name"
+           ],
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "type": {
+             "type": "string"
+            },
+            "sourceBinding": {
+             "type": "string",
+             "description": "tool_output for a value the node or a mapping supplies, user_input for operator guidance."
+            },
+            "required": {
+             "type": "boolean"
+            },
+            "default": {},
+            "description": {
+             "type": "string"
+            },
+            "maxLength": {
+             "type": "integer",
+             "minimum": 1
+            }
+           }
+          }
+         },
+         "outputContract": {
+          "type": "object",
+          "description": "Optional: {jsonSchema: {...}} for structured output."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Saved draft and its validation",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/prompts/{prompt_id}/versions": {
+   "post": {
+    "operationId": "publish_prompt",
+    "summary": "Publish a prompt's draft",
+    "description": "Publish the prompt's draft as a new numbered version. The alias latest then points at it, so a node referencing {promptId, alias: latest} uses it. A write: confirm with the user first. Pass the prompt's id (not the slug).",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "releaseNotes": {
+          "type": "string",
+          "maxLength": 2000
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Published version",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": false
+    }
+   }
+  },
+  "/prompts/{prompt_ref}/bindings/validate": {
+   "post": {
+    "operationId": "validate_prompt_binding",
+    "summary": "Check a node's prompt slots",
+    "description": "Check that a node's slot mapping fits a prompt: pass the prompt alias (usually latest) and the slot names the node supplies (for analyze-image include image_url, which the node fills itself). Answers unknownSlots and missingRequiredSlots. Use before wiring a prompt into a node.",
+    "parameters": [
+     {
+      "name": "prompt_ref",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "alias": {
+          "type": "string"
+         },
+         "version": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "slotNames": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Binding verdict",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/run-groups/{run_group_id}": {
+   "get": {
+    "operationId": "get_run_group",
+    "summary": "Get a run group",
+    "description": "Read a run started on several assets (for example from the Asset Bin): its pipeline, status counts, and one entry per subject with its executionId and status. Start here to troubleshoot a run you started.",
+    "parameters": [
+     {
+      "name": "run_group_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Run group",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/executions/{execution_id}": {
+   "get": {
+    "operationId": "get_pipeline_execution",
+    "summary": "Get a pipeline execution",
+    "description": "Read one execution: status, pipeline and version it ran, trigger, subject, timing and the execution-level error.",
+    "parameters": [
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Execution",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/executions/{execution_id}/steps": {
+   "get": {
+    "operationId": "list_execution_steps",
+    "summary": "List an execution's steps",
+    "description": "One entry per step the execution ran: stepName, nodeInstanceId, nodeVersion, status, durationMs, errorType, errorClass and errorMessage. The failed node step is the one to read next with get_step_documents and get_step_logs.",
+    "parameters": [
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Steps",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/executions/{execution_id}/snapshot": {
+   "get": {
+    "operationId": "get_execution_snapshot",
+    "summary": "Get the pipeline as it ran",
+    "description": "The pipeline's nodes, edges and settings at the version this execution ran (isAsRan false means the snapshot is missing and this is the current configuration). Compare it with get_pipeline to see whether a fix is already saved.",
+    "parameters": [
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "As-ran pipeline",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/{pipeline_id}/executions/{execution_id}/steps/{step_id}/artifacts": {
+   "get": {
+    "operationId": "get_step_documents",
+    "summary": "Read a step's input, settings, output and error",
+    "description": "The documents one step persisted, each with a role: input (what reached the node), config (the settings the node actually ran with, after references and defaults were resolved), output (what it returned), error (class, message and context), and any artifacts. A document the step never wrote is absent.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The step's stepName from list_execution_steps (the node alias for a node step)."
+     },
+     {
+      "name": "attempt",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "Attempt number; defaults to the latest."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Step documents",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/{pipeline_id}/executions/{execution_id}/steps/{step_id}/logs": {
+   "get": {
+    "operationId": "get_step_logs",
+    "summary": "Read a step's logs",
+    "description": "Log lines from the node's own runtime for one step, scoped to that run. Use q to filter (for example ERROR, an asset id, or a word from the error). Use nextToken from the previous answer for more.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The step's stepName from list_execution_steps (the node alias for a node step)."
+     },
+     {
+      "name": "attempt",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "Attempt number; defaults to the latest."
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 256
+      },
+      "description": "Text the lines must contain."
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      },
+      "description": "Lines to return (default 100)."
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "asc",
+        "desc"
+       ]
+      },
+      "description": "asc (oldest first, default) or desc."
+     },
+     {
+      "name": "nextToken",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Continue from a previous answer."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Log lines",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/pipelines/{pipeline_id}/executions/{execution_id}/logs/search": {
+   "get": {
+    "operationId": "search_execution_logs",
+    "summary": "Search an execution's logs",
+    "description": "Search every step's logs in one execution for some text, for example an error string or an asset id, when you do not know which step logged it.",
+    "parameters": [
+     {
+      "name": "pipeline_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "execution_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Execution id, from list_pipeline_executions or get_run_group."
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 256
+      },
+      "description": "Text to find."
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200
+      },
+      "description": "Matches to return (default 100)."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Matching lines",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/models/selectable": {
+   "get": {
+    "operationId": "list_selectable_models",
+    "summary": "List the models this deployment can run",
+    "description": "The models a node's model setting can use here: aliases and onboarded provider models that are active and allowed by policy, each with kind, providerId, providerModelId (or aliasId), displayName and capabilities. Filter by capability: vision for image or video understanding, chat for text, transcribe for speech to text, embed for embeddings, image for image generation. A node's default model may come from a provider this deployment does not have; set the node's model from this list.",
+    "parameters": [
+     {
+      "name": "capability",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "One capability, for example vision, chat, transcribe or embed."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Selectable models",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/templates/resources": {
+   "get": {
+    "operationId": "search_pipeline_templates",
+    "summary": "Search pipeline templates",
+    "description": "Search the shipped pipeline templates by words (for example transcribe, embeddings, contact sheet, faces). Each item has standaloneResourceId, name, description, category, tags and latestReleaseVersion. Read one with get_pipeline_template to copy its proven node chain and wiring instead of guessing it.",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Words to search for."
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "pipeline"
+       ]
+      },
+      "description": "Use pipeline."
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50
+      },
+      "description": "Results to return (default 20)."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Templates",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/templates/resources/{resource_id}/releases/{version}/body": {
+   "get": {
+    "operationId": "get_pipeline_template",
+    "summary": "Read a pipeline template",
+    "description": "A template's pipeline body: its nodes (nodeType, version, alias, configuration) and edges (sourceHandle and targetHandle). Use it as the reference for which nodes to chain, their settings and the port names; build the same chain on the canvas. ${...} values are template variables to replace.",
+    "parameters": [
+     {
+      "name": "resource_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "standaloneResourceId from search_pipeline_templates."
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "latestReleaseVersion from search_pipeline_templates."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Template body",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/reviews/types": {
+   "get": {
+    "operationId": "list_review_types",
+    "summary": "List review types",
+    "description": "The review types a human-review node can use (its reviewType setting is a typeId from here), with name, allowed decisions, default SLA and priority.",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Review types",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/entities/graph/model": {
+   "get": {
+    "operationId": "get_graph_schema",
+    "summary": "Read the tenant's entity graph schema",
+    "description": "Entity types with counts, relationship types with the endpoint types they connect, and what the data actually holds for each (edge counts, observed source/target type pairs, edge metadata keys, how many assets carry the edge), plus the segment evidence kinds (appearance, speaker, mention). Types are tenant-defined: read this before planning a search_graph call, once per conversation.",
+    "responses": {
+     "200": {
+      "description": "Graph schema",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/entities/{entity_id}/relationships": {
+   "get": {
+    "operationId": "list_entity_relationships",
+    "summary": "List one entity's relationships",
+    "description": "Every edge touching an entity, outgoing and incoming: relationshipType, sourceId/sourceType, targetId/targetType, direction and edge metadata (times, confidence, speakerId). Use it to explore step by step when a search_graph plan is not obvious, for example to see what an interview links to.",
+    "parameters": [
+     {
+      "name": "entity_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Relationships",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/search/graph": {
+   "post": {
+    "operationId": "search_graph",
+    "summary": "Multi-hop graph search over entities, assets and segments",
+    "description": "Answer structural questions exactly, such as which assets show two people together, the moments where they co-occur, and the places where that happens. Send one plan: `entities` names the starting sets by name (and type) or ids; optional `hops` follow relationship types from a set to new entities; `assets` keeps assets linked to every set (`withAll`) or any (`withAny`); `segments` keeps the moments where the sets co-occur, optionally by evidence kind; `groupBy` groups the results by a co-occurring entity type such as location. Example for 'assets in a location where both Edmund Calloway and Warren Ashby are': {\"entities\":[{\"as\":\"calloway\",\"name\":\"Edmund Calloway\",\"type\":\"person\"},{\"as\":\"ashby\",\"name\":\"Warren Ashby\",\"type\":\"person\"}],\"assets\":{\"withAll\":[\"calloway\",\"ashby\"]},\"segments\":{\"withAll\":[\"calloway\",\"ashby\"]},\"groupBy\":{\"type\":\"location\"}}. Segments for a set also count the moments of interviews or stories about it, so a topic's moments come back without a hop. A plan with only hops returns the entities they reach. withAll and withAny together keep every withAll set and at least one withAny set. The response has `status` (ok, no_results, needs_clarification with candidates, no_match), `entities` (how each name resolved, and `similar`: other records that look like the same person or place), `sets` (each hop set's `reachedBy` names the entities it found), `explain` (one line per step), `groups`, `assets` (with how each entity is linked), `segments` (assetId, startMs, endMs, lane, evidence with the interview it came through) and `totals`. On needs_clarification ask the user which candidate they mean; do not guess. When an entity lists `similar` and the user wants every moment, run the plan again with includeSimilar on it.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "entities"
+        ],
+        "properties": {
+         "entities": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+           "type": "object",
+           "required": [
+            "as"
+           ],
+           "properties": {
+            "as": {
+             "type": "string",
+             "description": "Short set name, a letter then letters, digits, - or _."
+            },
+            "name": {
+             "type": "string",
+             "description": "Entity name or alias. Give name or ids."
+            },
+            "type": {
+             "type": "string",
+             "description": "Entity type id from get_graph_schema, e.g. person."
+            },
+            "ids": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             },
+             "description": "Known entity ids instead of a name."
+            },
+            "includeSimilar": {
+             "type": "boolean",
+             "description": "With a name: also search the entities listed as similar in an earlier result (the same person or place recorded under another name, such as Whitcombe for Garrett Whitcombe). Default false."
+            }
+           }
+          }
+         },
+         "hops": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+           "type": "object",
+           "required": [
+            "as",
+            "from"
+           ],
+           "properties": {
+            "as": {
+             "type": "string"
+            },
+            "from": {
+             "type": "string",
+             "description": "An earlier set."
+            },
+            "relationship": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             },
+             "description": "Relationship type ids to follow."
+            },
+            "direction": {
+             "type": "string",
+             "enum": [
+              "out",
+              "in",
+              "any"
+             ]
+            },
+            "toType": {
+             "type": "string",
+             "description": "Keep only entities of this type."
+            }
+           }
+          }
+         },
+         "assets": {
+          "type": "object",
+          "properties": {
+           "withAll": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Set names (the `as` of entities or hops)."
+           },
+           "withAny": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Set names (the `as` of entities or hops). With withAll too: every withAll set and at least one of these, such as one person with either of two interviewers."
+           }
+          }
+         },
+         "segments": {
+          "type": "object",
+          "properties": {
+           "withAll": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Set names (the `as` of entities or hops)."
+           },
+           "withAny": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "description": "Set names (the `as` of entities or hops). With withAll too: every withAll set and at least one of these, such as one person with either of two interviewers."
+           },
+           "evidence": {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "enum": [
+              "appearance",
+              "speaker",
+              "mention"
+             ]
+            },
+            "description": "Evidence kinds to count. Default all."
+           },
+           "limit": {
+            "type": "integer",
+            "maximum": 200
+           }
+          }
+         },
+         "groupBy": {
+          "type": "object",
+          "properties": {
+           "type": {
+            "type": "string",
+            "description": "Entity type to group by, e.g. location."
+           }
+          }
+         },
+         "limit": {
+          "type": "integer",
+          "maximum": 50,
+          "description": "Assets returned. Default 20."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Graph search result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid plan; the error names the field"
+     },
+     "503": {
+      "description": "Graph temporarily unavailable"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  }
+ }
+}

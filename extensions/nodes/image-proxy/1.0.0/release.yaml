@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Decodes essentially any raster image and produces a standardized web-delivery
+  proxy (WebP, bounded by the max dimension) plus an aspect-preserving thumbnail LADDER (WebP at
+  400 and 800 long-edge…

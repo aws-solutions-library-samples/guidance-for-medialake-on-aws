@@ -1,0 +1,9 @@
+{
+  "profile": "internal",
+  "inbound_authorizer": { "type": "CUSTOM_JWT", "allowedClients": [] },
+  "methods": {
+    "allowed_without_policy": ["initialize"],
+    "filtered_and_authorized": ["tools/call"]
+  },
+  "per_target_headers": {}
+}

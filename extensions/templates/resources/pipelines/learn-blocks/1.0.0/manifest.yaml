@@ -1,0 +1,32 @@
+# Standalone resource: "Learn: Blocks" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-blocks
+  name: "Learn: Blocks"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: a manual trigger feeding one block — Transcribe to metadata — that opens grouped on the canvas.
+  category: learning
+  tags: [learn, tutorial, blocks, transcription]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-blocks/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: blocks_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-Blocks"
+  dependencies: []

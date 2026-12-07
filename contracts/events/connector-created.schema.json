@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/connector-created.schema.json",
+  "title": "ConnectorCreated",
+  "description": "A connector was created: its record, its storage registration in the tenant and this event were written in one transaction. Detail shape: connector.defs.schema.json. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "ConnectorCreated"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "allOf": [
+        {
+          "$ref": "connector.defs.schema.json#/$defs/detail"
+        }
+      ]
+    }
+  }
+}

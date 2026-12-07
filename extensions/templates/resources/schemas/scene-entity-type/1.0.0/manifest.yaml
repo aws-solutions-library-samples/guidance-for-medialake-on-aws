@@ -1,0 +1,32 @@
+# Standalone resource: Scene (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# `metadata.name` is the user-visible label. On the `schemas` route the import injects it
+# over the body's `displayName`, so THIS is the field to change to rename the type; the
+# body's `displayName` is kept in sync so the file does not contradict itself.
+#
+# The entity-type ID is the namespace suffix — `entity.scene` -> `scene` — and that is the
+# string a relationship's sourceTypes/targetTypes and a pipeline's `root.entityTypeId` name.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: scene-entity-type
+  name: Scene
+  kind: schema
+  description: >-
+    A scene as a first-class entity — contiguous action in one place, coarser
+    than a shot, and the subject of the Contains Scene and Has Participant
+    relationships.
+  category: ontology
+  tags: [entity, ontology, scene, structure, episodic]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/scene-entity-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

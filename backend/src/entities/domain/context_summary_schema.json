@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-context-summary/context-summary.schema.json",
+  "title": "EntityContextSummary",
+  "description": "The context-summary aggregation payload (the `data` body of GET /v1/entities/{id}/context-summary): one read at page open delivering per-(relationshipType, direction) caller-visible counts, per-assetType counts, the hierarchy-contract ancestry chains, the server-evaluated action set, and the {scope, entityType, version} view echo. Producer = the entities domain's context-summary route; consumers = the frontend page renderer (jump bar / header / breadcrumb) and the section read routes' cross-checks. This is a READ-PAYLOAD contract, not an event contract: the shape is CLOSED (additionalProperties: false) so the renderer never receives fields it silently ignores — EXCEPT `actions`, whose value shape is pinned (booleans) while its key set evolves with the platform's affordances. `actionSlots` carries the per-slot effective action set and is a CLOSED shape like everything else. The payload is per-principal (caller-permission-filtered counts + per-principal actions) and must NEVER be shared-cached (Cache-Control: private).",
+  "type": "object",
+  "required": [
+    "entityId",
+    "entityType",
+    "view",
+    "counts",
+    "ancestry",
+    "actions",
+    "actionSlots"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "entityId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The page entity's id."
+    },
+    "entityType": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The page entity's type slug (type-catalog id, e.g. \"location\"). Null when the stored entity carries no type (loose V1 records)."
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entityType",
+        "scope",
+        "version",
+        "rung"
+      ],
+      "description": "The view-resolution echo: the {scope, entityType, version} THIS response was evaluated against (resolution ladder: tenant ACTIVE, then SYSTEM ACTIVE, then fallback). The echo tracks what was evaluated, never a cache; scope and version are EXPLICIT nulls on the fallback rung. Same vocabulary as GET /entity-views/resolve.",
+      "properties": {
+        "entityType": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The entity type the ladder was walked for (mirrors the top-level entityType)."
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "platform",
+            "tenant",
+            null
+          ],
+          "description": "Wire scope of the resolved view; null on the fallback rung."
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Lifecycle version of the resolved ACTIVE view; null on the fallback rung."
+        },
+        "rung": {
+          "type": "string",
+          "enum": [
+            "tenant",
+            "platform",
+            "fallback"
+          ],
+          "description": "Which ladder rung answered."
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relationships",
+        "assets"
+      ],
+      "description": "Caller-visible counts from ONE OpenSearch aggregation over the read-plane projections — the same tenant-filtered queries the section rows use, so a count and its rows can never disagree. Tombstones COUNT where rendered (the rows render as tombstones).",
+      "properties": {
+        "relationships": {
+          "type": "array",
+          "description": "Per-(relationshipType, direction) relationship counts. Direction is from the page entity's perspective: outgoing = the entity is the edge source; incoming = the target.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "relationshipType",
+              "direction",
+              "count"
+            ],
+            "properties": {
+              "relationshipType": {
+                "type": "string",
+                "minLength": 1
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "outgoing",
+                  "incoming"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "assets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "byType"
+          ],
+          "description": "Linked-asset counts: the total plus a per-assetType breakdown.",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "byType": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "assetType",
+                  "count"
+                ],
+                "properties": {
+                  "assetType": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ancestry": {
+      "type": "array",
+      "description": "Server-materialized breadcrumb chains, one per hierarchy-contract relationship type with at least one parent edge from the page entity. Chain elements are parents upward, nearest first, depth <= 5 (the page entity is not counted). The hierarchy convention: the TARGET endpoint of an edge is the parent. Deterministic: oldest edge (earliest createdAt, relationshipId tiebreak) wins a diamond; cycles truncate before repeating a node.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationshipType",
+          "truncated",
+          "chain"
+        ],
+        "properties": {
+          "relationshipType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the walk stopped early — depth cap hit with more parents above, OR a cycle was detected. Both causes set the same flag."
+          },
+          "chain": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "entityId",
+                "title",
+                "entityTypeId",
+                "tombstone"
+              ],
+              "properties": {
+                "entityId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Display title; null when the parent row is missing (tombstone retains known fields only)."
+                },
+                "entityTypeId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tombstone": {
+                  "type": "boolean",
+                  "description": "True when the parent is missing or soft-deleted. The walk CONTINUES through a tombstone — the edge is truth."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "The server-evaluated action set, fail-closed: every value is a boolean and an affordance the server did not evaluate is OMITTED (absent = not offered). Action names evolve with the platform (v1: update, link, delete, manageViews), so the key set is deliberately open while the value shape stays pinned. This map does not apply the workflow-existence intersection; header workflow affordances are section-borne."
+    },
+    "actionSlots": {
+      "type": "array",
+      "description": "The caller's EFFECTIVE action set: one entry per authored action slot the server evaluated as offerable to THIS principal, in definition order. The evaluation is the intersection of platform authorization (`pipelines:execute`), the author's visibility rules, and workflow existence; a slot failing any term is ABSENT, never present-and-disabled, and the reason is never sent to the client (it is logged server-side). Present-and-EMPTY is meaningful: it says the server evaluated the set and offers nothing, which a renderer must treat identically to an absent key (fail closed) but which an operator can distinguish from a deployment that predates the evaluation. This is a SIBLING of `actions` rather than a member of it because `actions` pins every value to a boolean. The renderer must draw nothing at all for a placement with no entries — no empty toolbar, no disabled control.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slotId",
+          "placement",
+          "actionType",
+          "workflowId"
+        ],
+        "properties": {
+          "slotId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable render key for this slot, `{placement}:{index}` over the raw `actions` index in the resolved definition. A RENDER KEY, not a capability token: it carries no signature and the launch re-evaluates the whole intersection against the currently active definition, so a client returning a stale or forged value gains nothing. Needed because a definition may legally bind the same workflowId twice."
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "header",
+              "section",
+              "row",
+              "selection"
+            ],
+            "description": "Where the renderer draws it. `relationship-contextual` is RESERVED by the definition contract and is therefore never evaluated, so it can never appear here."
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "workflow-trigger"
+            ],
+            "description": "v1 evaluates workflow triggers only."
+          },
+          "workflowId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Pipelines-domain workflow id to launch. The launch posts to POST /v1/pipelines/{workflowId}/executions with the entity-context payload (contracts/entity-workflow-launch/); that domain re-checks existence, the per-pipeline trigger grant, and DEPLOYED status."
+          },
+          "label": {
+            "type": "string",
+            "description": "Author-entered label, as entered. OMITTED when the author bound none — the renderer falls back to the workflow id. Escaped at the component boundary."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Owning section id. Present for `section`, `row` and `selection`; OMITTED for `header`, which belongs to the page. A slot whose section no longer exists in the resolved definition is withheld, so this always names a section the same response's view echo resolved."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "placement": {
+                  "const": "header"
+                }
+              },
+              "required": [
+                "placement"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "sectionId"
+                ]
+              },
+              "$comment": "A header slot belongs to the PAGE, so it names no section. Pinned rather than merely omitted by the producer: a sectionId here would be a value a renderer could route on, and there is no section-placed container in the header to route it to."
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "placement": {
+                  "enum": [
+                    "section",
+                    "row",
+                    "selection"
+                  ]
+                }
+              },
+              "required": [
+                "placement"
+              ]
+            },
+            "then": {
+              "required": [
+                "sectionId"
+              ],
+              "$comment": "Section-bearing placements must name their owning section. The server withholds a slot whose section does not resolve in the same response's resolved definition, so this can never be a dangling id."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

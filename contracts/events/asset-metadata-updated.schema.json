@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-metadata-updated.schema.json",
+  "title": "AssetMetadataUpdated",
+  "description": "Emitted by the Asset Service (the scope owner — never the pipeline) when a new MetaVersion is written to an asset-scoped namespace. The write is typically driven by a metadata node's PATCH /v1/assets/{id}/metadata, but the scope owner owns the metadata and emits the event. Lineage join: created_by_run_id == the node_run_id of the causing NodeRun (or created_by for a human write). When versioned=false (non-versioned namespace) the write is a simple mirror field write with no MetaVersion/alias, so meta_version/alias are omitted. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "AssetMetadataUpdated" },
+    "source": { "const": "media-lake.assets" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "scope",
+        "grain",
+        "resource_id",
+        "namespace",
+        "compliance_status",
+        "at"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "versioned": { "const": false } },
+            "required": ["versioned"]
+          },
+          "then": true,
+          "else": { "required": ["meta_version", "alias"] }
+        }
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "scope": { "const": "asset" },
+        "grain": { "$ref": "common.defs.schema.json#/$defs/metadataGrain" },
+        "resource_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The asset id (grain=whole), or the representation/segment/observation id for finer grains."
+        },
+        "asset_id": {
+          "type": "string",
+          "description": "The owning asset id; equals resource_id when grain=whole."
+        },
+        "segment_id": {
+          "type": "string",
+          "description": "Identifier field for grain=segment writes: the segment whose metadata payload was versioned. Identifiers only — never values."
+        },
+        "layer": {
+          "type": "string",
+          "description": "Identifier field for grain=segment writes: the segment's layer (layer-first key)."
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Metadata namespace the MetaVersion was written to."
+        },
+        "meta_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The immutable, copy-on-write MetaVersion number written. Omitted when versioned=false (non-versioned namespace)."
+        },
+        "versioned": {
+          "type": "boolean",
+          "description": "False when the namespace has versioningEnabled=false — the write is a simple mirror field write with no MetaVersion/alias/gate. Defaults to true (the versioned plane) when absent."
+        },
+        "alias": { "$ref": "common.defs.schema.json#/$defs/metadataAlias" },
+        "ranges": {
+          "type": "array",
+          "description": "grain=segment only (live-source-read-efficiency): the time ranges of the asset's timeline this write changed, in ms relative to the media-timeline start (0 for a file). A consumer scopes its work to them — a rollup re-reads these chunks, the UI refetches this span. Empty when the write changed no production chunk.",
+          "items": {
+            "type": "object",
+            "required": ["from_ms", "to_ms"],
+            "properties": {
+              "from_ms": { "type": "integer", "minimum": 0 },
+              "to_ms": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "compliance_status": { "$ref": "common.defs.schema.json#/$defs/complianceStatus" },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Producer-declared confidence, when the write came from an AI/workflow producer."
+        },
+        "created_by_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "Set for workflow writes; equals the causing NodeRun's node_run_id (join invariant across all event families). The Entity Service projects NodeRun -GENERATED-> MetaVersion from this field. Mutually exclusive with created_by."
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Set for direct human/API writes (principal id). Mutually exclusive with created_by_run_id."
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The producing pipeline execution for a workflow write — what a reader resolves to a pipeline name and a canvas link (created_by_run_id is a NODE run id that no read API can name)."
+        },
+        "provenance": {
+          "$ref": "provenance.defs.schema.json#/$defs/provenance",
+          "description": "The ONE provenance stamp the owner recorded on this version: actor, verified writer run (pipeline and node snapshots) and the list of generation contributions (prompt and model snapshots). The lineage projector materialises MetaVersion/SegmentVersion -GENERATED_BY-> NodeRun and -CONTRIBUTED_BY-> ModelInvocation from it. Only a run-backed write carries contributions."
+        },
+        "at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      },
+      "oneOf": [
+        { "required": ["created_by_run_id"], "not": { "required": ["created_by"] } },
+        { "required": ["created_by"], "not": { "required": ["created_by_run_id"] } }
+      ]
+    }
+  }
+}

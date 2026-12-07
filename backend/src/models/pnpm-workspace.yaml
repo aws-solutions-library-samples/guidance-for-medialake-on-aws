@@ -1,0 +1,18 @@
+# esbuild ships a platform-specific binary and needs its postinstall script to
+# run, or `pnpm build` fails on a missing binary. The generated placeholder here
+# ("set this to true or false") is not a valid boolean, so pnpm's deps-status
+# check failed on every script — typecheck and test included. Answered true, as
+# in frontend/pnpm-workspace.yaml.
+allowBuilds:
+  esbuild: true
+# Force one @smithy/types instance. It is a types-only package (no runtime), and
+# @aws-sdk/s3-request-presigner's caret deps otherwise resolve a NEWER instance
+# than its sibling @aws-sdk/client-s3 uses — TypeScript then treats the two
+# services' generic Command/Client shapes as incompatible and reports ~80 errors
+# in the DynamoDB repositories that have nothing to do with the actual change.
+overrides:
+  "@smithy/types": 4.19.0
+  # undici TLS-validation bypass / cache poisoning (fixed 7.30.1).
+  # @ai-sdk/provider-utils asks for ^7; this only lifts the locked pick.
+  # Pinned for a CVE in the transitive dependency; drop once the lock resolves it.
+  undici@7: ^7.30.1

@@ -1,0 +1,24 @@
+{
+  "name": "langgraph-specialist",
+  "version": "1.0.0",
+  "description": "Media Lake LangGraph specialist: task, child and external runs on the Agent Fabric run contract (AgentCore Runtime container, IAM inbound).",
+  "runtime": "bedrock-agentcore",
+  "framework": "langgraph",
+  "architecture": "arm64",
+  "port": 8080,
+  "endpoints": {
+    "health": "GET /ping",
+    "invoke": "POST /invocations"
+  },
+  "entrypoint": "server.py",
+  "environment": [
+    "API_ENDPOINT",
+    "RUN_STORE_BUCKET",
+    "RECORD_RUN_CONTENT",
+    "ENVIRONMENT",
+    "AGENTS_RUNTIME_CLIENT_ID",
+    "AGENTS_RUNTIME_CLIENT_SECRET_ARN",
+    "AGENTS_TOKEN_URL",
+    "AGENTS_RUNTIME_TOKEN_SCOPE"
+  ]
+}

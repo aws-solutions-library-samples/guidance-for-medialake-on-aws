@@ -1,0 +1,338 @@
+{
+  "node_id": "transcribe-audio",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Transcribe Audio",
+  "description": "Turns speech into a timed transcript and emits it as node outputs — the full text, OpenTimelineIO-timed cues ready for a timeline write, and an asset-whole summary block.",
+  "icon": "microphone",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Audio Source",
+        "description": "Output of the upstream node, normally a Presign URL node. Supplies the audio URL when 'audioUrl' is not configured (inputs.data.url), and the asset id when 'assetId' is not configured (inputs.data.asset_id, then inputs.data.detail.asset_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "data"
+        ],
+        "label": "Transcript",
+        "description": "Carries output.text (the full transcript), output.language (detected or requested), output.segments (write-ready items — each {timeRange, payload} with OTIO start_time/duration in the range and label / speaker / confidence / language / translated in the payload — hand the list to an Update Asset Metadata step at grain=segments via itemsSourcePath), output.segment_count, output.character_count, output.asset_id, output.model_id, output.duration_seconds, output.clamped_count, output.dropped_count, output.skipped and output.status ('completed' | 'empty'). Every one of those keys is present on EVERY outcome, including an empty transcript, so a downstream step never has to know which branch produced its input. output.transcript_summary is the asset-whole report pre-shaped in the field names of the governed sch-system-asset-transcript namespace, ready to hand to an Update Asset Metadata step at grain=asset via sourcePath — reference the block, not eight separate placeholders, because an unresolved placeholder is substituted as literal '{{...}}' text that a governed namespace will either store verbatim or reject with a 422. (The summary deliberately omits transcriptLayer: a pure producer cannot know which lane the pipeline's segment-writer step targets, so supply it statically on that step's metadata.) Downstream steps reference {{nodes.<alias>.output.text}} or iterate output.segments.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset that was transcribed."
+          },
+          {
+            "path": "text",
+            "type": "string",
+            "description": "The full transcript as one string."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Detected or requested language code.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Write-ready timed rows — hand to Update Asset Metadata at grain=segments."
+          },
+          {
+            "path": "segments[].timeRange",
+            "type": "object",
+            "description": "OTIO range: start_time and duration."
+          },
+          {
+            "path": "segments[].payload",
+            "type": "object",
+            "description": "Row payload: label, speaker, confidence, language."
+          },
+          {
+            "path": "segments[].payload.speaker",
+            "type": "string",
+            "description": "Speaker label, when diarization ran.",
+            "example": "spk_0"
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "How many segments were produced."
+          },
+          {
+            "path": "character_count",
+            "type": "number",
+            "description": "Length of `text`, for cost and sanity checks."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "'completed' or 'empty'.",
+            "example": "completed"
+          },
+          {
+            "path": "transcript_summary",
+            "type": "object",
+            "description": "Asset-grain summary, pre-shaped for a metadata write."
+          },
+          {
+            "path": "transcript_summary.text",
+            "type": "string",
+            "description": "The transcript text, for the asset-grain summary."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "Media duration used to clamp cue ends, when known."
+          },
+          {
+            "path": "model_id",
+            "type": "string",
+            "description": "The model that actually ran, as provider/model."
+          },
+          {
+            "path": "clamped_count",
+            "type": "number",
+            "description": "Cues whose end was clamped to the media duration."
+          },
+          {
+            "path": "dropped_count",
+            "type": "number",
+            "description": "Cues dropped because they started after the media ended."
+          },
+          {
+            "path": "diarization_requested",
+            "type": "boolean",
+            "description": "Whether speaker labels were asked for."
+          },
+          {
+            "path": "diarized",
+            "type": "boolean",
+            "description": "Whether the model returned speaker labels."
+          },
+          {
+            "path": "skipped",
+            "type": "boolean",
+            "description": "True when there was no audio to transcribe."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when no audio URL can be resolved, the model rejects the audio, the provider is unavailable, or the transcript is empty while 'failOnEmpty' is on. This node performs no writes, so there are no write failures here — a rejected segment batch or summary write fails the downstream Update Asset Metadata step instead, where the target namespace is configured.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "select",
+      "label": "Model",
+      "description": "Which speech-to-text model transcribes the audio. Resolved through the Models Service, so the provider credential stays in the Integration Service and cost is tracked per tenant. Whisper v3 is the default: it is the most accurate of these on proper nouns and names, at the cost of coarse cue boundaries. The Scribe models return word-level timings and speaker labels, which give tighter cues on multi-speaker material but transcribe names less reliably. Any model listed here must be present in the synced catalog with the transcribe capability.",
+      "default": "fal/fal-ai/wizper",
+      "face": true,
+      "options": [
+        {
+          "value": "fal/fal-ai/wizper",
+          "label": "Whisper v3 (fal)"
+        },
+        {
+          "value": "fal/fal-ai/elevenlabs/speech-to-text/scribe-v2",
+          "label": "Scribe v2 (fal)"
+        },
+        {
+          "value": "fal/fal-ai/elevenlabs/speech-to-text",
+          "label": "Scribe v1 (fal)"
+        },
+        {
+          "value": "fal/fal-ai/cohere-transcribe",
+          "label": "Cohere (fal)"
+        },
+        {
+          "value": "fal/nvidia/nemotron-asr-multilingual/asr",
+          "label": "Nemotron (fal)"
+        }
+      ],
+      "min_length": 1,
+      "options_strict": false
+    },
+    {
+      "name": "modelOverride",
+      "type": "text",
+      "label": "Model (override)",
+      "description": "Use a model that is not in the list above: either a model alias id, or a direct 'providerId/providerModelId' reference. Takes precedence over 'Model' when set. Prefer an alias so the concrete model can be re-pointed centrally without editing every pipeline.",
+      "default": "",
+      "placeholder": "default-transcribe",
+      "face": false
+    },
+    {
+      "name": "audioUrl",
+      "type": "text",
+      "label": "Audio URL",
+      "description": "Fetchable HTTPS URL the model reads the audio from. Leave blank to take the upstream node's 'url' output, which is what a Presign URL node emits. Audio is passed by URL rather than uploaded because a request body is capped at a few minutes of audio, and a URL puts no ceiling on asset length. The URL only has to outlive the transcription, so keep the upstream expiry short.",
+      "default": "",
+      "placeholder": "{{nodes.presign_url.output.url}}",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset the audio belongs to. Optional for this node (it writes nothing); used to read the asset's probed duration for the cue-end clamp and carried on the outputs so downstream metadata steps can target it. Falls back to inputs.data.asset_id then inputs.data.detail.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": false
+    },
+    {
+      "name": "language",
+      "type": "select",
+      "label": "Spoken Language",
+      "description": "Tell the model which language is being spoken. Auto-detect is right for most material; naming the language helps on short clips, noisy audio, or heavy accents, where detection can pick the wrong one and produce fluent nonsense. This describes the INPUT — use 'Translate To English' to change the output language.",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Auto-detect"
+        },
+        {
+          "value": "en",
+          "label": "English"
+        },
+        {
+          "value": "fr",
+          "label": "French"
+        },
+        {
+          "value": "es",
+          "label": "Spanish"
+        },
+        {
+          "value": "de",
+          "label": "German"
+        },
+        {
+          "value": "it",
+          "label": "Italian"
+        },
+        {
+          "value": "pt",
+          "label": "Portuguese"
+        },
+        {
+          "value": "nl",
+          "label": "Dutch"
+        },
+        {
+          "value": "ja",
+          "label": "Japanese"
+        },
+        {
+          "value": "ko",
+          "label": "Korean"
+        },
+        {
+          "value": "zh",
+          "label": "Chinese"
+        },
+        {
+          "value": "ar",
+          "label": "Arabic"
+        },
+        {
+          "value": "hi",
+          "label": "Hindi"
+        },
+        {
+          "value": "ru",
+          "label": "Russian"
+        }
+      ],
+      "options_strict": false,
+      "face": false
+    },
+    {
+      "name": "translate",
+      "type": "boolean",
+      "label": "Translate To English",
+      "description": "Return English text instead of a verbatim transcript of the spoken language. The timings still describe the original audio. Write a translation to its own layer rather than over 'speech.transcript', so the verbatim transcript is not lost.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "diarize",
+      "type": "boolean",
+      "label": "Label Speakers (Diarization)",
+      "description": "Ask the model to label WHO is speaking, putting a provider-scoped `speaker` tag (`speaker_0`) on every cue. This is what makes voice identity binding possible (PersonaIdentity, Phase 4b) — `speaker-identify` groups turns by that tag. REQUESTABLE, NOT GUARANTEED: support is per-endpoint, and a model that does not diarize returns a perfectly good transcript with every speaker empty rather than an error. Read `output.diarized` to see whether it actually happened; `diarization_requested` without `diarized` means the configured model cannot label speakers, which is otherwise indistinguishable from an asset where nobody spoke.",
+      "default": false,
+      "face": true
+    },
+    {
+      "name": "maxSpeakers",
+      "type": "text",
+      "label": "Expected Speakers (hint)",
+      "description": "Optional hint for how many distinct speakers to expect (1-32). A HINT, never a constraint: voice binding resolves recurring speakers within one asset and must not be told the answer in advance, so an interview that turns out to have three voices is not forced into two. Ignored unless 'Label Speakers' is on, and a value outside 1-32 is dropped rather than failing the transcription — losing a good transcript over a bad hint is the worse trade.",
+      "default": "",
+      "placeholder": "2",
+      "face": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "text",
+      "label": "Media Duration (seconds)",
+      "description": "Upper bound used to clamp cue ends. Models routinely report a final cue that ends a few hundredths of a second past the media, and the segment write is validated all-or-nothing, so one overshooting cue would discard the whole transcript. Leave blank and the node reads the asset's own probed duration, which is the value the write path validates against; set it (literal or an upstream reference) only to override that.",
+      "default": "",
+      "placeholder": "{{nodes.probe.output.duration_seconds}}",
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty Transcript",
+      "description": "Treat 'no speech found' as a failure. Off by default because silence is a legitimate answer — a music bed or room tone should not break a run that also does other work. Turn it on in a transcription-only pipeline where an empty result means something went wrong upstream.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "transcribe",
+    "transcript",
+    "speech-to-text",
+    "stt",
+    "whisper",
+    "captions",
+    "subtitles",
+    "audio",
+    "video",
+    "segments",
+    "timeline",
+    "opentimelineio",
+    "ai",
+    "models"
+  ]
+}

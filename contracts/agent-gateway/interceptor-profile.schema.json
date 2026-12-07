@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-gateway/interceptor-profile.schema.json",
+  "title": "InterceptorProfile",
+  "description": "Gateway interceptor profile config shape. ToolCallAuthorizer runs the same Lambda on the internal gateway (internal profile) and the external gateway (external profile). Captures the allowed MCP methods, the run-binding header names, and the per-target header allowlist (exactly X-ML-Run-Id, X-ML-Action-Id, Idempotency-Key on the Media Lake target). Open-content.",
+  "type": "object",
+  "required": ["profile", "inbound_authorizer", "methods", "run_binding", "per_target_headers"],
+  "properties": {
+    "profile": { "type": "string", "enum": ["internal", "external"] },
+    "inbound_authorizer": {
+      "type": "object",
+      "required": ["type", "allowedClients"],
+      "properties": {
+        "type": { "type": "string", "const": "CUSTOM_JWT" },
+        "allowedClients": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "protocol_versions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The gateway's supported MCP protocol versions."
+    },
+    "methods": {
+      "type": "object",
+      "required": ["allowed_without_policy", "filtered_and_authorized"],
+      "properties": {
+        "allowed_without_policy": { "type": "array", "items": { "type": "string" } },
+        "deferred": { "type": "array", "items": { "type": "string" } },
+        "filtered_and_authorized": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "run_binding": {
+      "type": "object",
+      "required": ["header_names"],
+      "properties": {
+        "header_names": {
+          "type": "array",
+          "description": "Read by a case-insensitive name match.",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "per_target_headers": {
+      "type": "object",
+      "description": "Per target, the headers the interceptor returns; each target allowlists only these and the interceptor overwrites them or refuses the call.",
+      "properties": {
+        "medialake-api": {
+          "type": "object",
+          "required": ["allowed_request_headers"],
+          "properties": {
+            "allowed_request_headers": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Exactly X-ML-Run-Id, X-ML-Action-Id, Idempotency-Key."
+            }
+          }
+        }
+      }
+    }
+  }
+}

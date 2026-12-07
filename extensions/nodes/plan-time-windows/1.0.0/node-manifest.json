@@ -1,0 +1,117 @@
+{
+  "node_id": "plan-time-windows",
+  "version": "1.0.0",
+  "title": "Plan Time Windows",
+  "description": "Splits a long timeline into bounded windows and emits them as 'items', the list the Map Items node fans out over.",
+  "category": "data_transformation",
+  "icon": "columns-3",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 60
+  },
+  "tags": [
+    "chunking",
+    "windows",
+    "map",
+    "fan-out",
+    "utility"
+  ],
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "text",
+      "label": "Mode",
+      "description": "'regions' groups whole regions so each window's extent stays within the budget and never splits one \u2014 required when a partial unit yields a plausible wrong answer rather than an error, which is true of any decoder. 'fixed' divides [0, duration] arithmetically, so a boundary can land inside anything; use it only when the consumer is position-independent (a VAD reading raw audio). m2cv6 uses both: fixed at 720 s for VAD, region grouping at 360 s for transcription.",
+      "default": "regions",
+      "placeholder": "regions",
+      "face": true
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Window budget (seconds)",
+      "description": "Maximum EXTENT of one window, in seconds \u2014 the span the consumer has to load and traverse, gaps included. Not summed region duration: budgeting on that would let a handful of brief regions spread over an hour pass a 360 s budget.",
+      "required": true,
+      "placeholder": "360",
+      "face": true
+    },
+    {
+      "name": "overlapSeconds",
+      "type": "number",
+      "label": "Overlap (seconds)",
+      "description": "Extends each window's end past its boundary in 'fixed' mode, so consecutive windows share that much timeline. Default 0, matching m2cv6's exact boundaries. Overlap makes the consumer's job easier and the MERGE harder, so it is off unless a consumer's output near an edge is genuinely unreliable.",
+      "default": 0,
+      "placeholder": "0"
+    },
+    {
+      "name": "regionsPath",
+      "type": "text",
+      "label": "Regions path",
+      "description": "Dot path to the region list in the primary input ('regions' mode).",
+      "default": "regions",
+      "placeholder": "speech_regions"
+    },
+    {
+      "name": "regions",
+      "type": "text",
+      "label": "Regions (reference)",
+      "description": "The region list as a whole-value reference, preferred when the producer is not this node's primary upstream. An unresolved reference is REFUSED rather than treated as empty, which would plan one window covering nothing.",
+      "placeholder": "{{nodes.segment.output.speech_regions}}"
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Duration (seconds)",
+      "description": "Timeline length for 'fixed' mode.",
+      "placeholder": ""
+    },
+    {
+      "name": "durationPath",
+      "type": "text",
+      "label": "Duration path",
+      "description": "Dot path to the duration in the primary input ('fixed' mode).",
+      "default": "duration_seconds",
+      "placeholder": "duration_seconds"
+    },
+    {
+      "name": "splitOversized",
+      "type": "boolean",
+      "label": "Split oversized regions",
+      "description": "When a single region exceeds the budget, cut it at the budget instead of emitting one oversized window. The cut lands MID-CONTENT, which is the thing 'regions' mode exists to avoid \u2014 so this is off by default and is a deliberate trade of a seam for a failure. Needed for continuously-speaking assets: a 30-minute monologue with no pause the segmenter can see is ONE region, and no amount of grouping bounds it. Windows carrying a seam are reported in seamed_windows, and overlapSeconds gives the consumer context either side of the cut.",
+      "default": false,
+      "placeholder": "false"
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Timeline source",
+        "description": "Carries the regions or the duration to plan over."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Windows",
+        "description": "items: [{index, start, end, extent_sec, regions?}] plus window_count and oversized_windows. 'items' is the name Map Items reads by default, so the two compose with no configuration between them."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

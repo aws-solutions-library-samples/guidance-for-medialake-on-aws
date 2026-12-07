@@ -1,0 +1,5 @@
+// Composite build: include the middleware library from the layers tree so the
+// node depends on it by project coordinates without a published artifact. The
+// path is relative to this node dir (extensions/nodes/echo-java/1.0.0).
+rootProject.name = 'echo-java'
+includeBuild('../../../../layers/node-middleware-java')

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/representation-registered.schema.json",
+  "title": "RepresentationRegistered",
+  "description": "Emitted by the Asset Service when a representation is registered — the first source_original at ingest, or any later derived variant (proxy/mezzanine/thumbnail) via POST /v1/assets/{id}/representations. The Entity Service projects Asset -HAS_REPRESENTATION-> Representation, -HAS_COMPONENT-> per component, -PRODUCED_BY-> provenanceRun (join produced_by.nodeRunId == node_run_id), and -DERIVED_FROM-> when derived_from is set. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "RepresentationRegistered" },
+    "source": { "const": "media-lake.assets" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "purposes",
+        "structure",
+        "version_id",
+        "produced_by",
+        "created_at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "asset_id": { "type": "string", "minLength": 1 },
+        "representation_id": { "type": "string", "minLength": 1 },
+        "purposes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Representation purposes (open vocabulary owned by the Asset Service, e.g. source_original, editing_proxy, viewing_proxy, thumbnail)."
+        },
+        "structure": {
+          "type": "string",
+          "description": "Representation structure (e.g. single_file, package, frame_sequence, segmented)."
+        },
+        "version_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The representation's current version id: an opaque, stable identity; the version's order and label are read from the asset service."
+        },
+        "derived_from": {
+          "type": "object",
+          "description": "Present when this representation was derived from another (drives the DERIVED_FROM edge).",
+          "required": ["representation_id"],
+          "properties": {
+            "representation_id": { "type": "string", "minLength": 1 },
+            "version_id": { "type": "string", "minLength": 1, "description": "The source version this render was made from (its slot)." },
+            "asset_id": { "type": "string" },
+            "segment_id": { "type": "string" }
+          }
+        },
+        "provenance": {
+          "$ref": "provenance.defs.schema.json#/$defs/provenance",
+          "description": "The ONE provenance stamp the owner recorded on the representation: actor (connector, pipeline, person), verified writer run, generation contributions (the model that rendered or generated the media, by invocation id) and what it was derived from. Supersedes the generated_by tag projection."
+        },
+        "produced_by": {
+          "$ref": "common.defs.schema.json#/$defs/producedBy",
+          "description": "Provenance. For kind=node_run, produced_by.nodeRunId equals the causing NodeRun's node_run_id (created_by_run_id == node_run_id join invariant); pipeline identity, when present, is produced_by.pipeline = {pipelineId, manifestDigest, pipelineVersion? | draftId?}."
+        },
+        "suppress_triggers": {
+          "type": "boolean",
+          "description": "True when the registration opted out of pipeline triggers (POST /assets suppressTriggers, which requires pipelines:update). Pipeline trigger workers acknowledge the event without starting an execution; every other consumer must ignore it. Absent means false."
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total essence size of this representation, when known at registration."
+        },
+        "components": {
+          "type": "array",
+          "description": "Components registered with this representation (a frame_sequence is one component, never one per frame). Self-describing records rather than bare ids: a consumer holding only an id cannot label the component without re-reading the asset tree, and kind/format are already known at registration.",
+          "items": {
+            "type": "object",
+            "required": ["component_id"],
+            "properties": {
+              "component_id": { "type": "string", "minLength": 1 },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Essence kind (video, audio, image, subtitle, …)."
+              },
+              "format": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Container/file format (mp4, mxf, vtt, …)."
+              }
+            }
+          }
+        },
+        "created_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "node_id": "invoke-pipeline",
+  "version": "1.0.0",
+  "title": "Invoke Pipeline",
+  "description": "Invokes another managed pipeline as a child execution with lineage: one child and wait for it, one per item and continue, or one per item and wait for all. Failures propagate, aborts cascade.",
+  "category": "flow",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 30
+  },
+  "icon": "pipeline-branch",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Result",
+        "description": "One child: the child's declared outputs when it finished. Several: children (index, child_execution_id, and for wait_all each child's status and output_uri or error), count, succeeded, failed."
+      }
+    ]
+  },
+  "deterministic": false,
+  "tags": [
+    "orchestration",
+    "sub-pipeline",
+    "composition"
+  ],
+  "runtime": "python3.13",
+  "parameters": [
+    {
+      "name": "target_pipeline_id",
+      "type": "text",
+      "label": "Target Pipeline",
+      "description": "The pipeline to invoke as a child execution",
+      "input_mode": "wired",
+      "required": true,
+      "format": "pipeline-picker",
+      "face": false
+    },
+    {
+      "name": "targetPipelineName",
+      "type": "text",
+      "label": "Child pipeline name",
+      "required": false,
+      "description": "The child pipeline's display name. Its trigger queue is named after it, and this node may not enumerate queues to discover it — so a child is addressed by id AND name.",
+      "face": false
+    },
+    {
+      "name": "target_environment",
+      "type": "select",
+      "label": "Environment",
+      "description": "Which environment/alias to run",
+      "input_mode": "wired",
+      "default": "production",
+      "options": [
+        {
+          "value": "production",
+          "label": "production"
+        },
+        {
+          "value": "staging",
+          "label": "staging"
+        },
+        {
+          "value": "development",
+          "label": "development"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "input_mapping",
+      "type": "json",
+      "label": "Input Mapping",
+      "description": "Map child input fields to parent data paths",
+      "input_mode": "wired",
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "collection_mode",
+      "type": "select",
+      "label": "Children",
+      "description": "One child (the step waits for it); one child per item, continuing at once; or one child per item, waiting for all of them.",
+      "default": "single",
+      "face": true,
+      "options": [
+        {
+          "value": "single",
+          "label": "One child, wait for it"
+        },
+        {
+          "value": "start_each",
+          "label": "One per item, don't wait"
+        },
+        {
+          "value": "wait_all",
+          "label": "One per item, wait for all"
+        }
+      ]
+    },
+    {
+      "name": "items",
+      "type": "text",
+      "label": "Items",
+      "description": "The list to start one child per item for, as a reference such as {{nodes.<step>.output.items}}. Empty reads 'items' from the step's input.",
+      "default": "",
+      "face": false,
+      "allow_expression": true,
+      "visible_when": {
+        "field": "collection_mode",
+        "in": [
+          "start_each",
+          "wait_all"
+        ]
+      }
+    },
+    {
+      "name": "itemsUri",
+      "type": "text",
+      "label": "Items URI",
+      "description": "An S3 URI of a list this run wrote, such as {{nodes.<step>.output.items_uri}}. Takes precedence over Items.",
+      "default": "",
+      "face": false,
+      "max_length": 2048,
+      "allow_expression": true,
+      "visible_when": {
+        "field": "collection_mode",
+        "in": [
+          "start_each",
+          "wait_all"
+        ]
+      }
+    },
+    {
+      "name": "item_input_key",
+      "type": "text",
+      "label": "Item Field",
+      "description": "The field of each child's input that holds its item. An item with an assetId also makes that asset the child's subject.",
+      "default": "item",
+      "face": false,
+      "max_length": 64,
+      "visible_when": {
+        "field": "collection_mode",
+        "in": [
+          "start_each",
+          "wait_all"
+        ]
+      }
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "label": "Max Items",
+      "description": "Refuse a list longer than this (1 to 500). Use a map-items node for more.",
+      "default": 100,
+      "integer": true,
+      "min": 1,
+      "max": 500,
+      "face": false,
+      "visible_when": {
+        "field": "collection_mode",
+        "in": [
+          "start_each",
+          "wait_all"
+        ]
+      }
+    },
+    {
+      "name": "failure_policy",
+      "type": "select",
+      "label": "If a Child Fails",
+      "description": "Fail the step at the first failed child, or wait for every child and list the failures in the output.",
+      "default": "fail_fast",
+      "face": false,
+      "visible_when": {
+        "field": "collection_mode",
+        "equals": "wait_all"
+      },
+      "options": [
+        {
+          "value": "fail_fast",
+          "label": "Fail the step"
+        },
+        {
+          "value": "wait_for_all",
+          "label": "Wait for all, list failures"
+        }
+      ]
+    },
+    {
+      "name": "propagate_abort",
+      "type": "boolean",
+      "label": "Cascade Abort",
+      "description": "Abort child execution when parent is aborted",
+      "input_mode": "wired",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "How long the step waits for its child (or, waiting for all, for every child) before it fails. 60 to 604800 (seven days).",
+      "default": 900,
+      "integer": true,
+      "min": 60,
+      "max": 604800,
+      "face": false
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "map_compatible": true,
+  "write_scope": "item_isolated"
+}

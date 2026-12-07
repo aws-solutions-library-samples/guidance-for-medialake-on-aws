@@ -1,0 +1,20 @@
+{
+  "source": "entity-view",
+  "slotId": "row:2",
+  "placement": "row",
+  "entity": {
+    "entityId": "ent-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "entityTypeId": "location"
+  },
+  "view": {
+    "scope": "tenant",
+    "version": 4
+  },
+  "sectionId": "linked-assets",
+  "target": {
+    "kind": "asset",
+    "id": "asset-3c4d5e6f",
+    "relationshipId": "rel-11aa22bb",
+    "relationshipType": "depicts"
+  }
+}

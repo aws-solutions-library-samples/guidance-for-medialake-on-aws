@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Grabs targeted still frames from a source video with ffmpeg — several settled
+  frames per speaker turn — cropped to the lower band where a broadcaster's name card (lower
+  third) sits, for reading…

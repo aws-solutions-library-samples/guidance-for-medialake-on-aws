@@ -1,0 +1,249 @@
+{
+  "node_id": "analyze-image",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Analyze Image",
+  "description": "Sends an image to a multimodal (vision) model with a prompt compiled by the Prompt Service to extract topics, summarize, describe, classify, or caption.",
+  "icon": "image-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "image",
+        "kinds": [
+          "image",
+          "media"
+        ],
+        "label": "Image",
+        "description": "Upstream image (or the triggering asset's image) to analyze",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Analysis",
+        "description": "The structured analysis produced by the vision model (e.g. topics, summary)"
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the analysis fails"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Vision Model",
+      "description": "Multimodal model that can see images. Pick an alias or an onboarded provider model; the Models Service resolves the reference and applies policy and cost tracking.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-sonnet-5-5"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "Prompt template that instructs the model what to extract from the image (e.g. topics + summary). Referenced by its stable id; the Models Service compiles it via the Prompt Service.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "production"
+      },
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "imageUri",
+      "type": "text",
+      "label": "Image URI",
+      "description": "Explicit image to analyze, as an s3://bucket/key URI (presigned for the model) or an already-fetchable https:// URL. When set it BYPASSES asset resolution entirely \u2014 which is the only way to analyze a single video frame, since an asset's representations resolve to the video, not to a still. Accepts {{path}} references so a Map chunk item can supply one frame per invocation.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset whose own image representation is analyzed. Defaults to the triggering asset ({{nodes.<trigger>.output.asset_id}}). Ignored when imageUri is set, except as provenance on the output.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "slots",
+      "type": "prompt_slots",
+      "label": "Prompt Slots",
+      "description": "Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "imageSlot",
+      "type": "text",
+      "label": "Image URL Slot",
+      "description": "Name of the prompt slot the resolved image URL is written into. The prompt's image_ref segment must read this slot (default: image_url) \u2014 that is how the image reaches the model.",
+      "default": "image_url",
+      "face": false
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Maximum number of tokens the model may generate. Passed to the Models Service as input.maxTokens so a rich structured answer (e.g. a per-region graphic taxonomy) is not truncated mid-object by the provider's low default. Independent of the prompt: the prompt supplies the turns, input carries the provider knobs. Default 4096. Set to 0 to let the provider decide.",
+      "default": 4096,
+      "integer": true,
+      "min": 0.0,
+      "max": 1000000.0,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "How much the model may think before it answers, for a model with extended reasoning. Default Low, because the default model (Claude Sonnet 5.5) thinks at high effort otherwise and can use up Max Output Tokens before it answers. Low, Medium or High is passed to the Models Service as input.reasoning.effort. None sends no reasoning setting; pick it for a model without reasoning.",
+      "default": "low",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "hedgeAfterSeconds",
+      "type": "number",
+      "label": "Resend A Slow Request After (Seconds)",
+      "description": "When the model has not answered after this many seconds, send the same request once more and keep whichever answer arrives first. Cuts the rare slow read short, at the cost of a second model call for it. 0 (the default) never resends.",
+      "default": 0,
+      "min": 0,
+      "max": 600,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "image",
+    "vision",
+    "multimodal",
+    "analysis",
+    "topics",
+    "summarize",
+    "caption",
+    "frame"
+  ]
+}

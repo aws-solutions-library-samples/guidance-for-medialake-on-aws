@@ -1,0 +1,13 @@
+[project]
+name = "domain-permissions"
+version = "1.0.0"
+description = "Permissions domain layer"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/permissions/domain", dst = "python/domain" },
+    { src = "backend/src/permissions/infra", dst = "python/infra" },
+]

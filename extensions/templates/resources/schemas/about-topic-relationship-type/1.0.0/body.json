@@ -1,0 +1,34 @@
+{
+  "namespace": "relationship.about-topic",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "About Topic",
+  "description": "What an asset, story or interview is about.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-2caa46f7-9fad-42be-a818-b401bb84ca4c",
+      "name": "relevance"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset",
+      "story",
+      "interview"
+    ],
+    "targetTypes": [
+      "topic"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Subject Of",
+    "allowCircular": false
+  }
+}

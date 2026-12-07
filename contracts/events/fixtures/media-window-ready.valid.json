@@ -1,0 +1,25 @@
+{
+  "detail-type": "MediaWindowReady",
+  "source": "media-lake.assets",
+  "detail": {
+    "event_id": "evt-3f786850e387550fdab836ed7e6dc881de23001b",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "timestamp": "2026-10-25T14:01:00.000Z",
+    "asset_id": "01a170d2c02f_774549794d1d",
+    "source_asset_id": "01a170d2c29c_969b46229897",
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "source_ref": "aedfa17e-7b5a-4795-9cd0-0e3066311312",
+    "window_id": "3f786850e387550fdab836ed7e6dc881de23001b",
+    "range": {
+      "start": "1761400800000000000",
+      "end": "1761400860000000000"
+    },
+    "media_type": "video",
+    "first_window": true,
+    "rule_id": "hourly",
+    "timeline_start": "1761400800000000000",
+    "live": true,
+    "derived": true,
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

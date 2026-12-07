@@ -1,0 +1,10 @@
+{
+  "sequence": 3,
+  "role": "assistant",
+  "parts": [
+    { "id": "p1", "type": "text", "version": "1.0.0", "payload": { "text": "Done." } }
+  ],
+  "modelProfileId": "mp-01",
+  "createdAt": "2026-08-25T10:15:00Z",
+  "x_extension_field": "ignored"
+}

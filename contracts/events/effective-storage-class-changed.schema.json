@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/effective-storage-class-changed.schema.json",
+  "title": "EffectiveStorageClassChanged",
+  "description": "A per-Location storage change (class, status or delete marker) recomputed the representation's and the asset's effective_storage_class / effective_storage_status rollups. Emitted by PATCH /assets/{id}/locations/{locId} and the storage-tier sweep; the search indexer and the pipeline trigger workers consume it.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EffectiveStorageClassChanged"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "asset_effective_storage_class",
+        "asset_effective_storage_status",
+        "triggering_location_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asset_effective_storage_class": {
+          "type": "string",
+          "description": "The coldest class of any current Location on the asset."
+        },
+        "asset_effective_storage_status": {
+          "type": "string"
+        },
+        "representation_effective_storage_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "triggering_location_id": {
+          "type": "string"
+        },
+        "suppress_triggers": {
+          "type": "boolean",
+          "description": "Set by a registration that opted out of pipeline triggers; trigger workers ack without starting an execution."
+        }
+      }
+    }
+  }
+}

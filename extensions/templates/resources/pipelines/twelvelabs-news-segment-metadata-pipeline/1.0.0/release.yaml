@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Segments a news video into stories with TwelveLabs Pegasus 1.5 (Amazon
+  Bedrock or TwelveLabs) and writes time-coded story metadata to the asset's Story lane.

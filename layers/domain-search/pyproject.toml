@@ -1,0 +1,21 @@
+[project]
+name = "domain-search"
+version = "1.0.0"
+description = "Search domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+    # The Lambda managed runtime's boto3 lags PyPI by weeks. The Bedrock managed
+    # knowledge-base provider needs `supplementalDataStorageConfiguration` and
+    # `modelConfiguration` on CreateKnowledgeBase (botocore >= 1.43.96), and an
+    # older SDK REJECTS the request client-side with ParamValidationError. So the
+    # SDK ships in this layer rather than being borrowed from the runtime.
+    "boto3>=1.43.96",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/search/domain", dst = "python/domain" },
+    { src = "backend/src/search/infra", dst = "python/infra" },
+]

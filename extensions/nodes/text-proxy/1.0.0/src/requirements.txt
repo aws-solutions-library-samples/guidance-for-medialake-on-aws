@@ -1,0 +1,3 @@
+# Pillow renders the first-lines thumbnail to WebP. Pip-only, mirroring
+# document-proxy (which additionally needs pypdfium2; this node does not).
+pillow==13.0.0

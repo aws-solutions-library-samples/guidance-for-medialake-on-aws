@@ -1,0 +1,11 @@
+{
+  "image_id": "allin1-serving",
+  "version": "1.0.0",
+  "name": "All-In-One Serving",
+  "description": "All-In-One Music Structure Analyzer serving container for the audio-intelligence SageMaker path (story B4). Implements the same /ping + /invocations contract as the phase-0 stub against…",
+  "runtime": "python3.10",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64"
+  }
+}

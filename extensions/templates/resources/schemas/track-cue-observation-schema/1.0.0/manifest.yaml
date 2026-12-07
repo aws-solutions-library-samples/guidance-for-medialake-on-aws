@@ -1,0 +1,38 @@
+# Standalone resource: Track Cue (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: track-cue-observation-schema
+  name: Track Cue
+  kind: schema
+  # Addressed at POST /schemas/segment-schemas. This is the ONLY record of the
+  # schema's scope and grain: SchemaCreateRequest carries neither and forbids extras.
+  #
+  # `observation-schemas` is gone, and so is the grain it named. A producer OUTPUT
+  # CONTRACT is a segment schema carrying `isOutputContract` — it declares what a producer
+  # may emit and stores nothing itself, which is a flag on a segment schema rather than a
+  # grain of its own. Naming the retired path here would send a maintainer to an import
+  # "the grain below a segment" is gone from this description along with the grain it
+  # named. An OUTPUT CONTRACT is not a finer grain — it stores nothing at all, which is a
+  # different kind of thing from a smaller unit, and describing it as a grain is what made
+  # `grain=observation` look like a coordinate on the same axis as `whole` and `segment`.
+  description: >-
+    Output contract for a single timed cue on a text or subtitle track — what a subtitle or
+    caption producer may emit, coalesced into segments rather than stored per cue.
+  category: ontology
+  # `observation` is NOT a tag here. It named a retired grain, and a tag is a search
+  # surface: a maintainer filtering on it would be looking for a class of schema the
+  # platform no longer has. `output-contract` is the fact that replaced it.
+  tags: [segment, output-contract, ontology, cue, subtitle]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/track-cue-observation-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

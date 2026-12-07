@@ -1,0 +1,220 @@
+{
+  "node_id": "store-embeddings",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Store Embeddings",
+  "description": "Writes embedding vectors to the tenant's vector indexes through the vector route layer, routing each embedding family to its own index.",
+  "icon": "database-zap",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "embeddings",
+        "kinds": [
+          "data"
+        ],
+        "label": "Embeddings",
+        "description": "The embeddings envelope from 'Generate Embeddings' (execution=sync), or any producer's envelope carrying a vectors ARTIFACT reference when the vectors are too large to travel inline. Wire this OR 'Async Completion', never both.",
+        "required": false
+      },
+      {
+        "name": "completion_result",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_result",
+        "label": "Async Completion",
+        "description": "The completion result from 'Wait for Async Job' for an asynchronous embedding job (execution=async). The node fetches the finished job's vectors from the Models Service. Wire this OR 'Embeddings', never both.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "stored",
+        "kinds": [
+          "data"
+        ],
+        "label": "Stored",
+        "description": "Carries output.asset_id, output.modality, output.vectors_written, output.vectors_deleted, output.unmapped and output.routes \u2014 one entry per vector index written, each with its alias, route_id, representation, granularity and per-route counts. PER-ROUTE rather than a single index id because one invocation now writes several corpora, and a consumer needs to know which.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when a routeAlias does not exist or is not active, a rule points at a route serving a different family, a vector arrives for an unmapped family while onUnmapped is 'fail', a vector's width disagrees with its route's dimension, a segment vector is missing a time bound, a family or scope tag is absent when several were requested, or the Indexes Service rejects the write.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "vectorsArtifact",
+      "type": "json",
+      "label": "Vectors Artifact (override)",
+      "description": "A run-artifact reference ({uri, sha256, total_items}) holding the vectors, for a producer whose vector count is a property of the CONTENT rather than of its own configuration. A Step Functions payload caps at 256 KB and one 384-dim vector record is roughly 5 KB, so an inline batch overflows at about 52 records \u2014 'shot-detect' emits one centroid per shot, so a two-minute video already exceeds it. Leave empty unless the upstream envelope carries more than one artifact: the reference is read off the incoming data automatically. The artifact's rows are SERVICE-ENTRY shaped ({vector, metadata:{startMs,endMs,embeddingOption}}) and NOT pre-keyed, so that key construction stays in this node and all three input paths produce identical keys for the same content.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "replaceAssetVectors",
+      "type": "boolean",
+      "label": "Replace Asset Vectors",
+      "description": "Delete this asset's existing vectors in the index before writing. Deterministic keys already make a same-shape re-embed idempotent, but segment counts change between model versions \u2014 a 12-clip video re-embedded as 9 clips would otherwise leave 3 orphaned clip vectors that keep matching queries forever. Turn off only when appending vectors from a second source to the same asset on purpose.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "timeOffsetSeconds",
+      "type": "text",
+      "label": "Time Offset (seconds)",
+      "description": "Seconds added to every clip vector's start and end before it is keyed and stored \u2014 places vectors a model timed against a staged clip (one window of a live stream) on the asset's own timeline. A number, or a {{nodes.<id>.output...}} reference to one. Empty = 0.",
+      "face": false
+    },
+    {
+      "name": "sliceStartSeconds",
+      "type": "text",
+      "label": "Slice Start (seconds)",
+      "description": "With 'sliceEndSeconds', makes this a SLICE write: clip vectors (after the offset) are clipped to [start, end) on the asset timeline, vectors with no time range or none of it inside are dropped, and keys are built from the clipped range \u2014 so windows of one asset never collide and a re-run of a window overwrites its own vectors. The asset's other vectors are kept: 'replaceAssetVectors' does not apply to a slice. A number or a {{nodes...}} reference.",
+      "face": false
+    },
+    {
+      "name": "sliceEndSeconds",
+      "type": "text",
+      "label": "Slice End (seconds)",
+      "description": "End of the slice (exclusive) on the asset timeline; see 'sliceStartSeconds'.",
+      "face": false
+    },
+    {
+      "name": "metadata",
+      "type": "keyvalue",
+      "label": "Extra Filterable Metadata",
+      "description": "Additional metadata merged onto every vector, filterable at query time. Values may reference upstream data with {{...}}. Keep it small: on S3 Vectors all filterable metadata for one vector must fit in 2 KB, and descriptive text spent here is budget taken from the keys queries actually filter on.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "modelId",
+      "type": "text",
+      "label": "Model ID (label)",
+      "description": "Informational model label stored as filterable metadata on every vector. Recording it is what makes a staged model migration possible without a full re-index: queries can exclude vectors from the old model instead of requiring that all vectors be replaced first. Defaults to the provider model id reported by the embedding step.",
+      "default": "",
+      "placeholder": "{{nodes.generate_embeddings.output.model.provider_model_id}}",
+      "face": false
+    },
+    {
+      "name": "modelVersion",
+      "type": "text",
+      "label": "Model Version (label)",
+      "description": "Informational model version stored as filterable metadata alongside 'Model ID'.",
+      "default": "",
+      "placeholder": "3.0",
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On No Vectors",
+      "description": "When on (default), an input carrying no vectors fails the node \u2014 silently storing nothing is the failure mode that looks like working semantic search until someone searches. When off, the node reports status 'skipped', for a branch where an upstream skip is expected.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "routes",
+      "type": "json",
+      "label": "Routing Table",
+      "description": "Which vector index each embedding family goes to. One rule per family: {\"representation\": \"visual\", \"granularity\": \"segment\", \"routeAlias\": \"video-visual-segment\"}. Marengo returns visual, audio and transcription sharing the same time ranges, and each belongs in its own index \u2014 this table is what makes that split readable here rather than implied by resolution. Keys are CANONICAL representations, not the provider's option names: visual stays visual, audio stays audio, transcription is stored as 'text', and a fused vector as 'multimodal'. Matched on BOTH keys because a per-clip and a whole-asset vector of the same family are different corpora. Leave EMPTY to resolve the route automatically from the vector's own family \u2014 the zero-config path for a single-family pipeline.",
+      "default": [],
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "representation": {
+              "type": "string"
+            },
+            "granularity": {
+              "type": "string"
+            },
+            "routeAlias": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "representation",
+            "granularity",
+            "routeAlias"
+          ]
+        }
+      }
+    },
+    {
+      "name": "onUnmapped",
+      "type": "select",
+      "label": "Unmapped Family",
+      "description": "What to do when a vector arrives for a family the routing table does not list. 'Fail the run' is the default because an unmapped family is data being silently dropped \u2014 the write reports success and those vectors are simply not there. Choose 'Skip' for the deliberate case: request the model's default three families and store only two.",
+      "default": "fail",
+      "options": [
+        {
+          "value": "fail",
+          "label": "Fail the run"
+        },
+        {
+          "value": "skip",
+          "label": "Skip the family"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "timeOffsetMs",
+      "type": "text",
+      "label": "Time Offset (ms)",
+      "description": "Milliseconds added to every vector's start and end before it is keyed and stored, for vectors made from a CLIP of the asset rather than the asset itself: the model reports times from the clip's start, and the index must hold them in asset time so a hit seeks to the right moment. Usually {{nodes.<trigger>.output.params.item.start_ms}} from a Streaming Transcode clip. Leave blank for vectors made from the whole asset. A whole-asset (scope 'asset') vector cannot carry an offset and fails the node.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "segmentationMethod",
+      "type": "text",
+      "label": "Segmentation Method Override",
+      "description": "Recorded on every stored vector as the segmentation that produced it. Leave BLANK to take it from the upstream Generate Embeddings node, which reports what it actually requested \u2014 that is the accurate source, and the reason this field is an override rather than a setting.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "carryProducerMetadata",
+      "type": "boolean",
+      "label": "Carry producer metadata",
+      "required": false,
+      "default": false,
+      "face": false,
+      "description": "Carry the producer's own per-vector metadata onto the indexed document. OFF by default: the OpenSearch vector mapping is dynamic:strict, so an undeclared field rejects the whole batch rather than riding along, and provider-shaped metadata (shot-detect's shotIndex/shotType) is not curated against it. Set it only for a first-party producer whose fields are declared on the route being written \u2014 voice-index-write's speaker_id is the case it exists for, since that is what the voiceprint index is queried on."
+    }
+  ],
+  "tags": [
+    "vector",
+    "index",
+    "embeddings",
+    "semantic-search",
+    "storage",
+    "s3-vectors",
+    "opensearch"
+  ]
+}

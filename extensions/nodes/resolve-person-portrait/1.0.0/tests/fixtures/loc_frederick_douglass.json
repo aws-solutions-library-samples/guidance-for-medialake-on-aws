@@ -1,0 +1,253 @@
+{
+ "_fixture_note": "Captured live 2026-09-24; trimmed to the fields the parser reads. Deliberately includes restricted prints, a street named after him, a quotation poster and an event photo alongside the real portraits.",
+ "results": [
+  {
+   "_kind": "restricted",
+   "title": "Frederick Douglass",
+   "date": "1953",
+   "url": "https://www.loc.gov/item/2010643255/",
+   "id": "http://www.loc.gov/item/2010643255/",
+   "access_restricted": true,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/89100/89163_150px.jpg#h=150&w=99"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. For information see \"Pablo O'Higgins,\" https://www.loc.gov/rr/print/res/200_ohig.html",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895"
+    ],
+    "contributor_names": [
+     "Taller de Gráfica Popular (Mexico City, Mexico),  "
+    ],
+    "reproduction_number": "LC-DIG-ppmsca-89163 (digital file from original)",
+    "summary": "Print shows Frederick Douglass, head-and-shoulders portrait, facing left.",
+    "date": "[1953 or 1954]"
+   }
+  },
+  {
+   "_kind": "portrait",
+   "title": "Frederick Douglass",
+   "date": "1868-01-01",
+   "url": "https://www.loc.gov/item/2014645333/",
+   "id": "http://www.loc.gov/item/2014645333/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/38300/38384_150px.jpg#h=150&w=123",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/38300/38384r.jpg#h=640&w=527",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/38300/38384v.jpg#h=1024&w=843"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "No known restrictions on publication.",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895"
+    ],
+    "contributor_names": [
+     "Stowe, Harriet Beecher, 1811-1896.,  "
+    ],
+    "reproduction_number": "LC-DIG-ppmsca-38384 (digital file from original print)\nLC-USZ62-24160 (b&w film copy neg.)",
+    "summary": "Print shows Frederick Douglass, head-and-shoulders portrait, facing slightly right; includes facsimile signature. Based on photograph by Stephen H. Waite, taken April 15, 1864, in Hartford, Connecticut.",
+    "date": "[1868]"
+   }
+  },
+  {
+   "_kind": "portrait",
+   "title": "[Frederick Douglass]",
+   "date": "1884",
+   "url": "https://www.loc.gov/item/2018651422/",
+   "id": "http://www.loc.gov/item/2018651422/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/56100/56175_150px.jpg#h=150&w=104",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/56100/56175r.jpg#h=640&w=442",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/56100/56175v.jpg#h=1024&w=707"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "No known restrictions on publication.",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895"
+    ],
+    "contributor_names": [
+     "Warren, G. K. (George Kendall), 1834-1884, photographer "
+    ],
+    "reproduction_number": "LC-DIG-ppmsca-56175 (digital file from original, front)",
+    "summary": "Photograph shows Frederick Douglass (1818-1895) who was an American social reformer, abolitionist, orator, writer, and statesman. After escaping from slavery in Maryland, he became a national leader of the abolitionist movement in Massachusetts and New York, becoming famous for his oratory and incisive antislavery writings. (Source: Flickr Commons project, 2021)",
+    "date": "[between 1884 and 1890, from negative taken in 1876]"
+   }
+  },
+  {
+   "_kind": "restricted",
+   "title": "\"Frederick Douglass\"",
+   "date": "1951-01-01",
+   "url": "https://www.loc.gov/item/98501254/",
+   "id": "http://www.loc.gov/item/98501254/",
+   "access_restricted": true,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/17800/17805_150px.jpg#h=150&w=117"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. For information see \"Charles White,\" https://www.loc.gov/rr/print/res/214_cwhi.html",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-DIG-ppmsca-17805 (digital file from original print)\nLC-USZC4-6167 (color film copy transparency)",
+    "summary": null,
+    "date": "1951."
+   }
+  },
+  {
+   "_kind": "quotation",
+   "title": "If there is no struggle, there is no progress. -- Frederick Douglass",
+   "date": "2022-01-01",
+   "url": "https://www.loc.gov/item/2023632632/",
+   "id": "http://www.loc.gov/item/2023632632/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84285_150px.jpg#h=150&w=108",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84285r.jpg#h=640&w=459",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84285v.jpg#h=1024&w=734"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. See \"Amos Paul Kennedy, Jr. -- Rights and Restrictions Information https://www.loc.gov/rr/print/res/789_kenn.html",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895--Quotations",
+     "Progress--2010-2020",
+     "Civil rights--2010-2020"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-DIG-ppmsca-84285 (digital file from original)",
+    "summary": "Print includes quote by Frederick Douglass.",
+    "date": "[ca. 2022]"
+   }
+  },
+  {
+   "_kind": "quotation",
+   "title": "If there is no struggle, there is no progress. -- Frederick Douglass",
+   "date": "2019-01-01",
+   "url": "https://www.loc.gov/item/2023632628/",
+   "id": "http://www.loc.gov/item/2023632628/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84280_150px.jpg#h=150&w=65",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84280r.jpg#h=640&w=276",
+    "https://tile.loc.gov/storage-services/service/pnp/ppmsca/84200/84280v.jpg#h=1024&w=441"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. See \"Amos Paul Kennedy, Jr. -- Rights and Restrictions Information https://www.loc.gov/rr/print/res/789_kenn.html",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895--Quotations",
+     "Progress--2010-2020",
+     "Civil rights--2010-2020"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-DIG-ppmsca-84280 (digital file from original)",
+    "summary": "Print includes quote by Frederick Douglass.",
+    "date": "[ca. 2019]"
+   }
+  },
+  {
+   "_kind": "street",
+   "title": "2074 Frederick Douglass Blvd., Harlem, 2014",
+   "date": "2014-06-25",
+   "url": "https://www.loc.gov/item/2020700713/",
+   "id": "http://www.loc.gov/item/2020700713/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/07800/07857_150px.jpg#h=100&w=150",
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/07800/07857r.jpg#h=427&w=640",
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/07800/07857v.jpg#h=683&w=1024"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. For information see: \"Camilo Vergara...,\" https://hdl.loc.gov/loc.pnp/res.619.verg",
+    "subjects": [
+     "United States--New York (State)--New York--Manhattan--Harlem",
+     "Harlem",
+     "Time lapse",
+     "Time Lapse: Harlem--2074 Frederick Douglass Blvd"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-DIG-vrg-07857 (original digital file)",
+    "summary": null,
+    "date": "2014-06-25."
+   }
+  },
+  {
+   "_kind": "street",
+   "title": "2913 Frederick Douglass Ave., Harlem, 2009",
+   "date": "2009",
+   "url": "https://www.loc.gov/item/2020702905/",
+   "id": "http://www.loc.gov/item/2020702905/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/10100/10162_150px.jpg#h=101&w=150",
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/10100/10162r.jpg#h=433&w=640",
+    "https://tile.loc.gov/storage-services/service/pnp/vrg/10100/10162v.jpg#h=692&w=1024"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "Publication may be restricted. For information see: \"Camilo Vergara...,\" https://hdl.loc.gov/loc.pnp/res.619.verg",
+    "subjects": [
+     "United States--New York (State)--New York--Manhattan--Harlem",
+     "Harlem",
+     "Time lapse",
+     "Time Lapse: Harlem--2913 Frederick Douglass Ave"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-DIG-vrg-10162 (digital file from original)",
+    "summary": null,
+    "date": "2009."
+   }
+  },
+  {
+   "_kind": "event",
+   "title": "Hon. Fred. Douglass on platform in [the] Pavilion",
+   "date": "1892-01-01",
+   "url": "https://www.loc.gov/item/98500648/",
+   "id": "http://www.loc.gov/item/98500648/",
+   "access_restricted": false,
+   "image_url": [
+    "https://tile.loc.gov/storage-services/service/pnp/cph/3c20000/3c20000/3c20500/3c20533_150px.jpg#h=120&w=150",
+    "https://tile.loc.gov/storage-services/service/pnp/cph/3c20000/3c20000/3c20500/3c20533t.gif#h=120&w=150",
+    "https://tile.loc.gov/storage-services/service/pnp/cph/3c20000/3c20000/3c20500/3c20533r.jpg#h=513&w=640",
+    "https://tile.loc.gov/storage-services/service/pnp/cph/3c20000/3c20000/3c20500/3c20533v.jpg#h=821&w=1024"
+   ],
+   "original_format": [
+    "photo, print, drawing"
+   ],
+   "item": {
+    "rights_advisory": "No known restrictions on publication.",
+    "subjects": [
+     "Douglass, Frederick,--1818-1895--Public appearances",
+     "Tuskegee Institute--Buildings--1890-1900"
+    ],
+    "contributor_names": null,
+    "reproduction_number": "LC-USZ62-120533 (b&w film copy neg.)",
+    "summary": "Frederick Douglass standing on platform in a crowded room.",
+    "date": "1892 March 26."
+   }
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+# Lyrics — Amazon Transcribe Suite
+
+Transcribes an asset's sung lyrics with Amazon Transcribe, reading the vocal stem that separation pulls out of the mix, and marks the song's sections. Installs four things together: the Lyrics — Amazon Transcribe on the Vocal Stem pipeline, the Analysis Audio Pipeline that makes the WAV it reads, and the two timeline lanes it writes, Lyrics (`audio.lyrics`, one span per transcribed line) and Song Structure (`audio.song-structure`, one span per intro, verse, chorus and so on). Install this rather than the pipeline on its own: neither lane is seeded on a deployment, and the pipeline imported alone arrives without them, so its run fails at Write Song Structure Lane after separation and structure analysis have already run.
+
+The pipeline reads the asset's analysis WAV (`analysis/audio`) and makes none. The Analysis Audio Pipeline makes it once per asset, by itself when the asset's audio proxy is registered or by hand for assets ingested earlier, so installing the suite stores a WAV for every new audio or video asset (about 0.69 GB per hour of media).
+
+Amazon Transcribe needs no API key and no Integration. Separation (`internal/demucs-htdemucs`) and structure analysis (`internal/allin1-structure`) must be enabled in the deployment's audio models. Start the pipeline by hand on a music asset. It transcribes in `en-US`; to read another language, change Start Lyrics Transcription's language to that full locale, never blank, because Amazon Transcribe batch never detects the language itself.

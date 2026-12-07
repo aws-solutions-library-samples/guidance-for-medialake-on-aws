@@ -1,0 +1,9 @@
+{
+  "detail-type": "IdentityProposalOpened",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "proposal_kind": "voice.unknown",
+    "proposal_id": "vp1"
+  }
+}

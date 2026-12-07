@@ -1,0 +1,45 @@
+{
+  "namespace": "relationship.mentions",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Mentions",
+  "description": "Something named in the content without being its subject.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-637baada-297e-4c0c-983b-26781f9a220c",
+      "name": "mentionCount"
+    },
+    {
+      "fieldId": "fld-09e0f93e-544c-4469-9a33-385d0b5d8d56",
+      "name": "firstMentionAt"
+    },
+    {
+      "fieldId": "fld-ab138533-584b-4aad-aa81-e0a7a1b28edf",
+      "name": "occursAt"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset",
+      "interview",
+      "story"
+    ],
+    "targetTypes": [
+      "person",
+      "organization",
+      "location",
+      "topic"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Mentioned In",
+    "allowCircular": false
+  }
+}

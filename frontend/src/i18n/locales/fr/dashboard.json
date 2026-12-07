@@ -1,0 +1,230 @@
+{
+  "TITLE": "Tableau de bord",
+  "SUBTITLE": "Vue d'ensemble de votre bibliothèque média",
+  "LOADING": "Chargement du tableau de bord...",
+  "EMPTY": "Aucun widget configuré",
+  "WIDGETS": {
+    "ADD": "Ajouter un widget",
+    "REMOVE": "Supprimer le widget",
+    "CONFIGURE": "Configurer le widget",
+    "RESIZE": "Redimensionner le widget",
+    "MOVE": "Déplacer le widget",
+    "EXPAND": "Agrandir le widget",
+    "COLLAPSE": "Réduire le widget",
+    "REFRESH": "Actualiser le widget",
+    "RECENT_ASSETS": {
+      "TITLE": "Ingestions récentes",
+      "DESC": "Ressources récemment ingérées dans votre tenant",
+      "EMPTY": "Aucune ressource récemment ingérée",
+      "VIEW_ALL": "Voir toutes les ressources",
+      "EMPTY_TITLE": "Aucune ressource récemment ingérée",
+      "EMPTY_DESC": "Les ressources récemment ingérées apparaîtront ici",
+      "INDEXING_NOTE": "Récemment ingérées — peut prendre un moment pour apparaître"
+    },
+    "MY_RECENT_ASSETS": {
+      "TITLE": "Mes ressources récentes",
+      "DESC": "Ressources que vous avez récemment consultées ou modifiées",
+      "EMPTY": "Aucune activité récente",
+      "EMPTY_TITLE": "Aucune ressource consultée récemment",
+      "EMPTY_DESC": "Les ressources que vous consultez apparaîtront ici pour un accès rapide",
+      "BROWSE_ASSETS": "Parcourir les ressources",
+      "VIEWED_AT": "Consultée {{time}}",
+      "EDITED_AT": "Modifiée {{time}}",
+      "CLEAR_HISTORY": "Effacer l'historique",
+      "CLEAR_CONFIRM": "Cela supprime votre liste de ressources consultées récemment. Cela ne concerne que vous et les ressources elles-mêmes ne sont pas modifiées."
+    },
+    "FAVORITES": {
+      "TITLE": "Favoris",
+      "DESC": "Vos ressources favorites",
+      "EMPTY": "Aucun favori",
+      "ADD": "Ajouter aux favoris",
+      "REMOVE": "Retirer des favoris",
+      "EMPTY_TITLE": "Aucun favori",
+      "EMPTY_DESC": "Les éléments que vous ajoutez en favoris apparaîtront ici",
+      "UNTITLED": "{{type}} sans titre",
+      "ITEM_TYPES": {
+        "ASSET": "Ressource",
+        "COLLECTION": "Collection",
+        "WORKFLOW": "Workflow",
+        "ENTITY": "Entité",
+        "SEARCH": "Recherche enregistrée"
+      }
+    },
+    "STORAGE": {
+      "TITLE": "Utilisation du stockage",
+      "DESC": "Aperçu de la consommation de stockage",
+      "USED": "Utilisé",
+      "AVAILABLE": "Disponible",
+      "TOTAL": "Total",
+      "QUOTA": "Quota de stockage"
+    },
+    "ACTIVITY": {
+      "TITLE": "Activité récente",
+      "DESC": "Actions et événements récents",
+      "EMPTY": "Aucune activité récente",
+      "VIEW_ALL": "Voir toute l'activité"
+    },
+    "UPLOADS": {
+      "TITLE": "État des téléversements",
+      "DESC": "Progression des téléversements en cours",
+      "IN_PROGRESS": "En cours",
+      "COMPLETED": "Terminés",
+      "FAILED": "Échoués"
+    },
+    "PIPELINES": {
+      "TITLE": "État des pipelines",
+      "DESC": "Exécutions de pipelines actives",
+      "RUNNING": "En cours",
+      "PENDING": "En attente",
+      "VIEW_ALL": "Voir tous les pipelines"
+    },
+    "COLLECTIONS": {
+      "TITLE": "Collections",
+      "DESC": "Aperçu de vos collections",
+      "EMPTY": "Aucune collection",
+      "VIEW_ALL": "Voir toutes les collections"
+    },
+    "QUICK_ACTIONS": {
+      "TITLE": "Actions rapides",
+      "UPLOAD": "Téléverser des ressources",
+      "CREATE_COLLECTION": "Créer une collection",
+      "RUN_PIPELINE": "Exécuter un pipeline",
+      "SEARCH": "Rechercher"
+    },
+    "STATS": {
+      "TITLE": "Statistiques",
+      "TOTAL_ASSETS": "Total des ressources",
+      "TOTAL_COLLECTIONS": "Total des collections",
+      "TOTAL_ENTITIES": "Total des entités",
+      "STORAGE_USED": "Stockage utilisé"
+    },
+    "MY_COLLECTIONS": {
+      "TITLE": "Mes collections",
+      "DESC": "Vos collections personnelles",
+      "EMPTY_TITLE": "Pas encore de collections",
+      "EMPTY_DESC": "Créez votre première collection pour organiser vos ressources",
+      "CREATE": "Créer une collection"
+    },
+    "SHARED_COLLECTIONS": {
+      "TITLE": "Collections partagées",
+      "DESC": "Collections partagées avec vous",
+      "EMPTY_TITLE": "Aucune collection partagée",
+      "EMPTY_DESC": "Les collections partagées avec vous apparaîtront ici"
+    },
+    "WORKFLOW_STATUS": {
+      "TITLE": "État des workflows",
+      "DESC": "Exécutions de pipelines actives et récentes",
+      "EMPTY_TITLE": "Aucune exécution active",
+      "EMPTY_DESC": "Les exécutions de pipelines apparaîtront ici lorsqu'elles seront en cours",
+      "VIEW_ALL": "Voir toutes les exécutions",
+      "PIPELINE": "Pipeline",
+      "STARTED": "Démarré",
+      "DURATION": "Durée",
+      "TABLE": {
+        "WORKFLOW": "Flux de travail",
+        "STATUS": "Statut",
+        "OBJECT": "Objet",
+        "DATE": "Date",
+        "SEARCH_LABEL": "Filtrer les exécutions",
+        "SEARCH_PLACEHOLDER": "Filtrer les exécutions..."
+      },
+      "NO_MATCHES": "Aucune exécution correspondante",
+      "NO_MATCHES_DESC": "Aucune exécution ne correspond aux filtres actuels."
+    },
+    "MY_REVIEWS": {
+      "TITLE": "Mes révisions",
+      "DESC": "Révisions qui vous sont assignées en attente de votre décision",
+      "EMPTY_TITLE": "Aucune révision ouverte",
+      "EMPTY_DESC": "Les révisions qui vous sont assignées apparaîtront ici",
+      "VIEW_ALL": "Voir les révisions",
+      "DUE_AT": "Échéance {{time}}",
+      "UPDATED_AT": "Mise à jour {{time}}"
+    },
+    "NO_ACCESS_TITLE": "Accès refusé",
+    "NO_ACCESS_DESC": "Vous n'avez pas la permission de consulter les données de ce widget",
+    "ERROR_TITLE": "Une erreur est survenue",
+    "ERROR_RETRY": "Réessayer"
+  },
+  "FILTERS": {
+    "STATUS": "Statut",
+    "ASSET_TYPE": "Type de ressource",
+    "OPTIONS": {
+      "VIDEO": "Vidéo",
+      "IMAGE": "Image",
+      "AUDIO": "Audio",
+      "DOCUMENT": "Document",
+      "RUNNING": "En cours",
+      "SUCCEEDED": "Réussi",
+      "FAILED": "Échoué",
+      "TIMED_OUT": "Expiré",
+      "ABORTED": "Abandonné",
+      "CACHED": "En cache"
+    }
+  },
+  "SETTINGS": {
+    "TITLE": "Paramètres du widget",
+    "MAX_ITEMS": "Nombre max d'éléments"
+  },
+  "CUSTOMIZE": {
+    "TITLE": "Personnaliser le tableau de bord",
+    "LAYOUT": "Disposition",
+    "RESET": "Réinitialiser par défaut",
+    "RESET_CONFIRM": "Êtes-vous sûr de vouloir réinitialiser votre tableau de bord à la disposition par défaut ? Cela supprimera toutes vos personnalisations et restaurera l'arrangement original des widgets.",
+    "SAVE": "Enregistrer la disposition"
+  },
+  "SELECTOR": {
+    "TITLE": "Sélectionner les widgets",
+    "AVAILABLE": "Widgets disponibles",
+    "ACTIVE": "Widgets actifs",
+    "ADD": "Ajouter au tableau de bord",
+    "ADD_WIDGET_LABEL": "Ajouter le widget {{title}}",
+    "ALL_ADDED": "Tous les widgets sont déjà sur votre tableau de bord"
+  },
+  "COLLECTIONS": {
+    "SHARED_BY": "Partagé par {{name}}"
+  },
+  "MANAGEMENT": {
+    "CUSTOMIZE": "Personnaliser",
+    "DONE": "Terminé",
+    "RESET_TO_STANDARD": "Réinitialiser au standard",
+    "RESET": "Réinitialiser",
+    "RESET_CONFIRM": "Êtes-vous sûr de vouloir réinitialiser au standard ? Vos personnalisations seront supprimées et la dernière configuration standard sera appliquée.",
+    "NEW_DASHBOARD": "Nouveau tableau de bord…",
+    "NAME_LABEL": "Nom du tableau de bord",
+    "NAME_PLACEHOLDER": "Mon tableau de bord",
+    "RENAME": "Renommer",
+    "RENAME_FAILED": "Impossible de renommer le tableau de bord. Il a peut-être été modifié ailleurs — réessayez.",
+    "DUPLICATE": "Dupliquer",
+    "DELETE_TITLE": "Supprimer le tableau de bord",
+    "DELETE_CONFIRM": "Êtes-vous sûr de vouloir supprimer ce tableau de bord ? Cette action est irréversible.",
+    "LIMIT_REACHED": "Vous avez atteint le nombre maximum de tableaux de bord (100).",
+    "TIER_TENANT_STANDARD": "Standard du tenant",
+    "TIER_PLATFORM_DEFAULT": "Par défaut de la plateforme",
+    "UPDATE_AVAILABLE": "Le {{tier}} a été mis à jour.",
+    "ADOPT": "Adopter",
+    "ADOPT_TITLE": "Adopter la mise à jour standard",
+    "ADOPT_CONFIRM": "Cela remplacera votre disposition actuelle par la dernière version du {{tier}}. Toutes vos personnalisations seront supprimées.",
+    "DISMISS": "Ignorer",
+    "STATUS_SAVED": "Enregistré",
+    "STATUS_SAVING": "Enregistrement…",
+    "STATUS_ERROR_RETRY": "Non enregistré — Réessayer",
+    "UNSAVED_WARNING": "Vous avez des modifications non enregistrées. Appuyez à nouveau sur Terminé pour les ignorer.",
+    "COPY_CREATED": "Vous modifiez maintenant votre copie personnelle.",
+    "ADMIN_ACTIONS": "Actions d'administration",
+    "SAVE_AS_STANDARD": "Enregistrer comme standard du tenant…",
+    "SAVE_STANDARD_DESC": "Cela publiera la disposition actuelle du tableau de bord comme standard du tenant pour tous les utilisateurs.",
+    "ALLOW_CUSTOMIZATION": "Permettre aux utilisateurs de personnaliser",
+    "REMOVE_STANDARD": "Supprimer le standard du tenant",
+    "REMOVE_STANDARD_CONFIRM": "Êtes-vous sûr de vouloir supprimer le standard du tenant ? Les utilisateurs reviendront au standard de la plateforme.",
+    "UPDATED_ELSEWHERE": "Le tableau de bord a été mis à jour par une autre session.",
+    "STARTING_POINT": "Point de départ",
+    "START_BLANK": "Tableau de bord vierge",
+    "START_COPY": "Copier le tableau de bord actuel",
+    "START_TENANT_STANDARD": "Depuis le standard du tenant",
+    "START_PLATFORM_DEFAULT": "Depuis le standard de la plateforme",
+    "DELETE_DEFAULT_TITLE": "Supprimer le tableau de bord par défaut",
+    "DELETE_DEFAULT_CONFIRM": "Ceci est votre tableau de bord par défaut actuel. Choisissez un remplacement ou continuez sans tableau de bord par défaut.",
+    "SET_AS_DEFAULT": "Définir comme nouveau défaut",
+    "NO_DEFAULT": "Continuer sans défaut"
+  }
+}

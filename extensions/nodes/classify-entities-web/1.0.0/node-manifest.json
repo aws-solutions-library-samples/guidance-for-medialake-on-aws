@@ -1,0 +1,594 @@
+{
+  "node_id": "classify-entities-web",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Classify Entities with Web Search",
+  "description": "Checks each named person and organisation in an analysis with AgentCore Web Search, then corrects its spelling and type and records the cited sources before entities are created.",
+  "icon": "scan-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 600
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "The merged interview analysis whose items carry participants, mentioned_people and on_screen_speakers. Typically merge-onscreen-names' output."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Web-Checked Analysis",
+        "description": "The same analysis with names, list membership and web fields rewritten, plus a web_classification report. Feed to collect-entities.",
+        "output_schema": [
+          {
+            "path": "*",
+            "type": "object",
+            "description": "Every other key of the input analysis, passed through unchanged."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The analysis items, rewritten in place: corrected names, web fields on each checked occurrence, and mentions judged organisations moved to mentioned_organizations."
+          },
+          {
+            "path": "items[].participants",
+            "type": "array",
+            "description": "The item's speakers. Renamed only on a person verdict; a name from a verified name card keeps its letters (letter case only). A speaker judged a company loses that name (name null, name_before_web, web_outcome slot_not_allowed). An affiliation is renamed on an organisation or brand verdict and carries affiliation_* web fields."
+          },
+          {
+            "path": "items[].mentioned_people",
+            "type": "array",
+            "description": "People named in speech, minus the entries judged organisations or brands."
+          },
+          {
+            "path": "items[].on_screen_speakers",
+            "type": "array",
+            "description": "Captioned non-participants, minus the entries judged organisations or brands."
+          },
+          {
+            "path": "items[].mentioned_organizations",
+            "type": "array",
+            "description": "Companies and brands named in speech (read and verified in place), plus mentions and on-screen names judged organisations or brands, each the original entry plus web fields and moved_from. Empty when there are none."
+          },
+          {
+            "path": "web_classification",
+            "type": "object",
+            "description": "The run report: status, counters per name group and per occurrence, and one outcome per group with its query and cited URLs. Never the result text."
+          },
+          {
+            "path": "web_classification.status",
+            "type": "string",
+            "description": "ok, partial (some names were not checked; see errored_reasons), degraded (a configuration fault stopped searching or classifying) or skipped (no items)."
+          },
+          {
+            "path": "web_classification.degraded_reason",
+            "type": "string",
+            "description": "access_denied, tool_not_found, sdk_missing_operation or models_unavailable when degraded; null otherwise."
+          },
+          {
+            "path": "web_classification.groups",
+            "type": "number",
+            "description": "Distinct name groups found."
+          },
+          {
+            "path": "web_classification.searched",
+            "type": "number",
+            "description": "Groups sent to web search."
+          },
+          {
+            "path": "web_classification.reused",
+            "type": "number",
+            "description": "Groups whose verdict was reused from an existing entity instead of searched."
+          },
+          {
+            "path": "web_classification.renamed",
+            "type": "number",
+            "description": "Occurrences whose name was changed."
+          },
+          {
+            "path": "web_classification.retyped",
+            "type": "number",
+            "description": "Occurrences moved to mentioned_organizations."
+          },
+          {
+            "path": "web_classification.confirmed",
+            "type": "number",
+            "description": "Occurrences the verdict was applied to with their name unchanged."
+          },
+          {
+            "path": "web_classification.kept",
+            "type": "number",
+            "description": "Groups left as extracted by a validation rule (no results, ambiguous, not found, low confidence, an uncertain reason, no valid citation, rename too far, a name card's organisation named as another body, slot not allowed)."
+          },
+          {
+            "path": "web_classification.kept_similarity",
+            "type": "number",
+            "description": "The subset of kept refused by the rename guard (reason rename_too_far), counted on its own so minRenameSimilarity can be tuned."
+          },
+          {
+            "path": "web_classification.kept_ocr",
+            "type": "number",
+            "description": "The subset of kept whose verdict named another organisation than the one on the name card (reason ocr_name_differs); nothing was written for them."
+          },
+          {
+            "path": "web_classification.kept_uncertain",
+            "type": "number",
+            "description": "The subset of kept whose verdict's own reason said the match was uncertain or unclear (reason uncertain_reason)."
+          },
+          {
+            "path": "web_classification.kept_card",
+            "type": "number",
+            "description": "The subset of kept whose person verdict named someone other than the verified name card (reason card_name_differs); nothing was written for them."
+          },
+          {
+            "path": "web_classification.kept_mixed",
+            "type": "number",
+            "description": "The subset of kept whose verdict said its results are about several same-name entities (same_subject false, reason mixed_subjects)."
+          },
+          {
+            "path": "web_classification.kept_cap",
+            "type": "number",
+            "description": "The subset of kept left unsearched because more spoken organisations were found than maxOrganizationSearches (reason over_cap)."
+          },
+          {
+            "path": "web_classification.errored",
+            "type": "number",
+            "description": "Groups left as extracted because a search, a classification or the time budget failed."
+          },
+          {
+            "path": "web_classification.errored_reasons",
+            "type": "object",
+            "description": "Why groups errored, as reason -> count, only the reasons present: search_error, classify_error, classify_blocked, invalid_verdict, time_budget, web_search_unavailable."
+          },
+          {
+            "path": "web_classification.skipped_unnamed",
+            "type": "number",
+            "description": "Occurrences with no usable name (empty or a speaker label), never searched."
+          },
+          {
+            "path": "web_classification.lookup_errors",
+            "type": "number",
+            "description": "Entity Service reads that failed and were treated as a cache miss."
+          },
+          {
+            "path": "web_classification.classifier_calls",
+            "type": "number",
+            "description": "Models Service invocations made."
+          },
+          {
+            "path": "web_classification.classifier_blocked",
+            "type": "number",
+            "description": "Classifier calls refused with HTTP 403 (a WAF block); each was retried as two halves, then with titles and URLs only."
+          },
+          {
+            "path": "web_classification.classified_from_titles",
+            "type": "number",
+            "description": "Groups whose verdict came from a titles-only retry after a 403 (outcome evidence titles)."
+          },
+          {
+            "path": "web_classification.classifier_incomplete",
+            "type": "number",
+            "description": "Classifier answers that left a group unanswered (no verdict with its id, or a placeholder verdict)."
+          },
+          {
+            "path": "web_classification.classified_on_retry",
+            "type": "number",
+            "description": "Groups that got a real verdict from the one retry of an incomplete answer (retryIncompleteAnswers)."
+          },
+          {
+            "path": "web_classification.snippets_neutralized",
+            "type": "number",
+            "description": "Search results whose text or title had path-traversal syntax removed before any request was built. A count only, never the text."
+          },
+          {
+            "path": "web_classification.snippets_shortened",
+            "type": "number",
+            "description": "Groups whose snippets were cut below snippetChars, or dropped, to keep the request within maxRequestBytes."
+          },
+          {
+            "path": "web_classification.max_request_bytes",
+            "type": "number",
+            "description": "The largest classifier request body this node passed to the Models client, in bytes."
+          },
+          {
+            "path": "web_classification.participants_unnamed",
+            "type": "number",
+            "description": "Participants whose name was cleared because the verdict judged it a company or brand."
+          },
+          {
+            "path": "web_classification.searched_at",
+            "type": "string",
+            "description": "ISO 8601 UTC time the run started searching."
+          },
+          {
+            "path": "web_classification.model",
+            "type": "string",
+            "description": "The classifier model as configured."
+          },
+          {
+            "path": "web_classification.prompt_id",
+            "type": "string",
+            "description": "The classification prompt id as configured."
+          },
+          {
+            "path": "web_classification.outcomes",
+            "type": "array",
+            "description": "One entry per group (at most 200): group, name, slots, query, outcome, reason, verdict, confidence, canonical_name, source_urls, evidence (results, titles, or null when not classified) and skipped_slots (occurrences per slot the verdict did not apply to, or null)."
+          },
+          {
+            "path": "web_classification.outcomes_truncated",
+            "type": "boolean",
+            "description": "true when more than 200 groups were found and outcomes was cut."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a wiring fault only: no analysis object at analysisPath, or a parameter out of bounds. Web search and classifier failures never fail the step."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "analysisPath",
+      "type": "text",
+      "label": "Analysis Path",
+      "description": "Dot-path into the input to the analysis object. Empty for the input root, which is what merge-onscreen-names emits.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "segmentsPath",
+      "type": "text",
+      "label": "Items Path",
+      "description": "Path within the analysis to the list of items.",
+      "default": "items",
+      "face": false
+    },
+    {
+      "name": "participantsPath",
+      "type": "text",
+      "label": "Participants Field",
+      "description": "Field on each item holding the speakers. A speaker is renamed only on a person verdict.",
+      "default": "participants",
+      "face": false
+    },
+    {
+      "name": "mentionsPath",
+      "type": "text",
+      "label": "Mentions Field",
+      "description": "Field on each item holding the people named in speech. An entry judged an organisation or brand moves to the mentioned organisations list.",
+      "default": "mentioned_people",
+      "face": false
+    },
+    {
+      "name": "onScreenPath",
+      "type": "text",
+      "label": "On-Screen Speakers Field",
+      "description": "Field on each item holding the captioned non-participants. Treated like a mention.",
+      "default": "on_screen_speakers",
+      "face": false
+    },
+    {
+      "name": "affiliationField",
+      "type": "text",
+      "label": "Affiliation Field",
+      "description": "Field on each speaker holding the speaker's organisation. Renamed only on an organisation or brand verdict.",
+      "default": "affiliation",
+      "face": false
+    },
+    {
+      "name": "mentionedOrganizationsPath",
+      "type": "text",
+      "label": "Mentioned Organisations Field",
+      "description": "Field written on each item with the mentions and on-screen names judged organisations or brands.",
+      "default": "mentioned_organizations",
+      "face": false
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Classifier Model",
+      "description": "Model that classifies the search results. Pick an alias or an onboarded provider model; the Models Service resolves the reference and applies policy and cost tracking.",
+      "required": true,
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Classification Prompt",
+      "description": "Prompt that classifies the candidates, normally Entity Web Classification. The node fills its candidates slot itself. A text answer is checked against the verdict schema; a prompt with a contract answers as a contract-checked object.",
+      "required": true,
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Maximum tokens per classifier call, thinking included. A batch of five needs about 1,500 answer tokens; the rest is room for thinking.",
+      "default": 8000,
+      "integer": true,
+      "min": 1024,
+      "max": 128000,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "How much the classifier may think before it answers, sent as input.reasoning.effort. None sends no reasoning setting. No temperature is ever sent.",
+      "default": "low",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "maxResults",
+      "type": "number",
+      "label": "Results per Search",
+      "description": "Search results requested for each name.",
+      "default": 5,
+      "integer": true,
+      "min": 1,
+      "max": 10,
+      "face": false
+    },
+    {
+      "name": "classifyBatchSize",
+      "type": "number",
+      "label": "Names per Classifier Call",
+      "description": "Names sent to the classifier in one call. Keeps each inline call well under the 29-second API Gateway limit.",
+      "default": 5,
+      "integer": true,
+      "min": 1,
+      "max": 10,
+      "face": false
+    },
+    {
+      "name": "searchConcurrency",
+      "type": "number",
+      "label": "Parallel Searches",
+      "description": "Searches run at once. Web search allows 10 requests per second per account and Region, shared by every pipeline.",
+      "default": 2,
+      "integer": true,
+      "min": 1,
+      "max": 5,
+      "face": false
+    },
+    {
+      "name": "minConfidence",
+      "type": "number",
+      "label": "Minimum Confidence",
+      "description": "A verdict whose confidence is below this keeps the extracted name.",
+      "default": 0.7,
+      "min": 0,
+      "max": 1,
+      "face": true
+    },
+    {
+      "name": "minRenameSimilarity",
+      "type": "number",
+      "label": "Minimum Rename Similarity",
+      "description": "A rename must share a word of three or more letters with a spelling of the name, or be at least this similar to one; otherwise the name is kept and counted as kept_similarity.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "face": false
+    },
+    {
+      "name": "maxSourcesPerEntity",
+      "type": "number",
+      "label": "Sources per Name",
+      "description": "Cited search results kept on each corrected name.",
+      "default": 3,
+      "integer": true,
+      "min": 1,
+      "max": 3,
+      "face": false
+    },
+    {
+      "name": "reuseExistingVerdicts",
+      "type": "boolean",
+      "label": "Reuse Existing Verdicts",
+      "description": "Before searching a name, look it up in the Entity Service and reuse the web verdict an exactly matching entity already carries.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "rejectUncertainVerdicts",
+      "type": "boolean",
+      "label": "Reject Uncertain Verdicts",
+      "description": "Do not apply a verdict whose own reason doubts the match (uncertain, unclear, not necessarily, may refer to, cannot confirm, same-name, homonym, ...). False applies it when it passes the other checks.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "lockCardNames",
+      "type": "boolean",
+      "label": "Lock Card Names",
+      "description": "A participant name from a verified name card (name_source lower_third, name_on_screen_verified) keeps its letters: the group is searched under it, the classifier sees only its spellings, a person verdict naming someone else is kept (card_name_differs) and only a letter-case change is applied. False lets a person verdict re-spell the card name.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "retryBlockedBatches",
+      "type": "boolean",
+      "label": "Retry Blocked Batches",
+      "description": "On a 403 (a WAF block), retry the batch once as two halves, then each blocked half with titles and URLs only. False makes one attempt.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "retryIncompleteAnswers",
+      "type": "boolean",
+      "label": "Retry Incomplete Answers",
+      "description": "When an answer leaves groups unanswered (no verdict with their id, or a placeholder: a reason with fewer than two words, confidence 0, no URL), ask for those groups once more in one call. What is still unanswered ends invalid_verdict. False reads the first answer only.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "snippetChars",
+      "type": "number",
+      "label": "Snippet Characters",
+      "description": "Characters of each result's text sent to the classifier, cut at a word boundary after path-traversal syntax is removed. 0 sends titles and URLs only.",
+      "default": 350,
+      "integer": true,
+      "min": 0,
+      "max": 600,
+      "face": false
+    },
+    {
+      "name": "maxRequestBytes",
+      "type": "number",
+      "label": "Max Request Bytes",
+      "description": "Largest classifier request body. Batches are packed under it (a 768-byte reserve is kept for the client); below 8192 the WAF inspects the whole body and SizeRestrictions_BODY never fires.",
+      "default": 8192,
+      "integer": true,
+      "min": 4096,
+      "max": 65536,
+      "face": false
+    },
+    {
+      "name": "maxOrganizationSearches",
+      "type": "number",
+      "label": "Max Spoken Organisation Searches",
+      "description": "Spoken organisations (mentioned_organizations only) searched per run, most mentioned first, after reuse. The rest are kept unverified (over_cap). 0 turns their verification off.",
+      "default": 12,
+      "integer": true,
+      "min": 0,
+      "max": 50,
+      "face": false
+    },
+    {
+      "name": "timeBudgetSeconds",
+      "type": "number",
+      "label": "Time Budget (seconds)",
+      "description": "Wall-clock budget for lookups, searches and classification. Names not reached in time keep their extracted value.",
+      "default": 480,
+      "integer": true,
+      "min": 60,
+      "max": 540,
+      "face": false
+    }
+  ],
+  "tags": [
+    "entities",
+    "web-search",
+    "agentcore",
+    "classification",
+    "news"
+  ],
+  "lineage": {
+    "outputPolicy": "append"
+  }
+}

@@ -1,0 +1,1438 @@
+{
+  "agent-task@1.0.0": {
+    "execution_pattern": "agentcore",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "agent-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "agent-workflow@1.0.0": {
+    "execution_pattern": "agentcore",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "align-window-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "align-window-plan@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "align-window-submit@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "align-words-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "align-words@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "analyze-image@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "analyze-shot-window@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "analyze-text@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "analyze-video@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 600,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "appearance-identify@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "append-window-filmstrip@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 3008,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "assemble-scenes@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "asset-conditions-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "asset-reclassify@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "assign-asset-faces@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "assign-hour-faces@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "assign-hour-speakers@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "audio-analysis-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "audio-analysis-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "audio-normalize-fargate@1.0.0": {
+    "execution_pattern": "ecs_fargate",
+    "expected": {
+      "cpu_units": 4096,
+      "memory_mb": 8192,
+      "ephemeral_storage_gb": null
+    }
+  },
+  "audio-normalize@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 600,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "audio-proxy@1.0.0": {
+    "execution_pattern": "ecs_fargate",
+    "expected": {
+      "cpu_units": 4096,
+      "memory_mb": 8192,
+      "ephemeral_storage_gb": null
+    }
+  },
+  "await-lane-coverage@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 256,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "batch-settled-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "blend-to-glb@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 840,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "build-asset-relationship@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "build-diarization-output@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "build-entity-relationship@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "classify-entities-web@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 600,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "cluster-speakers@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "collect-entities@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "conditional-branch@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "connector-event-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "connector-ingest-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "contact-sheet@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "content-routing-classify@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "content-routing-evidence@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 600,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "create-entity@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "dedupe-items@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "delay@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "derived-source-attach@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "derived-source-purge@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "derived-source-write@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "diarize-segment-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "diarize-segment@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "document-proxy@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "echo-ecs-rs@1.0.0": {
+    "execution_pattern": "ecs_fargate",
+    "expected": {
+      "cpu_units": 1024,
+      "memory_mb": 2048,
+      "ephemeral_storage_gb": null
+    }
+  },
+  "echo-full-rs@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "echo-java@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "echo-rs@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "ensure-analysis-representation@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "export-segment-transcript@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "external-sfn-step@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "extract-frames@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "extract-lower-third-frames@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "face-cluster@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "face-detect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "face-name@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 450,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "face-plan@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "face-resolve@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "face-suggest@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "face-track@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "face-window-detect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 3008,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "fail-execution@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "fan-out-events@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "fault-injector@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "finalize-embedding-set@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "find-match-entity@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "frame-extract-plan@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "generate-embeddings@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "generate-items@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "generate-text@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "generate-webvtt@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "guard-partition-output@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 256,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "http-request@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "human-review@1.0.0": {
+    "execution_pattern": "human_approval",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "identity-apply@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "identity-review@1.0.0": {
+    "execution_pattern": "human_approval",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "image-dzi-tiles@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "image-generation@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "image-metadata-extract@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "image-metadata@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 180,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "image-proxy@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "invoke-pipeline@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "link-speakers-by-voiceprint@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "list-ops@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "live-hour-advance-prepare@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 512,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "live-source-availability@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "live-source-timeline@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "load-output@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "lyrics-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "lyrics-transcribe-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "lyrics-transcribe@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "manual-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "map-items@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "materialize-entity-graph@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "mediaconvert-proxy-finalize@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "mediaconvert-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "merge-onscreen-names@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "metadata-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "model-proxy@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "normalize-partition@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "office-to-pdf@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 600,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "pipeline-event-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "pipeline-usage-tracking@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "plan-time-windows@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "poster-frame@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 3008,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 4096
+    }
+  },
+  "prepare-video-embedding-segments@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "presign-url@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "read-lower-thirds@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "reconcile-live-partition@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 512,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "red-raw-mezzanine@1.0.0": {
+    "execution_pattern": "aws_batch",
+    "expected": {
+      "vcpus": 5,
+      "memory_mb": 10240,
+      "gpu_count": 1
+    }
+  },
+  "register-renditions@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "representation-register@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "representation-registered-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "request-download@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "requeue-self@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 256,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "resolve-entities@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "resolve-entity-location@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "resolve-person-portrait@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 240,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "retrieve-offline-media@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "s3-copy@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "schedule-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "segment-image@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "segment-window@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 870,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "select-interview@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "send-email@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "send-webhook@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "separate-speaker-channels@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "separate-stems-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "separation-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "service-event-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  },
+  "set-storage-tier@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "shot-detect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "shot-embed@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "shot-plan@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "shot-window-plan@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "smart-crop-analyze@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "source-media-info@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "source-renditions-refresh@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "speaker-identify@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1769,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "split-sentences-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "split-sentences@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "split-video@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 4096,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "stage-media-range@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 8192,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 10240
+    }
+  },
+  "state-once@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 256,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "stem-register@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "stitch-diarized-windows@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "store-embeddings@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "structure-analyze-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "structure-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "subtitle-parse@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "summarize-interview-segments@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 512,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "summarize-live-interview@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 512,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "text-proxy@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "tmdb-lookup@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-audio@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-speech-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-speech@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-window-collect@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-window-submit@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transcribe-window@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 870,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "transform@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 30,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "update-asset-metadata@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "update-entity-metadata@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 35,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "validate-hour@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 512,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "vocal-activity-regions@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "voice-embed-batches@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 870,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "voice-embed-submit@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "voice-embed@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "voice-index-match@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "voice-index-write@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 120,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "wait-for-async-job@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 900,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "wait-for-callback@1.0.0": {
+    "execution_pattern": "task_token",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 60,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "web-search@1.0.0": {
+    "execution_pattern": "lambda",
+    "expected": {
+      "memory_mb": 1024,
+      "timeout_s": 300,
+      "ephemeral_storage_mb": 512
+    }
+  },
+  "webhook-trigger@1.0.0": {
+    "execution_pattern": "eventbridge",
+    "expected": {
+      "memory_mb": 0,
+      "timeout_s": 0
+    }
+  }
+}

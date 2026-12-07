@@ -1,0 +1,19 @@
+{
+  "detail-type": "TamsDerivedSourceCreated",
+  "source": "media-lake.pipelines",
+  "detail": {
+    "event_id": "3e0d4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
+    "timestamp": "2026-10-25T15:00:12.000Z",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "asset_id": "01a170d2c02f_774549794d1d",
+    "source_asset_id": "01a170d2c29c_969b46229897",
+    "derived_source_id": "77777777-7777-5777-8777-777777777777",
+    "flow_ids": [
+      "88888888-8888-5888-8888-888888888888"
+    ],
+    "origin_external_id": "44444444-4444-4444-8444-444444444444",
+    "store": "store.example.test",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

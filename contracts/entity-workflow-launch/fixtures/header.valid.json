@@ -1,0 +1,13 @@
+{
+  "source": "entity-view",
+  "slotId": "header:0",
+  "placement": "header",
+  "entity": {
+    "entityId": "ent-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "entityTypeId": "location"
+  },
+  "view": {
+    "scope": "tenant",
+    "version": 4
+  }
+}

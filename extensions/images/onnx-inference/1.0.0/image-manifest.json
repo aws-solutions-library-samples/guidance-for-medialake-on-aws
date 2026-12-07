@@ -1,0 +1,12 @@
+{
+  "image_id": "onnx-inference",
+  "version": "1.0.0",
+  "name": "ONNX Inference",
+  "description": "The inference handler. One image serving every model — the artifact location, digest and calling convention arrive as env vars from SSM, and the model is downloaded to /tmp on cold start. Frames…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

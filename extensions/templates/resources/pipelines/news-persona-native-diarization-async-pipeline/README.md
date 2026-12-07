@@ -1,0 +1,7 @@
+# News Persona Pipeline, Declarative (Native Diarization)
+
+Diarizes a video entirely inside Media Lake, then extracts the interview with a queued model job and materialises the knowledge graph declaratively — the interview, its participants, topics and organizations, and the edges tying them to the source asset. The same graph as the external declarative pipeline from load-output onward; only the diarization moved.
+
+It reads the asset's analysis WAV (`analysis/audio`) instead of decoding the original itself, so install the Analysis Audio Pipeline with it. It starts when the video has both that WAV and a viewing proxy with a video component (an asset-conditions trigger; an audio asset never starts it), resolves exactly the WAV the trigger observed, and makes only its 16 kHz speech copy from it — or reuses the one Transcription & Diarization registered from the same WAV. Speaker channels are cut from the WAV. A new version of either the WAV or the viewing proxy starts a new run.
+
+Install it through the **News Persona Native Diarization Async Suite**, which also brings its partition prompt, the interview ontology it writes and the Analysis Audio Pipeline. The standalone resource cannot be imported on its own: its body references its prompt by package logical id, and an import resolves those only against resources created in the same job. It transcribes with the Whisper build every deployment enables by default (`whisper-large-v3-turbo-ct2`), not the opt-in ONNX build.

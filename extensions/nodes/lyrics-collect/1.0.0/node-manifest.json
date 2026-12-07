@@ -1,0 +1,94 @@
+{
+  "node_id": "lyrics-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Collect Lyrics",
+  "icon": "mic-vocal",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "description": "Reads a finished asynchronous lyrics transcription and emits timestamped cues (audio-intelligence B5). The second half of the chain Submit Lyrics Transcription, Wait For Async Job, Collect Lyrics.",
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completed Job",
+        "description": "Output of Wait For Async Job, carrying the job_id from Submit Lyrics Transcription plus the language, translate flag, regions and duration it forwarded."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Lyrics",
+        "description": "Timestamped lyric cues plus the asset-grain summary. Wire `segments` into Update Asset Metadata at grain=segments (itemsSourcePath) and `transcript_summary` into one at grain=asset (sourcePath)."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job failed, or when no job handle reached this node."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Optional override; normally carried from the submit node.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail When No Lyrics",
+      "description": "Off by default \u2014 an instrumental track legitimately has no lyrics.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    },
+    {
+      "name": "regionStartMs",
+      "type": "number",
+      "label": "Region Start Ms",
+      "description": "How far into the asset the transcribed audio began, in milliseconds. Non-zero only when the upstream fed a region-cropped stem, whose own timeline starts at zero. Every cue is shifted by this before being clamped, and this is the only place that rebase happens.",
+      "input_mode": "wired",
+      "default": 0,
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Duration Seconds",
+      "description": "The ASSET's duration in seconds, used to clamp cue ends to the media. Supplied as a template ref because wait-for-async-job does not forward the submit node's data, so a duration 'carried across the wait' never arrives and the clamp runs unbounded. Falls back to the input payload, then to the transcript's own extent.",
+      "input_mode": "wired",
+      "min": 0.0,
+      "face": false
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+# Product Shot Description — prompt body (application/yaml).
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+slug: product-shot-description
+description: Golden-path product-shot description prompt (shipped with the Product Shot Enrichment template).
+tags:
+- product-shot
+- description
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - text
+  segments:
+  - segmentId: role
+    role: system
+    contentType: text
+    order: 0
+    cacheable: true
+    templateBody: You are a product marketing copywriter. Write a concise, vivid product description.
+      Describe only what the supplied metadata supports — do not invent materials, dimensions, or claims.
+  - segmentId: task
+    role: user
+    contentType: text
+    order: 1
+    templateBody: |-
+      Describe this product shot in two to three sentences.
+
+      Asset: {{asset_name}}
+      Image metadata: {{image_metadata}}
+  - segmentId: instructions
+    role: user
+    contentType: text
+    order: 2
+    conditional: instructions
+    templateBody: 'Follow this additional guidance: {{instructions}}'
+  slots:
+  - name: asset_name
+    type: string
+    sourceBinding: tool_output
+    required: false
+    default: an unnamed asset
+    maxLength: 512
+    description: Filename or title of the asset being described.
+  - name: image_metadata
+    type: string
+    sourceBinding: tool_output
+    required: false
+    default: none available
+    maxLength: 4000
+    description: Deterministic image facts (dimensions, format, colour) from the image-metadata-extract
+      node.
+  - name: instructions
+    type: string
+    sourceBinding: user_input
+    required: false
+    default: ''
+    maxLength: 2000
+    description: Operator guidance from the trigger form (tone, focus, locale). Its segment is skipped
+      entirely when empty.
+  invocationContext:
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

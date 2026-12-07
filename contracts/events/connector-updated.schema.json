@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/connector-updated.schema.json",
+  "title": "ConnectorUpdated",
+  "description": "An operator changed a connector's configuration (name, description, filters, processing, sync). updated_fields names what changed. Detail shape: connector.defs.schema.json. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "ConnectorUpdated"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "allOf": [
+        {
+          "$ref": "connector.defs.schema.json#/$defs/detail"
+        },
+        {
+          "type": "object",
+          "required": [
+            "updated_fields"
+          ],
+          "properties": {
+            "updated_fields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

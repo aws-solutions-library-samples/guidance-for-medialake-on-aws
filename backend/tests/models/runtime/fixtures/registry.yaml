@@ -1,0 +1,22 @@
+# TEST-ONLY driver registry. Carries the fake-local driver, which must
+# never appear in extensions/model-runtime-drivers/registry.yaml (test_registry_ci.py
+# enforces that). Same schema as the production registry.
+api_version: medialake.model-runtime-drivers/v1
+drivers:
+  - id: fake-local
+    version: 1.0.0
+    acceptance: accepted
+    config_schema: fake-local/1.schema.json
+    control_adapter: tests.models.runtime.fake_local_driver:FakeLocalDriver
+    image_contracts:
+      - {contract: test-local-v1, architectures: [amd64, arm64]}
+    capabilities:
+      invocation: {sync: true, async: true, maxRequestBytes: 1048576, maxRuntimeSeconds: 900}
+      accelerators: [none, nvidia-gpu]
+      scaleToZero: true
+      network: {modes: [vpc-isolated-s3-only], networkIsolation: true}
+      architectures: [amd64, arm64]
+      partitions: [aws]
+      regions: "*"
+      crossAccount: false
+      artifacts: {image: ecr-private-digest, bundle: s3-read-at-start}

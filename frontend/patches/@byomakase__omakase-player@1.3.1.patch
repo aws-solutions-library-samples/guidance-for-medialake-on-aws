@@ -1,0 +1,69 @@
+diff --git a/dist/omakase-player.es.js b/dist/omakase-player.es.js
+index e79fbf7a077c3a5335748bbc88b80642e5de0070..171bd8f045e98c2068598afc541036d52b3634f9 100644
+--- a/dist/omakase-player.es.js
++++ b/dist/omakase-player.es.js
+@@ -25236,6 +25236,7 @@ var kk = class {
+ 		});
+ 	}
+ 	_emit(e) {
++		if (this._onEvent$.closed) return e.id;
+ 		return this._activeAlerts.set(e.id, e), this._onEvent$.next({
+ 			type: Nk.ALERT_RAISED,
+ 			data: { alert: e }
+@@ -25244,6 +25245,7 @@ var kk = class {
+ 		}, e.config.duration), e.id;
+ 	}
+ 	_dismiss(e) {
++		if (this._onEvent$.closed) return;
+ 		this._activeAlerts.has(e.id) && (this._activeAlerts.delete(e.id), this._onEvent$.next({
+ 			type: Nk.ALERT_DISMISSED,
+ 			data: { alert: e }
+@@ -38024,14 +38026,18 @@ var kI = /* @__PURE__ */ "Blues.Classic rock.Country.Dance.Disco.Funk.Grunge.Hip
+ 				if (e && e[0]) return e[0].codec;
+ 			})).pipe(Xn((e) => {
+ 				e && (r.firstAudioTrackAudioCodec = e);
+-			})).pipe(Tn((e) => It(void 0)))), i.length > 0 ? cn(i).subscribe({
++			})).pipe(Tn((e) => It(void 0))));
++			let o = i.length > 0 ? cn(i).subscribe({
+ 				next: (t) => {
+ 					z(e, r);
+ 				},
+ 				error: (t) => {
+ 					console.debug("Error parsing file with mediabunny: ", t), B(e, t);
+ 				}
+-			}) : (console.debug("No params to resolve"), z(e, r));
++			}) : (console.debug("No params to resolve"), z(e, r), void 0);
++			return () => {
++				o?.unsubscribe(), n.dispose();
++			};
+ 		});
+ 	}
+ }, PI = /* @__PURE__ */ function(e) {
+@@ -39184,7 +39190,6 @@ var kI = /* @__PURE__ */ "Blues.Classic rock.Country.Dance.Disco.Funk.Grunge.Hip
+ 		return rr(t) ? e.pipe(Nn(1), Wt((e) => (console.debug(`MPEG-TS init segment time offset measured: ${e}`), e ?? 0))) : (console.debug("MPEG-TS init segment time offset already provided"), It(t));
+ 	}
+ 	anchorTimelineAtFirstFragment(e) {
+-		e.config.startPosition = 0;
+ 		let t = (n, i) => {
+ 			if (i.frag.type !== "main") return;
+ 			e.off(r.FRAG_BUFFERED, t);
+@@ -93297,7 +93302,10 @@ var A8 = { ...o8 }, j8 = class {
+ 					source: r.state,
+ 					loadOptions: n
+ 				}
+-			}), this.unloadMainMedia().pipe(Jn(() => _Z.createMainMedia(r, n)), Tn((e) => {
++			}), this.unloadMainMedia().pipe(Jn(() => {
++				if (this._destroyBreaker._observer === void 0) throw new Error("Main media load aborted: player destroyed");
++				return _Z.createMainMedia(r, n);
++			}), Tn((e) => {
+ 				throw this._onEvent$.next({
+ 					type: Z.PLAYER_MAIN_MEDIA_LOAD_ERROR,
+ 					data: {
+@@ -93317,6 +93325,7 @@ var A8 = { ...o8 }, j8 = class {
+ 		});
+ 	}
+ 	_loadMainMedia(e) {
++		if (this._destroyBreaker._observer === void 0) throw new Error("Main media load aborted: player destroyed");
+ 		this._mainMediaRepository.add(e);
+ 		let t = this._mainMediaSessionManager.create(e);
+ 		return this.isAttached() ? this._playerLocal.loadMainMedia(e.id) : (t ? t.prepare() : It(void 0)).pipe(Jn(() => this._playerDetached.loadMainMedia(e.id).pipe(Wt(() => e))));

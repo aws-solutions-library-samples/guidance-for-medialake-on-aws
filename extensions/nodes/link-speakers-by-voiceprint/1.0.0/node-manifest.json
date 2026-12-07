@@ -1,0 +1,196 @@
+{
+  "node_id": "link-speakers-by-voiceprint",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Link Speakers By Voiceprint",
+  "description": "Resolves speakers that overlap co-occurrence left unlinked across windows by voiceprint (WeSpeaker via the Models Service), writing a new relinked speech-transcript document.",
+  "icon": "fingerprint",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "execution",
+  "tags": [
+    "diarization",
+    "speaker",
+    "voiceprint",
+    "linking",
+    "moss"
+  ],
+  "parameters": [
+    {
+      "name": "transcriptRef",
+      "type": "text",
+      "label": "Transcript reference",
+      "description": "Whole-value reference to the stitch node's transcript_uri (the stitched speech-transcript document to relink). Falls back to the primary input's transcript_uri when unset.",
+      "input_mode": "either",
+      "nullable": true
+    },
+    {
+      "name": "similarityThreshold",
+      "type": "number",
+      "label": "Similarity threshold",
+      "description": "Accept a voiceprint link at or above this cosine similarity on L2-normalised vectors. 0.6 matches cluster-speakers' convention so the two speaker-identity paths agree.",
+      "default": 0.6,
+      "min": -1.0,
+      "max": 1.0,
+      "placeholder": "0.6"
+    },
+    {
+      "name": "audioDurationSeconds",
+      "type": "number",
+      "label": "Audio duration seconds",
+      "description": "Optional asset audio duration reported on the output; defaults to the transcript's own duration when unset.",
+      "nullable": true,
+      "input_mode": "either",
+      "min": 0.0
+    },
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio URI",
+      "description": "s3:// URI of the 16 kHz mono ASR derivative to voiceprint. Required only when there are speakers to link.",
+      "input_mode": "either",
+      "nullable": true,
+      "placeholder": "{{nodes.audio_normalize.output.asr_derivative.uri}}"
+    },
+    {
+      "name": "utterancesRef",
+      "type": "text",
+      "label": "Utterances reference",
+      "description": "Whole-value reference to the stitch node's voiceprint_utterances. Falls back to the primary input's voiceprint_utterances when unset.",
+      "input_mode": "either",
+      "nullable": true
+    },
+    {
+      "name": "minEmbeddingSeconds",
+      "type": "number",
+      "label": "Minimum embedding seconds",
+      "description": "Utterances shorter than this are not voiceprinted.",
+      "default": 0.75,
+      "min": 0.3
+    },
+    {
+      "name": "maxWaitSeconds",
+      "type": "number",
+      "label": "Max wait seconds",
+      "description": "How long to wait inline for the embedding job.",
+      "default": 240,
+      "min": 10,
+      "max": 270
+    },
+    {
+      "name": "pollIntervalSeconds",
+      "type": "number",
+      "label": "Poll interval seconds",
+      "description": "Seconds between embedding-job polls.",
+      "default": 3,
+      "min": 1,
+      "max": 30
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Stitched transcript",
+        "description": "stitch-diarized-windows output: transcript_uri and voiceprint_utterances. A pre-computed voice-embed embeddings_artifact on the input is also accepted."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Relinked transcript",
+        "description": "The new relinked document URI, its recomputed speaker scope, the sentence list build-diarization-output reads, and the voiceprint links applied.",
+        "output_schema": [
+          {
+            "path": "transcript_uri",
+            "type": "string",
+            "description": "s3:// URI of the NEW relinked speech-transcript.v1 document."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "complete, incomplete or failed (carried from the stitched document)."
+          },
+          {
+            "path": "incomplete_reason",
+            "type": "string",
+            "description": "Why status is not complete, or null."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Reported language."
+          },
+          {
+            "path": "audio_duration_sec",
+            "type": "number",
+            "description": "audioDurationSeconds if set, else the transcript's duration."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Distinct windows represented in the document."
+          },
+          {
+            "path": "speaker_count",
+            "type": "number",
+            "description": "Distinct speakers after relinking."
+          },
+          {
+            "path": "speaker_scope",
+            "type": "string",
+            "description": "asset when every speaker is linked after relinking, window_partial otherwise."
+          },
+          {
+            "path": "sentences",
+            "type": "array",
+            "description": "id/text/start/end/confidence/speaker_id rows for build-diarization-output."
+          },
+          {
+            "path": "sentences[].speaker_id",
+            "type": "string",
+            "description": "SPEAKER_xx or '' for an unattributed sentence."
+          },
+          {
+            "path": "voiceprint_utterances",
+            "type": "array",
+            "description": "Always [] from this node (it consumes, not emits, voiceprint utterances)."
+          },
+          {
+            "path": "seams",
+            "type": "array",
+            "description": "Carried through from the stitched document."
+          },
+          {
+            "path": "warnings",
+            "type": "array",
+            "description": "Carried through from the stitched document."
+          },
+          {
+            "path": "links",
+            "type": "array",
+            "description": "One entry per voiceprint link applied: window_index, native_speaker, speaker_id, method, similarity."
+          }
+        ]
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

@@ -1,0 +1,3 @@
+# MediaConvert Proxy Finalize
+
+Validates MediaConvert transcoding outputs, extracts technical metadata, generates frame manifests, and emits the transcode output location for downstream copy + registration. Understands both job-handle shapes: flat output_paths and per-output output_plan. It also emits audio_stem_location + audio_technical when the job produced an audio_stem output, so the full-length audio can be copied and registered alongside the proxy, and it tolerates frames-only jobs: an output_plan with no proxy_video entry skips proxy validation and emits output_location as null (padded proxies must run as a separate MediaConvert job, because PadVideo requires every output group to carry an audio output and a frame-capture group cannot).

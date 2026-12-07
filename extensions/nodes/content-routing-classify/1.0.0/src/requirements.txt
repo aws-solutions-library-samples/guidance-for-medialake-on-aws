@@ -1,0 +1,2 @@
+# Contact sheets (Pillow). Pinned to the version the second tier was evaluated with.
+pillow==13.0.0

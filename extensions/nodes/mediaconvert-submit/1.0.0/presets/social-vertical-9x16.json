@@ -1,0 +1,35 @@
+{
+  "preset_id": "social-vertical-9x16",
+  "name": "Social Vertical 9:16",
+  "description": "One vertical 1080x1920 H.264 MP4 for Reels, Shorts, TikTok and Stories, centre-cropped from the source (the left and right edges of a landscape source are cut). QVBR quality 8 capped at 8000 kbps, stereo AAC 128 kbps. The rendition is reported on the completion leg for register-renditions; it is not registered as a viewing proxy.",
+  "tags": ["social", "reframe", "vertical", "9x16", "h264"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [],
+    "reframe": {
+      "aspect_ratios": ["9x16"],
+      "framing": "center_crop",
+      "resolution": "1080",
+      "name_prefix": "social",
+      "template": {
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 8,
+        "max_bitrate_kbps": 8000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    },
+    "acceleration_mode": "PREFERRED",
+    "register_outputs": false,
+    "dry_run": false
+  }
+}

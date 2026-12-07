@@ -1,0 +1,146 @@
+{
+  "node_id": "wait-for-async-job",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Wait for Async Job",
+  "description": "Pauses the pipeline (Step Functions .waitForTaskToken) until an external async job (e.g. a MediaConvert transcode) completes, then resumes downstream nodes with the completion result.",
+  "icon": "clock",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 900
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Async job handle from an upstream submit node (carries event_source + job_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_result",
+        "label": "Completion Result",
+        "description": "Resume payload built by the completion router: job_handle, terminal_status, output_paths, terminal_event_ref.",
+        "output_schema": [
+          {
+            "path": "job_handle",
+            "type": "object",
+            "description": "The job that completed, as the submit node described it."
+          },
+          {
+            "path": "job_handle.job_id",
+            "type": "string",
+            "description": "Provider job id."
+          },
+          {
+            "path": "job_handle.event_source",
+            "type": "string",
+            "description": "Provider.",
+            "example": "aws.mediaconvert"
+          },
+          {
+            "path": "job_handle.metadata",
+            "type": "object",
+            "description": "The submit node's metadata, carried through."
+          },
+          {
+            "path": "job_handle.metadata.source_asset_id",
+            "type": "string",
+            "description": "The asset the job was for."
+          },
+          {
+            "path": "terminal_status",
+            "type": "string",
+            "description": "Always 'COMPLETE' on this handle.",
+            "example": "COMPLETE"
+          },
+          {
+            "path": "terminal_event_ref",
+            "type": "string",
+            "description": "S3 URI of the provider's completion event."
+          },
+          {
+            "path": "output_paths",
+            "type": "object",
+            "description": "Where the provider wrote its outputs."
+          },
+          {
+            "path": "output_paths.proxy_uri",
+            "type": "string",
+            "description": "S3 URI of the primary output, when the event names one."
+          },
+          {
+            "path": "completed_at",
+            "type": "string",
+            "description": "When the completion arrived, ISO 8601."
+          },
+          {
+            "path": "submitted_request_ref",
+            "type": "string",
+            "description": "S3 URI of the request the submit node sent."
+          },
+          {
+            "path": "external_result",
+            "type": "object",
+            "description": "The validated result an external producer reported, when it reports one."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Max time to wait for the async job before failing the execution. Set per pipeline for workloads that transcode long/high-res sources.",
+      "default": 21600,
+      "face": true,
+      "integer": true,
+      "min": 60.0,
+      "max": 86400.0
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat (seconds)",
+      "description": "Optional Step Functions task heartbeat window. Leave unset for long jobs: Timeout (seconds) already bounds the wait, and the stale-job sweeper already fails jobs past their deadline. Setting this adds a second, shorter deadline that overrides Timeout \u2014 a job is killed if no heartbeat lands inside the window. Heartbeats come from the sweeper on a 15-minute schedule, so values below 1800 will kill healthy long-running jobs.",
+      "integer": true,
+      "min": 1800.0,
+      "max": 86400.0,
+      "face": false
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Dry Run",
+      "description": "Validate the job_handle structure without registering a real wait.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "async",
+    "wait",
+    "task-token",
+    "control",
+    "platform"
+  ]
+}

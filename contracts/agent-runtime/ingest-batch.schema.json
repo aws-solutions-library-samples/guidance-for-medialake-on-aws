@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/ingest-batch.schema.json",
+  "title": "IngestBatch",
+  "description": "Ingest request body for POST /agents/runs/{runId}/events. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["batchSequence", "events"],
+  "properties": {
+    "batchSequence": { "type": "integer", "description": "0, 1, 2 ... per run." },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "run-event.schema.json" }
+    },
+    "messages": {
+      "type": "array",
+      "items": { "$ref": "../agent-message-parts/message.schema.json" }
+    },
+    "usage": {
+      "type": "array",
+      "description": "One entry per model call; becomes CostFact rows (pricing).",
+      "items": {
+        "type": "object",
+        "required": ["providerModelId", "inputTokens", "outputTokens", "occurredAt"],
+        "properties": {
+          "providerModelId": { "type": "string" },
+          "inputTokens": { "type": "integer" },
+          "outputTokens": { "type": "integer" },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "terminal": {
+      "type": "object",
+      "description": "Only on the final batch.",
+      "required": ["status"],
+      "properties": {
+        "status": { "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/TerminalStatus" },
+        "reason": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

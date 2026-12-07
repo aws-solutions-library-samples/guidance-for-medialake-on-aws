@@ -1,0 +1,8 @@
+[project]
+name = "opensearch-provisioner"
+version = "1.0.0"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+]

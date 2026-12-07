@@ -1,0 +1,213 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 260
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "image"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_metadata",
+      "nodeType": "image-metadata",
+      "alias": "image_metadata",
+      "label": "Image Metadata",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 260
+      },
+      "configuration": {
+        "include_gps": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy",
+      "nodeType": "image-proxy",
+      "alias": "image_proxy",
+      "label": "Image Proxy",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 100
+      },
+      "configuration": {
+        "proxy_max_dimension": 2048,
+        "output_quality": 82
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "web-proxy-2048-webp",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_write_tech",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_technical_metadata",
+      "label": "Write Technical Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 340
+      },
+      "configuration": {
+        "fail_on_invalid": false,
+        "grain": "representation",
+        "purpose": "source/original",
+        "technicalSourcePath": "technical",
+        "embedStandard": "technical"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_desc",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_descriptive_metadata",
+      "label": "Write Descriptive Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 480
+      },
+      "configuration": {
+        "fail_on_invalid": false,
+        "grain": "asset",
+        "namespace": "descriptive",
+        "sourcePath": "descriptive"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_proxy",
+      "nodeType": "representation-register",
+      "alias": "register_proxy",
+      "label": "Register Viewing Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 40
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.image_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.image_proxy.output.proxy.technical}}",
+        "outputComponents": "{{nodes.image_proxy.output.proxy.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_thumb",
+      "nodeType": "representation-register",
+      "alias": "register_thumbnail",
+      "label": "Register Thumbnail Ladder",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 200
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.image_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "image_set",
+        "outputTechnical": "{{nodes.image_proxy.output.thumbnail.technical}}",
+        "outputComponents": "{{nodes.image_proxy.output.thumbnail.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_metadata",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_metadata",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_metadata_proxy",
+      "source": "n_metadata",
+      "sourceHandle": "metadata",
+      "target": "n_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_metadata_write_tech",
+      "source": "n_metadata",
+      "sourceHandle": "metadata",
+      "target": "n_write_tech",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_metadata_write_desc",
+      "source": "n_metadata",
+      "sourceHandle": "metadata",
+      "target": "n_write_desc",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_proxy",
+      "source": "n_proxy",
+      "sourceHandle": "proxy",
+      "target": "n_register_proxy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_thumb",
+      "source": "n_proxy",
+      "sourceHandle": "thumbnail",
+      "target": "n_register_thumb",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

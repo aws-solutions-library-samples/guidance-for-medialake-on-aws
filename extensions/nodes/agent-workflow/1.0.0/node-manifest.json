@@ -1,0 +1,52 @@
+{
+  "node_id": "agent-workflow",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_generation",
+  "title": "Agent Workflow",
+  "description": "Run a multi-step AI agent workflow (Phase 3 \u2014 placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships.",
+  "icon": "bot",
+  "execution_pattern": "agentcore",
+  "compute": {
+    "type": "agentcore",
+    "timeout_seconds": 300
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "context",
+        "kinds": [
+          "any"
+        ],
+        "label": "Context",
+        "description": "Upstream data and asset context passed to the agent workflow"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Result",
+        "description": "Structured agent workflow result flowing downstream"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "agent_reference",
+      "type": "agent_reference",
+      "label": "Agent",
+      "description": "Reference to the agent workflow to execute",
+      "required": true,
+      "face": true
+    }
+  ],
+  "tags": [
+    "agent",
+    "ai"
+  ]
+}

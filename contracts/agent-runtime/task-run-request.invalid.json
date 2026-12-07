@@ -1,0 +1,12 @@
+{
+  "executionArn": "arn:aws:states:us-east-1:111122223333:execution:example-dev-pipe:exec-1",
+  "pipelineId": "pl-99",
+  "nodeRunId": "nr-1",
+  "agentRef": { "agentId": "ag-01" },
+  "tenantId": "t-acme",
+  "taskInstructions": "missing taskToken, taskContent, toolsAllowed, timeoutSeconds, correlationId",
+  "taskContent": "<x>",
+  "toolsAllowed": [],
+  "timeoutSeconds": 300,
+  "correlationId": "corr-1"
+}

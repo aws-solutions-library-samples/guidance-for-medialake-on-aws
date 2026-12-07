@@ -1,0 +1,350 @@
+{
+  "node_id": "guard-partition-output",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Guard Partition Output",
+  "description": "Checks a model's transcript partition, retries a placeholder, failed or stuck job, and fails when retries run out, keeping a real low-coverage answer as the last resort.",
+  "icon": "shield",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 256,
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data",
+          "job"
+        ],
+        "label": "Analysis",
+        "description": "The partition step's output: its answer in analyze-text's shape (analysis, provider, usage, prompt_id, prompt_diagnostics, async, job_id), or (1.3.0) its async job handle, which this step polls and reads itself, retrying a job that failed like a placeholder answer.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Analysis",
+        "description": "The accepted partition in analyze-text's output shape, so normalize-partition reads it unchanged, plus how many attempts it took.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "analysis",
+            "type": "string",
+            "description": "The model's answer as text (the partition JSON)."
+          },
+          {
+            "path": "provider",
+            "type": "object",
+            "description": "The destination that answered the accepted attempt."
+          },
+          {
+            "path": "usage",
+            "type": "object",
+            "description": "Token counts of the accepted attempt."
+          },
+          {
+            "path": "prompt_id",
+            "type": "string",
+            "description": "The prompt that produced the accepted attempt."
+          },
+          {
+            "path": "prompt_diagnostics",
+            "type": "object",
+            "description": "How the prompt compiled and was enforced for the accepted attempt."
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "true when the accepted answer was read from a queued job."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job of the accepted attempt; null for an inline answer."
+          },
+          {
+            "path": "attempts",
+            "type": "number",
+            "description": "Model answers checked, the upstream one included: 1 when it was usable."
+          },
+          {
+            "path": "retried",
+            "type": "boolean",
+            "description": "true when the accepted answer came from a retry."
+          },
+          {
+            "path": "degenerate_reasons",
+            "type": "array",
+            "description": "One {attempt, reasons[]} entry per rejected answer; empty when the first was usable."
+          },
+          {
+            "path": "attempt_efforts",
+            "type": "array",
+            "description": "The reasoning effort of each attempt, in order: the upstream answer's first, then each retry's."
+          },
+          {
+            "path": "accepted_below_coverage",
+            "type": "boolean",
+            "description": "true when no answer met minCoverageFraction and the best-covering real partition was kept (acceptLowCoverageLastResort)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the partition is still degenerate (or its job failed) after the last retry, when retry is off, when a job does not finish in time, or on a configuration error.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "retryOnDegenerate",
+      "type": "boolean",
+      "label": "Retry A Placeholder Answer",
+      "description": "Re-run the partition request when the answer is degenerate. Off: a degenerate answer fails the step at once.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "maxRetries",
+      "type": "number",
+      "label": "Maximum Retries",
+      "description": "How many times the request is re-run before the step fails. Each retry is a new queued model job, polled inside this step.",
+      "default": 2,
+      "integer": true,
+      "min": 0,
+      "max": 3,
+      "face": true
+    },
+    {
+      "name": "minCoverageFraction",
+      "type": "number",
+      "label": "Minimum Coverage",
+      "description": "The share of the transcript's cue time (the union of the cues' intervals, so a stretch with no cue does not count; 1.3.1) the segments must cover. 0 turns the coverage check off.",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "face": false
+    },
+    {
+      "name": "acceptLowCoverageLastResort",
+      "type": "boolean",
+      "label": "Keep A Low-Coverage Answer As A Last Resort",
+      "description": "When every attempt is a well-formed partition whose only fault is low coverage (an ad break the model leaves unsegmented), keep the best-covering one instead of failing the step. normalize-partition fills the holes. Off: the step fails as before.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "cues",
+      "type": "text",
+      "label": "Cue List",
+      "description": "The transcript's cue list the coverage is measured against, normally {{nodes.load_output.output.transcript}}. Accepts a JSON string.",
+      "default": "",
+      "placeholder": "{{nodes.load_output.output.transcript}}",
+      "face": true
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "The model a retry calls. Set it to the partition step's model so a retry sends the same request.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+      },
+      "face": false,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The prompt a retry compiles. Set it to the partition step's prompt and alias.",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "production"
+      },
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "slots",
+      "type": "prompt_slots",
+      "label": "Prompt Slots",
+      "description": "The partition step's slot values, as {{nodes.<alias>.output.<field>}} references. Sent as resolved; a reference relative to this step's input is not supported.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "As on analyze-text: passed as input.maxTokens. Default 4096; 0 lets the provider decide.",
+      "default": 4096,
+      "integer": true,
+      "min": 0,
+      "max": 1000000,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "As on analyze-text: Low, Medium or High is sent as input.reasoning.effort; None sends no reasoning setting.",
+      "default": "none",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "retryReasoningEffort",
+      "type": "select",
+      "label": "Retry Reasoning Effort",
+      "description": "The reasoning effort a retry is sent with. Same repeats Reasoning Effort (1.0.0's request); High makes the model plan instead of writing a placeholder again, and costs only when the first answer was rejected. 1.2.0: Medium And High, Raced sends both at once and keeps the first usable answer, so a retry waits no longer than the high one alone and usually less.",
+      "default": "same",
+      "options": [
+        {
+          "value": "same",
+          "label": "Same As The First Attempt"
+        },
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        },
+        {
+          "value": "medium,high",
+          "label": "Medium And High, Raced"
+        }
+      ],
+      "face": true
+    }
+  ],
+  "tags": [
+    "ai",
+    "partition",
+    "transcript",
+    "retry",
+    "guard",
+    "validation"
+  ]
+}

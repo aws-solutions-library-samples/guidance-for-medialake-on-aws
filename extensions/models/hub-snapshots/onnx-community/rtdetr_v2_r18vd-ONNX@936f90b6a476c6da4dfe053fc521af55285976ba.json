@@ -1,0 +1,153 @@
+{
+  "api": {
+    "cardData": {
+      "base_model": [
+        "PekingU/rtdetr_v2_r18vd"
+      ],
+      "library_name": "transformers.js",
+      "license": "apache-2.0",
+      "pipeline_tag": "object-detection"
+    },
+    "config": {
+      "architectures": [
+        "RtDetrV2ForObjectDetection"
+      ],
+      "model_type": "rt_detr_v2"
+    },
+    "gated": false,
+    "id": "onnx-community/rtdetr_v2_r18vd-ONNX",
+    "library_name": "transformers.js",
+    "pipeline_tag": "object-detection",
+    "private": false,
+    "securityRepoStatus": {
+      "filesWithIssues": [],
+      "scansDone": true
+    },
+    "sha": "936f90b6a476c6da4dfe053fc521af55285976ba",
+    "siblings": [
+      {
+        "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+        "rfilename": ".gitattributes",
+        "size": 1519
+      },
+      {
+        "blobId": "39d40ae69a1929237ee5a1f1dcc52f259bb05c74",
+        "rfilename": "README.md",
+        "size": 818
+      },
+      {
+        "blobId": "83184c801c04be51c51e12d906e650be47d085b4",
+        "rfilename": "config.json",
+        "size": 5731
+      },
+      {
+        "blobId": "7dc6666aa426d35110055e6fed82f2556a1c6f46",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "583a236ac21c95a7fd94f284fc21485e42355bfef82c27011ba78fbc09ee87e2",
+          "size": 81057510
+        },
+        "rfilename": "onnx/model.onnx",
+        "size": 81057510
+      },
+      {
+        "blobId": "e96d0be8ab953e5aedcde344d888557ddb37f021",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "f8e15ce149afb975a61d6db0bd8736306ba62d1e0b5cc15a0ccb35406db4e848",
+          "size": 65360344
+        },
+        "rfilename": "onnx/model_bnb4.onnx",
+        "size": 65360344
+      },
+      {
+        "blobId": "45916ffc66c2d5470e576209c6e547dd5f96e1ae",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "2922e7137689ac648cd99f0aa33b885d681fd981302ac5c77ed9a4ee946eaa36",
+          "size": 40750249
+        },
+        "rfilename": "onnx/model_fp16.onnx",
+        "size": 40750249
+      },
+      {
+        "blobId": "bae0825dd4e8036d10bd439ba2f5961816e8b845",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "fed736d2593cf2ab099f665eeeb6d315d909783eea830f80a807fc1ac1c1b2ec",
+          "size": 20991219
+        },
+        "rfilename": "onnx/model_int8.onnx",
+        "size": 20991219
+      },
+      {
+        "blobId": "479697d428d99149ae6f9de3981f5e1bd2bd1efa",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "cc5fec8a4af55c28a08a0fb7c8f5882de46475b70bee65abeda65483c2401b63",
+          "size": 65655640
+        },
+        "rfilename": "onnx/model_q4.onnx",
+        "size": 65655640
+      },
+      {
+        "blobId": "bfa408a1a622462cd372b2a545c4bae1754d6bf6",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "fc6e61e42cfa1aa040c34ea139726179e602231b65c1694c7a4ac38043caef8b",
+          "size": 34200081
+        },
+        "rfilename": "onnx/model_q4f16.onnx",
+        "size": 34200081
+      },
+      {
+        "blobId": "eb353c4682f382d9d34d4b10d022e1da44d734cd",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "4b839c46187b77fc620c770de0be6790637b98afde9b386232b0fcf74382eb3c",
+          "size": 20991219
+        },
+        "rfilename": "onnx/model_quantized.onnx",
+        "size": 20991219
+      },
+      {
+        "blobId": "eb353c4682f382d9d34d4b10d022e1da44d734cd",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "4b839c46187b77fc620c770de0be6790637b98afde9b386232b0fcf74382eb3c",
+          "size": 20991219
+        },
+        "rfilename": "onnx/model_uint8.onnx",
+        "size": 20991219
+      },
+      {
+        "blobId": "fcdff16b42e5ebc51d28f59184490c6eff91a88b",
+        "rfilename": "preprocessor_config.json",
+        "size": 444
+      },
+      {
+        "blobId": "cc312cee238f28e3c023c713ac2b09f90cc03ace",
+        "rfilename": "quantize_config.json",
+        "size": 310
+      }
+    ]
+  },
+  "api_version": "medialake.hub-snapshot/v1",
+  "files": {
+    "config.json": {
+      "content": "{\n  \"_attn_implementation_autoset\": true,\n  \"activation_dropout\": 0.0,\n  \"activation_function\": \"silu\",\n  \"anchor_image_size\": null,\n  \"architectures\": [\n    \"RtDetrV2ForObjectDetection\"\n  ],\n  \"attention_dropout\": 0.0,\n  \"auxiliary_loss\": true,\n  \"backbone\": null,\n  \"backbone_config\": {\n    \"depths\": [\n      2,\n      2,\n      2,\n      2\n    ],\n    \"downsample_in_bottleneck\": false,\n    \"downsample_in_first_stage\": false,\n    \"embedding_size\": 64,\n    \"hidden_act\": \"relu\",\n    \"hidden_sizes\": [\n      64,\n      128,\n      256,\n      512\n    ],\n    \"layer_type\": \"basic\",\n    \"model_type\": \"rt_detr_resnet\",\n    \"num_channels\": 3,\n    \"out_features\": [\n      \"stage2\",\n      \"stage3\",\n      \"stage4\"\n    ],\n    \"out_indices\": [\n      2,\n      3,\n      4\n    ],\n    \"stage_names\": [\n      \"stem\",\n      \"stage1\",\n      \"stage2\",\n      \"stage3\",\n      \"stage4\"\n    ]\n  },\n  \"backbone_kwargs\": null,\n  \"batch_norm_eps\": 1e-05,\n  \"box_noise_scale\": 1.0,\n  \"d_model\": 256,\n  \"decoder_activation_function\": \"relu\",\n  \"decoder_attention_heads\": 8,\n  \"decoder_ffn_dim\": 1024,\n  \"decoder_in_channels\": [\n    256,\n    256,\n    256\n  ],\n  \"decoder_layers\": 3,\n  \"decoder_method\": \"default\",\n  \"decoder_n_levels\": 3,\n  \"decoder_n_points\": 4,\n  \"decoder_offset_scale\": 0.5,\n  \"disable_custom_kernels\": true,\n  \"dropout\": 0.0,\n  \"encode_proj_layers\": [\n    2\n  ],\n  \"encoder_activation_function\": \"gelu\",\n  \"encoder_attention_heads\": 8,\n  \"encoder_ffn_dim\": 1024,\n  \"encoder_hidden_dim\": 256,\n  \"encoder_in_channels\": [\n    128,\n    256,\n    512\n  ],\n  \"encoder_layers\": 1,\n  \"eos_coefficient\": 0.0001,\n  \"eval_size\": null,\n  \"feat_strides\": [\n    8,\n    16,\n    32\n  ],\n  \"focal_loss_alpha\": 0.75,\n  \"focal_loss_gamma\": 2.0,\n  \"freeze_backbone_batch_norms\": true,\n  \"hidden_expansion\": 0.5,\n  \"id2label\": {\n    \"0\": \"person\",\n    \"1\": \"bicycle\",\n    \"2\": \"car\",\n    \"3\": \"motorbike\",\n    \"4\": \"aeroplane\",\n    \"5\": \"bus\",\n    \"6\": \"train\",\n    \"7\": \"truck\",\n    \"8\": \"boat\",\n    \"9\": \"traffic light\",\n    \"10\": \"fire hydrant\",\n    \"11\": \"stop sign\",\n    \"12\": \"parking meter\",\n    \"13\": \"bench\",\n    \"14\": \"bird\",\n    \"15\": \"cat\",\n    \"16\": \"dog\",\n    \"17\": \"horse\",\n    \"18\": \"sheep\",\n    \"19\": \"cow\",\n    \"20\": \"elephant\",\n    \"21\": \"bear\",\n    \"22\": \"zebra\",\n    \"23\": \"giraffe\",\n    \"24\": \"backpack\",\n    \"25\": \"umbrella\",\n    \"26\": \"handbag\",\n    \"27\": \"tie\",\n    \"28\": \"suitcase\",\n    \"29\": \"frisbee\",\n    \"30\": \"skis\",\n    \"31\": \"snowboard\",\n    \"32\": \"sports ball\",\n    \"33\": \"kite\",\n    \"34\": \"baseball bat\",\n    \"35\": \"baseball glove\",\n    \"36\": \"skateboard\",\n    \"37\": \"surfboard\",\n    \"38\": \"tennis racket\",\n    \"39\": \"bottle\",\n    \"40\": \"wine glass\",\n    \"41\": \"cup\",\n    \"42\": \"fork\",\n    \"43\": \"knife\",\n    \"44\": \"spoon\",\n    \"45\": \"bowl\",\n    \"46\": \"banana\",\n    \"47\": \"apple\",\n    \"48\": \"sandwich\",\n    \"49\": \"orange\",\n    \"50\": \"broccoli\",\n    \"51\": \"carrot\",\n    \"52\": \"hot dog\",\n    \"53\": \"pizza\",\n    \"54\": \"donut\",\n    \"55\": \"cake\",\n    \"56\": \"chair\",\n    \"57\": \"sofa\",\n    \"58\": \"pottedplant\",\n    \"59\": \"bed\",\n    \"60\": \"diningtable\",\n    \"61\": \"toilet\",\n    \"62\": \"tvmonitor\",\n    \"63\": \"laptop\",\n    \"64\": \"mouse\",\n    \"65\": \"remote\",\n    \"66\": \"keyboard\",\n    \"67\": \"cell phone\",\n    \"68\": \"microwave\",\n    \"69\": \"oven\",\n    \"70\": \"toaster\",\n    \"71\": \"sink\",\n    \"72\": \"refrigerator\",\n    \"73\": \"book\",\n    \"74\": \"clock\",\n    \"75\": \"vase\",\n    \"76\": \"scissors\",\n    \"77\": \"teddy bear\",\n    \"78\": \"hair drier\",\n    \"79\": \"toothbrush\"\n  },\n  \"initializer_bias_prior_prob\": null,\n  \"initializer_range\": 0.01,\n  \"is_encoder_decoder\": true,\n  \"label2id\": {\n    \"aeroplane\": 4,\n    \"apple\": 47,\n    \"backpack\": 24,\n    \"banana\": 46,\n    \"baseball bat\": 34,\n    \"baseball glove\": 35,\n    \"bear\": 21,\n    \"bed\": 59,\n    \"bench\": 13,\n    \"bicycle\": 1,\n    \"bird\": 14,\n    \"boat\": 8,\n    \"book\": 73,\n    \"bottle\": 39,\n    \"bowl\": 45,\n    \"broccoli\": 50,\n    \"bus\": 5,\n    \"cake\": 55,\n    \"car\": 2,\n    \"carrot\": 51,\n    \"cat\": 15,\n    \"cell phone\": 67,\n    \"chair\": 56,\n    \"clock\": 74,\n    \"cow\": 19,\n    \"cup\": 41,\n    \"diningtable\": 60,\n    \"dog\": 16,\n    \"donut\": 54,\n    \"elephant\": 20,\n    \"fire hydrant\": 10,\n    \"fork\": 42,\n    \"frisbee\": 29,\n    \"giraffe\": 23,\n    \"hair drier\": 78,\n    \"handbag\": 26,\n    \"horse\": 17,\n    \"hot dog\": 52,\n    \"keyboard\": 66,\n    \"kite\": 33,\n    \"knife\": 43,\n    \"laptop\": 63,\n    \"microwave\": 68,\n    \"motorbike\": 3,\n    \"mouse\": 64,\n    \"orange\": 49,\n    \"oven\": 69,\n    \"parking meter\": 12,\n    \"person\": 0,\n    \"pizza\": 53,\n    \"pottedplant\": 58,\n    \"refrigerator\": 72,\n    \"remote\": 65,\n    \"sandwich\": 48,\n    \"scissors\": 76,\n    \"sheep\": 18,\n    \"sink\": 71,\n    \"skateboard\": 36,\n    \"skis\": 30,\n    \"snowboard\": 31,\n    \"sofa\": 57,\n    \"spoon\": 44,\n    \"sports ball\": 32,\n    \"stop sign\": 11,\n    \"suitcase\": 28,\n    \"surfboard\": 37,\n    \"teddy bear\": 77,\n    \"tennis racket\": 38,\n    \"tie\": 27,\n    \"toaster\": 70,\n    \"toilet\": 61,\n    \"toothbrush\": 79,\n    \"traffic light\": 9,\n    \"train\": 6,\n    \"truck\": 7,\n    \"tvmonitor\": 62,\n    \"umbrella\": 25,\n    \"vase\": 75,\n    \"wine glass\": 40,\n    \"zebra\": 22\n  },\n  \"label_noise_ratio\": 0.5,\n  \"layer_norm_eps\": 1e-05,\n  \"learn_initial_query\": false,\n  \"matcher_alpha\": 0.25,\n  \"matcher_bbox_cost\": 5.0,\n  \"matcher_class_cost\": 2.0,\n  \"matcher_gamma\": 2.0,\n  \"matcher_giou_cost\": 2.0,\n  \"model_type\": \"rt_detr_v2\",\n  \"normalize_before\": false,\n  \"num_denoising\": 100,\n  \"num_feature_levels\": 3,\n  \"num_queries\": 300,\n  \"positional_encoding_temperature\": 10000,\n  \"torch_dtype\": \"float32\",\n  \"transformers_version\": \"4.50.3\",\n  \"use_focal_loss\": true,\n  \"use_pretrained_backbone\": false,\n  \"use_timm_backbone\": false,\n  \"weight_loss_bbox\": 5.0,\n  \"weight_loss_giou\": 2.0,\n  \"weight_loss_vfl\": 1.0,\n  \"with_box_refine\": true\n}\n",
+      "git_sha1": "83184c801c04be51c51e12d906e650be47d085b4",
+      "sha256": "2146837ddc24e4ab5e7c39d96ffe986d1d9048fdd4d02b37a0af5b59b17821c1"
+    },
+    "preprocessor_config.json": {
+      "content": "{\n  \"do_convert_annotations\": true,\n  \"do_normalize\": false,\n  \"do_pad\": false,\n  \"do_rescale\": true,\n  \"do_resize\": true,\n  \"format\": \"coco_detection\",\n  \"image_mean\": [\n    0.485,\n    0.456,\n    0.406\n  ],\n  \"image_processor_type\": \"RTDetrImageProcessor\",\n  \"image_std\": [\n    0.229,\n    0.224,\n    0.225\n  ],\n  \"pad_size\": null,\n  \"resample\": 2,\n  \"rescale_factor\": 0.00392156862745098,\n  \"size\": {\n    \"height\": 640,\n    \"width\": 640\n  }\n}\n",
+      "git_sha1": "fcdff16b42e5ebc51d28f59184490c6eff91a88b",
+      "sha256": "cd38cd59999e7a95d68e487fbe5132df3d4e5c32a0836add57e6126ba0c4eaf1"
+    }
+  },
+  "recorded_at": "2026-11-18",
+  "request": {
+    "repo": "onnx-community/rtdetr_v2_r18vd-ONNX",
+    "revision": "936f90b6a476c6da4dfe053fc521af55285976ba"
+  }
+}

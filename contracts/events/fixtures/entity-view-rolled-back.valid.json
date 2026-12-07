@@ -1,0 +1,17 @@
+{
+  "detail-type": "EntityViewRolledBack",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "entity_type_id": "sch-person",
+    "scope": "tenant",
+    "performed_by": "user-7f3a2b1c",
+    "event_id": "evt-1c9a8b7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d",
+    "correlation_id": "corr-2f9e8d7c-6b5a-4321-9876-fedcba098765",
+    "timestamp": "2026-08-09T10:16:30.000Z",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)",
+    "version": 2,
+    "superseded_version": 3,
+    "superseded_author": "user-7f3a2b1c"
+  }
+}

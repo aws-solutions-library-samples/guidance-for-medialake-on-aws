@@ -1,0 +1,53 @@
+# Standalone resource: Default Audio Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-audio-pipeline
+  name: Default Audio Pipeline
+  kind: pipeline
+  description: >-
+    Ingests any audio asset from any connector, extracts technical media info (with
+    write-back onto the asset), and produces a standardized MP3 listening proxy via
+    ffmpeg — registered as the…
+  category: audio
+  tags: [audio, proxy, mp3, ffmpeg, ingest, fargate]
+spec:
+  #
+  # The audio-proxy node records `audio-stem-mp3-128k` as the system preset it was
+  # configured from. That is lineage only (the deploy compiler, config validation and
+  # the resolved-config digest ignore the sourcePreset* fields): it drives the canvas
+  # provenance chip, the preset library's "used by" and the "preset updated" nudge.
+  # `pipeline_name` defaults to a hyphenated value: POST /pipelines refuses a space
+  # with PIPE_004 (`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`), and deploy-time hydration and a
+  # user import both send this value verbatim.
+  # The proxy node runs on ECS Fargate (execution_pattern ecs_fargate): its time is
+  # dominated by reading the source (~21 s per GiB), so a large audio master would
+  # exhaust Lambda's 900 s limit. The default video pipeline runs the same node, which
+  # keeps one current version of it across shipped templates
+  # (test_templates_pin_the_current_version_of_essence_nodes). A Fargate task start
+  # (~30-60 s) replaces a Lambda cold start; nobody waits on this event-driven ingest.
+  # Auto-hydrated into tenants at deploy. This marker gates the
+  # publish-time fitness check: no integration bindings, no default-less
+  # variables - hydration runs with nobody present to resolve a park.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-audio-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Audio-Pipeline" when omitted.
+      default: Default-Audio-Pipeline
+  dependencies: []

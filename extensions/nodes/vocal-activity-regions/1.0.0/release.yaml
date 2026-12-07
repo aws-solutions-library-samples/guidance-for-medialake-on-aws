@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Derives transcription spans from where the singing actually is, by reading
+  frame energy on the separated vocal stem's 16 kHz mono ASR derivative.

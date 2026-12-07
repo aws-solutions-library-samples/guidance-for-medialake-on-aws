@@ -1,0 +1,913 @@
+{
+  "$defs": {
+    "BillingSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "instance_hour",
+            "invocation_duration"
+          ],
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "basis"
+      ],
+      "title": "BillingSpec",
+      "type": "object"
+    },
+    "DriverRef": {
+      "additionalProperties": false,
+      "description": "A reference to a trusted registry driver. No driver code or schema.",
+      "properties": {
+        "driver": {
+          "pattern": "^[a-z0-9][a-z0-9]*(?:[-.][a-z0-9]+)*$",
+          "title": "Driver",
+          "type": "string"
+        },
+        "driver_version": {
+          "description": "Exact x.y.z or comparators, e.g. '>=1.0.0 <2.0.0'",
+          "title": "Driver Version",
+          "type": "string"
+        },
+        "image_contract": {
+          "pattern": "^[a-z0-9][a-z0-9]*(?:[-.][a-z0-9]+)*$",
+          "title": "Image Contract",
+          "type": "string"
+        },
+        "architectures": {
+          "items": {
+            "enum": [
+              "amd64",
+              "arm64"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Architectures",
+          "type": "array"
+        },
+        "config": {
+          "additionalProperties": true,
+          "description": "Validated against the driver's config schema",
+          "title": "Config",
+          "type": "object"
+        }
+      },
+      "required": [
+        "driver",
+        "driver_version",
+        "image_contract",
+        "architectures",
+        "config"
+      ],
+      "title": "DriverRef",
+      "type": "object"
+    },
+    "EmbeddingSpec": {
+      "additionalProperties": false,
+      "description": "The ONNX graph contract of an embedding model (the serving image reads it).",
+      "properties": {
+        "input_name": {
+          "minLength": 1,
+          "title": "Input Name",
+          "type": "string"
+        },
+        "input_shape": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Input Shape",
+          "type": "array"
+        },
+        "output_name": {
+          "minLength": 1,
+          "title": "Output Name",
+          "type": "string"
+        },
+        "output_dim": {
+          "exclusiveMinimum": 0,
+          "title": "Output Dim",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input_name",
+        "input_shape",
+        "output_name",
+        "output_dim"
+      ],
+      "title": "EmbeddingSpec",
+      "type": "object"
+    },
+    "ExportSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "upstream": {
+          "discriminator": {
+            "mapping": {
+              "https": "#/$defs/HttpsUpstream",
+              "s3": "#/$defs/S3Upstream"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HttpsUpstream"
+            },
+            {
+              "$ref": "#/$defs/S3Upstream"
+            }
+          ],
+          "title": "Upstream"
+        },
+        "sha256": {
+          "description": "64 lower-case hex characters",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "upstream",
+        "sha256"
+      ],
+      "title": "ExportSource",
+      "type": "object"
+    },
+    "ExportUpstream": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "export",
+          "title": "Type",
+          "type": "string"
+        },
+        "recipe": {
+          "description": "<recipe>@<version>",
+          "pattern": "^[a-z0-9][a-z0-9-]*@\\d+$",
+          "title": "Recipe",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ExportSource"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "recipe",
+        "sources"
+      ],
+      "title": "ExportUpstream",
+      "type": "object"
+    },
+    "FirstPartySource": {
+      "additionalProperties": false,
+      "description": "Built from this repository only (the echo stubs): no upstream model to pin.",
+      "properties": {
+        "type": {
+          "const": "first-party",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "FirstPartySource",
+      "type": "object"
+    },
+    "HttpsSource": {
+      "additionalProperties": false,
+      "description": "A non-Hub upstream (a publisher's download host). Each weight still pins its file.",
+      "properties": {
+        "type": {
+          "const": "https",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "description": "Where the published weights live",
+          "pattern": "^https://\\S+$",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "url"
+      ],
+      "title": "HttpsSource",
+      "type": "object"
+    },
+    "HttpsUpstream": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "https",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "pattern": "^https://\\S+$",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "url"
+      ],
+      "title": "HttpsUpstream",
+      "type": "object"
+    },
+    "ImageSource": {
+      "additionalProperties": false,
+      "description": "One image per ``(contract, architecture)``: a versioned in-repo image or a digest.",
+      "properties": {
+        "contract": {
+          "pattern": "^[a-z0-9][a-z0-9]*(?:[-.][a-z0-9]+)*$",
+          "title": "Contract",
+          "type": "string"
+        },
+        "architecture": {
+          "enum": [
+            "amd64",
+            "arm64"
+          ],
+          "title": "Architecture",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "pattern": "^extensions/images/[a-z0-9][a-z0-9-]*/(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "pattern": "^[^\\s@]+@sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uri"
+        }
+      },
+      "required": [
+        "contract",
+        "architecture"
+      ],
+      "title": "ImageSource",
+      "type": "object"
+    },
+    "LimitsSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "max_input_duration_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Input Duration Seconds"
+        }
+      },
+      "title": "LimitsSpec",
+      "type": "object"
+    },
+    "PackageMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "model_id": {
+          "description": "== the artifact directory (G5)",
+          "pattern": "^[a-z0-9][a-z0-9]*(?:[-.][a-z0-9]+)*$",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "version": {
+          "description": "x.y.z == the version directory (G5); a generated Hub package's is its commit",
+          "title": "Version",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name; README H1 (G7)",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "description": "Label, \u2264 200 chars (G7)",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "capability": {
+          "enum": [
+            "transcribe",
+            "audio",
+            "embed",
+            "decide",
+            "image",
+            "video",
+            "text",
+            "vision",
+            "segment"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "license": {
+          "description": "SPDX id from ALLOWED_LICENSES (R2.3)",
+          "enum": [
+            "Apache-2.0",
+            "MIT",
+            "BSD-3-Clause",
+            "CC-BY-4.0",
+            "LicenseRef-SAM"
+          ],
+          "title": "License",
+          "type": "string"
+        },
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "first-party": "#/$defs/FirstPartySource",
+              "https": "#/$defs/HttpsSource",
+              "huggingface": "#/$defs/PackageSource"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PackageSource"
+            },
+            {
+              "$ref": "#/$defs/FirstPartySource"
+            },
+            {
+              "$ref": "#/$defs/HttpsSource"
+            }
+          ],
+          "title": "Source"
+        }
+      },
+      "required": [
+        "model_id",
+        "version",
+        "name",
+        "description",
+        "capability",
+        "license",
+        "source"
+      ],
+      "title": "PackageMetadata",
+      "type": "object"
+    },
+    "PackageSource": {
+      "additionalProperties": false,
+      "description": "A Hub repository at a full commit: the weights' origin for Hub-derived models.",
+      "properties": {
+        "type": {
+          "const": "huggingface",
+          "title": "Type",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][\\w.-]*/[\\w.-]+$",
+          "title": "Repo",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Full 40-hex commit; never a branch or tag",
+          "title": "Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "repo",
+        "revision"
+      ],
+      "title": "PackageSource",
+      "type": "object"
+    },
+    "PackageSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "variants": {
+          "description": "Closed set; the first is the default",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        },
+        "runtime": {
+          "$ref": "#/$defs/RuntimeSpec"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/ImageSource"
+          },
+          "minItems": 1,
+          "title": "Images",
+          "type": "array"
+        },
+        "weights": {
+          "items": {
+            "$ref": "#/$defs/WeightPin"
+          },
+          "title": "Weights",
+          "type": "array"
+        },
+        "serving_code": {
+          "items": {
+            "$ref": "#/$defs/ServingCodeFile"
+          },
+          "title": "Serving Code",
+          "type": "array"
+        },
+        "reuses_outputs_from": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reuses Outputs From",
+          "type": "array"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "embedding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmbeddingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VisionSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextGenerationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segmentation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SegmentationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "billing": {
+          "$ref": "#/$defs/BillingSpec"
+        },
+        "platform_binding": {
+          "anyOf": [
+            {
+              "const": "search-intent-router",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform Binding"
+        }
+      },
+      "required": [
+        "variants",
+        "runtime",
+        "images",
+        "billing"
+      ],
+      "title": "PackageSpec",
+      "type": "object"
+    },
+    "RuntimeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "drivers": {
+          "description": "Preference order",
+          "items": {
+            "$ref": "#/$defs/DriverRef"
+          },
+          "minItems": 1,
+          "title": "Drivers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "drivers"
+      ],
+      "title": "RuntimeSpec",
+      "type": "object"
+    },
+    "S3Upstream": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "s3",
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/\\S+$",
+          "title": "Url",
+          "type": "string"
+        },
+        "version_id": {
+          "description": "S3 object version; the S3 revision pin",
+          "minLength": 1,
+          "title": "Version Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "url",
+        "version_id"
+      ],
+      "title": "S3Upstream",
+      "type": "object"
+    },
+    "SegmentationSpec": {
+      "additionalProperties": false,
+      "description": "The segmentation contract of a Segment Anything model (``sam-serving`` serves it).\n\n``image-segmentation`` returns a mask per instance in one image. ``family`` is ``sam2``\n(objects a box or points mark, or everything with no prompt) or ``sam3`` (every instance of\na text or box concept); ``prompts`` are the prompt kinds it accepts (``auto``: none).",
+      "properties": {
+        "task": {
+          "const": "image-segmentation",
+          "title": "Task",
+          "type": "string"
+        },
+        "family": {
+          "enum": [
+            "sam2",
+            "sam3"
+          ],
+          "title": "Family",
+          "type": "string"
+        },
+        "prompts": {
+          "items": {
+            "enum": [
+              "text",
+              "box",
+              "point",
+              "auto"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Prompts",
+          "type": "array"
+        },
+        "max_instances": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Max Instances",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task",
+        "family",
+        "prompts",
+        "max_instances"
+      ],
+      "title": "SegmentationSpec",
+      "type": "object"
+    },
+    "ServingCodeFile": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "64 lower-case hex characters",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "title": "ServingCodeFile",
+      "type": "object"
+    },
+    "SpeechSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "segment_timestamps": {
+          "title": "Segment Timestamps",
+          "type": "boolean"
+        },
+        "word_timestamps": {
+          "title": "Word Timestamps",
+          "type": "boolean"
+        },
+        "diarization": {
+          "enum": [
+            "none",
+            "native",
+            "separate"
+          ],
+          "title": "Diarization",
+          "type": "string"
+        },
+        "max_speakers": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Speakers"
+        },
+        "languages": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Languages",
+          "type": "array"
+        },
+        "max_single_pass_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Single Pass Seconds"
+        }
+      },
+      "required": [
+        "segment_timestamps",
+        "word_timestamps",
+        "diarization",
+        "languages"
+      ],
+      "title": "SpeechSpec",
+      "type": "object"
+    },
+    "TextGenerationSpec": {
+      "additionalProperties": false,
+      "description": "The chat contract of a text-generation model (``vllm-serving`` serves it).\n\n``context_length`` is the model's own ``max_position_embeddings``; the engine is started with\nat most ``max_model_len`` of it so the KV cache fits beside the weights on one GPU.\n``max_output_tokens`` bounds one answer.",
+      "properties": {
+        "context_length": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "title": "Context Length",
+          "type": "integer"
+        },
+        "max_model_len": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "title": "Max Model Len",
+          "type": "integer"
+        },
+        "max_output_tokens": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "context_length",
+        "max_model_len",
+        "max_output_tokens"
+      ],
+      "title": "TextGenerationSpec",
+      "type": "object"
+    },
+    "VisionSpec": {
+      "additionalProperties": false,
+      "description": "The ONNX graph contract of a vision model (``onnx-vision`` reads it).\n\n``image-classification`` reads ``logits`` [batch, labels]; ``object-detection`` reads\n``logits`` [batch, queries, labels] and ``pred_boxes`` [batch, queries, 4] (centre x,\ncentre y, width, height, normalized). Labels come from the bundle's ``config.json``\n``id2label``, and the preprocessing from its ``preprocessor_config.json``.",
+      "properties": {
+        "task": {
+          "enum": [
+            "image-classification",
+            "object-detection"
+          ],
+          "title": "Task",
+          "type": "string"
+        },
+        "input_name": {
+          "minLength": 1,
+          "title": "Input Name",
+          "type": "string"
+        },
+        "output_names": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Output Names",
+          "type": "array"
+        },
+        "num_labels": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Num Labels",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task",
+        "input_name",
+        "output_names",
+        "num_labels"
+      ],
+      "title": "VisionSpec",
+      "type": "object"
+    },
+    "WeightPin": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Normalized loader-visible path under the bundle root",
+          "title": "Path",
+          "type": "string"
+        },
+        "upstream": {
+          "discriminator": {
+            "mapping": {
+              "export": "#/$defs/ExportUpstream",
+              "https": "#/$defs/HttpsUpstream",
+              "s3": "#/$defs/S3Upstream"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HttpsUpstream"
+            },
+            {
+              "$ref": "#/$defs/S3Upstream"
+            },
+            {
+              "$ref": "#/$defs/ExportUpstream"
+            }
+          ],
+          "title": "Upstream"
+        },
+        "member": {
+          "default": "",
+          "description": "Archive or export member; '' for a direct file",
+          "title": "Member",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "64 lower-case hex characters",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        }
+      },
+      "required": [
+        "path",
+        "upstream",
+        "sha256"
+      ],
+      "title": "WeightPin",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``extensions/models/<model_id>/<version>/manifest.yaml``.",
+  "properties": {
+    "api_version": {
+      "const": "medialake.models/v1",
+      "title": "Api Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "ModelPackage",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/PackageMetadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/PackageSpec"
+    }
+  },
+  "required": [
+    "api_version",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "ModelPackage",
+  "type": "object"
+}

@@ -1,0 +1,683 @@
+{
+  "node_id": "generate-embeddings",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Generate Embeddings",
+  "summary": "Turns an asset into vectors for semantic search.",
+  "description": "Generates vector embeddings for an asset through the Models Service, so the vectors can be stored in a per-modality vector index and served by semantic search.",
+  "sections": [
+    {
+      "id": "input",
+      "title": "What to embed"
+    },
+    {
+      "id": "vectors",
+      "title": "Vectors"
+    }
+  ],
+  "icon": "vector-square",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 120
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "item_isolated",
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream result",
+        "description": "The upstream step or the trigger. It supplies the asset id when Asset ID is blank, and Text expressions resolve against it."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "embeddings",
+        "kinds": [
+          "data"
+        ],
+        "label": "Embeddings",
+        "description": "The vectors, emitted when the node embeds inline (Text on a pinned model). Wire it into Store Embeddings.",
+        "required": false,
+        "fires_when": {
+          "field": "execution",
+          "equals": "sync"
+        },
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the vectors belong to."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "The representation embedded; null for text."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "What was embedded: video, image, audio or text."
+          },
+          {
+            "path": "dimension",
+            "type": "number",
+            "description": "The vector length; null when the vectors differ."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The model that made the vectors."
+          },
+          {
+            "path": "model.provider_id",
+            "type": "string",
+            "description": "The model's provider."
+          },
+          {
+            "path": "model.provider_model_id",
+            "type": "string",
+            "description": "The provider's model id."
+          },
+          {
+            "path": "model.region",
+            "type": "string",
+            "description": "The region the model ran in."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "The vectors, one per clip or one for the whole asset."
+          },
+          {
+            "path": "vectors[].key",
+            "type": "string",
+            "description": "The vector's stable key in the index."
+          },
+          {
+            "path": "vectors[].vector",
+            "type": "array",
+            "description": "The vector's numbers."
+          },
+          {
+            "path": "vectors[].start_ms",
+            "type": "number",
+            "description": "Clip start in milliseconds; null for the whole asset."
+          },
+          {
+            "path": "vectors[].end_ms",
+            "type": "number",
+            "description": "Clip end in milliseconds; null for the whole asset."
+          },
+          {
+            "path": "vectors[].embedding_option",
+            "type": "string",
+            "description": "The embedding family, for example visual."
+          },
+          {
+            "path": "vector_count",
+            "type": "number",
+            "description": "How many vectors were made."
+          },
+          {
+            "path": "usage",
+            "type": "object",
+            "description": "Usage the Models Service reported."
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Why no vectors were made; empty when they were."
+          },
+          {
+            "path": "segmentation",
+            "type": "object",
+            "description": "The segmentation requested of the model."
+          },
+          {
+            "path": "embedding_options",
+            "type": "array",
+            "description": "The embedding families requested."
+          },
+          {
+            "path": "embedding_scopes",
+            "type": "array",
+            "description": "The embedding scopes requested."
+          }
+        ]
+      },
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Async job",
+        "description": "The embedding job, emitted when the node runs a separate job. Wire it into Wait for Async Job.",
+        "required": false,
+        "fires_when": {
+          "field": "execution",
+          "equals": "async"
+        },
+        "output_schema": [
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "The service that reports the job's completion."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job id."
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "Context carried to the completion."
+          },
+          {
+            "path": "metadata.asset_id",
+            "type": "string",
+            "description": "The asset being embedded."
+          },
+          {
+            "path": "metadata.representation_id",
+            "type": "string",
+            "description": "The representation being embedded."
+          },
+          {
+            "path": "metadata.modality",
+            "type": "string",
+            "description": "What is being embedded."
+          },
+          {
+            "path": "metadata.dimension",
+            "type": "number",
+            "description": "The dimension requested."
+          },
+          {
+            "path": "metadata.status_url",
+            "type": "string",
+            "description": "Where the job's status can be read."
+          },
+          {
+            "path": "metadata.segmentation",
+            "type": "object",
+            "description": "The segmentation requested of the model."
+          },
+          {
+            "path": "metadata.embedding_options",
+            "type": "array",
+            "description": "The embedding families requested."
+          },
+          {
+            "path": "metadata.embedding_scopes",
+            "type": "array",
+            "description": "The embedding scopes requested."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset or its media cannot be resolved, the model cannot embed the modality, or the Models Service refuses the request.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Embedding model",
+      "description": "An alias or an onboarded provider model with the embed capability. The Models Service resolves it and applies policy and cost tracking. Marengo Embed 3.0 covers video, audio, image and text.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "twelvelabs.marengo-embed-3-0-v1:0"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "embed",
+      "allow_direct": true,
+      "help": "The model that makes the vectors. It must match your vector index."
+    },
+    {
+      "name": "modality",
+      "type": "select",
+      "label": "Modality",
+      "description": "What is embedded. It rides the output so Store Embeddings picks the vector index for that modality.",
+      "required": true,
+      "default": "image",
+      "face": true,
+      "options": [
+        {
+          "value": "video",
+          "label": "Video"
+        },
+        {
+          "value": "image",
+          "label": "Image"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "text",
+          "label": "Text"
+        }
+      ],
+      "help": "What the vectors represent. It picks the vector index the vectors go to."
+    },
+    {
+      "name": "execution",
+      "type": "select",
+      "label": "Execution",
+      "description": "Which output this node emits. Text on a pinned provider model is embedded inline and emits Embeddings; everything else runs as a separate job and emits Async job, wired into Wait for Async Job.",
+      "face": false,
+      "options": [
+        {
+          "value": "async",
+          "label": "Separate job"
+        },
+        {
+          "value": "sync",
+          "label": "Inline"
+        }
+      ],
+      "derived": {
+        "rules": [
+          {
+            "when": {
+              "all": [
+                {
+                  "field": "modality",
+                  "equals": "text"
+                },
+                {
+                  "field": "model.kind",
+                  "equals": "providerModel"
+                }
+              ]
+            },
+            "value": "sync",
+            "reason": "Text on a pinned model answers inline"
+          }
+        ],
+        "otherwise": {
+          "value": "async",
+          "reason": "Video, audio, image and model aliases run as a separate job"
+        },
+        "shown_under": "modality"
+      }
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset being embedded. Left blank, the node reads the asset id the trigger or the upstream step names.",
+      "default": "",
+      "placeholder": "{{nodes.on_proxy.output.asset_id}}",
+      "face": true,
+      "help": "The asset to embed. Blank: the asset the trigger or upstream step names.",
+      "section": "input"
+    },
+    {
+      "name": "purpose",
+      "type": "select",
+      "label": "Representation",
+      "description": "Which representation to embed, resolved through the Asset Service. The viewing proxy is smaller than the original and embeds the same.",
+      "default": "proxy/viewing",
+      "face": true,
+      "options": [
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing proxy"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web preview"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Thumbnail"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "source/original",
+          "label": "Original"
+        }
+      ],
+      "min_length": 1,
+      "options_strict": false,
+      "help": "Which representation of the asset to embed. The viewing proxy is almost always right.",
+      "section": "input",
+      "applies_when": {
+        "not": {
+          "field": "modality",
+          "equals": "text"
+        }
+      },
+      "not_applicable_reason": "Text has no media"
+    },
+    {
+      "name": "mediaUri",
+      "type": "text",
+      "label": "Media S3 URI (override)",
+      "description": "An s3:// URI to embed instead of resolving a representation, for media an upstream step has just produced. A presigned HTTPS URL is refused.",
+      "default": "",
+      "placeholder": "s3://bucket/tenants/t-1/derived/asset/proxy.jpg",
+      "face": false,
+      "help": "An `s3://` URI to embed instead of the asset's representation.",
+      "section": "input",
+      "applies_when": {
+        "not": {
+          "field": "modality",
+          "equals": "text"
+        }
+      },
+      "not_applicable_reason": "Text has no media"
+    },
+    {
+      "name": "text",
+      "type": "textarea",
+      "label": "Text",
+      "description": "The text to embed when Modality is Text. Reference upstream data with {{...}}, for example a transcript summary or a composed metadata string.",
+      "placeholder": "{{nodes.transcribe.output.transcript_summary.text}}",
+      "face": false,
+      "help": "The text to embed. Reference upstream output with `{{...}}`.",
+      "section": "input",
+      "required_when": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "applies_when": {
+        "field": "modality",
+        "equals": "text"
+      },
+      "not_applicable_reason": "Only for Text"
+    },
+    {
+      "name": "dimension",
+      "type": "number",
+      "label": "Dimension",
+      "description": "The output dimension, for models that expose it. Store Embeddings refuses vectors whose dimension does not match the index.",
+      "default": 512,
+      "integer": true,
+      "min": 1.0,
+      "max": 4096.0,
+      "face": false,
+      "help": "The vector length. It must match the dimension of the target vector index.",
+      "section": "vectors",
+      "model_capability": {
+        "field": "model",
+        "key": "fixedDimension"
+      }
+    },
+    {
+      "name": "failOnMissing",
+      "type": "boolean",
+      "label": "Fail on missing media",
+      "description": "On, a representation that cannot be found fails the step. Off, the step reports skipped with the reason and emits no vectors.",
+      "default": true,
+      "face": false,
+      "help": "Whether a representation that cannot be found fails the step or skips it.",
+      "section": "input",
+      "applies_when": {
+        "not": {
+          "field": "modality",
+          "equals": "text"
+        }
+      },
+      "not_applicable_reason": "Text has no media",
+      "decides_failure": {
+        "when_true": "This node also fails when its media is missing",
+        "when_false": "Missing media skips this node instead of failing it"
+      }
+    },
+    {
+      "name": "embeddingOptions",
+      "type": "multiselect",
+      "label": "Embedding families",
+      "description": "Which families the model produces: visual, audio, transcription. Each family goes to its own vector index. Empty uses the model's default.",
+      "default": [],
+      "options": [
+        {
+          "value": "visual",
+          "label": "Visual"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "transcription",
+          "label": "Transcription"
+        }
+      ],
+      "face": false,
+      "help": "Which families to produce. Empty: the model's own default.",
+      "section": "vectors",
+      "applies_when": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "not_applicable_reason": "Video and audio only",
+      "model_capability": {
+        "field": "model",
+        "key": "families"
+      }
+    },
+    {
+      "name": "embeddingScopes",
+      "type": "multiselect",
+      "label": "Embedding scopes",
+      "description": "A vector per clip, one for the whole asset, or both. The scope is recorded on every vector. Empty uses the model's default, per clip.",
+      "default": [],
+      "options": [
+        {
+          "value": "clip",
+          "label": "Per clip"
+        },
+        {
+          "value": "asset",
+          "label": "Whole asset"
+        }
+      ],
+      "face": false,
+      "help": "A vector per clip, one for the whole asset, or both. Empty: per clip.",
+      "section": "vectors",
+      "applies_when": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "not_applicable_reason": "Video and audio only",
+      "model_capability": {
+        "field": "model",
+        "key": "scopes"
+      }
+    },
+    {
+      "name": "segmentationMethod",
+      "type": "select",
+      "label": "Segmentation",
+      "description": "Dynamic cuts at shot boundaries; Fixed cuts at a constant length. Empty uses the model's default.",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Model default"
+        },
+        {
+          "value": "dynamic",
+          "label": "Dynamic (shot boundaries)"
+        },
+        {
+          "value": "fixed",
+          "label": "Fixed duration"
+        }
+      ],
+      "face": false,
+      "help": "How the media is cut into clips. Empty: the model's default.",
+      "section": "vectors",
+      "applies_when": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "not_applicable_reason": "Video and audio only",
+      "model_capability": {
+        "field": "model",
+        "key": "segmentationMethods"
+      }
+    },
+    {
+      "name": "segmentationDurationSec",
+      "type": "number",
+      "label": "Clip duration (seconds)",
+      "description": "Seconds. The minimum clip length for Dynamic (1 to 5) and the exact length for Fixed (1 to 10).",
+      "integer": true,
+      "min": 1.0,
+      "max": 10.0,
+      "face": false,
+      "help": "Minimum clip length for Dynamic, exact length for Fixed.",
+      "section": "vectors",
+      "applies_when": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "not_applicable_reason": "Video and audio only"
+    },
+    {
+      "name": "fusedEmbedding",
+      "type": "boolean",
+      "label": "Also produce fused vectors",
+      "description": "One extra cross-modal vector per clip that combines the requested families, stored as the multimodal representation. The per-family vectors are still returned.",
+      "default": false,
+      "face": false,
+      "help": "Also return one cross-modal vector per clip. Needs at least two families.",
+      "section": "vectors",
+      "applies_when": {
+        "field": "modality",
+        "in": [
+          "video",
+          "audio"
+        ]
+      },
+      "not_applicable_reason": "Video and audio only",
+      "model_capability": {
+        "field": "model",
+        "key": "supportsFused"
+      }
+    }
+  ],
+  "tags": [
+    "ai",
+    "embeddings",
+    "vector",
+    "semantic-search",
+    "multimodal",
+    "marengo",
+    "video",
+    "image",
+    "audio",
+    "text"
+  ],
+  "lineage": {
+    "outputPolicy": "auto",
+    "produces": []
+  }
+}

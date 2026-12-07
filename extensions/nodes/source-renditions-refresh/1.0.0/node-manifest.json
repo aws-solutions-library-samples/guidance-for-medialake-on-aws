@@ -1,0 +1,109 @@
+{
+  "node_id": "source-renditions-refresh",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Source Renditions Refresh",
+  "description": "Reads a watched TAMS Source whole and writes its renditions on the source asset; a read that is not complete writes nothing.",
+  "icon": "refresh-cw",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "TAMS Event",
+        "required": true,
+        "description": "A TAMS catalogue event, TamsSourceWatched or TamsRenditionsRefreshDue: event_params declare connector_id, source_ref and asset_id."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "renditions",
+        "label": "Renditions",
+        "kinds": [
+          "data"
+        ],
+        "description": "What the snapshot wrote and the scope it reported.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The source asset."
+          },
+          {
+            "path": "changed",
+            "type": "boolean",
+            "description": "Whether the snapshot changed the asset's renditions."
+          },
+          {
+            "path": "renditions",
+            "type": "number",
+            "description": "Renditions in the snapshot."
+          },
+          {
+            "path": "playing_external_id",
+            "type": "string",
+            "description": "The playing rendition (D1 rule)."
+          },
+          {
+            "path": "flow_ids",
+            "type": "array",
+            "description": "Every Flow read, reported as the source's scope."
+          },
+          {
+            "path": "scope_reported",
+            "type": "boolean",
+            "description": "Whether the scope was reported to the connector."
+          },
+          {
+            "path": "skipped",
+            "type": "string",
+            "description": "stale when a newer snapshot was already stored."
+          },
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector the source belongs to."
+          },
+          {
+            "path": "source_ref",
+            "type": "string",
+            "description": "The watched source."
+          },
+          {
+            "path": "revision",
+            "type": "number",
+            "description": "The renditions snapshot revision written, or null when nothing changed."
+          },
+          {
+            "path": "store_requests",
+            "type": "number",
+            "description": "Store requests the snapshot read took."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "tams",
+    "live",
+    "rendition",
+    "snapshot"
+  ]
+}

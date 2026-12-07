@@ -1,0 +1,20 @@
+{
+  "detail-type": "BlockVersionPublished",
+  "source": "media-lake.schema",
+  "detail": {
+    "tenant_id": "t-acme",
+    "block_id": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "namespace": "technical.audio",
+    "major": 3,
+    "content_hash": "sha256:5f2c9a1e7b83d4460af1c2e6d9b70e5813a4c6f28d0b9e7a1c3f5d8b2e4a6c90",
+    "plane": "asset",
+    "scope": "asset",
+    "is_breaking": false,
+    "supersedes_major": 2,
+    "event_id": "evt-01J8Z4K2QW",
+    "correlation_id": "corr-7f3a",
+    "performed_by": "user-789",
+    "at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

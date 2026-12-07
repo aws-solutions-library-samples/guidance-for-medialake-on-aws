@@ -1,0 +1,7 @@
+{
+  "id": "part-1",
+  "type": "text",
+  "version": "1.0.0",
+  "payload": { "text": "Here are the results.", "format": "markdown" },
+  "x_extension_field": "ignored"
+}

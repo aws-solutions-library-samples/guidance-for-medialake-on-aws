@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/block-version-archived.schema.json",
+  "title": "BlockVersionArchived",
+  "description": "A major moved `deprecated -> archived`, which is terminal. Only reachable when NO mount pins the major, so a consumer receiving this can drop its resolution cache for it. Records are retained forever. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BlockVersionArchived"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "block_id",
+        "namespace",
+        "major"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "$ref": "common.defs.schema.json#/$defs/blockNamespace"
+        },
+        "major": {
+          "$ref": "common.defs.schema.json#/$defs/blockMajor"
+        }
+      }
+    }
+  }
+}

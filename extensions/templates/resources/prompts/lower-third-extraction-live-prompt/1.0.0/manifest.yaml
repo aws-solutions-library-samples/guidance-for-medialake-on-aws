@@ -1,0 +1,49 @@
+# Standalone resource: Lower Third Extraction (Live) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# lower-third-extraction-prompt 1.0.0 with prompt caching off on every segment, for the live
+# hour pipeline's frame reads. A separate resource rather than a new version of the shared
+# prompt: a tenant keeps one copy of each shared resource, so a new shared version would
+# change the VoD pipelines' frame reads too.
+#
+# 1.1.0 adds the LISTING kind: schedule, "Later Today" and line-up panels are never a
+# name card (the VoD prompt keeps 1.0.0's rules).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: lower-third-extraction-live-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name` and the body carries `name: null`. `DELETE /prompts/{id}` archives
+  # WITHOUT freeing the name, so it is single-use per tenant and must differ from the
+  # shared prompt's "Lower Third Extraction".
+  name: Lower Third Extraction (Live)
+  kind: prompt
+  description: >-
+    Reads a single video frame of a live hour and reports only the text PRINTED on it,
+    separating branding, headline banners and schedule listings from a name card. No
+    prompt caching.
+  category: identity-evidence
+  tags:
+    [
+      lower-third,
+      name-card,
+      vision,
+      prompt,
+      extraction,
+      identity,
+      persona,
+      news,
+      frame,
+      live,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/lower-third-extraction-live-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

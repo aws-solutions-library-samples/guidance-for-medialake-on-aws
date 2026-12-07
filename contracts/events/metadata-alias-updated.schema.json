@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/metadata-alias-updated.schema.json",
+  "title": "MetadataAliasUpdated",
+  "description": "Emitted by the scope owner (Asset / Entity — Collections deferred; never the pipeline) when a MetaVersion alias moves: a candidate is promoted to production, or production is rolled back. This is the canonical alias-move name (the legacy MetaVersionAliasUpdated was deleted — greenfield, no dual-accept). The Entity Service projects production-aliased values only. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "MetadataAliasUpdated" },
+    "source": {
+      "enum": ["media-lake.assets", "media-lake.entities", "media-lake.collections"]
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "scope",
+        "grain",
+        "resource_id",
+        "namespace",
+        "alias",
+        "from_version",
+        "to_version",
+        "actor",
+        "at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "scope": { "$ref": "common.defs.schema.json#/$defs/metadataScope" },
+        "grain": { "$ref": "common.defs.schema.json#/$defs/metadataGrain" },
+        "resource_id": { "type": "string", "minLength": 1 },
+        "asset_id": {
+          "type": "string",
+          "description": "The owning asset id; equals resource_id when grain=whole."
+        },
+        "namespace": { "type": "string", "minLength": 1 },
+        "alias": {
+          "$ref": "common.defs.schema.json#/$defs/metadataAlias",
+          "description": "The alias that moved (promote/rollback targets production)."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["promoted", "rolled_back", "alias_changed", "reverted", "restored", "rejected"],
+          "description": "Why the alias moved. On a segment lane (grain=segment, live-source-read-efficiency) production moves by `promoted` (pending versions applied), `reverted` (one version undone in its range) and `restored` (a range set to its content at a version); `rejected` is a pending version dropped (alias=candidate, nothing in production moved). `rolled_back` is the whole-grain rollback."
+        },
+        "from_version": {
+          "type": ["integer", "null"],
+          "description": "MetaVersion the alias pointed at before the move (null when the alias is being set for the first time)."
+        },
+        "to_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "MetaVersion the alias points at after the move."
+        },
+        "actor": {
+          "$ref": "common.defs.schema.json#/$defs/actor",
+          "description": "Human or workflow actor. For workflow actors, actor.run_id equals the causing NodeRun's node_run_id (join invariant)."
+        },
+        "reason": { "type": "string" },
+        "at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      }
+    }
+  }
+}

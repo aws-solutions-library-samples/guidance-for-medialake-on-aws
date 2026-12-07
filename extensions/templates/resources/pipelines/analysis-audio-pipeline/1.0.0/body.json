@@ -1,0 +1,164 @@
+{
+  "description": "Makes the asset's analysis WAV (48 kHz, 16-bit, stereo PCM, purpose analysis/audio) once: automatically when the default pipeline registers the asset's audio proxy, or by hand for an asset ingested earlier. Every audio analysis reads this WAV; none makes its own.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 120
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy_audio_registered",
+      "nodeType": "representation-registered-trigger",
+      "alias": "proxy_audio_registered",
+      "label": "When the audio proxy is registered",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 320
+      },
+      "configuration": {
+        "representation_types": [
+          "proxy/audio"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Best Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 220
+      },
+      "configuration": {
+        "purpose": "master/audio",
+        "fallbackPurposes": [
+          "master/preservation",
+          "master/mezzanine",
+          "source/original",
+          "proxy/audio",
+          "proxy/viewing"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_normalize",
+      "nodeType": "audio-normalize-fargate",
+      "alias": "audio_normalize",
+      "label": "Make Analysis Audio (48 kHz WAV)",
+      "category": "media_processing",
+      "executionPattern": "ecs_fargate",
+      "position": {
+        "x": 600,
+        "y": 220
+      },
+      "configuration": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "emit_asr_derivative": false,
+        "source_uri": "{{nodes.resolve_audio.output.uri}}",
+        "source_representation_id": "{{nodes.resolve_audio.output.representation_id}}",
+        "asset_id": "{{nodes.resolve_audio.output.asset_id}}",
+        "timeout_seconds": 14400,
+        "heartbeat_seconds": 600
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_analysis",
+      "nodeType": "representation-register",
+      "alias": "register_analysis",
+      "label": "Register Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 220
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.audio_normalize.output.asset_id}}",
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.audio_normalize.output.normalized.technical}}",
+        "outputComponents": "{{nodes.audio_normalize.output.normalized.components}}",
+        "outputPurposes": [
+          "analysis/audio"
+        ],
+        "outputRepresentationId": "{{nodes.audio_normalize.output.normalized.representation_id}}",
+        "derivedFromRepresentationId": "{{nodes.resolve_audio.output.representation_id}}",
+        "derivedFromRepresentationVersionId": "{{nodes.resolve_audio.output.version_id}}",
+        "outputSizeBytes": "{{nodes.audio_normalize.output.normalized.technical.size_bytes}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_resolve",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_audio_resolve",
+      "source": "n_proxy_audio_registered",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_resolve_normalize",
+      "source": "n_media_info",
+      "sourceHandle": "presigned",
+      "target": "n_normalize",
+      "targetHandle": "source",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_normalize_register",
+      "source": "n_normalize",
+      "sourceHandle": "normalized",
+      "target": "n_register_analysis",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 18000,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

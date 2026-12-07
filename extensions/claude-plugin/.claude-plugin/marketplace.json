@@ -1,0 +1,17 @@
+{
+  "name": "media-lake-local",
+  "owner": {
+    "name": "Media Lake deployment"
+  },
+  "metadata": {
+    "description": "The Media Lake plugin for this deployment: search, metadata, playback links and troubleshooting, through Media Lake's MCP endpoint."
+  },
+  "plugins": [
+    {
+      "name": "media-lake",
+      "source": "./media-lake",
+      "description": "Search this Media Lake, play assets, read metadata, manage collections and comments, and run Media Lake agents, as yourself.",
+      "category": "productivity"
+    }
+  ]
+}

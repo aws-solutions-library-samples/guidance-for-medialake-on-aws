@@ -1,0 +1,104 @@
+"""Connectors domain events — pure Python, no AWS imports."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class ConnectorCreated:
+    """Published when a new connector is created."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    connector_type: str = ""
+    created_by: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorCreated", init=False)
+
+
+@dataclass
+class ConnectorUpdated:
+    """Published when connector configuration changes."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    updated_fields: list[str] = field(default_factory=list)
+    updated_by: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorUpdated", init=False)
+
+
+@dataclass
+class ConnectorDeleted:
+    """Published when a connector is deleted."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    deleted_by: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorDeleted", init=False)
+
+
+@dataclass
+class ConnectorHealthChanged:
+    """Published on a connector health-state transition (healthy<->degraded<->error).
+
+    Drives the health display + alarming. Recorded with a timestamp + reason on transition so
+    the read endpoint (same compute_health engine) agrees with this write path.
+    """
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    previous_status: str = ""
+    new_status: str = ""
+    reason: str = ""
+    changed_at: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorHealthChanged", init=False)
+
+
+@dataclass
+class ConnectorSyncStarted:
+    """Published when a sync job starts."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    sync_id: str = ""
+    initiated_by: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorSyncStarted", init=False)
+
+
+@dataclass
+class ConnectorSyncCompleted:
+    """Published when a sync job completes successfully."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    sync_id: str = ""
+    items_synced: int = 0
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorSyncCompleted", init=False)
+
+
+@dataclass
+class ConnectorSyncFailed:
+    """Published when a sync job fails."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    sync_id: str = ""
+    error: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorSyncFailed", init=False)
+
+
+@dataclass
+class ConnectorSyncCancelled:
+    """Published when a sync job is cancelled by a user."""
+
+    connector_id: str = ""
+    tenant_id: str = ""
+    sync_id: str = ""
+    cancelled_by: str = ""
+    source: str = field(default="media-lake.connectors", init=False)
+    detail_type: str = field(default="ConnectorSyncCancelled", init=False)

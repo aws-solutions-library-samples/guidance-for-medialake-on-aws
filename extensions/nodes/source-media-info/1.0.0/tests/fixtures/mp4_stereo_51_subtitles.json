@@ -1,0 +1,91 @@
+{
+ "creatingLibrary": {
+  "name": "MediaInfoLib",
+  "version": "24.06",
+  "url": "https://mediaarea.net/MediaInfo"
+ },
+ "media": {
+  "@ref": "",
+  "track": [
+   {
+    "@type": "General",
+    "Format": "MPEG-4",
+    "Format_Profile": "Base Media / Version 2",
+    "CodecID": "mp42",
+    "FileSize": "1048576000",
+    "Duration": "600.000",
+    "OverallBitRate": "13981013",
+    "OverallBitRate_Maximum": "20000000",
+    "FrameRate": "25.000",
+    "FrameCount": "15000",
+    "AudioCount": "2",
+    "TextCount": "1",
+    "VideoCount": "1"
+   },
+   {
+    "@type": "Video",
+    "StreamOrder": "0",
+    "ID": "1",
+    "Format": "AVC",
+    "Format_Profile": "High",
+    "CodecID": "avc1",
+    "Width": "1920",
+    "Height": "1080",
+    "FrameRate": "25.000",
+    "FrameRate_Num": "25",
+    "FrameRate_Den": "1",
+    "FrameRate_Mode": "CFR",
+    "FrameCount": "15000",
+    "ScanType": "Progressive",
+    "BitRate": "12000000",
+    "BitRate_Maximum": "18000000",
+    "BitDepth": "8",
+    "ColorSpace": "YUV",
+    "ChromaSubsampling": "4:2:0",
+    "transfer_characteristics": "BT.709",
+    "Language": "en",
+    "Duration": "600.000"
+   },
+   {
+    "@type": "Audio",
+    "StreamOrder": "1",
+    "ID": "2",
+    "Format": "AAC",
+    "CodecID": "mp4a-40-2",
+    "Channels": "2",
+    "ChannelLayout": "L R",
+    "SamplingRate": "48000",
+    "BitRate": "192000",
+    "BitRate_Maximum": "256000",
+    "Language": "en",
+    "Title": "Stereo",
+    "Default": "Yes",
+    "Duration": "600.000"
+   },
+   {
+    "@type": "Audio",
+    "StreamOrder": "2",
+    "ID": "3",
+    "Format": "E-AC-3",
+    "CodecID": "ec-3",
+    "Channels": "6",
+    "ChannelLayout": "L R C LFE Ls Rs",
+    "SamplingRate": "48000",
+    "BitRate": "640000",
+    "Language": "fr",
+    "Title": "Full Mix",
+    "Default": "No",
+    "Duration": "600.000"
+   },
+   {
+    "@type": "Text",
+    "StreamOrder": "3",
+    "ID": "4",
+    "Format": "Timed Text",
+    "CodecID": "tx3g",
+    "Language": "en",
+    "Title": "English"
+   }
+  ]
+ }
+}

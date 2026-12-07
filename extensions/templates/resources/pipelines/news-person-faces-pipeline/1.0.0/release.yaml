@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Face-based person identity for VoD news interviews: clusters an asset's
+  faces and assigns them through the tenant face-cluster registry. Install through News
+  Persona Package.

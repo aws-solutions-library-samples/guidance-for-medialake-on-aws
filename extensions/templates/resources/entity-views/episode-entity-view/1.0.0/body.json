@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "episode",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "episodeNumber",
+      "airDate"
+    ],
+    "badgeBindings": [
+      "productionCode"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "sequence",
+      "label": "In sequence",
+      "chipLabel": "Sequence"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "synopsis",
+      "component": "field-group",
+      "label": "Synopsis",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis"
+        ]
+      }
+    },
+    {
+      "id": "ancestry",
+      "component": "hierarchy-cards",
+      "label": "In season",
+      "placement": {
+        "rail": true
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production"
+      }
+    },
+    {
+      "id": "episode-order",
+      "component": "sequence-strip",
+      "label": "Episode order",
+      "placement": {
+        "group": "sequence"
+      },
+      "relationshipProfile": {
+        "relationshipType": "next-in-sequence",
+        "renderer": "sequence-strip",
+        "targetFields": [
+          "name",
+          "episodeNumber"
+        ],
+        "pageSize": 10,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "media",
+      "component": "asset-gallery",
+      "label": "Media",
+      "placement": {
+        "group": "assets"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

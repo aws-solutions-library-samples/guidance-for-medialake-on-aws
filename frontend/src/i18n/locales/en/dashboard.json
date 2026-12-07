@@ -1,0 +1,230 @@
+{
+  "TITLE": "Dashboard",
+  "SUBTITLE": "Overview of your media library",
+  "LOADING": "Loading dashboard...",
+  "EMPTY": "No widgets configured",
+  "WIDGETS": {
+    "ADD": "Add Widget",
+    "REMOVE": "Remove Widget",
+    "CONFIGURE": "Configure Widget",
+    "RESIZE": "Resize Widget",
+    "MOVE": "Move Widget",
+    "EXPAND": "Expand Widget",
+    "COLLAPSE": "Collapse Widget",
+    "REFRESH": "Refresh Widget",
+    "RECENT_ASSETS": {
+      "TITLE": "Recently Ingested",
+      "DESC": "Assets recently ingested into your tenant",
+      "EMPTY": "No recently ingested assets",
+      "VIEW_ALL": "View All Assets",
+      "EMPTY_TITLE": "No recently ingested assets",
+      "EMPTY_DESC": "Recently ingested assets will appear here",
+      "INDEXING_NOTE": "Recently ingested — may take a moment to appear"
+    },
+    "MY_RECENT_ASSETS": {
+      "TITLE": "My Recent Assets",
+      "DESC": "Assets you recently viewed or modified",
+      "EMPTY": "No recent activity",
+      "EMPTY_TITLE": "No recently viewed assets",
+      "EMPTY_DESC": "Assets you view will appear here for quick access",
+      "BROWSE_ASSETS": "Browse assets",
+      "VIEWED_AT": "Viewed {{time}}",
+      "EDITED_AT": "Edited {{time}}",
+      "CLEAR_HISTORY": "Clear history",
+      "CLEAR_CONFIRM": "This removes your recently viewed assets list. It only affects you, and assets themselves are not touched."
+    },
+    "FAVORITES": {
+      "TITLE": "Favorites",
+      "DESC": "Your favorite assets",
+      "EMPTY": "No favorites yet",
+      "ADD": "Add to favorites",
+      "REMOVE": "Remove from favorites",
+      "EMPTY_TITLE": "No favorites yet",
+      "EMPTY_DESC": "Items you favorite will appear here for quick access",
+      "UNTITLED": "Untitled {{type}}",
+      "ITEM_TYPES": {
+        "ASSET": "Asset",
+        "COLLECTION": "Collection",
+        "WORKFLOW": "Workflow",
+        "ENTITY": "Entity",
+        "SEARCH": "Saved search"
+      }
+    },
+    "STORAGE": {
+      "TITLE": "Storage Usage",
+      "DESC": "Storage consumption overview",
+      "USED": "Used",
+      "AVAILABLE": "Available",
+      "TOTAL": "Total",
+      "QUOTA": "Storage Quota"
+    },
+    "ACTIVITY": {
+      "TITLE": "Recent Activity",
+      "DESC": "Recent actions and events",
+      "EMPTY": "No recent activity",
+      "VIEW_ALL": "View All Activity"
+    },
+    "UPLOADS": {
+      "TITLE": "Upload Status",
+      "DESC": "Current upload progress",
+      "IN_PROGRESS": "In Progress",
+      "COMPLETED": "Completed",
+      "FAILED": "Failed"
+    },
+    "PIPELINES": {
+      "TITLE": "Pipeline Status",
+      "DESC": "Active pipeline executions",
+      "RUNNING": "Running",
+      "PENDING": "Pending",
+      "VIEW_ALL": "View All Pipelines"
+    },
+    "COLLECTIONS": {
+      "TITLE": "Collections",
+      "DESC": "Your collections overview",
+      "EMPTY": "No collections",
+      "VIEW_ALL": "View All Collections"
+    },
+    "QUICK_ACTIONS": {
+      "TITLE": "Quick Actions",
+      "UPLOAD": "Upload Assets",
+      "CREATE_COLLECTION": "Create Collection",
+      "RUN_PIPELINE": "Run Pipeline",
+      "SEARCH": "Search"
+    },
+    "STATS": {
+      "TITLE": "Statistics",
+      "TOTAL_ASSETS": "Total Assets",
+      "TOTAL_COLLECTIONS": "Total Collections",
+      "TOTAL_ENTITIES": "Total Entities",
+      "STORAGE_USED": "Storage Used"
+    },
+    "MY_COLLECTIONS": {
+      "TITLE": "My Collections",
+      "DESC": "Your personal collections",
+      "EMPTY_TITLE": "No collections yet",
+      "EMPTY_DESC": "Create your first collection to organize your assets",
+      "CREATE": "Create Collection"
+    },
+    "SHARED_COLLECTIONS": {
+      "TITLE": "Shared Collections",
+      "DESC": "Collections shared with you",
+      "EMPTY_TITLE": "No shared collections",
+      "EMPTY_DESC": "Collections shared with you will appear here"
+    },
+    "WORKFLOW_STATUS": {
+      "TITLE": "Workflow Status",
+      "DESC": "Active and recent pipeline executions",
+      "EMPTY_TITLE": "No active executions",
+      "EMPTY_DESC": "Pipeline executions will appear here when running",
+      "VIEW_ALL": "View all executions",
+      "PIPELINE": "Pipeline",
+      "STARTED": "Started",
+      "DURATION": "Duration",
+      "TABLE": {
+        "WORKFLOW": "Workflow",
+        "STATUS": "Status",
+        "OBJECT": "Object",
+        "DATE": "Date",
+        "SEARCH_LABEL": "Filter executions",
+        "SEARCH_PLACEHOLDER": "Filter executions..."
+      },
+      "NO_MATCHES": "No matching executions",
+      "NO_MATCHES_DESC": "No executions match the current filters."
+    },
+    "MY_REVIEWS": {
+      "TITLE": "My Reviews",
+      "DESC": "Reviews assigned to you that are awaiting your decision",
+      "EMPTY_TITLE": "No open reviews",
+      "EMPTY_DESC": "Reviews assigned to you will appear here",
+      "VIEW_ALL": "Go to reviews",
+      "DUE_AT": "Due {{time}}",
+      "UPDATED_AT": "Updated {{time}}"
+    },
+    "NO_ACCESS_TITLE": "No access",
+    "NO_ACCESS_DESC": "You don't have permission to view this widget's data",
+    "ERROR_TITLE": "Something went wrong",
+    "ERROR_RETRY": "Retry"
+  },
+  "FILTERS": {
+    "STATUS": "Status",
+    "ASSET_TYPE": "Asset type",
+    "OPTIONS": {
+      "VIDEO": "Video",
+      "IMAGE": "Image",
+      "AUDIO": "Audio",
+      "DOCUMENT": "Document",
+      "RUNNING": "Running",
+      "SUCCEEDED": "Succeeded",
+      "FAILED": "Failed",
+      "TIMED_OUT": "Timed out",
+      "ABORTED": "Aborted",
+      "CACHED": "Cached"
+    }
+  },
+  "SETTINGS": {
+    "TITLE": "Widget settings",
+    "MAX_ITEMS": "Max items"
+  },
+  "CUSTOMIZE": {
+    "TITLE": "Customize Dashboard",
+    "LAYOUT": "Layout",
+    "RESET": "Reset to Default",
+    "RESET_CONFIRM": "Are you sure you want to reset your dashboard to the default layout? This will remove all your customizations and restore the original widget arrangement.",
+    "SAVE": "Save Layout"
+  },
+  "SELECTOR": {
+    "TITLE": "Select Widgets",
+    "AVAILABLE": "Available Widgets",
+    "ACTIVE": "Active Widgets",
+    "ADD": "Add to Dashboard",
+    "ADD_WIDGET_LABEL": "Add {{title}} widget",
+    "ALL_ADDED": "All widgets are already on your dashboard"
+  },
+  "COLLECTIONS": {
+    "SHARED_BY": "Shared by {{name}}"
+  },
+  "MANAGEMENT": {
+    "CUSTOMIZE": "Customize",
+    "DONE": "Done",
+    "RESET_TO_STANDARD": "Reset to standard",
+    "RESET": "Reset",
+    "RESET_CONFIRM": "Are you sure you want to reset to the standard layout? Your personal customizations will be removed and the latest standard configuration will be applied.",
+    "NEW_DASHBOARD": "New dashboard…",
+    "NAME_LABEL": "Dashboard name",
+    "NAME_PLACEHOLDER": "My Dashboard",
+    "RENAME": "Rename",
+    "RENAME_FAILED": "Could not rename the dashboard. It may have been changed elsewhere — try again.",
+    "DUPLICATE": "Duplicate",
+    "DELETE_TITLE": "Delete Dashboard",
+    "DELETE_CONFIRM": "Are you sure you want to delete this dashboard? This action cannot be undone.",
+    "LIMIT_REACHED": "You have reached the maximum number of dashboards (100).",
+    "TIER_TENANT_STANDARD": "Tenant standard",
+    "TIER_PLATFORM_DEFAULT": "Platform default",
+    "UPDATE_AVAILABLE": "The {{tier}} has been updated.",
+    "ADOPT": "Adopt",
+    "ADOPT_TITLE": "Adopt Standard Update",
+    "ADOPT_CONFIRM": "This will replace your current layout with the latest {{tier}} version. Any personal customizations will be removed.",
+    "DISMISS": "Dismiss",
+    "STATUS_SAVED": "Saved",
+    "STATUS_SAVING": "Saving…",
+    "STATUS_ERROR_RETRY": "Not saved — Retry",
+    "UNSAVED_WARNING": "You have unsaved changes. Press Done again to discard.",
+    "COPY_CREATED": "You're now editing your personal copy.",
+    "ADMIN_ACTIONS": "Admin actions",
+    "SAVE_AS_STANDARD": "Save as tenant standard…",
+    "SAVE_STANDARD_DESC": "This will publish the current dashboard layout as the tenant standard for all users.",
+    "ALLOW_CUSTOMIZATION": "Allow users to customize",
+    "REMOVE_STANDARD": "Remove tenant standard",
+    "REMOVE_STANDARD_CONFIRM": "Are you sure you want to remove the tenant standard? Users will fall back to the platform default.",
+    "UPDATED_ELSEWHERE": "Dashboard was updated by another session.",
+    "STARTING_POINT": "Starting point",
+    "START_BLANK": "Blank dashboard",
+    "START_COPY": "Copy current dashboard",
+    "START_TENANT_STANDARD": "From tenant standard",
+    "START_PLATFORM_DEFAULT": "From platform default",
+    "DELETE_DEFAULT_TITLE": "Delete Default Dashboard",
+    "DELETE_DEFAULT_CONFIRM": "This is your current default dashboard. Choose a replacement or continue without a default.",
+    "SET_AS_DEFAULT": "Set as new default",
+    "NO_DEFAULT": "Continue without default"
+  }
+}

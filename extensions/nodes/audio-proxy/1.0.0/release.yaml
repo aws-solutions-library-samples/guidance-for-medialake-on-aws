@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcodes the audio essence of any ffmpeg-decodable source (WAV, FLAC, MP3,
+  AIFF, OGG, WMA, M4A, and the audio track of any supported video container) into a standardized
+  MP3 listening proxy —…

@@ -1,0 +1,17 @@
+{
+  "runId": "run-01",
+  "kind": "not-a-kind",
+  "actor": { "type": "user", "id": "user-aria" },
+  "agentVersion": {
+    "agentId": "ag-01",
+    "version": "1.0.0",
+    "digest": "sha256:aaaa",
+    "instructions": "x",
+    "skills": []
+  },
+  "model": { "modelProfileId": "mp-01", "providerModelId": "m", "fallbackProviderModelIds": [] },
+  "tools": { "gatewayUrl": "u", "allowedGatewayToolNames": [] },
+  "history": { "fromSequence": 0, "messages": [] },
+  "limits": { "deadline": "2026-08-25T11:15:00Z", "maxInvocations": 20 },
+  "ingest": { "nextBatchSequence": 0, "nextEventSequence": 0 }
+}

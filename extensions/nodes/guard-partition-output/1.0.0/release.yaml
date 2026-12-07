@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Checks a model's transcript partition, retries a placeholder, failed or
+  stuck job, and fails when retries run out, keeping a real low-coverage answer as the last
+  resort.

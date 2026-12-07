@@ -1,0 +1,647 @@
+{
+  "node_id": "resolve-person-portrait",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Resolve Person Portrait",
+  "description": "Finds a reusably-licensed portrait for a person entity and sets it as their key art.",
+  "icon": "user-round-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 240
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Entity",
+        "description": "The triggering event or upstream output. An entity event supplies entity_id directly; otherwise set entityId or entityIdSourcePath."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "portrait_resolved",
+        "kinds": [
+          "data"
+        ],
+        "label": "Portrait",
+        "description": "The outcome for one person entity: entity_id, applied and reason. When nothing was written it carries the identity, rights and image evidence that was considered, so a review step needs no re-query.",
+        "output_schema": [
+          {
+            "path": "entity_id",
+            "type": "string",
+            "description": "The person entity that was examined."
+          },
+          {
+            "path": "applied",
+            "type": "boolean",
+            "description": "True when a portrait was written to the art slot. Nothing written is a normal outcome, not a failure.",
+            "example": "true"
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "'applied', or why nothing was written: already_present, human_choice, an identity refusal (ambiguous, name_mismatch, not_human, no_image, no_candidates, no_query) or the first source's refusal (license_refused, restricted, image_too_large, …).",
+            "example": "ambiguous"
+          },
+          {
+            "path": "slot",
+            "type": "string",
+            "description": "The art slot that was filled. Present only when applied.",
+            "example": "poster"
+          },
+          {
+            "path": "identity",
+            "type": "object",
+            "description": "Who the entity was taken to be. Absent when the run stopped before an identity was sought (already_present)."
+          },
+          {
+            "path": "identity.qid",
+            "type": "string",
+            "description": "The Wikidata item chosen. Present only when applied.",
+            "example": "Q11641"
+          },
+          {
+            "path": "identity.label",
+            "type": "string",
+            "description": "The chosen item's Wikidata label. Present only when applied.",
+            "example": "Grace Hopper"
+          },
+          {
+            "path": "identity.stated",
+            "type": "boolean",
+            "description": "True when the identity came from the entity's stated wikidata external id rather than a name search."
+          },
+          {
+            "path": "identity.reason",
+            "type": "string",
+            "description": "Why no single person was chosen. Present only when nothing was written.",
+            "example": "name_mismatch"
+          },
+          {
+            "path": "identity.considered",
+            "type": "array",
+            "description": "The Wikidata candidates that were weighed, best first. Present only when nothing was written."
+          },
+          {
+            "path": "identity.considered[].qid",
+            "type": "string",
+            "description": "A candidate's Wikidata item id.",
+            "example": "Q11641"
+          },
+          {
+            "path": "identity.considered[].label",
+            "type": "string",
+            "description": "The candidate's Wikidata label."
+          },
+          {
+            "path": "identity.considered[].description",
+            "type": "string",
+            "description": "The candidate's Wikidata description, which usually tells two namesakes apart.",
+            "example": "American computer scientist"
+          },
+          {
+            "path": "identity.considered[].isHuman",
+            "type": "boolean",
+            "description": "Whether the candidate is an instance of human (Q5)."
+          },
+          {
+            "path": "identity.considered[].hasImage",
+            "type": "boolean",
+            "description": "Whether the candidate has a Wikidata image (P18)."
+          },
+          {
+            "path": "identity.considered[].birthYear",
+            "type": "number",
+            "description": "The candidate's birth year, or null when Wikidata states none.",
+            "example": "1906"
+          },
+          {
+            "path": "identity.considered[].deathYear",
+            "type": "number",
+            "description": "The candidate's death year, or null when living or unstated.",
+            "example": "1992"
+          },
+          {
+            "path": "source",
+            "type": "object",
+            "description": "Where the written image came from. Present only when applied."
+          },
+          {
+            "path": "source.provider",
+            "type": "string",
+            "description": "The source that supplied the image.",
+            "example": "commons"
+          },
+          {
+            "path": "source.assetId",
+            "type": "string",
+            "description": "The provider's id for the image.",
+            "example": "File:Grace Hopper.jpg"
+          },
+          {
+            "path": "source.title",
+            "type": "string",
+            "description": "The image's title at the provider."
+          },
+          {
+            "path": "source.file",
+            "type": "string",
+            "description": "The provider id without a leading 'File:'."
+          },
+          {
+            "path": "source.sourcePageUrl",
+            "type": "string",
+            "description": "The page that states the image's licence."
+          },
+          {
+            "path": "source.licenseCode",
+            "type": "string",
+            "description": "The licence or rights code that admitted the image.",
+            "example": "cc-by-sa-4.0"
+          },
+          {
+            "path": "source.verification",
+            "type": "string",
+            "description": "How the image's rights were confirmed: commons-api, landing-page, or the provider's own first-party rights statement.",
+            "example": "commons-api"
+          },
+          {
+            "path": "match",
+            "type": "object",
+            "description": "Why the image was taken to depict this person. Present only when applied."
+          },
+          {
+            "path": "match.accepted",
+            "type": "boolean",
+            "description": "Whether the image passed the depiction gate (always true when applied)."
+          },
+          {
+            "path": "match.reason",
+            "type": "string",
+            "description": "The depiction gate's reason code."
+          },
+          {
+            "path": "match.corroboration",
+            "type": "array",
+            "description": "The independent signals that agreed the image shows this person."
+          },
+          {
+            "path": "match.score",
+            "type": "number",
+            "description": "The depiction score the gate computed."
+          },
+          {
+            "path": "image",
+            "type": "object",
+            "description": "The image check of the written image, or of the first image examined when nothing was written."
+          },
+          {
+            "path": "image.ok",
+            "type": "boolean",
+            "description": "Whether the image met the presentation-art policy (format, size, dimensions)."
+          },
+          {
+            "path": "image.reason",
+            "type": "string",
+            "description": "The image check's reason code when it failed.",
+            "example": "image_too_large"
+          },
+          {
+            "path": "image.contentType",
+            "type": "string",
+            "description": "The sniffed MIME type.",
+            "example": "image/jpeg"
+          },
+          {
+            "path": "image.width",
+            "type": "number",
+            "description": "Width in pixels, when the container header states it.",
+            "example": "960"
+          },
+          {
+            "path": "image.height",
+            "type": "number",
+            "description": "Height in pixels, when the container header states it.",
+            "example": "1200"
+          },
+          {
+            "path": "image.sizeBytes",
+            "type": "number",
+            "description": "Size of the image in bytes."
+          },
+          {
+            "path": "rights",
+            "type": "object",
+            "description": "The rights decision on the first image examined. Present only when nothing was written."
+          },
+          {
+            "path": "rights.allowed",
+            "type": "boolean",
+            "description": "Whether the licence is one the node may republish."
+          },
+          {
+            "path": "rights.reason",
+            "type": "string",
+            "description": "The rights decision's reason code.",
+            "example": "license_refused"
+          },
+          {
+            "path": "rights.licenseCode",
+            "type": "string",
+            "description": "The licence or rights code the source stated.",
+            "example": "cc-by-nc-4.0"
+          },
+          {
+            "path": "rights.restrictions",
+            "type": "string",
+            "description": "Any restriction the source declared (personality rights, trademark, …)."
+          },
+          {
+            "path": "attempts",
+            "type": "array",
+            "description": "What each source returned, in the fixed order they were tried. Absent when no source was searched."
+          },
+          {
+            "path": "attempts[].provider",
+            "type": "string",
+            "description": "The source.",
+            "example": "loc"
+          },
+          {
+            "path": "attempts[].status",
+            "type": "string",
+            "description": "What the source did: found, none, not_configured, not_applicable, unavailable, error, budget_exhausted or not_reached.",
+            "example": "not_configured"
+          },
+          {
+            "path": "attempts[].reason",
+            "type": "string",
+            "description": "Why the source produced nothing usable, when it did not."
+          },
+          {
+            "path": "attempts[].candidates",
+            "type": "number",
+            "description": "How many results the source returned."
+          },
+          {
+            "path": "attempts[].accepted",
+            "type": "number",
+            "description": "How many of them passed the identity and rights gates."
+          },
+          {
+            "path": "attempts[].rejections",
+            "type": "array",
+            "description": "The refused results, each with its assetId, title, stage and reason."
+          },
+          {
+            "path": "art",
+            "type": "object",
+            "description": "The key-art record the entities API stored. Present only when applied."
+          },
+          {
+            "path": "art.mediaPath",
+            "type": "string",
+            "description": "Where the stored image is served from.",
+            "example": "/media/display/…/poster.jpg"
+          },
+          {
+            "path": "art.slot",
+            "type": "string",
+            "description": "The slot the art was stored in.",
+            "example": "poster"
+          },
+          {
+            "path": "art.width",
+            "type": "number",
+            "description": "Stored width in pixels."
+          },
+          {
+            "path": "art.height",
+            "type": "number",
+            "description": "Stored height in pixels."
+          },
+          {
+            "path": "art.contentType",
+            "type": "string",
+            "description": "Stored MIME type.",
+            "example": "image/jpeg"
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entityId",
+      "type": "text",
+      "label": "Entity ID",
+      "description": "Portray a specific entity. Leave empty when triggered by an entity event, which carries the id."
+    },
+    {
+      "name": "entityIdSourcePath",
+      "type": "text",
+      "label": "Entity ID Source Path",
+      "description": "Dot path to the entity id in the upstream payload (e.g. detail.entity_id)."
+    },
+    {
+      "name": "slot",
+      "type": "select",
+      "label": "Art Slot",
+      "description": "Which presentation slot to fill. Poster (2:3) is what an entity card and detail header use.",
+      "default": "poster",
+      "face": true,
+      "options": [
+        {
+          "value": "poster",
+          "label": "Poster (2:3)"
+        },
+        {
+          "value": "banner",
+          "label": "Banner (16:9)"
+        },
+        {
+          "value": "square",
+          "label": "Square (1:1)"
+        }
+      ]
+    },
+    {
+      "name": "providers",
+      "type": "multiselect",
+      "label": "Sources",
+      "description": "Which sources to try. The ORDER is fixed and cannot be changed here: sources whose rights are first-party and whose identity can be asserted by an authority come before aggregators whose licence claims must be checked against someone else's page. Leave empty to try all. Sources marked 'needs API key' are skipped until an integration is bound below. Flickr's API is licensed for noncommercial use; commercial use needs an agreement with Flickr.",
+      "face": true,
+      "options": [
+        {
+          "value": "commons",
+          "label": "Wikimedia Commons (Wikidata P18)"
+        },
+        {
+          "value": "congress",
+          "label": "Congress.gov (needs API key)"
+        },
+        {
+          "value": "smithsonian",
+          "label": "Smithsonian Open Access (needs API key)"
+        },
+        {
+          "value": "loc",
+          "label": "Library of Congress"
+        },
+        {
+          "value": "nasa",
+          "label": "NASA Image Library"
+        },
+        {
+          "value": "europeana",
+          "label": "Europeana (needs API key)"
+        },
+        {
+          "value": "openverse",
+          "label": "Openverse"
+        },
+        {
+          "value": "dpla",
+          "label": "DPLA (needs API key)"
+        },
+        {
+          "value": "flickr",
+          "label": "Flickr (needs API key; noncommercial API terms)"
+        }
+      ]
+    },
+    {
+      "name": "allowedLicenses",
+      "type": "multiselect",
+      "label": "Allowed Licences",
+      "description": "Licence and rights codes that may be republished. Leave empty for the default set: public domain, Public Domain Mark, CC0, CC BY and CC BY-SA at every version, plus three rights DETERMINATIONS that are not licences — a US federal government work (NASA, the Senate Historical Office), rightsstatements.org No Copyright – United States, and an institution's 'no known restrictions' (the Library of Congress, Flickr Commons). The last three are US-only or an absence of known claims; remove them to silence the sources that depend on them. NonCommercial and NoDerivatives are absent deliberately. Adding a code is a legal decision, not a configuration preference.",
+      "face": true,
+      "options": [
+        {
+          "value": "pd",
+          "label": "Public domain"
+        },
+        {
+          "value": "cc0",
+          "label": "CC0"
+        },
+        {
+          "value": "cc-by-1.0",
+          "label": "CC BY 1.0"
+        },
+        {
+          "value": "cc-by-2.0",
+          "label": "CC BY 2.0"
+        },
+        {
+          "value": "cc-by-2.5",
+          "label": "CC BY 2.5"
+        },
+        {
+          "value": "cc-by-3.0",
+          "label": "CC BY 3.0"
+        },
+        {
+          "value": "cc-by-4.0",
+          "label": "CC BY 4.0"
+        },
+        {
+          "value": "cc-by-sa-1.0",
+          "label": "CC BY-SA 1.0"
+        },
+        {
+          "value": "cc-by-sa-2.0",
+          "label": "CC BY-SA 2.0"
+        },
+        {
+          "value": "cc-by-sa-2.5",
+          "label": "CC BY-SA 2.5"
+        },
+        {
+          "value": "cc-by-sa-3.0",
+          "label": "CC BY-SA 3.0"
+        },
+        {
+          "value": "cc-by-sa-4.0",
+          "label": "CC BY-SA 4.0"
+        },
+        {
+          "value": "pdm",
+          "label": "Public Domain Mark"
+        },
+        {
+          "value": "us-government-work",
+          "label": "US federal government work (US only)"
+        },
+        {
+          "value": "no-copyright-us",
+          "label": "No copyright – United States (rightsstatements.org)"
+        },
+        {
+          "value": "no-known-copyright",
+          "label": "No known copyright restrictions (institution's determination)"
+        }
+      ],
+      "options_strict": false
+    },
+    {
+      "name": "requireNameAgreement",
+      "type": "boolean",
+      "label": "Require Name Agreement",
+      "description": "Refuse a Wikidata item unless every distinctive word of the entity's name appears in its label or aliases. Stricter than the equivalent gate for places, and deliberately: one shared word is the NORM among human names — Grace Hopper and Grace Kelly share \"grace\" — so it is not evidence. Middle names and initials still pass, because the label may carry more words than the name. Turn this off only alongside a stated wikidata: external id, which answers the question outright.",
+      "default": true
+    },
+    {
+      "name": "skipIfArtPresent",
+      "type": "boolean",
+      "label": "Skip If Art Present",
+      "description": "Leave an entity alone when the slot is already filled, before making any external request. The trigger is at-least-once, so replays land here constantly. The key-art API independently refuses to replace a person's own choice, so turning this off changes cost, not safety.",
+      "default": true
+    },
+    {
+      "name": "searchLimit",
+      "type": "number",
+      "label": "Search Candidates",
+      "description": "How many Wikidata candidates to consider. Raising it finds people whose name is common but also makes an ambiguous refusal more likely, which is the safer direction.",
+      "default": 5,
+      "min": 1.0,
+      "max": 20.0
+    },
+    {
+      "name": "maxResultsPerProvider",
+      "type": "number",
+      "label": "Results Per Source",
+      "description": "How many results to ask each source for. Every result passes the same identity and rights gates; only the best few are downloaded.",
+      "default": 20,
+      "min": 1.0,
+      "max": 50.0
+    },
+    {
+      "name": "thumbWidth",
+      "type": "number",
+      "label": "Requested Width",
+      "description": "Width to request from Commons, in pixels. A REQUEST, not a guarantee: Commons serves the next permitted standard width up and then reports the width you asked for, so the bytes are typically wider. Presentation art is capped at 2 MiB and 4096px, and an image over either is refused with a reason rather than stored.",
+      "default": 800,
+      "min": 200.0,
+      "max": 4096.0
+    },
+    {
+      "name": "requestTimeout",
+      "type": "number",
+      "label": "Request Timeout (s)",
+      "description": "Per-request timeout for Wikidata and Commons calls. Rate-limited and 5xx responses are retried with backoff; exhausting the retries fails the run rather than reporting that no portrait exists.",
+      "default": 15,
+      "min": 1.0,
+      "max": 60.0
+    },
+    {
+      "name": "searchBudgetSeconds",
+      "type": "number",
+      "label": "Search Budget (s)",
+      "description": "Wall-clock budget for the whole search across every source. Sources not reached in time are reported as such, and the run fails rather than claiming no portrait exists.",
+      "default": 150,
+      "min": 20.0,
+      "max": 200.0
+    },
+    {
+      "name": "congressIntegration",
+      "type": "integration_reference",
+      "label": "Congress.gov API key",
+      "description": "An api.data.gov key for Congress.gov (the same key works for the Smithsonian). Sent only to api.congress.gov. Stored as an integration and read at run time; never kept in node configuration.",
+      "source": "integrations-service",
+      "provider": "api-data-gov",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "api.congress.gov"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://api.data.gov/signup/"
+    },
+    {
+      "name": "smithsonianIntegration",
+      "type": "integration_reference",
+      "label": "Smithsonian API key",
+      "description": "An api.data.gov key for Smithsonian Open Access. Sent only to api.si.edu. Stored as an integration and read at run time; never kept in node configuration.",
+      "source": "integrations-service",
+      "provider": "api-data-gov",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "api.si.edu"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://api.data.gov/signup/"
+    },
+    {
+      "name": "europeanaIntegration",
+      "type": "integration_reference",
+      "label": "Europeana API key",
+      "description": "A Europeana API key. Sent only to api.europeana.eu. Stored as an integration and read at run time; never kept in node configuration.",
+      "source": "integrations-service",
+      "provider": "europeana",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "api.europeana.eu"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://pro.europeana.eu/pages/get-api"
+    },
+    {
+      "name": "dplaIntegration",
+      "type": "integration_reference",
+      "label": "DPLA API key",
+      "description": "A Digital Public Library of America API key (issued by email). Sent only to api.dp.la. Stored as an integration and read at run time; never kept in node configuration.",
+      "source": "integrations-service",
+      "provider": "dpla",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "api.dp.la"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://pro.dp.la/developers/policies"
+    },
+    {
+      "name": "flickrIntegration",
+      "type": "integration_reference",
+      "label": "Flickr API key",
+      "description": "A Flickr API key. Flickr's API terms permit noncommercial use; commercial use needs an agreement with Flickr. Sent only to www.flickr.com. Stored as an integration and read at run time; never kept in node configuration.",
+      "source": "integrations-service",
+      "provider": "flickr",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "www.flickr.com"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://www.flickr.com/services/apps/create/"
+    }
+  ],
+  "tags": [
+    "entities",
+    "person",
+    "portrait",
+    "key-art",
+    "wikidata",
+    "enrichment",
+    "third-party"
+  ]
+}

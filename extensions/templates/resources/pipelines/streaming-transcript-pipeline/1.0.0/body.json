@@ -1,0 +1,155 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "chunk_ready",
+      "label": "Transcript Chunk Ready",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.fanout",
+        "event_types": [
+          "FanOutItem"
+        ],
+        "detail_filter": {
+          "topic": [
+            "streaming-transcript-chunks"
+          ]
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "transcribe-submit",
+      "alias": "submit",
+      "label": "Start Chunk Transcription",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 200
+      },
+      "configuration": {
+        "model": "aws-transcribe/batch",
+        "audioS3Uri": "{{nodes.chunk_ready.output.params.item.audio_uri}}",
+        "assetId": "{{nodes.chunk_ready.output.params.item.asset_id}}",
+        "language": "${transcribe_language}",
+        "translate": false,
+        "diarize": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait",
+      "label": "Await Transcription",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 600,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 1800,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_read",
+      "nodeType": "transcribe-collect",
+      "alias": "transcribe",
+      "label": "Read Chunk Transcript",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.chunk_ready.output.params.item.asset_id}}",
+        "failOnEmpty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_append",
+      "nodeType": "transcript-slice-append",
+      "alias": "append_slice",
+      "label": "Add Chunk To Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.chunk_ready.output.params.item.asset_id}}",
+        "segmentsNamespace": "audio.transcript",
+        "timeOffsetMs": "{{nodes.chunk_ready.output.params.item.offset_ms}}",
+        "sliceStartMs": "{{nodes.chunk_ready.output.params.item.slice_start_ms}}",
+        "sliceEndMs": "{{nodes.chunk_ready.output.params.item.slice_end_ms}}",
+        "producerLabel": "Streaming transcript",
+        "maxAttempts": 8
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_submit",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_submit",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_read",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_read",
+      "targetHandle": "completion",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_read_append",
+      "source": "n_read",
+      "sourceHandle": "transcript",
+      "target": "n_append",
+      "targetHandle": "transcript",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 3600,
+    "maxConcurrentExecutions": 20
+  },
+  "variables": null
+}

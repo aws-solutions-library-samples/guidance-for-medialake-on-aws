@@ -1,0 +1,69 @@
+{
+  "node_id": "derived-source-attach",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Derived Source Attach",
+  "description": "Registers a covered derived asset's own TAMS Source as its one rendition, so it plays from its own Source.",
+  "icon": "link",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "written",
+        "kinds": [
+          "any"
+        ],
+        "label": "Written",
+        "required": true,
+        "description": "derived-source-write's output."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "attached",
+        "label": "Attached",
+        "kinds": [
+          "data"
+        ],
+        "description": "The derived assets attached this run.",
+        "output_schema": [
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The source asset."
+          },
+          {
+            "path": "attached",
+            "type": "array",
+            "description": "Per derived asset: asset_id, derived_source_id, decision, changed."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "tams",
+    "live",
+    "derived-asset",
+    "rendition"
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "node_id": "echo-ecs-rs",
+  "version": "1.0.0",
+  "runtime": "provided.al2023",
+  "build": {
+    "strategy": "rust",
+    "architecture": "arm64",
+    "packaging": "container",
+    "dockerfile": "Dockerfile",
+    "source_path": "."
+  },
+  "category": "flow",
+  "title": "Echo on Fargate (Rust)",
+  "description": "Reference Rust ECS Fargate node.",
+  "icon": "container",
+  "execution_pattern": "ecs_fargate",
+  "compute": {
+    "type": "fargate",
+    "vcpu": 1,
+    "memory_mb": 2048,
+    "timeout_seconds": 21600
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any JSON payload; echoed back unchanged after the task runs."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The context plus its canonical digest, delivered via SendTaskSuccess."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted (SendTaskFailure) with a taxonomy error name when the node fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout seconds",
+      "description": "Wall-clock budget for the Fargate task (parked on the task token).",
+      "input_mode": "wired",
+      "integer": true,
+      "min": 60.0,
+      "max": 86400.0,
+      "face": false
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat seconds",
+      "description": "SendTaskHeartbeat cadence.",
+      "input_mode": "wired",
+      "integer": true,
+      "min": 60.0,
+      "max": 3600.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "reference",
+    "rust",
+    "ecs",
+    "fargate",
+    "container",
+    "example"
+  ]
+}

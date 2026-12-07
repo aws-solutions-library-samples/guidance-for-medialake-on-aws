@@ -1,0 +1,97 @@
+# Standalone resource: Scene Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+#
+# Part of the EPISODIC SCENE EXTRACTION SUITE. Without this view a scene page
+# resolves to the Generic Fallback View — `resolve_view` answers
+# `rung: "fallback"` with a null body for a type nothing configures, and
+# `EntityViewRoute` renders `LegacyEntityDetail` on exactly that sentinel. The
+# suite shipped the scene TYPE and the scene PIPELINE and never a PAGE, so 16
+# live scene entities rendered as a name and a metadata dump: no video, no cast,
+# no graph.
+#
+# `scope: tenant`, NOT `platform`, and this is load-bearing rather than a
+# preference: a `scope: platform` definition routes into the reserved SYSTEM
+# partition, which `definition_gate` fences to the deploy-time installer
+# (ENTITYVIEW-005), while the import engine signs on the initiating USER's
+# behalf. This view is installed by IMPORT, so platform scope would be refused.
+# Same reason the interview and episodic views give.
+#
+# ── The composition ───────────────────────────────────────────────────────────
+#
+# `arrangement: stacked` with `header.mediaSize: feature`: the asset the scene was
+# cut from fills roughly half the header, 16:9, as a poster with the pooled inline
+# player armed over it and CUED to the scene's start. The cue comes from
+# `primaryAssetEdge.startTime`, which `get_entity._primary_asset_edge` reads off
+# the asset -> scene edge — so this header is only correct on scenes materialised
+# by pipeline 1.0.5 or later. 1.0.4 and earlier wrote the in-point as `occursAt`,
+# a key no read path consults, and the player would open at frame 0. The view and
+# that pipeline version are two halves of one fix; neither is sufficient alone.
+#
+# `keyArt: true` so an editor can pick a different primary asset through the
+# platform picker, as on every other type.
+#
+# * `participants` — `has-participant`, cards. The cast the face branch resolved,
+#   each card carrying the PERSON's own server-resolved art. `edgeFields: [note]`
+#   is the overlap the correlator records, and `note` is a field
+#   `has-participant-relationship-type` actually declares (ENTITYVIEW-028 refuses
+#   a column the contract does not carry — a permanently empty column under a
+#   confident header). `counterpartTypes: [person]` because that type's
+#   `targetTypes` is `[person]` alone; stated anyway so the section cannot start
+#   mixing types if the contract is ever widened.
+#   NOTE this section is EMPTY until person correlation is wired — the pipeline
+#   supplies no appearances artifact, so `people` is `[]` and the edge never
+#   fires. An empty relationship section is the honest rendering of "nobody is
+#   attached yet", and it is the surface that will show the cast the day the
+#   correlation lands rather than something to add then.
+# * `details` — `metadata-table`. Where the scene's own attributes read: the time
+#   range, the shot count, the voted setting and time of day. This is also where a
+#   resolved LOCATION would go; there is deliberately no location section today
+#   because `setting` is a majority-voted STRING, not a resolved place, and no
+#   scene -> location relationship type is shipped. Binding one that does not
+#   exist would be an ENTITYVIEW-019 finding and a section that can never have
+#   rows.
+# * `assets-gallery` — the asset the scene came from, one tile per edge with its
+#   in-point caption and a `?t=` jump.
+# * `entities` — the INLINE neighbourhood (`entity-graph`): every related entity
+#   as a table or as a graph behind one toggle.
+# * `graph` — the launcher for the same surface in a MODAL, depth 1-3.
+#
+# The header carries the prose, not a section: the stacked header draws a
+# description block from the convention key `metadata.description`
+# (`STACKED_HEADER_METADATA_KEYS`), which the closed `header` contract has no
+# authorable binding for. The extraction pipeline writes the scene's joined shot
+# descriptions there. `subtitleBindings` is authored as `[setting, timeOfDay]`
+# rather than left to default, because `scene-entity-type`'s
+# `presentation.subtitleField` is `summary` — the prose — and a paragraph makes a
+# poor subtitle. Authored bindings win wholesale, so the seed does not reappear.
+#
+# NOT auto-hydrated: no `spec.hydration.auto`. The `scene` type is an IMPORTABLE
+# template rather than a seeded one, so on a fresh deployment the entities
+# type-catalog projection does not contain it and `POST /entity-views` would
+# answer ENTITYVIEW-002 (unknown entity type) and fail the deploy. Same reason
+# `story-entity-view` records. It becomes hydratable once its type exists: import
+# the suite, which installs the type and this view in dependency order.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: scene-entity-view
+  name: Scene Entity View
+  kind: entity-view
+  description: >-
+    Entity Page for Scene — the source video cued to the scene's in-point, the scene's prose and attributes, then its cast, its asset and the relationship graph.
+  category: entity-view
+  tags: [entity-view, default-entity-page, scene, episodic]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/scene-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies:
+    - type: references
+      target: scene-entity-type
+    - type: references
+      target: has-participant-relationship-type

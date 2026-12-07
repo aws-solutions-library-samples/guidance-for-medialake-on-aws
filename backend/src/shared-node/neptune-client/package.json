@@ -1,0 +1,21 @@
+{
+    "name": "@medialake/neptune-client",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "main": "src/index.ts",
+    "types": "src/index.ts",
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run --passWithNoTests",
+        "lint": "eslint src/"
+    },
+    "dependencies": {
+        "gremlin": "^3.8.2",
+        "@medialake/utilities": "workspace:*"
+    },
+    "devDependencies": {
+        "typescript": "^5.7.0",
+        "vitest": "^4.1.12"
+    }
+}

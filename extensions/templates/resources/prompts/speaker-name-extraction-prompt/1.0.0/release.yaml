@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Extracts speaker names from a diarized transcript — the name, the pattern
+  that evidences it, and the verbatim utterance that says so — for voice identity binding.

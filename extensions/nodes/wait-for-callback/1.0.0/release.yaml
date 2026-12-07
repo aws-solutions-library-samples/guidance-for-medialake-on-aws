@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Sends a single-use callback URL to an HTTPS endpoint, then pauses the run
+  until something POSTs to that URL. Resumes with the posted output, or routes to Timed Out when
+  no callback arrives in time.

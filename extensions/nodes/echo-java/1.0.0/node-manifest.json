@@ -1,0 +1,57 @@
+{
+  "node_id": "echo-java",
+  "version": "1.0.0",
+  "runtime": "java21",
+  "category": "flow",
+  "title": "Echo (Java)",
+  "description": "Reference Java pipeline node on the java21 managed Lambda runtime.",
+  "icon": "code",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any JSON object payload; echoed back with a canonical digest."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The input data plus its canonical digest, written to output.json."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when input data is not an object (NodeContractError)."
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "reference",
+    "java",
+    "echo",
+    "middleware",
+    "example"
+  ]
+}

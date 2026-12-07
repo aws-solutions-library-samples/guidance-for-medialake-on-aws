@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/teams/team-keys.schema.json",
+  "title": "TeamKeys",
+  "description": "Teams read contract (provider: teams domain). The two key shapes the agents service reads directly from the teams table: the team row (existence only) and the team-admin row. Provider documents today's keys; consumers build the same keys via shared_utilities.access helpers. Open-content.",
+  "type": "object",
+  "$defs": {
+    "team_row": {
+      "type": "object",
+      "description": "Kept-to-tenant team membership filter (tenant_filter). The item's existence is what is relied on; no attribute is read.",
+      "required": ["PK", "SK"],
+      "properties": {
+        "PK": { "type": "string", "pattern": "^TENANT#[^#]+#TEAM#.+$" },
+        "SK": { "const": "METADATA" }
+      }
+    },
+    "team_admin_row": {
+      "type": "object",
+      "description": "Team-admin authority for writes to team servers and skills (team_admin_check). The item's existence is relied on, exactly as TeamRepository.is_team_admin reads it.",
+      "required": ["PK", "SK"],
+      "properties": {
+        "PK": { "type": "string", "pattern": "^TENANT#[^#]+#TEAM#.+$" },
+        "SK": { "type": "string", "pattern": "^ADMIN#.+$" }
+      }
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "node_id": "office-to-pdf",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Office to PDF (LibreOffice)",
+  "description": "Converts a source office document (DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS/ODP, RTF, TXT, CSV) to PDF via headless LibreOffice.",
+  "icon": "file-input",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 600
+  },
+  "max_retries": 2,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Document",
+        "description": "The original/source office document to convert: the run's subject asset (its source/original representation, resolved by the Asset Service), or an explicit Source URI."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "pdf",
+        "kinds": [
+          "text"
+        ],
+        "shape": "document",
+        "label": "PDF Document",
+        "description": "Converted PDF (managed origin) + a ready-to-register component under output.pdf.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The office document that was converted."
+          },
+          {
+            "path": "pdf",
+            "type": "object",
+            "description": "The converted PDF, as a registerable component."
+          },
+          {
+            "path": "pdf.uri",
+            "type": "string",
+            "description": "S3 URI of the PDF."
+          },
+          {
+            "path": "pdf.components",
+            "type": "array",
+            "description": "Registerable components for the PDF \u2014 hand to Representation Register."
+          },
+          {
+            "path": "pdf.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the PDF."
+          },
+          {
+            "path": "pdf.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the PDF in bytes."
+          },
+          {
+            "path": "pdf.bucket",
+            "type": "string",
+            "description": "Bucket holding the PDF."
+          },
+          {
+            "path": "pdf.key",
+            "type": "string",
+            "description": "Key of the PDF."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the document cannot be converted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source document. Leave blank to use the source/original representation of the run's subject asset (or of Asset ID when set), resolved by the Asset Service.",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.docx",
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the PDF belongs to (used for the Derived key + downstream registration). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "conversion_timeout_seconds",
+      "type": "number",
+      "label": "Conversion Timeout (s)",
+      "description": "Maximum time allowed for the LibreOffice conversion subprocess.",
+      "default": 480,
+      "integer": true,
+      "min": 30.0,
+      "max": 840.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "document",
+    "office",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "libreoffice",
+    "convert"
+  ]
+}

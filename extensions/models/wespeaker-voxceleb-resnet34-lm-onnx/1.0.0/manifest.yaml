@@ -1,0 +1,57 @@
+# WeSpeaker ResNet34-LM (ONNX). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: wespeaker-voxceleb-resnet34-lm-onnx
+  version: 1.0.0
+  name: WeSpeaker ResNet34-LM (ONNX)
+  description: Speaker embeddings for clustering diarization turns, WeSpeaker VoxCeleb ResNet34-LM, ONNX
+    on CPU in Lambda.
+  capability: audio
+  license: CC-BY-4.0
+  source:
+    type: huggingface
+    repo: onnx-community/wespeaker-voxceleb-resnet34-LM
+    revision: 6a61a1833ff2583aabeba044f5c8221f00b67ceb
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 6144
+        timeout_seconds: 900
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-audio-inference/1.0.0
+  weights:
+  - path: embedding_int8.onnx
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/6a61a1833ff2583aabeba044f5c8221f00b67ceb/onnx/model_int8.onnx
+    member: ''
+    sha256: 6416fae0599c33bdaf7188e99695edc5fafde190a102c511c881245a109de4c3
+  - path: config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/6a61a1833ff2583aabeba044f5c8221f00b67ceb/config.json
+    member: ''
+    sha256: 4a65a1544d2085d7819632f130583d83f6815f49ef6c8ba6c8eb460bd4085041
+  - path: preprocessor_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/6a61a1833ff2583aabeba044f5c8221f00b67ceb/preprocessor_config.json
+    member: ''
+    sha256: a81bbded0530b1bf5c3d395d2c5c7c266686e348be5989171290ace960f24ec2
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 3600
+  billing:
+    basis: invocation_duration

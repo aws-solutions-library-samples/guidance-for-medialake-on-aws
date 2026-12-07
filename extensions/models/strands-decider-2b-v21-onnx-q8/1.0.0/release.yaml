@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Strands decider 2B (hobson v21) vision-language decisions, q8 ONNX exported
+  in the staging build, on CPU in Lambda.

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/media-window-ready.schema.json",
+  "title": "MediaWindowReady",
+  "description": "Emitted by the Asset Service when one window of new media on a growing timeline is ready to analyse (backend/src/assets/domain/media_windows.py). Planned from the media timeline a connector reports (PUT /assets/{id}/media-timeline), on a grid of window_seconds aligned to the timeline's zero, so the connector type never matters. asset_id is the asset the window is analysed as: the derived asset whose range covers it when the source has one, else the source asset itself; a window straddling a derived asset's boundary is announced in pieces. event_id derives from window_id (a digest of asset_id and the range), so a trigger that names its execution from it and its own pipeline id starts a re-announced window exactly once per pipeline. There is no execution_name: every window pipeline receives the event, and one pre-minted name would make their runs one execution record. Positions are nanoseconds on the source's own timeline as decimal strings. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "MediaWindowReady" },
+    "source": { "const": "media-lake.assets" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "tenant_id",
+        "asset_id",
+        "source_asset_id",
+        "connector_id",
+        "window_id",
+        "range",
+        "media_type",
+        "first_window",
+        "timeline_start",
+        "live",
+        "derived"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^evt-[0-9a-f]{40}$",
+          "description": "evt-{window_id}: deterministic, so a re-announced window carries the same id."
+        },
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The asset this window is analysed as: the derived asset covering it, else the source asset."
+        },
+        "source_asset_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The asset whose timeline the window is on (the live-source asset the connector registered)."
+        },
+        "connector_id": {
+          "type": "string",
+          "description": "The connector that owns the source asset; empty when none does."
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "The source's ref within its connector (what the read route takes); empty when the source asset has none."
+        },
+        "window_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "sha256(asset_id|start|end)[:40]."
+        },
+        "range": {
+          "type": "object",
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,24})$" },
+            "end": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,24})$" }
+          },
+          "description": "[start, end) in nanoseconds on the source's timeline, as decimal strings."
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source asset's type (video | audio | ...): what a trigger filters on when its pipeline needs a picture."
+        },
+        "first_window": {
+          "type": "boolean",
+          "description": "The first window placed on asset_id: the one containing a derived asset's start, or the source's very first. What a once-per-asset consumer (a poster) filters on."
+        },
+        "rule_id": {
+          "type": "string",
+          "description": "The derivation rule whose derived asset this window is placed on; absent on the source."
+        },
+        "timeline_start": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,24})$",
+          "description": "Where asset_id's own timeline starts (its zero), in nanoseconds as a decimal string: a derived asset's derivation start, else the source's timeline start. With live and the range, a node stages the window and places range-relative results without reading the asset."
+        },
+        "live": {
+          "type": "boolean",
+          "description": "True when the source's media is read through its connector (a live source), false when it is a file."
+        },
+        "derived": {
+          "type": "boolean",
+          "description": "True when asset_id is a derived asset (the window is placed on a cut of the source), false when it is the source itself."
+        }
+      }
+    }
+  }
+}

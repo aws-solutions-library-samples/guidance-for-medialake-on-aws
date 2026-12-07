@@ -1,0 +1,120 @@
+{
+  "node_id": "requeue-self",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Requeue Self",
+  "description": "Starts this same pipeline again once per item, from a scheduled run only, so a scheduled sweep can hand each piece of unfinished work to a normal run.",
+  "icon": "history",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 256,
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Any upstream step. The items come from the Items setting.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "data"
+        ],
+        "label": "Result",
+        "description": "How many runs were started, and their execution names.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "started",
+            "type": "number",
+            "description": "Runs enqueued; 0 for an empty list."
+          },
+          {
+            "path": "execution_names",
+            "type": "array",
+            "description": "The execution name of each started run, in item order."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the run is not a scheduled run, the list is longer than Max Items, an item has no assetId, or the pipeline's trigger queue does not exist.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "text",
+      "label": "Items",
+      "description": "The list to start one run per item for, as a reference such as {{nodes.classify.output.stale}}. Each item is an object with an assetId (the run's subject; the whole item becomes the run's params) or an asset id string.",
+      "default": "",
+      "face": true,
+      "allow_expression": true
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "label": "Max Items",
+      "description": "Refuse a list longer than this (1 to 500).",
+      "default": 500,
+      "integer": true,
+      "min": 1,
+      "max": 500,
+      "face": false
+    },
+    {
+      "name": "requireOrigin",
+      "type": "select",
+      "label": "Run Only From",
+      "description": "The start origin a run must have for this step to re-queue. Only scheduled runs may: re-queued runs are spawned, so they can never re-queue again.",
+      "default": "schedule",
+      "face": false,
+      "options": [
+        {
+          "value": "schedule",
+          "label": "Scheduled runs"
+        }
+      ]
+    },
+    {
+      "name": "runOrigin",
+      "type": "text",
+      "label": "This Run's Origin",
+      "description": "A reference to the trigger's origin kind, {{nodes.<trigger alias>.output.origin.kind}}. Validation refuses a literal value.",
+      "default": "",
+      "placeholder": "{{nodes.window_commit.output.origin.kind}}",
+      "face": false,
+      "allow_expression": true
+    }
+  ],
+  "tags": [
+    "flow",
+    "requeue",
+    "schedule",
+    "sweep"
+  ]
+}

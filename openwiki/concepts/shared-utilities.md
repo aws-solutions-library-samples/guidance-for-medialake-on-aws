@@ -1,0 +1,165 @@
+---
+type: Platform Concept
+title: shared_utilities Layer Surface (Observed)
+description: 'The 63-module shared-utilities Lambda layer: API, event, HTTP, tenancy, resilience, registry,
+  and satellite helpers.'
+status: stable
+generated: { by: "kiro", at: "2026-10-22T04:22:19.911Z" }
+verified:
+- by: process:validate-okf
+  at: '2026-09-03T00:00:00+00:00'
+- by: process:okf-quality-audit
+  at: '2026-09-06T21:36:00+00:00'
+- by: process:okf-quality-audit
+  at: '2026-09-07T20:01:32+00:00'
+sources:
+- id: layers-shared-utilities-python-shared-utilities
+  title: layers/shared-utilities/python/shared_utilities
+  resource: ../../layers/shared-utilities/python/shared_utilities
+id: concept-shared-utilities
+owners:
+- media-platform
+resource_refs:
+- lambda-layer:shared-utilities
+relationships:
+- type: relates_to
+  target: concept-api-runtime
+  evidence: extracted
+- type: relates_to
+  target: concept-event-driven-architecture
+  evidence: extracted
+- type: relates_to
+  target: concept-tenancy
+  evidence: extracted
+provenance:
+  extracted:
+  - 63 top-level modules + 2 subpackages (comments, tams) enumerated with first-docstring purposes on
+    2026-09-03.
+  - HttpClient explicitly does not sign requests and is Lambda-remaining-time aware (get_remaining_time_in_millis
+    at http_client.py:760); it redacts credential-bearing query params in logs.
+  - health.py defines the ok/degraded/error/unknown HealthBand vocabulary as pure code; health_gauge publishes
+    bands as CloudWatch metrics; health_route serves the per-domain self-test.
+  inferred:
+  - Module grouping below is organizational judgment; the one-line purposes are the modules' own docstrings.
+---
+
+# shared_utilities Layer Surface (Observed)
+
+The `shared-utilities` Lambda layer is the platform's standard library: **63 modules + 5
+subpackages** (`media` — provider-neutral media facts; `live_sources`; `webhooks`; `comments` — the subject-agnostic comment engine behind assets' adapter; `tams` —
+the TAMS client contract surface watched by `consumers.json`). Detailed anatomy for the API,
+persistence and eventing families lives in `concept-api-runtime`,
+`concept-persistence-projection-planes` and `concept-event-driven-architecture`; this concept is
+the map.
+
+## API boundary
+`api_helpers` (envelope), `middleware` (`api_middleware`, allowlisted `request_completed` access
+record, X-Ray `handler_request`/`handler_response` metadata), `log_redaction` (credential and
+presigned-URL scrubbing installed on every API logger), `trace_capture` (redacted, size-capped
+request and response summaries for X-Ray, built on `log_redaction`), `models`
+(Internal/Request/Response),
+`exceptions` + `exception_handlers` (typed errors), `pagination`, `jwt_claims`,
+`request_context` (`get_current_context` source), `origin_verify` (CloudFront `X-Origin-Verify`),
+`auth_utils`, `batch_models`.
+
+## Eventing & messaging
+`events` (envelope publisher + `publish_realtime` + `publish_ordered_events`, the one path that
+writes `event_group_id` and `deduplication_id`), `event_constants` (180 wire names),
+`message_parsers` (typed SQS/EventBridge payloads), `sqs_send` ("tenant-stamping SQS send —
+the only sanctioned way to enqueue"), `trigger_envelope` ("one shape, every producer"),
+`replay_override`, `dlq_events` (pure DLQ-event store semantics).
+
+## Persistence & tenancy
+`dynamo_utils` (incl. `floats_to_decimal`), `tenant_keys`, `tenant_guard` (no production
+callers; see [persistence planes](persistence-projection-planes.md)), `s3_utils`, `id_utils`, `string_utils`,
+`time_utils`, `enums`.
+
+## Health & observability
+`health` (pure ok/degraded/error/unknown band vocabulary + scoring), `health_route` (per-domain
+`GET /{domain}/health` deep self-test), `health_gauge` (bands → CloudWatch metrics),
+`metrics_gateway` (batched/paged/cached `GetMetricData`), `observability`, `resilience`.
+
+## HTTP & cross-service
+`http_client` (843L: retry/backoff, **Lambda-remaining-time-aware** deadlines, **does not sign**;
+redacts credential query params in logs), `http_exceptions`, `service_urls` (the ONE URL
+resolution), `service_signing` (`sign_platform_request`: the signed identity proof + SigV4
+every service-to-service call carries; `identity_proof` mints the proof), `satellite_client`
+(signed + circuit breaker for satellite→primary calls), `directory` (mentionable-directory client).
+
+## Authorization & sharing vocabulary
+`permissions` (611L shared constants), `system_permission_sets` (651L single source of truth),
+`metadata_gate`/`metadata_grants`/`metadata_grants_resolution`, `pipeline_grants`,
+`resource_ownership`/`resource_registry`/`resource_sharing` (tenant-rooted ownership +
+additive sharing), `identity_features` (feature flags).
+
+## Cost & lifecycle
+`cost` ("the only place money arithmetic happens"), `rates`, `budget_guard` (pre-flight spend
+brake), `archival` + `cold_store` (hot→cold Iceberg MERGE "in the one order that cannot lose
+data"), `update_availability` (the shared newer-version contract). The schema-pointer
+projection was deleted with the `SCHEMA_PTR` rows it wrote, which nothing read any more.
+
+`cold_store.sql_string_literal` refuses control characters and, by default, backslashes. The
+MERGE value renderer (`_sql_value`) passes `allow_backslash=True`: stored JSON text has a
+backslash for every quote, newline or non-ASCII character, and a Trino string literal has no
+backslash escape, so it is data. Refusing it failed the audit archiver's whole batch for one asset
+title with an em dash. Read-side filter values keep the refusal.
+
+`AthenaIcebergColdStore.merge_batch` sends one MERGE when it fits Athena's 262,144-character
+`QueryString` limit (`MAX_STATEMENT_BYTES`, counted in UTF-8 bytes) and otherwise halves the
+batch until each part fits, one commit per part; a single row that cannot fit raises
+`ValueError` unsent. A full 1,000-event audit batch renders past the limit, and before the split
+every redelivery of it failed until it dead-lettered. The audit archiver's `_check_renderable`
+isolates an event too large for any MERGE to the DLQ alone.
+
+## Platform plumbing
+`config_utils`, `resource_naming` (674L), `custom_tags` + `queue_tags` (runtime-resource
+discovery), `runtime_registry`, `resource_sweeper` (975L teardown), `system_identity`.
+
+## TAMS and live sources (live-source renditions, shared shapes)
+`tams` adds `list_flow_definitions(source_id=)` (whole Flow documents from one store flow-list request,
+which a real store answers with everything its by-id flow read returns except `timerange`) and
+`get_flow(…, include_timerange=)`; `TamsFlowDefinition` carries `read_only`, `status`,
+`metadata_version`, `created`, `metadata_updated` and `timerange`. `tams.renditions.read_snapshot`
+is the complete snapshot read and mapping (roots, the walk, the ladder rule, components,
+entries, the playing choice, purposes, the row count): it raises `SnapshotError` (`limit`,
+`incomplete`, `not_found`) instead of returning a partial snapshot, 12 requests on the
+reference store. `tams.derived_source` is the by-reference write of a derived asset's own
+store Source (ported from the TAMS connector 1.0.0's cut store with `medialake.derived_*` and
+`medialake.role: derived` tags; the same UUIDv5 ids; 4 posts of 25 segments per run) and
+`created_by_this_deployment`. `tams.rendition_fixtures` builds fake stores for the five
+topologies. `media.declared_content` is the declared-content table (a declared label, never a
+channel position, sets `content`). `live_sources.derivation` gains the derived-range names
+`ranges_through`, `ranges_meeting`, `range_label`, `DerivedRange` and `MAX_RANGES_PER_RUN`
+over the same arithmetic; the cut names stay for the released connector versions.
+
+## Reading rule
+
+Many modules self-describe as "the ONE/only" implementation of their concern — that uniqueness is
+a design intent, not a measured fact (the two `tenant_guard` helpers are an example of intent and
+adoption diverging). When
+citing this layer, cite the module and verify its adoption, not just its docstring.
+
+## Related
+
+* relates to [API Runtime Contract (Observed)](api-runtime.md)
+* relates to [Service Communication Architecture (Observed State)](event-driven-architecture.md)
+* relates to [Tenant Scoping and Shared System Partitions](tenancy.md)
+
+## How to apply — the canonical import surface (verified)
+
+The five imports nearly every route file uses (verified across `api/routes/*`):
+
+```python
+from shared_utilities import (
+    get_current_context,   # tenant_id / user_id / correlation context
+    json_response,         # {data, meta} envelope + snake->camel at the boundary
+    parse_request_body,    # Pydantic validation of the camelCase body
+)
+from shared_utilities.events import publish_event
+from shared_utilities.exceptions import NotFoundError, ValidationError  # typed -> error envelope
+```
+
+Outbound HTTP goes through `HttpClient` (unsigned, Lambda-deadline-aware). A call to the
+platform API is signed with `service_signing.sign_platform_request`, which adds the identity
+proof the custom authorizer verifies. Runtime-created AWS resources must register via
+`RuntimeResourceRegistry` (see AGENTS.md — CI-enforced).

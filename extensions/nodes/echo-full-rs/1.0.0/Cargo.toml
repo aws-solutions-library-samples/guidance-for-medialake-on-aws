@@ -1,0 +1,18 @@
+# Reference Rust node using the FULL middleware decorator (S3 input/output +
+# NodeRun lineage events). Zip / provided.al2023, x86_64 (native on the zip
+# build host). The binary name == node_id so the buildspec copies it to
+# `bootstrap`.
+[package]
+name = "echo-full-rs"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "echo-full-rs"
+path = "src/main.rs"
+
+[dependencies]
+lambda_runtime = "0.13"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"
+medialake-node-middleware = { path = "../../../../layers/node-middleware-rust", features = ["runtime"] }

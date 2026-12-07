@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/resource-renamed.schema.json",
+  "title": "ResourceRenamed",
+  "description": "Emitted by the OWNER of a resource (prompts, pipelines, schema, models, nodes, connectors) when its display name changes — including revision 1 at creation, so a projector can build the full name timeline from events alone. Published from the owner's DynamoDB stream off the `nameRevision` row written in the rename transaction, never from the request handler, so a rename that committed is always announced. Idempotent by (tenant, resource, revision). Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "ResourceRenamed" },
+    "source": {
+      "type": "string",
+      "enum": [
+        "media-lake.prompts",
+        "media-lake.pipelines",
+        "media-lake.schema",
+        "media-lake.models",
+        "media-lake.nodes",
+        "media-lake.connectors",
+        "media-lake.assets",
+        "media-lake.entities"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "event_id", "revision"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Deterministic: `namerev:{resource.kind}:{resource.id}:{revision}` so a redelivery is recognisable without state."
+        },
+        "revision": { "$ref": "provenance.defs.schema.json#/$defs/nameRevision" }
+      }
+    }
+  }
+}

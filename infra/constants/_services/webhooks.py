@@ -1,0 +1,46 @@
+"""Webhooks Service constants."""
+
+from __future__ import annotations
+
+
+class WebhooksService:
+    """Inbound webhooks: the hooks API, endpoint table and claim-check bucket."""
+
+    #: Logical DynamoDB table name (physical: ``{prefix}-{env}-webhooks``).
+    TABLE = "webhooks"
+    #: Logical claim-check bucket name.
+    BODY_BUCKET = "webhook-bodies"
+    #: EventBridge source of ``WebhookReceived`` and endpoint change events.
+    EVENT_SOURCE = "media-lake.webhooks"
+    WEBHOOK_RECEIVED = "WebhookReceived"
+    #: ``trigger_source`` the trigger worker records for webhook-started runs.
+    TRIGGER_SOURCE = "media-lake.webhooks/WebhookReceived"
+    #: Inbound route on the hooks API.
+    HOOKS_PATH = "hooks"
+    #: Secrets Manager path segment: ``{prefix}-{env}/{tenantId}/webhook/{endpointId}/{ref}``.
+    SECRETS_PATH_SEGMENT = "webhook"
+    #: Days raw bodies are kept when no tenant setting is shorter (bucket lifecycle).
+    BODY_RETENTION_DAYS = 30
+    #: The ingress function's execution role, named explicitly (not CDK-generated): a
+    #: connector's key secret carries a resource policy that denies GetSecretValue to
+    #: every principal but the connector's worker role and THIS role, matched by ARN
+    #: string. A stable name keeps that match valid if CloudFormation ever re-creates
+    #: the role. ``ConnectorServiceStack`` passes the same name to the connectors API.
+    INGRESS_ROLE = "webhooks-ingress"
+    #: Request headers whose values the hooks WAF never logs (keys and bearer tokens).
+    WAF_REDACTED_HEADERS = ("x-api-key", "authorization")
+
+    @staticmethod
+    def ingress_role_name(resource_prefix: str, environment: str) -> str:
+        """``{prefix}-{env}-webhooks-ingress``."""
+        return f"{resource_prefix}-{environment}-{WebhooksService.INGRESS_ROLE}"
+
+    class SSMPaths:
+        @staticmethod
+        def base_url(resource_prefix: str, environment: str) -> str:
+            """Public base URL of the hooks API (custom domain or execute-api)."""
+            return f"/{resource_prefix}/{environment}/webhooks/base-url"
+
+        @staticmethod
+        def table_name(resource_prefix: str, environment: str) -> str:
+            return f"/{resource_prefix}/{environment}/webhooks/table-name"

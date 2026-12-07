@@ -1,0 +1,91 @@
+version: 0.2
+
+# Builds and publishes the JavaScript node-middleware Lambda layer.
+#
+# Unlike the Python layer, the JS node-middleware is TypeScript that imports
+# un-vendored npm packages (@smithy/*, @aws-crypto/*, @aws-sdk/*). It must be
+# bundled with esbuild into a single self-contained CJS module emitted at
+# nodejs/node_middleware/index.js so `require('node_middleware')` resolves on
+# the node runtime. After publishing, the placeholder SSM ARN is overwritten.
+#
+# Env vars (set by NodeMiddlewareJsLayerBuild construct):
+#   SOURCE_DIR      - path under the source bundle, e.g. node-middleware-js/nodejs/node_middleware
+#   NODE_RUNTIME    - e.g. nodejs24.x
+#   ARCHITECTURE    - e.g. arm64
+#   SSM_PARAM_NAME  - terminal SSM param, e.g. /ml2/dev/pipelines/node-middleware-js-layer-arn
+#   LAYER_FULL_NAME - published layer name
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: latest
+  build:
+    commands:
+      - echo "Building node-middleware-js layer from $SOURCE_DIR"
+      - rm -rf /tmp/js-build && mkdir -p /tmp/js-build
+      - cp "$CODEBUILD_SRC_DIR/$SOURCE_DIR"/*.ts /tmp/js-build/
+      - cd /tmp/js-build
+      - npm init -y >/dev/null 2>&1
+      # Deps imported by the TS sources (not present in the base nodejs runtime).
+      # @aws-sdk clients are dynamic-imported by the middleware (EventBridge for
+      # NodeRunStarted/NodeRunCompleted lineage events, S3 for prefix-enforced
+      # ctx.s3 writes, Secrets Manager for {{secrets.*}} and ctx.credentials,
+      # DynamoDB for replay pointers) and must be resolvable for the esbuild bundle.
+      #
+      # EXACT VERSIONS, deliberately. This ran as a bare `npm install` with no
+      # pins and no lockfile, which meant every build resolved whatever was
+      # newest — so an upstream publish could break a layer nobody had touched.
+      # It did: `credential-provider-node@3.972.80` depends on
+      # `credential-provider-ini@^3.973.14`, a version the registry did not have
+      # (the AWS SDK monorepo publishes packages one at a time, so a release is
+      # briefly inconsistent). npm exits ETARGET, the layer build fails, and
+      # LayerBuildStack lands in UPDATE_ROLLBACK_FAILED — blocking every deploy,
+      # including a clean one, until this line is corrected.
+      #
+      # The @aws-sdk packages are held at one contemporaneous version rather than
+      # mixed, so they cannot disagree about a shared transitive dep. Bump them
+      # together and deliberately; `npm install --dry-run` with the new set
+      # confirms it resolves before it reaches CodeBuild.
+      #
+      # 3.1151.0 (2026-11-11): the first set to include @aws-sdk/client-eventbridgev2,
+      # which publishes NodeRun lineage to the EventsV2 bus when EVENT_BUS_ARN is set.
+      # Same release the models service locks; credential-provider-node and the
+      # @smithy pins are the versions that release depends on. Verified with a clean
+      # `npm install` of exactly this set and an esbuild of index.ts.
+      - npm install --no-audit --no-fund
+        @smithy/signature-v4@5.7.4
+        @smithy/protocol-http@5.6.2
+        @aws-crypto/sha256-js@5.2.0
+        @aws-sdk/credential-provider-node@3.972.86
+        @aws-sdk/client-eventbridge@3.1151.0
+        @aws-sdk/client-eventbridgev2@3.1151.0
+        @aws-sdk/client-s3@3.1151.0
+        @aws-sdk/client-secrets-manager@3.1151.0
+        @aws-sdk/client-dynamodb@3.1151.0
+        @aws-sdk/lib-dynamodb@3.1151.0
+        esbuild@0.28.2
+      - rm -rf /tmp/layer-out && mkdir -p /tmp/layer-out/nodejs/node_middleware
+      - ./node_modules/.bin/esbuild index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=/tmp/layer-out/nodejs/node_middleware/index.js
+      - cd /tmp/layer-out && zip -r /tmp/layer.zip nodejs -q
+      - echo "Zip size:" && du -h /tmp/layer.zip
+  post_build:
+    commands:
+      # CodeBuild runs post_build even when build failed (probed in a dev account,
+      # 2026-11-10: BUILD:FAILED then POST_BUILD:SUCCEEDED). Publish nothing then.
+      - |
+        if [ "$CODEBUILD_BUILD_SUCCEEDING" != "1" ]; then
+          echo "ERROR: the build phase failed; not publishing"
+          exit 1
+        fi
+      - |
+        LAYER_ARN=$(aws lambda publish-layer-version \
+          --layer-name "$LAYER_FULL_NAME" \
+          --zip-file fileb:///tmp/layer.zip \
+          --compatible-runtimes "$NODE_RUNTIME" \
+          --compatible-architectures "$ARCHITECTURE" \
+          --description "node-middleware-js layer - $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          --query 'LayerVersionArn' \
+          --output text)
+      - echo "Published $LAYER_ARN"
+      - aws ssm put-parameter --name "$SSM_PARAM_NAME" --value "$LAYER_ARN" --type String --overwrite
+      - echo "Wrote $LAYER_ARN -> $SSM_PARAM_NAME"

@@ -1,0 +1,119 @@
+{
+  "description": "One run per video window of a derived live hour: stages the window's clip and appends its frames, at each configured size and on a grid aligned to the hour's time 0, to the hour's one still/filmstrip representation in Media Lake's managed (Derived) S3 bucket, with a WebVTT index the hour player scrubs with. Nothing is written to the TAMS store.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "window",
+      "label": "Window Ready (video, derived hour)",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "MediaWindowReady"
+        ],
+        "detail_filter": {
+          "media_type": [
+            "video"
+          ],
+          "derived": [
+            true
+          ]
+        }
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "source_asset_id": "source_asset_id",
+        "connector_id": "connector_id",
+        "source_ref": "source_ref",
+        "range": "range",
+        "window_id": "window_id",
+        "media_type": "media_type",
+        "first_window": "first_window",
+        "timeline_start": "timeline_start",
+        "live": "live",
+        "derived": "derived",
+        "rule_id": "rule_id"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_fetch",
+      "nodeType": "stage-media-range",
+      "alias": "fetch",
+      "label": "Stage Range",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "stage": "video"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_filmstrip",
+      "nodeType": "append-window-filmstrip",
+      "alias": "filmstrip",
+      "label": "Append Window Frames",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "mode": "window",
+        "assetId": "{{nodes.fetch.output.asset_id}}",
+        "clipUri": "{{nodes.fetch.output.video.uri ?? null}}",
+        "clipOffsetSeconds": "{{nodes.fetch.output.video.offset_seconds ?? null}}",
+        "clipDurationSeconds": "{{nodes.fetch.output.video.duration_seconds ?? null}}",
+        "sliceStartSeconds": "{{nodes.fetch.output.slice.start_seconds}}",
+        "sliceEndSeconds": "{{nodes.fetch.output.slice.end_seconds}}",
+        "intervalSeconds": "${filmstrip_interval_seconds}",
+        "frameSizes": "${filmstrip_frame_sizes}",
+        "ephemeralFrameSizes": "${filmstrip_ephemeral_frame_sizes}",
+        "ocrCropFraction": "${filmstrip_ocr_crop_fraction}",
+        "ocrCropFractionBySource": "${filmstrip_ocr_crop_by_source}",
+        "sourceAssetId": "{{nodes.fetch.output.source_asset_id ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_fetch",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_fetch",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_fetch_filmstrip",
+      "source": "n_fetch",
+      "sourceHandle": "staged",
+      "target": "n_filmstrip",
+      "targetHandle": "window",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 3600,
+    "maxConcurrentExecutions": "${filmstrip_max_concurrent_executions}"
+  }
+}

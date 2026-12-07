@@ -1,0 +1,46 @@
+{
+  "version": "0",
+  "id": "4c2b6b9a-2d7f-4c1e-9a43-6d0a3b2f1e11",
+  "detail-type": "WebhookReceived",
+  "source": "media-lake.webhooks",
+  "account": "123456789012",
+  "time": "2026-10-02T12:00:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "tenant_id": "tenant-a",
+    "endpoint_id": "whk_abcdefghijklmnopqrstuvwxyz234567",
+    "kind": "trigger",
+    "delivery_id": "dlv_abcdefghijklmnopqrstuvwx",
+    "received_at": "2026-10-02T12:00:00+00:00",
+    "pipeline_id": "pipe-abc",
+    "trigger_instance_id": "n_hook",
+    "fields": {
+      "issueKey": "MED-42"
+    },
+    "body": {
+      "bucket": "example-dev-webhook-bodies",
+      "key": "webhooks/tenant-a/whk_abcdefghijklmnopqrstuvwxyz234567/2026/10/02/dlv_abcdefghijklmnopqrstuvwx",
+      "content_type": "application/json",
+      "size": 41,
+      "sha256": "3f0a6b4b8f3c1c1c0d2d8a8f3e6e2b9a4a1d5c6e7f8091a2b3c4d5e6f7a8b9c0"
+    },
+    "sender_delivery_id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+    "envelope": {
+      "schema": "trigger-output/3",
+      "subject": null,
+      "subjects": [],
+      "params": {
+        "issueKey": "MED-42"
+      },
+      "origin": {
+        "kind": "webhook",
+        "triggeredBy": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwx"
+      }
+    },
+    "execution_name": "pipe-abc-0123456789abcdef",
+    "x_future_field": "ignored by consumers"
+  }
+}

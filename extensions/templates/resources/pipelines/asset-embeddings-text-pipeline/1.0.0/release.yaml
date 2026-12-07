@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcribes an asset's speech and embeds the transcript summary into the
+  tenant's text vector index, so a natural-language search can retrieve assets by what was SAID
+  in them.
+  An asset with no speech ends the run cleanly: check_speech (conditional-branch) routes a
+  transcript of zero characters straight to the store step, which reports skipped and writes
+  nothing. A transcript beyond the model's limit (Titan Text Embeddings V2: 8,192 tokens)
+  still fails at the embed step.

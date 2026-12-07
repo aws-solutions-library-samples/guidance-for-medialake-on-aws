@@ -1,0 +1,177 @@
+{
+  "source_uri": "s3://example-source-bucket/medialake-qa-feat-versioning/crypto073024.mp4",
+  "analyzed_at": "2026-09-26T04:34:04.829Z",
+  "file_size_bytes": 4547886246,
+  "bytes_read": 4967354,
+  "s3_range_requests": 20,
+  "partial_read": true,
+  "mediainfo_version": "25.10",
+  "general": {
+    "format": "MPEG-4",
+    "format_profile": "Base Media / Version 2",
+    "codec_id": "mp42",
+    "file_size_bytes": 4547886246,
+    "duration_seconds": 1382.047,
+    "overall_bit_rate": 26325508,
+    "overall_bit_rate_mode": "VBR",
+    "frame_rate": 29.97,
+    "frame_count": 41420,
+    "stream_size_bytes": 633898,
+    "encoded_date": "2024-07-30 16:35:20 UTC",
+    "video_track_count": 1,
+    "audio_track_count": 1,
+    "text_track_count": 0,
+    "avg_bit_rate": 26325508
+  },
+  "video": {
+    "format": "AVC",
+    "format_profile": "High",
+    "codec_id": "avc1",
+    "width": 1920,
+    "height": 1080,
+    "frame_rate": 29.97,
+    "frame_rate_mode": "CFR",
+    "frame_count": 41420,
+    "scan_type": "Progressive",
+    "bit_rate": 26228437,
+    "bit_rate_mode": "VBR",
+    "bit_depth": 8,
+    "color_space": "YUV",
+    "chroma_subsampling": "4:2:0",
+    "rotation": "0.000",
+    "language": "en",
+    "duration_seconds": 1382.047,
+    "codec": "video/h264",
+    "track_id": "1",
+    "stream_order": 0,
+    "frame_rate_rational": {
+      "numerator": 30000,
+      "denominator": 1001
+    }
+  },
+  "audio": [
+    {
+      "format": "AAC",
+      "codec_id": "2 / 40 / mp4a-40-2",
+      "channels": 2,
+      "channel_layout": "L R",
+      "sampling_rate": 48000,
+      "bit_rate": 93367,
+      "bit_rate_mode": "VBR",
+      "language": "en",
+      "duration_seconds": 1382.047,
+      "codec": "audio/aac",
+      "track_id": "2",
+      "stream_order": 1,
+      "channels_detail": [
+        {
+          "index": 0,
+          "position": "L",
+          "content_source": "declared"
+        },
+        {
+          "index": 1,
+          "position": "R",
+          "content_source": "declared"
+        }
+      ]
+    }
+  ],
+  "text": [],
+  "technical": {
+    "source_uri": "s3://example-source-bucket/medialake-qa-feat-versioning/crypto073024.mp4",
+    "analyzed_at": "2026-09-26T04:34:04.829Z",
+    "file_size_bytes": 4547886246,
+    "bytes_read": 4967354,
+    "s3_range_requests": 20,
+    "partial_read": true,
+    "mediainfo_version": "25.10",
+    "general": {
+      "format": "MPEG-4",
+      "format_profile": "Base Media / Version 2",
+      "codec_id": "mp42",
+      "file_size_bytes": 4547886246,
+      "duration_seconds": 1382.047,
+      "overall_bit_rate": 26325508,
+      "overall_bit_rate_mode": "VBR",
+      "frame_rate": 29.97,
+      "frame_count": 41420,
+      "stream_size_bytes": 633898,
+      "encoded_date": "2024-07-30 16:35:20 UTC",
+      "video_track_count": 1,
+      "audio_track_count": 1,
+      "text_track_count": 0,
+      "avg_bit_rate": 26325508
+    },
+    "video": {
+      "format": "AVC",
+      "format_profile": "High",
+      "codec_id": "avc1",
+      "width": 1920,
+      "height": 1080,
+      "frame_rate": 29.97,
+      "frame_rate_mode": "CFR",
+      "frame_count": 41420,
+      "scan_type": "Progressive",
+      "bit_rate": 26228437,
+      "bit_rate_mode": "VBR",
+      "bit_depth": 8,
+      "color_space": "YUV",
+      "chroma_subsampling": "4:2:0",
+      "rotation": "0.000",
+      "language": "en",
+      "duration_seconds": 1382.047,
+      "codec": "video/h264",
+      "track_id": "1",
+      "stream_order": 0,
+      "frame_rate_rational": {
+        "numerator": 30000,
+        "denominator": 1001
+      }
+    },
+    "audio": [
+      {
+        "format": "AAC",
+        "codec_id": "2 / 40 / mp4a-40-2",
+        "channels": 2,
+        "channel_layout": "L R",
+        "sampling_rate": 48000,
+        "bit_rate": 93367,
+        "bit_rate_mode": "VBR",
+        "language": "en",
+        "duration_seconds": 1382.047,
+        "codec": "audio/aac",
+        "track_id": "2",
+        "stream_order": 1,
+        "channels_detail": [
+          {
+            "index": 0,
+            "position": "L",
+            "content_source": "declared"
+          },
+          {
+            "index": 1,
+            "position": "R",
+            "content_source": "declared"
+          }
+        ]
+      }
+    ],
+    "text": [],
+    "components_probed": 1
+  },
+  "asset_id": "01a0bcfdae5e_4fece7d76cbe",
+  "tenant_id": "default",
+  "metadata_namespace": "technical",
+  "write_back_published": false,
+  "source_rep_promoted": true,
+  "probe": {
+    "bytes_read": 4967354,
+    "file_size_bytes": 4547886246,
+    "partial_read": true,
+    "components": 1,
+    "partial_object": false
+  },
+  "components_probed": 1,
+  "partial_object": false
+}

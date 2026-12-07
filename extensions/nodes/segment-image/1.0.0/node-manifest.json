@@ -1,0 +1,209 @@
+{
+  "node_id": "segment-image",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Segment Image",
+  "description": "Finds and masks objects with a Segment Anything model, on an image or on frames sampled from a video, and outputs each instance's score, box and mask.",
+  "icon": "image-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 900
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "proxy/viewing",
+      "still/thumbnail",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frames or Image",
+        "description": "An upstream 'extract-frames' (its 'frames_prefix' is sampled), or anything carrying the asset to segment. With no frames, the asset's image is used: an image asset's viewing proxy or original, or a video's thumbnail.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "segmentation",
+        "kinds": [
+          "data"
+        ],
+        "label": "Segmentation",
+        "description": "'segmentation': the model, prompt, counts and per-frame instances (score, box in source pixels, mask URI). Wire it into Update Asset Metadata with sourcePath 'segmentation' and the segmentation.objects or segmentation.concepts namespace.",
+        "output_schema": [
+          {
+            "path": "segmentation.segmentationModel",
+            "type": "string",
+            "description": "The model reference that ran."
+          },
+          {
+            "path": "segmentation.segmentationInstanceCount",
+            "type": "integer",
+            "description": "Instances found across all frames."
+          },
+          {
+            "path": "segmentation.segmentationFrameCount",
+            "type": "integer",
+            "description": "Frames segmented."
+          },
+          {
+            "path": "segmentation.segmentationConcepts",
+            "type": "array",
+            "description": "The concepts found at least once (SAM 3)."
+          },
+          {
+            "path": "segmentation.segmentationFrames",
+            "type": "array",
+            "description": "Per frame: time, image URI, and instances with score, box and mask URI."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when segmentation fails"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Segmentation Model",
+      "description": "A Segment Anything model: SAM 2 (objects a box or points mark, or every object in the frame) or SAM 3 (every instance of a text concept). Pick a self-hosted model from AI Models.",
+      "required": true,
+      "default": null,
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "segment",
+      "allow_direct": true
+    },
+    {
+      "name": "concepts",
+      "type": "text",
+      "label": "Concepts",
+      "description": "SAM 3 only: comma-separated short phrases to find, each segmented separately (for example 'person, microphone, screen'). Leave empty for SAM 2.",
+      "required": false,
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "boxes",
+      "type": "json",
+      "label": "Boxes",
+      "description": "Optional prompt boxes in source-image pixels: [{\"x\",\"y\",\"width\",\"height\",\"label\"?}]. SAM 2 segments one object per box; with no boxes and no concepts SAM 2 segments every object.",
+      "required": false,
+      "default": null
+    },
+    {
+      "name": "maxFrames",
+      "type": "number",
+      "label": "Frames",
+      "description": "Video: how many frames to sample evenly from the upstream frame grid (1 to 16).",
+      "required": false,
+      "default": 4
+    },
+    {
+      "name": "maxInstances",
+      "type": "number",
+      "label": "Instances per frame",
+      "description": "The most instances kept per frame and concept, best first (1 to 100).",
+      "required": false,
+      "default": 20
+    },
+    {
+      "name": "threshold",
+      "type": "number",
+      "label": "Score threshold",
+      "description": "Keep instances scoring at least this (0 to 1). Empty: the model's default.",
+      "required": false,
+      "default": null
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "The asset to segment when no frames come from upstream. Supports {{templates}}; defaults to the triggering asset.",
+      "required": false,
+      "default": ""
+    }
+  ],
+  "tags": [
+    "ai",
+    "segmentation",
+    "image",
+    "video",
+    "analysis"
+  ]
+}

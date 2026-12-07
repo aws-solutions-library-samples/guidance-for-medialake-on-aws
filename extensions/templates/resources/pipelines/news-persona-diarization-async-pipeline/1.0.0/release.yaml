@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Diarizes an ingested video through an external state machine you name at
+  import, writes the transcript back onto the asset, then partitions the whole transcript into
+  interviews with an asynchronous…

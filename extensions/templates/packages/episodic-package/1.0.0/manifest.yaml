@@ -1,0 +1,124 @@
+# Template package: Episodic Package (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: episodic-package
+  name: Episodic Package
+  description: >-
+    The episodic content model: Series, Season, Episode and Event types, a hierarchy
+    contract and a sequence contract, and a first-class Entity Page for each type —
+    headlined by the Episode page.
+  category: content-model
+  tags: [entity, ontology, episodic, content-model]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/episodic-package/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    # The two DOMAINS this package writes into. `entities`, not `entity-views`:
+    # the capability vocabulary is derived from the deployed domain layers
+    # (`LambdaLayers.DOMAIN_LAYER_NAMES`), and Entity Views are a surface of the
+    # entities domain rather than a domain of their own. `entity-views` was the
+    # first guess and `test_declared_capabilities_cover_what_shipped_content_requires`
+    # refused it — correctly: a manifest requiring a capability the deployment does
+    # not declare is permanently ineligible for every tenant, and the only symptom
+    # is an eligibility banner nobody expected.
+    required_capabilities: [schema, entities]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # Nothing here needs a third-party credential, so there are no bindings to wait
+    # for and the import must not park pretending otherwise.
+    activation: none
+  resources:
+    # ── Level 0: the four entity types ───────────────────────────────────────
+    - logical_id: schema.type.series
+      kind: schema
+      resource_ref: series-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.season
+      kind: schema
+      resource_ref: season-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.episode
+      kind: schema
+      resource_ref: episode-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.event
+      kind: schema
+      resource_ref: event-entity-type
+      version_range: "^1.0.0"
+
+    # ── Level 1: the two relationship contracts ──────────────────────────────
+    - logical_id: schema.rel.partOfProduction
+      kind: schema
+      resource_ref: part-of-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.series
+        - type: references
+          target: schema.type.season
+        - type: references
+          target: schema.type.episode
+        - type: references
+          target: schema.type.event
+    - logical_id: schema.rel.nextInSequence
+      kind: schema
+      resource_ref: next-in-sequence-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.season
+        - type: references
+          target: schema.type.episode
+
+    # ── Level 2: the four pages ──────────────────────────────────────────────
+    # Each depends on its own type AND on both contracts. The contract edges are
+    # not decoration: `validate_semantics` resolves every
+    # `relationshipProfile.relationshipType` against the relationship catalog, and
+    # a section bound to a type the catalog does not hold is ENTITYVIEW-019 —
+    # blocking, at publish, which is the activation step of this very level.
+    - logical_id: view.series
+      kind: entity-view
+      resource_ref: series-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.series
+        - type: references
+          target: schema.rel.partOfProduction
+    - logical_id: view.season
+      kind: entity-view
+      resource_ref: season-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.season
+        - type: references
+          target: schema.rel.partOfProduction
+    - logical_id: view.episode
+      kind: entity-view
+      resource_ref: episode-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.episode
+        - type: references
+          target: schema.rel.partOfProduction
+        - type: references
+          target: schema.rel.nextInSequence
+    - logical_id: view.event
+      kind: entity-view
+      resource_ref: event-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.event
+        - type: references
+          target: schema.rel.partOfProduction
+  node_requirements: []

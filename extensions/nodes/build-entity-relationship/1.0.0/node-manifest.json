@@ -1,0 +1,105 @@
+{
+  "node_id": "build-entity-relationship",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Build Entity Relationship",
+  "description": "Creates a typed entity-to-entity relationship through the Entity Service (POST /v1/entities/{sourceEntityId}/relationships).",
+  "icon": "git-merge",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry entity ids accessible via the sourcePath fields (source falls back to inputs.data.entity_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "relationship_created",
+        "kinds": [
+          "data"
+        ],
+        "shape": "entity_relationship",
+        "label": "Relationship Created",
+        "description": "{relationship_id, relationship_type, source_id, target_id}. Passes the upstream entity_id through top-level for further chaining.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the Entity Service rejects the link (unknown type, endpoint/cardinality violation, missing target) or on transport failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "relationshipType",
+      "type": "text",
+      "label": "Relationship Type",
+      "description": "The relationship type id (a published scope=relationship schema, e.g. 'member-of').",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "sourceEntityId",
+      "type": "text",
+      "label": "Source Entity ID",
+      "description": "The owning/source entity. If absent, resolves sourceEntityIdSourcePath, then falls back to inputs.data.entity_id.",
+      "face": true
+    },
+    {
+      "name": "sourceEntityIdSourcePath",
+      "type": "text",
+      "label": "Source Entity ID Source Path",
+      "description": "Dot-path into inputs.data resolving to the source entity id.",
+      "face": false
+    },
+    {
+      "name": "targetEntityId",
+      "type": "text",
+      "label": "Target Entity ID",
+      "description": "The target entity. If absent, resolves targetEntityIdSourcePath.",
+      "face": true
+    },
+    {
+      "name": "targetEntityIdSourcePath",
+      "type": "text",
+      "label": "Target Entity ID Source Path",
+      "description": "Dot-path into inputs.data resolving to the target entity id.",
+      "face": false
+    },
+    {
+      "name": "metadata",
+      "type": "json",
+      "label": "Edge Metadata",
+      "description": "Typed edge metadata carried on the relationship (e.g. {\"confidence\": 0.9}).",
+      "face": false
+    }
+  ],
+  "tags": [
+    "entity",
+    "relationship",
+    "link",
+    "graph",
+    "knowledge-graph"
+  ]
+}

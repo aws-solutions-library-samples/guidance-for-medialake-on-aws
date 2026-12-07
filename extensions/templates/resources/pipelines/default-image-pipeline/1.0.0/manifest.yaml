@@ -1,0 +1,63 @@
+# Standalone resource: Default Image Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-image-pipeline
+  name: Default Image Pipeline
+  kind: pipeline
+  description: >-
+    Ingests any image asset from any connector, extracts technical + descriptive
+    (EXIF/IPTC/XMP) metadata, and produces a WebP viewing proxy plus a responsive
+    thumbnail LADDER (400 + 800 long-edge WebP…
+  category: image
+  tags:
+    [
+      image,
+      proxy,
+      thumbnail,
+      exif,
+      iptc,
+      libvips,
+      embedded,
+      ingest,
+      exr,
+      hdr,
+      deep,
+      aov,
+      dpx,
+      raw,
+    ]
+spec:
+  #
+  # The image-proxy node records `web-proxy-2048-webp` as the system preset it was
+  # configured from. That is lineage only (the deploy compiler, config validation and
+  # the resolved-config digest ignore the sourcePreset* fields): it drives the canvas
+  # provenance chip, the preset library's "used by" and the "preset updated" nudge.
+  # `pipeline_name` defaults to a hyphenated value: POST /pipelines refuses a space
+  # with PIPE_004 (`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`), and deploy-time hydration and a
+  # user import both send this value verbatim.
+  # Auto-hydrated into tenants at deploy. This marker gates the
+  # publish-time fitness check: no integration bindings, no default-less
+  # variables - hydration runs with nobody present to resolve a park.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-image-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Image-Pipeline" when omitted.
+      default: Default-Image-Pipeline
+  dependencies: []

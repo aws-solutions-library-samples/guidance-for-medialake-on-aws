@@ -1,0 +1,1540 @@
+# Source of the two pipeline templates. Edit THIS file; cicd/medialake.yaml is
+# generated from it by scripts/build-cicd-templates.py (a test fails when the two
+# drift). Lines between ">>> advanced" and "<<< advanced" markers exist only in
+# medialake-advanced.yaml. Lines between ">>> simple" and "<<< simple" markers are
+# written "#S <line>" here and exist only (uncommented) in medialake.yaml.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  CloudFormation template to create a pipeline for building and deploying
+  Media Lake V2 CDK application (Python backend, TypeScript/React frontend).
+  Source: a release of the public GitHub repository (default) or a ZIP behind
+  an S3 presigned URL.
+  # >>> advanced
+  Advanced template: adds deploying into an existing VPC and subnets.
+  # <<< advanced
+  Naming: {prefix}-{type}-{purpose}-{uid} where uid is a 4-digit hex derived
+  from the stack ID for uniqueness.
+
+Parameters:
+  DeploymentName:
+    Description: >-
+      Short prefix for this MediaLake deployment (2-10 chars). Used as the
+      resource_prefix for all naming. Use 'ml2' for the default instance.
+    Type: String
+    Default: ml2
+    MinLength: 2
+    MaxLength: 10
+    AllowedPattern: '^[a-z][a-z0-9]{1,9}$'
+    ConstraintDescription: >-
+      Must be 2-10 lowercase alphanumeric characters starting with a letter.
+
+  SourceType:
+    Description: >-
+      Where the pipeline gets the Media Lake source. GitHub downloads a tagged
+      release of GitHubRepository (see SourceVersion). S3PresignedURL downloads
+      the ZIP behind S3PresignedURL.
+    Type: String
+    Default: GitHub
+    AllowedValues:
+      - GitHub
+      - S3PresignedURL
+
+  GitHubRepository:
+    Description: >-
+      Public GitHub repository (owner/name) the GitHub source downloads from.
+    Type: String
+    Default: aws-solutions-library-samples/guidance-for-medialake-on-aws
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    ConstraintDescription: Must be owner/name, for example aws-solutions-library-samples/guidance-for-medialake-on-aws.
+
+  SourceVersion:
+    Description: >-
+      Release to deploy from GitHub. latest-beta is the newest v2 beta tag
+      (v2.X.Y-beta.N), latest is the newest v2 release tag (v2.X.Y), and any
+      other value is an exact tag such as v2.0.0-beta.3. latest-beta and latest
+      are looked up on every pipeline run, so Release change deploys the newest
+      one; an exact tag stays on that tag.
+    Type: String
+    Default: latest-beta
+    AllowedPattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+    ConstraintDescription: Must be latest-beta, latest or a tag name.
+
+  S3PresignedURL:
+    Description: >-
+      Presigned URL of the Media Lake V2 source ZIP. Used only when SourceType is
+      S3PresignedURL.
+    Type: String
+    Default: ''
+
+  InitialUserEmail:
+    Description: Initial Media Lake administrator user email.
+    Type: String
+    AllowedPattern: '[^@]+@[^@]+\.[^@]+'
+
+  InitialUserFirstName:
+    Description: Initial Media Lake administrator first name.
+    Type: String
+    MinLength: 1
+    MaxLength: 50
+    AllowedPattern: '^[a-zA-Z\s\-\.]+$'
+
+  InitialUserLastName:
+    Description: Initial Media Lake administrator last name.
+    Type: String
+    MinLength: 1
+    MaxLength: 50
+    AllowedPattern: '^[a-zA-Z\s\-\.]+$'
+
+  MediaLakeEnvironmentName:
+    Description: >-
+      Media Lake environment name. 1-4 lowercase letters only (e.g., dev, stg,
+      prod, qa, uat). Must match the CDK config validation
+      (infra/config/models/yaml_models.py), which rejects longer names and
+      any digits.
+    Type: String
+    Default: dev
+    MinLength: 1
+    MaxLength: 4
+    AllowedPattern: '^[a-z]{1,4}$'
+    ConstraintDescription: >-
+      Must be 1-4 lowercase letters (a-z) with no digits, e.g. dev, stg, prod,
+      qa, uat.
+
+  OpenSearchDeploymentSize:
+    Description: >-
+      OpenSearch cluster sizing. small = 1 node t3.medium 100GB,
+      medium = 2 nodes m6g.large 200GB, large = 3 nodes m6g.xlarge 500GB.
+    Type: String
+    Default: small
+    AllowedValues:
+      - small
+      - medium
+      - large
+
+  LambdaReservedConcurrency:
+    Description: >-
+      Enabled = functions keep the concurrency reservations the platform
+      configures. Disabled = no function reserves concurrency; use it in an
+      account whose unreserved Lambda concurrency is already consumed from
+      outside this deployment, where any reservation fails the deploy.
+    Type: String
+    Default: Enabled
+    AllowedValues:
+      - Enabled
+      - Disabled
+
+  ApiProvisionedConcurrency:
+    Description: >-
+      Warm (provisioned) instances per API Lambda, 0-100. default = the
+      platform default (none). Each instance is billed continuously.
+    Type: String
+    Default: default
+    AllowedPattern: '^(default|[0-9]|[1-9][0-9]|100)$'
+    ConstraintDescription: must be "default" or a whole number from 0 to 100
+
+  AuthorizerProvisionedConcurrency:
+    Description: >-
+      Warm (provisioned) instances of the API custom authorizer, 0-100.
+      default = the platform default (5, a starting point; a page load
+      bursts ~15 concurrent authorizer calls). 0 = the authorizer
+      cold-starts like other functions.
+    Type: String
+    Default: default
+    AllowedPattern: '^(default|[0-9]|[1-9][0-9]|100)$'
+    ConstraintDescription: must be "default" or a whole number from 0 to 100
+
+  Reframe:
+    Description: >-
+      Enabled = offer social reframing and smart crop (MediaConvert with
+      Elemental Inference). Disabled = no Reframe button, no reframe default
+      pipelines, and no MediaConvert queues: jobs run on the account's Default
+      queue. Use it where the feature is unwanted, or in an account where
+      mediaconvert:CreateQueue or Elemental Inference is not allowed, e.g.
+      denied by a service control policy.
+    Type: String
+    Default: Enabled
+    AllowedValues:
+      - Enabled
+      - Disabled
+
+  ConfigOverrides:
+    Description: >-
+      Optional JSON object deep-merged last over the whole CDK configuration
+      (code defaults, base-config.json, the environment's config file and the
+      deploy-config.yaml blocks this template writes), so its keys win over all
+      of them. Keys use the merged-configuration shape, e.g.
+      {"infrastructure":{"lambda":{"reserved_concurrency":{"functions":{"dlq-escalator":5}}}}}
+      or {"connector_sync":{"intake_reserved_concurrency":1}}. Lists replace.
+      Keys are validated by the CDK config model, so an unknown key fails the
+      synth instead of being ignored. Leave as {} for the defaults.
+    Type: String
+    Default: '{}'
+    MinLength: 2
+
+  WaitForDeployment:
+    Description: >-
+      true = this stack completes only after the pipeline has deployed Media
+      Lake (CREATE_FAILED if the deploy fails or exceeds 4 hours). Use it when
+      automation must wait for a usable deployment. false = the stack completes
+      as soon as the pipeline is created.
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  UseCliCredentials:
+    Description: >-
+      false = CDK deploys through its bootstrap roles (cdk-hnb659fds-*), the default.
+      true = CDK deploys with the pipeline's own CodeBuild role instead, for accounts
+      where an organization policy blocks the bootstrap roles. CDK bootstrap still
+      runs, because both modes use its staging bucket and ECR repository.
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  NeptuneProfile:
+    Description: >-
+      Neptune Serverless (entity graph) sizing. dev = 1-8 NCU, writer only,
+      1-day backups, no deletion protection. production = 2.5-64 NCU, one
+      reader in a second AZ serving reads, 14-day backups, deletion protection.
+      For custom sizing, deploy with the CDK and a hand-edited deploy-config.yaml.
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - production
+  # >>> advanced
+
+  # ---- Advanced networking (existing-VPC design) ----
+  # Plain String / CommaDelimitedList, not AWS::EC2::VPC::Id: typed parameters reject
+  # an empty value, and empty means "Media Lake creates its own VPC".
+  ExistingVpcId:
+    Description: >-
+      Deploy into this existing VPC (vpc-...). Empty = Media Lake creates its own
+      VPC and every other networking parameter is ignored. Run
+      `make network-discover` to find the ids, and `make validate-config` to check
+      them before deploying.
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^vpc-[0-9a-f]{8,17}$'
+    ConstraintDescription: empty, or a VPC id such as vpc-0abc1234def567890
+
+  PrivateSubnetIds:
+    Description: >-
+      2 or 3 private subnets of ExistingVpcId, each in a different availability
+      zone, each with IPv4 internet egress (NAT gateway, Transit Gateway, firewall).
+      Comma-separated.
+    Type: CommaDelimitedList
+    Default: ''
+
+  ModelSubnetIds:
+    Description: >-
+      Optional isolated subnets for runtime models, one per private-subnet AZ,
+      whose route tables have only the local route. Empty = Media Lake creates
+      them in ExistingVpcId. Comma-separated.
+    Type: CommaDelimitedList
+    Default: ''
+
+  ModelSubnetCidrs:
+    Description: >-
+      Optional CIDRs for the model subnets Media Lake creates, one per private
+      subnet (ignored when ModelSubnetIds is set). Empty = free /24 blocks are
+      picked from the VPC's CIDRs. Comma-separated.
+    Type: CommaDelimitedList
+    Default: ''
+
+  VpcEndpoints:
+    Description: >-
+      VPC endpoints Media Lake creates in ExistingVpcId. All = every one (S3,
+      DynamoDB, Secrets Manager, EventBridge, EventBridge V2). None = none (the
+      VPC provides them, or traffic uses egress). Custom = per service, below.
+    Type: String
+    Default: All
+    AllowedValues:
+      - All
+      - None
+      - Custom
+
+  S3Endpoint:
+    Description: Used only when VpcEndpoints is Custom. Skip when the VPC already has one.
+    Type: String
+    Default: Create
+    AllowedValues: [Create, Skip]
+
+  DynamoDbEndpoint:
+    Description: Used only when VpcEndpoints is Custom.
+    Type: String
+    Default: Create
+    AllowedValues: [Create, Skip]
+
+  SecretsManagerEndpoint:
+    Description: Used only when VpcEndpoints is Custom.
+    Type: String
+    Default: Create
+    AllowedValues: [Create, Skip]
+
+  EventBridgeEndpoint:
+    Description: Used only when VpcEndpoints is Custom.
+    Type: String
+    Default: Create
+    AllowedValues: [Create, Skip]
+
+  EventBridgeV2Endpoint:
+    Description: Used only when VpcEndpoints is Custom (regions without EventBridge V2 skip it).
+    Type: String
+    Default: Create
+    AllowedValues: [Create, Skip]
+
+  VpcFlowLogs:
+    Description: >-
+      true = Media Lake adds a VPC flow log to ExistingVpcId. A Media Lake-created
+      VPC always has one.
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+  # <<< advanced
+
+Conditions:
+  WaitForDeploymentEnabled: !Equals [!Ref WaitForDeployment, 'true']
+  ReframeEnabled: !Equals [!Ref Reframe, Enabled]
+  # >>> advanced
+  CreateVpc: !Equals [!Ref ExistingVpcId, '']
+  # <<< advanced
+
+Rules:
+  PresignedSourceNeedsUrl:
+    RuleCondition: !Equals [!Ref SourceType, S3PresignedURL]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref S3PresignedURL, '']]
+        AssertDescription: S3PresignedURL is required when SourceType is S3PresignedURL.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Deployment Identity
+        Parameters:
+          - DeploymentName
+      - Label:
+          default: Initial Media Lake User
+        Parameters:
+          - InitialUserEmail
+          - InitialUserFirstName
+          - InitialUserLastName
+      - Label:
+          default: Media Lake Configuration
+        Parameters:
+          - MediaLakeEnvironmentName
+          - OpenSearchDeploymentSize
+          - NeptuneProfile
+          - Reframe
+          - ConfigOverrides
+      - Label:
+          default: Lambda Concurrency
+        Parameters:
+          - LambdaReservedConcurrency
+          - ApiProvisionedConcurrency
+          - AuthorizerProvisionedConcurrency
+      # >>> advanced
+      - Label:
+          default: Advanced Networking (existing VPC)
+        Parameters:
+          - ExistingVpcId
+          - PrivateSubnetIds
+          - ModelSubnetIds
+          - ModelSubnetCidrs
+          - VpcEndpoints
+          - S3Endpoint
+          - DynamoDbEndpoint
+          - SecretsManagerEndpoint
+          - EventBridgeEndpoint
+          - EventBridgeV2Endpoint
+          - VpcFlowLogs
+      # <<< advanced
+      - Label:
+          default: Source Code
+        Parameters:
+          - SourceType
+          - SourceVersion
+          - GitHubRepository
+          - S3PresignedURL
+      - Label:
+          default: Stack Behaviour
+        Parameters:
+          - WaitForDeployment
+          - UseCliCredentials
+    ParameterLabels:
+      DeploymentName:
+        default: Resource Prefix (short, unique per instance)
+      InitialUserEmail:
+        default: Email
+      InitialUserFirstName:
+        default: First Name
+      InitialUserLastName:
+        default: Last Name
+      MediaLakeEnvironmentName:
+        default: Environment Name
+      OpenSearchDeploymentSize:
+        default: OpenSearch Deployment Size
+      NeptuneProfile:
+        default: Neptune Sizing Profile
+      SourceType:
+        default: Source Type
+      SourceVersion:
+        default: Release (GitHub)
+      GitHubRepository:
+        default: GitHub Repository
+      S3PresignedURL:
+        default: S3 Presigned URL (S3PresignedURL source only)
+      Reframe:
+        default: Social Reframing
+      ConfigOverrides:
+        default: Configuration Overrides (JSON)
+      LambdaReservedConcurrency:
+        default: Reserved Concurrency
+      ApiProvisionedConcurrency:
+        default: API Provisioned Concurrency
+      AuthorizerProvisionedConcurrency:
+        default: Authorizer Provisioned Concurrency
+      WaitForDeployment:
+        default: Wait For Deployment
+      UseCliCredentials:
+        default: Use CLI Credentials (skip CDK bootstrap roles)
+      # >>> advanced
+      ExistingVpcId:
+        default: Existing VPC ID (empty = create a VPC)
+      PrivateSubnetIds:
+        default: Private Subnet IDs
+      ModelSubnetIds:
+        default: Model Subnet IDs (empty = Media Lake creates them)
+      ModelSubnetCidrs:
+        default: Model Subnet CIDRs (optional)
+      VpcEndpoints:
+        default: VPC Endpoints
+      VpcFlowLogs:
+        default: VPC Flow Logs
+      # <<< advanced
+
+Mappings:
+  OpenSearchSizeMap:
+    small:
+      DataNodeCount: '1'
+      DataNodeType: t3.medium.search
+      VolumeSizeGB: '100'
+      AZCount: '1'
+      MasterNodeCount: '0'
+    medium:
+      DataNodeCount: '2'
+      DataNodeType: m6g.large.search
+      VolumeSizeGB: '200'
+      AZCount: '2'
+      MasterNodeCount: '0'
+    large:
+      DataNodeCount: '3'
+      DataNodeType: m6g.xlarge.search
+      VolumeSizeGB: '500'
+      AZCount: '3'
+      MasterNodeCount: '3'
+
+Resources:
+
+  # ===========================================================================
+  # UID Generator — deterministic 4-hex-digit suffix from stack ID
+  # ===========================================================================
+  # Uses !Select + !Split on AWS::StackId to extract a stable 4-char hex UID.
+  # Pattern: last segment of stack UUID, first 4 chars.
+  # Example stack ID: arn:aws:cloudformation:us-east-1:123456789012:stack/my-stack/a1b2c3d4-...
+  # UID = "a1b2" (first 4 hex chars of the UUID portion)
+
+  # ===========================================================================
+  # Custom Resources — CIDR Allocator
+  # ===========================================================================
+  CidrAllocatorRole:
+    Type: AWS::IAM::Role
+    # >>> advanced
+    Condition: CreateVpc
+    # <<< advanced
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-cidr-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: DescribeVpcs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'ec2:DescribeVpcs'
+                Resource: '*'
+
+  CidrAllocatorFunction:
+    Type: AWS::Lambda::Function
+    # >>> advanced
+    Condition: CreateVpc
+    # <<< advanced
+    Properties:
+      FunctionName: !Sub
+        - '${DeploymentName}-fn-cidr-alloc-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      Handler: index.handler
+      Role: !GetAtt CidrAllocatorRole.Arn
+      Runtime: python3.13
+      Timeout: 60
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def handler(event, context):
+              logger.info(f"Received event: {event}")
+              response_data = {}
+
+              if event['RequestType'] == 'Delete':
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data)
+                  return
+
+              try:
+                  ec2 = boto3.client('ec2')
+                  used_cidrs = set()
+                  paginator = ec2.get_paginator('describe_vpcs')
+                  for page in paginator.paginate():
+                      for vpc in page['Vpcs']:
+                          cidr = vpc['CidrBlock']
+                          parts = cidr.split('.')
+                          if parts[0] == '10' and cidr.endswith('/16'):
+                              used_cidrs.add(int(parts[1]))
+                          for assoc in vpc.get('CidrBlockAssociationSet', []):
+                              cidr2 = assoc.get('CidrBlock', '')
+                              parts2 = cidr2.split('.')
+                              if parts2[0] == '10' and cidr2.endswith('/16'):
+                                  used_cidrs.add(int(parts2[1]))
+
+                  logger.info(f"Used second octets: {sorted(used_cidrs)}")
+
+                  allocated_cidr = None
+                  for second_octet in range(1, 256):
+                      if second_octet not in used_cidrs:
+                          allocated_cidr = f"10.{second_octet}.0.0/16"
+                          break
+
+                  if not allocated_cidr:
+                      raise Exception("No available /16 CIDR blocks in 10.0.0.0/8 range")
+
+                  logger.info(f"Allocated CIDR: {allocated_cidr}")
+                  response_data['Cidr'] = allocated_cidr
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data)
+              except Exception as e:
+                  logger.error(f"Error allocating CIDR: {str(e)}")
+                  response_data['Error'] = str(e)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, response_data)
+
+  CidrAllocation:
+    Type: Custom::CidrAllocator
+    # >>> advanced
+    Condition: CreateVpc
+    # <<< advanced
+    Properties:
+      ServiceToken: !GetAtt CidrAllocatorFunction.Arn
+      DeploymentName: !Ref DeploymentName
+
+  # ===========================================================================
+  # Custom Resources — Service Linked Role Manager
+  # ===========================================================================
+  ServiceLinkedRoleManagerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-slr-mgr-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: ServiceLinkedRoleManagement
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'iam:CreateServiceLinkedRole'
+                  - 'iam:GetRole'
+                Resource: '*'
+
+  ServiceLinkedRoleFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub
+        - '${DeploymentName}-fn-slr-mgr-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      Handler: index.handler
+      Role: !GetAtt ServiceLinkedRoleManagerRole.Arn
+      Runtime: python3.13
+      Timeout: 300
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def check_and_create_role(service_name):
+              iam = boto3.client('iam')
+              role_name = f"AWSServiceRoleFor{service_name.split('.')[0].upper()}"
+              try:
+                  iam.get_role(RoleName=role_name)
+                  logger.info(f"Role {role_name} already exists")
+                  return True
+              except iam.exceptions.NoSuchEntityException:
+                  try:
+                      iam.create_service_linked_role(AWSServiceName=service_name)
+                      logger.info(f"Created service-linked role for {service_name}")
+                      return True
+                  except Exception as e:
+                      msg = str(e).lower()
+                      if 'already exists' in msg or 'has been taken' in msg:
+                          logger.info(f"Role already exists for {service_name}")
+                          return True
+                      logger.error(f"Error creating role for {service_name}: {str(e)}")
+                      return False
+              except Exception as e:
+                  logger.error(f"Error checking role {role_name}: {str(e)}")
+                  return False
+
+          def handler(event, context):
+              logger.info(f"Received event: {event}")
+              services = [
+                  'es.amazonaws.com',
+                  'opensearchservice.amazonaws.com',
+                  'osis.amazonaws.com',
+                  # Neptune Database (the graph store since the Neptune Analytics
+                  # replacement) runs on RDS infrastructure and needs
+                  # AWSServiceRoleForRDS. The CDK deploy role cannot create it, so on
+                  # an account that never had RDS the DBCluster failed: "Verify that
+                  # you have permission to create service linked role".
+                  'rds.amazonaws.com',
+                  # The ecs_fargate pipeline-node tier, and the aws_batch GPU tier
+                  # (a MANAGED compute environment with no ServiceRole, so Batch
+                  # would otherwise create AWSServiceRoleForBatch mid-deploy). Kept
+                  # identical to DEFAULT_SERVICE_PRINCIPALS in
+                  # infra/constructs/core/service_linked_roles.py (drift test).
+                  'ecs.amazonaws.com',
+                  'batch.amazonaws.com',
+              ]
+              response_data = {}
+              if event['RequestType'] in ['Create', 'Update']:
+                  success = True
+                  for service in services:
+                      if not check_and_create_role(service):
+                          success = False
+                          response_data['Error'] = f"Failed to create role for {service}"
+                          break
+                  status = cfnresponse.SUCCESS if success else cfnresponse.FAILED
+                  cfnresponse.send(event, context, status, response_data)
+              else:
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data)
+
+  ServiceLinkedRoleManager:
+    Type: Custom::ServiceLinkedRoleManager
+    DependsOn: ServiceLinkedRoleFunction
+    Properties:
+      ServiceToken: !GetAtt ServiceLinkedRoleFunction.Arn
+
+  # ===========================================================================
+  # IAM Roles
+  # ===========================================================================
+  CodeBuildServiceRole:
+    Type: AWS::IAM::Role
+    DependsOn: ServiceLinkedRoleManager
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-codebuild-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess'
+      Policies:
+        - PolicyName: CodeBuildAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'logs:CreateLogGroup'
+                  - 'logs:CreateLogStream'
+                  - 'logs:PutLogEvents'
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - 's3:GetObject'
+                  - 's3:PutObject'
+                  - 's3:GetObjectVersion'
+                Resource:
+                  - !Sub 'arn:aws:s3:::${ArtifactBucket}/*'
+
+  CDKDeployRole:
+    Type: AWS::IAM::Role
+    DependsOn: ServiceLinkedRoleManager
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-cdk-deploy-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/AdministratorAccess'
+
+  CodePipelineServiceRole:
+    Type: AWS::IAM::Role
+    DependsOn: ServiceLinkedRoleManager
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-pipeline-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/AWSCodeBuildAdminAccess'
+      Policies:
+        - PolicyName: CodePipelineAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 's3:GetObject'
+                  - 's3:PutObject'
+                  - 's3:GetObjectVersion'
+                  - 's3:GetBucketVersioning'
+                  - 's3:ListBucket'
+                Resource:
+                  - !Sub 'arn:aws:s3:::${ArtifactBucket}'
+                  - !Sub 'arn:aws:s3:::${ArtifactBucket}/*'
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-lambda-exec-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                Resource: !Sub 'arn:aws:s3:::${ArtifactBucket}/*'
+
+  S3BucketCleanupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub
+        - '${DeploymentName}-role-s3-cleanup-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: S3BucketCleanupPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 's3:ListBucket'
+                  - 's3:ListBucketVersions'
+                Resource: !Sub 'arn:aws:s3:::${ArtifactBucket}'
+              - Effect: Allow
+                Action:
+                  - 's3:DeleteObject'
+                  - 's3:DeleteObjectVersion'
+                  - 's3:GetObject'
+                  - 's3:GetObjectVersion'
+                Resource: !Sub 'arn:aws:s3:::${ArtifactBucket}/*'
+
+  # ===========================================================================
+  # S3 Artifact Bucket (name limit: 63 chars)
+  # ===========================================================================
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub
+        - '${DeploymentName}-s3-artifacts-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldPipelineArtifacts
+            Status: Enabled
+            Prefix: pipeline/
+            ExpirationInDays: 30
+          - Id: CleanupBeforeDeletion
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            ExpiredObjectDeleteMarker: true
+
+  # ===========================================================================
+  # Lambda — Initial Source Package (placeholder to trigger pipeline)
+  # ===========================================================================
+  InitialSourceFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub
+        - '${DeploymentName}-fn-init-source-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      Handler: index.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Runtime: python3.13
+      Timeout: 30
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import io
+          import zipfile
+          import time
+
+          def handler(event, context):
+              if event['RequestType'] in ['Create', 'Update']:
+                  try:
+                      s3 = boto3.client('s3')
+                      bucket = event['ResourceProperties']['BucketName']
+                      key = event['ResourceProperties']['SourceKey']
+                      content = event['ResourceProperties']['Content']
+
+                      buffer = io.BytesIO()
+                      with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as z:
+                          z.writestr('README.md', content)
+                          z.writestr('timestamp.txt', str(time.time()))
+                      buffer.seek(0)
+
+                      s3.put_object(Bucket=bucket, Key=key, Body=buffer.getvalue())
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS,
+                                       {'Message': 'Initial source package created'})
+                  except Exception as e:
+                      print(f"Error: {str(e)}")
+                      cfnresponse.send(event, context, cfnresponse.FAILED,
+                                       {'Error': str(e)})
+              else:
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {})
+
+  InitialSourcePackage:
+    Type: Custom::S3InitialFile
+    Properties:
+      ServiceToken: !GetAtt InitialSourceFunction.Arn
+      BucketName: !Ref ArtifactBucket
+      SourceKey: 'source-package.zip'
+      Content: !Sub |
+        Media Lake V2 pipeline placeholder for ${DeploymentName}.
+        Stack: ${AWS::StackName}, Region: ${AWS::Region}.
+
+  # ===========================================================================
+  # Lambda — S3 Bucket Cleanup (on stack delete)
+  # ===========================================================================
+  S3BucketCleanupFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ArtifactBucket
+    Properties:
+      FunctionName: !Sub
+        - '${DeploymentName}-fn-s3-cleanup-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      Handler: index.handler
+      Role: !GetAtt S3BucketCleanupRole.Arn
+      Runtime: python3.13
+      Timeout: 300
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import cfnresponse
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def handler(event, context):
+              logger.info(f"Received event: {json.dumps(event)}")
+              bucket_name = event['ResourceProperties']['BucketName']
+              response_data = {}
+
+              if event['RequestType'] == 'Delete':
+                  try:
+                      s3 = boto3.resource('s3')
+                      bucket = s3.Bucket(bucket_name)
+                      bucket.object_versions.all().delete()
+                      bucket.objects.all().delete()
+                      logger.info(f"Emptied bucket {bucket_name}")
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data)
+                  except Exception as e:
+                      logger.error(f"Error emptying bucket: {str(e)}")
+                      cfnresponse.send(event, context, cfnresponse.FAILED, response_data)
+              else:
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, response_data)
+
+  S3BucketCleanup:
+    Type: Custom::S3BucketCleanup
+    Properties:
+      ServiceToken: !GetAtt S3BucketCleanupFunction.Arn
+      BucketName: !Ref ArtifactBucket
+
+  # ===========================================================================
+  # CodeBuild — Download Source (GitHub release or presigned URL)
+  # ===========================================================================
+  # The GitHub source resolves latest-beta / latest with `git ls-remote` on every
+  # run (no GitHub API, so no unauthenticated rate limit), downloads the tag's
+  # archive ZIP, and exports the tag as the SOURCE_TAG pipeline variable.
+  DownloadSourceProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: ServiceLinkedRoleManager
+    Properties:
+      Name: !Sub
+        - '${DeploymentName}-build-download-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      ServiceRole: !GetAtt CodeBuildServiceRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        EnvironmentVariables:
+          - Name: SOURCE_TYPE
+            Value: !Ref SourceType
+          - Name: GITHUB_REPOSITORY
+            Value: !Ref GitHubRepository
+          - Name: SOURCE_VERSION
+            Value: !Ref SourceVersion
+          - Name: SOURCE_MAJOR
+            Value: '2'
+          - Name: SOURCE_URL
+            Value: !Ref S3PresignedURL
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: |
+          version: 0.2
+          env:
+            shell: bash
+            exported-variables:
+              - SOURCE_TAG
+              - SOURCE_COMMIT
+          phases:
+            build:
+              commands:
+                - |
+                  set -euo pipefail
+                  SOURCE_TAG=""
+                  SOURCE_COMMIT=""
+                  case "$SOURCE_TYPE" in
+                    S3PresignedURL)
+                      if [ -z "$SOURCE_URL" ]; then
+                        echo "SourceType is S3PresignedURL but S3PresignedURL is empty" >&2; exit 1
+                      fi
+                      echo "Downloading source code from presigned URL"
+                      curl -fsSL "$SOURCE_URL" -o source-code.zip --max-time 300
+                      ;;
+                    GitHub)
+                      REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
+                      case "$SOURCE_VERSION" in
+                        latest-beta) PATTERN="^v${SOURCE_MAJOR}\.[0-9]+\.[0-9]+-beta\.[0-9]+$" ;;
+                        latest) PATTERN="^v${SOURCE_MAJOR}\.[0-9]+\.[0-9]+$" ;;
+                        *) PATTERN="" ;;
+                      esac
+                      if ! REFS=$(git ls-remote --tags "${REPO_URL}.git"); then
+                        echo "Could not list the tags of ${REPO_URL}" >&2; exit 1
+                      fi
+                      TAGS=$(printf '%s\n' "$REFS" | awk '{print $2}' | grep -v '\^{}$' | sed 's#^refs/tags/##')
+                      if [ -n "$PATTERN" ]; then
+                        SOURCE_TAG=$(printf '%s\n' "$TAGS" | grep -E "$PATTERN" | sort -V | tail -n 1 || true)
+                        if [ -z "$SOURCE_TAG" ]; then
+                          echo "No ${SOURCE_VERSION} tag (v${SOURCE_MAJOR}.*) found in ${REPO_URL}" >&2; exit 1
+                        fi
+                      elif printf '%s\n' "$TAGS" | grep -qxF -- "$SOURCE_VERSION"; then
+                        SOURCE_TAG="$SOURCE_VERSION"
+                      else
+                        echo "Tag ${SOURCE_VERSION} not found in ${REPO_URL}" >&2; exit 1
+                      fi
+                      # The commit the tag points to (the peeled ^{} line of an annotated tag).
+                      SOURCE_COMMIT=$(printf '%s\n' "$REFS" | awk -v t="refs/tags/${SOURCE_TAG}" '$2 == t "^{}" {p=$1} $2 == t {l=$1} END {print (p != "" ? p : l)}')
+                      echo "Downloading ${REPO_URL} ${SOURCE_TAG} at ${SOURCE_COMMIT} (SourceVersion ${SOURCE_VERSION})"
+                      curl -fsSL "${REPO_URL}/archive/refs/tags/${SOURCE_TAG}.zip" -o source-code.zip --max-time 300
+                      ;;
+                    *)
+                      echo "Unknown SourceType: ${SOURCE_TYPE}" >&2; exit 1
+                      ;;
+                  esac
+                  UNPACK=$(mktemp -d)
+                  if ! unzip -q -o source-code.zip -d "$UNPACK"; then
+                    echo "The download is not a ZIP archive (an expired or wrong presigned URL returns an XML error). First bytes:" >&2
+                    head -c 300 source-code.zip >&2; echo >&2; exit 1
+                  fi
+                  rm -f source-code.zip
+                  # Handle nested directory: GitHub archives (and some ZIPs) wrap the
+                  # tree in a single root folder.
+                  DIRS=$(ls -d "$UNPACK"/*/ 2>/dev/null | wc -l)
+                  FILES=$(ls -A "$UNPACK" | wc -l)
+                  if [ "$DIRS" -eq 1 ] && [ "$FILES" -eq 1 ]; then
+                    NESTED=$(ls -d "$UNPACK"/*/)
+                    echo "Detected nested directory: $(basename "$NESTED")"
+                    cp -r "$NESTED". .
+                  else
+                    cp -r "$UNPACK"/. .
+                  fi
+                  rm -rf "$UNPACK"
+                  if [ -n "$SOURCE_TAG" ]; then
+                    if [ -f VERSION ]; then
+                      if [ "v$(tr -d '[:space:]' < VERSION)" != "$SOURCE_TAG" ]; then
+                        echo "VERSION ($(cat VERSION)) does not match tag ${SOURCE_TAG}" >&2; exit 1
+                      fi
+                    else
+                      echo "WARNING: ${SOURCE_TAG} has no VERSION file"
+                    fi
+                  fi
+                  echo "Source ready: ${SOURCE_TAG:-presigned URL}"
+          artifacts:
+            files:
+              - '**/*'
+      TimeoutInMinutes: 15
+
+  # ===========================================================================
+  # CodeBuild — Build and Deploy CDK
+  # ===========================================================================
+  BuildAndDeployProject:
+    Type: AWS::CodeBuild::Project
+    DependsOn: ServiceLinkedRoleManager
+    Properties:
+      Name: !Sub
+        - '${DeploymentName}-build-deploy-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      ServiceRole: !GetAtt CDKDeployRole.Arn
+      Artifacts:
+        Type: CODEPIPELINE
+      Cache:
+        Type: S3
+        Location: !Sub '${ArtifactBucket}/build-cache'
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_LARGE
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - Name: DEPLOYMENT_NAME
+            Value: !Ref DeploymentName
+          - Name: ENVIRONMENT_NAME
+            Value: !Ref MediaLakeEnvironmentName
+          - Name: INITIAL_USER_EMAIL
+            Value: !Ref InitialUserEmail
+          - Name: INITIAL_USER_FIRST_NAME
+            Value: !Ref InitialUserFirstName
+          - Name: INITIAL_USER_LAST_NAME
+            Value: !Ref InitialUserLastName
+          # >>> simple
+#S           - Name: VPC_CIDR
+#S             Value: !GetAtt CidrAllocation.Cidr
+          # <<< simple
+          # >>> advanced
+          - !If
+            - CreateVpc
+            - Name: VPC_CIDR
+              Value: !GetAtt CidrAllocation.Cidr
+            - !Ref AWS::NoValue
+          - Name: EXISTING_VPC_ID
+            Value: !Ref ExistingVpcId
+          - Name: PRIVATE_SUBNET_IDS
+            Value: !Join [',', !Ref PrivateSubnetIds]
+          - Name: MODEL_SUBNET_IDS
+            Value: !Join [',', !Ref ModelSubnetIds]
+          - Name: MODEL_SUBNET_CIDRS
+            Value: !Join [',', !Ref ModelSubnetCidrs]
+          - Name: VPC_ENDPOINTS
+            Value: !Ref VpcEndpoints
+          - Name: ENDPOINT_S3
+            Value: !Ref S3Endpoint
+          - Name: ENDPOINT_DYNAMODB
+            Value: !Ref DynamoDbEndpoint
+          - Name: ENDPOINT_SECRETS_MANAGER
+            Value: !Ref SecretsManagerEndpoint
+          - Name: ENDPOINT_EVENTBRIDGE
+            Value: !Ref EventBridgeEndpoint
+          - Name: ENDPOINT_EVENTBRIDGE_V2
+            Value: !Ref EventBridgeV2Endpoint
+          - Name: VPC_FLOW_LOGS
+            Value: !Ref VpcFlowLogs
+          # <<< advanced
+          - Name: NEPTUNE_PROFILE
+            Value: !Ref NeptuneProfile
+          - Name: USE_CLI_CREDENTIALS
+            Value: !Ref UseCliCredentials
+          - Name: OS_DATA_NODE_COUNT
+            Value: !FindInMap
+              - OpenSearchSizeMap
+              - !Ref OpenSearchDeploymentSize
+              - DataNodeCount
+          - Name: OS_DATA_NODE_TYPE
+            Value: !FindInMap
+              - OpenSearchSizeMap
+              - !Ref OpenSearchDeploymentSize
+              - DataNodeType
+          - Name: OS_VOLUME_SIZE_GB
+            Value: !FindInMap
+              - OpenSearchSizeMap
+              - !Ref OpenSearchDeploymentSize
+              - VolumeSizeGB
+          - Name: OS_AZ_COUNT
+            Value: !FindInMap
+              - OpenSearchSizeMap
+              - !Ref OpenSearchDeploymentSize
+              - AZCount
+          - Name: OS_MASTER_NODE_COUNT
+            Value: !FindInMap
+              - OpenSearchSizeMap
+              - !Ref OpenSearchDeploymentSize
+              - MasterNodeCount
+          - Name: LAMBDA_RESERVED_CONCURRENCY
+            Value: !Ref LambdaReservedConcurrency
+          - Name: API_PROVISIONED_CONCURRENCY
+            Value: !Ref ApiProvisionedConcurrency
+          - Name: AUTHORIZER_PROVISIONED_CONCURRENCY
+            Value: !Ref AuthorizerProvisionedConcurrency
+          - Name: REFRAME_ENABLED
+            Value: !If [ReframeEnabled, 'true', 'false']
+          - Name: CONFIG_OVERRIDES
+            Value: !Ref ConfigOverrides
+          - !If
+            - WaitForDeploymentEnabled
+            - Name: CFN_SIGNAL_URL
+              Value: !Ref DeployWaitHandle
+            - !Ref AWS::NoValue
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: |
+          version: 0.2
+          env:
+            variables:
+              CI: CODEBUILD
+              # cdk.json runs the app as `python3 infra/app.py`. The install
+              # phase builds infra/.venv from infra/requirements.txt (the same
+              # file customers install with pip), using uv as the installer, and
+              # every later phase puts infra/.venv/bin first on PATH so that
+              # `python3` is the venv interpreter.
+              #   UV_INSTALL_DIR  a directory already on PATH, so the binary is
+              #                   visible in later phases (each CodeBuild phase
+              #                   is a separate shell; `export` does not carry).
+              #   UV_LINK_MODE    copy, because the cache and the workspace can
+              #                   sit on different filesystems in the container.
+              UV_INSTALL_DIR: /usr/local/bin
+              UV_CACHE_DIR: /root/.cache/uv
+              UV_LINK_MODE: copy
+          cache:
+            paths:
+              - '/root/.cache/pip/**/*'
+              - '/root/.cache/uv/**/*'
+          phases:
+            install:
+              runtime-versions:
+                python: 3.13
+                nodejs: 24
+              commands:
+                - python3 --version
+                - node --version
+                - npm --version
+
+                # ---- pnpm + CDK CLI ----
+                - corepack enable
+                - corepack prepare pnpm@10.11.1 --activate
+                - pnpm --version
+                # Pinned to the CLI the project's CI uses. An unpinned
+                # install takes whatever npm serves that minute; keep the two equal and
+                # at least as new as the cloud-assembly schema aws-cdk-lib writes.
+                - npm install -g aws-cdk@2.1148.1
+                - cdk --version
+
+                # ---- uv, pinned (installer only) ----
+                - curl -LsSf https://astral.sh/uv/0.13.9/install.sh | sh
+                - export PATH="/usr/local/bin:$PATH"
+                - uv --version
+
+                # ---- Python CDK dependencies (infra/.venv from infra/requirements.txt) ----
+                # The same file and lower bounds a customer installs with pip.
+                # scripts/cdk-deploy-gated.sh runs the completeness gate with
+                # infra/.venv/bin/python, which needs boto3 (a runtime dependency).
+                - cd $CODEBUILD_SRC_DIR
+                - uv venv --python 3.13 infra/.venv
+                - uv pip install --python infra/.venv/bin/python -r infra/requirements.txt
+                - infra/.venv/bin/python -c 'import boto3, aws_cdk; print("infra env ok")'
+
+            pre_build:
+              commands:
+                # Each CodeBuild phase is a fresh shell; re-assert infra/.venv and uv on PATH.
+                - export PATH="$CODEBUILD_SRC_DIR/infra/.venv/bin:/usr/local/bin:$PATH"
+
+                # ---- Generate deploy-config.yaml ----
+                - cd $CODEBUILD_SRC_DIR/infra
+                - |
+                  # ConfigOverrides must be a JSON object; anything else fails
+                  # here rather than at synth. Compacted to one line, which YAML
+                  # reads as a flow mapping equal to the JSON.
+                  CONFIG_OVERRIDES_JSON=$(printf '%s' "$CONFIG_OVERRIDES" |
+                    jq -ce 'if type == "object" then . else error("ConfigOverrides must be a JSON object") end') ||
+                    { echo "ConfigOverrides is not a JSON object: $CONFIG_OVERRIDES"; exit 1; }
+                  cat > deploy-config.yaml << CONFIGEOF
+                  resource_prefix: ${DEPLOYMENT_NAME}
+                  deployment_options:
+                    use_cli_credentials: ${USE_CLI_CREDENTIALS}
+                  environments:
+                    ${ENVIRONMENT_NAME}:
+                      aws_region: ${AWS_REGION}
+                      neptune:
+                        profile: ${NEPTUNE_PROFILE}
+                      reframe:
+                        enabled: ${REFRAME_ENABLED}
+                      cognito:
+                        initial_user:
+                          first_name: "${INITIAL_USER_FIRST_NAME}"
+                          last_name: "${INITIAL_USER_LAST_NAME}"
+                          email: "${INITIAL_USER_EMAIL}"
+                      config_overrides: ${CONFIG_OVERRIDES_JSON}
+                  CONFIGEOF
+                # >>> advanced
+                # ---- Existing VPC (network block, only when ExistingVpcId is set) ----
+                # Appended under the environment written above. Values come from typed
+                # template parameters, and the CDK config model re-validates them.
+                - |
+                  if [ -n "${EXISTING_VPC_ID:-}" ]; then
+                    yaml_list() { printf '[%s]' "$(echo "$1" | sed 's/,/, /g')"; }
+                    {
+                      echo "    network:"
+                      echo "      existing_vpc:"
+                      echo "        vpc_id: ${EXISTING_VPC_ID}"
+                      echo "        private_subnet_ids: $(yaml_list "$PRIVATE_SUBNET_IDS")"
+                      if [ -n "${MODEL_SUBNET_IDS:-}" ]; then
+                        echo "        model_subnet_ids: $(yaml_list "$MODEL_SUBNET_IDS")"
+                      elif [ -n "${MODEL_SUBNET_CIDRS:-}" ]; then
+                        echo "        model_subnet_cidrs: $(yaml_list "$MODEL_SUBNET_CIDRS")"
+                      fi
+                      case "$VPC_ENDPOINTS" in
+                        All) echo "      endpoints: true" ;;
+                        None) echo "      endpoints: false" ;;
+                        *)
+                          echo "      endpoints:"
+                          for pair in "s3:$ENDPOINT_S3" "dynamodb:$ENDPOINT_DYNAMODB" \
+                              "secrets_manager:$ENDPOINT_SECRETS_MANAGER" \
+                              "eventbridge:$ENDPOINT_EVENTBRIDGE" \
+                              "eventbridge_v2:$ENDPOINT_EVENTBRIDGE_V2"; do
+                            key="${pair%%:*}"; value="${pair#*:}"
+                            [ "$value" = "Create" ] && echo "        ${key}: true" || echo "        ${key}: false"
+                          done
+                          ;;
+                      esac
+                      echo "      flow_logs: ${VPC_FLOW_LOGS}"
+                    } >> deploy-config.yaml
+                  fi
+                # <<< advanced
+                - echo "deploy-config.yaml:"
+                - cat deploy-config.yaml
+
+                # ---- Patch base-config.json with OpenSearch sizing ----
+                # (resource_prefix now flows through deploy-config.yaml above)
+                # Then the Lambda concurrency parameters, each written only when
+                # it differs from the platform default, so a default stack leaves
+                # those keys as base-config.json has them. ConfigOverrides is not
+                # merged here: it goes into deploy-config.yaml (config_overrides
+                # above), which the CDK config loader applies after every other
+                # layer, including the sections it fills from deploy-config.yaml.
+                - |
+                  jq --argjson dnc "$OS_DATA_NODE_COUNT" \
+                     --arg dnt "$OS_DATA_NODE_TYPE" \
+                     --argjson vsz "$OS_VOLUME_SIZE_GB" \
+                     --argjson azc "$OS_AZ_COUNT" \
+                     --arg rc "$LAMBDA_RESERVED_CONCURRENCY" \
+                     --arg apc "$API_PROVISIONED_CONCURRENCY" \
+                     --arg zpc "$AUTHORIZER_PROVISIONED_CONCURRENCY" \
+                     '.infrastructure.opensearch.data_node_count = $dnc |
+                      .infrastructure.opensearch.data_node_type = $dnt |
+                      .infrastructure.opensearch.volume_size_gb = $vsz |
+                      .infrastructure.opensearch.availability_zone_count = $azc |
+                      (if $rc == "Disabled" then
+                         .infrastructure.lambda.reserved_concurrency.enabled = false
+                       else . end) |
+                      (if $apc != "default" then
+                         .infrastructure.lambda.provisioned_concurrency.categories.api = ($apc | tonumber)
+                       else . end) |
+                      (if $zpc != "default" then
+                         .infrastructure.lambda.provisioned_concurrency.categories.authorizer = ($zpc | tonumber)
+                       else . end)' \
+                     base-config.json > base-config.json.tmp &&
+                    mv base-config.json.tmp base-config.json
+                - echo "base-config.json:"
+                - cat base-config.json
+
+                # ---- CDK Bootstrap ----
+                - |
+                  export CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text --no-cli-pager)
+                  export CDK_DEFAULT_REGION=$AWS_REGION
+                  echo "Account: $CDK_DEFAULT_ACCOUNT, Region: $CDK_DEFAULT_REGION"
+
+                  bootstrap_region() {
+                    local REGION=$1
+                    STACK_STATUS=$(aws cloudformation describe-stacks \
+                      --stack-name CDKToolkit --region "$REGION" \
+                      --query "Stacks[0].StackStatus" --output text \
+                      --no-cli-pager 2>/dev/null || echo "NOT_FOUND")
+
+                    if [ "$STACK_STATUS" = "ROLLBACK_COMPLETE" ] || [ "$STACK_STATUS" = "DELETE_FAILED" ]; then
+                      echo "CDKToolkit in $REGION is $STACK_STATUS, cleaning up..."
+                      aws cloudformation delete-stack --stack-name CDKToolkit --region "$REGION" --no-cli-pager
+                      aws cloudformation wait stack-delete-complete --stack-name CDKToolkit --region "$REGION" --no-cli-pager || true
+                      STACK_STATUS="NOT_FOUND"
+                    fi
+
+                    if [ "$STACK_STATUS" = "NOT_FOUND" ]; then
+                      echo "Bootstrapping CDK in $REGION..."
+                      cdk bootstrap "aws://$CDK_DEFAULT_ACCOUNT/$REGION"
+                    else
+                      echo "CDK already bootstrapped in $REGION ($STACK_STATUS)"
+                    fi
+                  }
+
+                  bootstrap_region "$CDK_DEFAULT_REGION"
+                  if [ "$CDK_DEFAULT_REGION" != "us-east-1" ]; then
+                    bootstrap_region "us-east-1"
+                  fi
+
+                # ---- Validate the config against the account (make validate-config) ----
+                # Same checks a customer runs locally: config model, bootstrap, quotas
+                # (VPCs, Elastic IPs, Elemental Inference feeds), the existing-VPC
+                # network checks, CloudFront, KMS. A failure stops here, minutes in,
+                # instead of partway through the 90-minute deploy.
+                - cd $CODEBUILD_SRC_DIR
+                - python3 scripts/validate-config.py --env "$ENVIRONMENT_NAME"
+
+            build:
+              commands:
+                # Each CodeBuild phase is a fresh shell; put infra/.venv first so
+                # cdk.json's `python3 infra/app.py` uses the venv interpreter.
+                - export PATH="$CODEBUILD_SRC_DIR/infra/.venv/bin:/usr/local/bin:$PATH"
+                - cd $CODEBUILD_SRC_DIR
+                - python3 -c 'import aws_cdk'
+                - export CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text --no-cli-pager)
+                - export CDK_DEFAULT_REGION=$AWS_REGION
+                - echo "Running cdk synth..."
+                - cdk synth
+                - echo "Running cdk deploy --all (gated)..."
+                # Gated: `cdk deploy` abandons the stacks queued behind a
+                # failure and reports only that failure, so a pipeline can
+                # otherwise leave a half-deployed environment that looks fine.
+                # The wrapper always runs the completeness check.
+                - ./scripts/cdk-deploy-gated.sh --all --require-approval never --concurrency 2
+
+            post_build:
+              commands:
+                - export PATH="/usr/local/bin:$PATH"
+                # post_build runs whether BUILD succeeded or failed, and this used to
+                # print "All CDK stacks deployed" either way — so a failed pipeline
+                # signed off by claiming it had worked.
+                - |
+                  # With WaitForDeployment=true the stack's WaitCondition holds
+                  # until this signal; CFN_SIGNAL_URL is unset otherwise.
+                  signal_stack() {
+                    [ -n "${CFN_SIGNAL_URL:-}" ] || return 0
+                    curl -s -X PUT -H "Content-Type:" \
+                      --data-binary "{\"Status\":\"$1\",\"Reason\":\"$2\",\"UniqueId\":\"deploy\",\"Data\":\"$2\"}" \
+                      "$CFN_SIGNAL_URL" || true
+                  }
+
+                  if [ "$CODEBUILD_BUILD_SUCCEEDING" = "1" ]; then
+                    echo "All CDK stacks deployed. Frontend built and deployed by UserInterfaceStack."
+                    signal_stack SUCCESS "Media Lake deployed"
+                    exit 0
+                  fi
+
+                  echo "BUILD FAILED — collecting diagnostics."
+                  # A failed custom resource reports one bounded string to
+                  # CloudFormation, and that string is everything `cdk deploy` prints.
+                  # Without this, the build log for a hydration failure on a test deployment ended
+                  # at "person-entity-view: no detail" and the actual cause — a 503 and
+                  # its response body — sat unread in a CloudWatch log group. Pull it
+                  # into the log the operator is already looking at.
+                  #
+                  # Never allowed to change the build result: the deploy's own failure is
+                  # the outcome, and diagnostics that failed the build would mask which
+                  # step actually broke.
+                  bash "$CODEBUILD_SRC_DIR/scripts/dump-deploy-diagnostics.sh" \
+                    --prefix "${DEPLOYMENT_NAME}-${ENVIRONMENT_NAME}" \
+                    --region "$AWS_REGION" || true
+
+                  signal_stack FAILURE "Media Lake deploy failed, see the CodeBuild log"
+
+          artifacts:
+            files:
+              - '**/*'
+            base-directory: '.'
+      TimeoutInMinutes: 180
+
+  # ===========================================================================
+  # CodePipeline (name limit: 100 chars)
+  # ===========================================================================
+  Pipeline:
+    Type: AWS::CodePipeline::Pipeline
+    DependsOn: InitialSourcePackage
+    Properties:
+      Name: !Sub
+        - '${DeploymentName}-pipeline-cdk-${UID}'
+        - UID: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+      RoleArn: !GetAtt CodePipelineServiceRole.Arn
+      ArtifactStore:
+        Type: S3
+        Location: !Ref ArtifactBucket
+      Stages:
+        - Name: Source
+          Actions:
+            - Name: Source
+              ActionTypeId:
+                Category: Source
+                Owner: AWS
+                Provider: S3
+                Version: '1'
+              Configuration:
+                S3Bucket: !Ref ArtifactBucket
+                S3ObjectKey: 'source-package.zip'
+                PollForSourceChanges: true
+              OutputArtifacts:
+                - Name: PlaceholderSource
+
+        - Name: Download
+          Actions:
+            - Name: DownloadSource
+              Namespace: SourceVariables
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref DownloadSourceProject
+              InputArtifacts:
+                - Name: PlaceholderSource
+              OutputArtifacts:
+                - Name: SourceCode
+
+        - Name: BuildAndDeploy
+          Actions:
+            - Name: BuildAndDeployCDK
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref BuildAndDeployProject
+              InputArtifacts:
+                - Name: SourceCode
+              OutputArtifacts:
+                - Name: BuildOutput
+
+  # ===========================================================================
+  # Optional: hold stack completion until the pipeline has deployed Media Lake
+  # ===========================================================================
+  DeployWaitHandle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Condition: WaitForDeploymentEnabled
+
+  DeployWaitCondition:
+    Type: AWS::CloudFormation::WaitCondition
+    Condition: WaitForDeploymentEnabled
+    DependsOn: Pipeline
+    Properties:
+      Handle: !Ref DeployWaitHandle
+      Timeout: '14400'
+      Count: 1
+
+Outputs:
+  PipelineUrl:
+    Description: URL to the CodePipeline console
+    Value: !Sub >-
+      https://console.aws.amazon.com/codepipeline/home?region=${AWS::Region}#/view/${Pipeline}
+
+  ArtifactBucketName:
+    Description: Name of the S3 bucket used to store pipeline artifacts
+    Value: !Ref ArtifactBucket
+
+  DeploymentPrefix:
+    Description: The resource prefix used for this MediaLake instance
+    Value: !Ref DeploymentName
+
+  EnvironmentNameOutput:
+    Description: The environment name deployed
+    Value: !Ref MediaLakeEnvironmentName
+
+  UniqueId:
+    Description: The 4-character UID suffix used for resource naming
+    Value: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]

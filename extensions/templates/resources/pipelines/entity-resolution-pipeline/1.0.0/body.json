@@ -1,0 +1,329 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "version": "1.0.0",
+      "alias": "manual_trigger",
+      "label": "Invoked with mentions",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 260
+      },
+      "configuration": {
+        "payload": {
+          "mentions": []
+        }
+      }
+    },
+    {
+      "instanceId": "n_pick",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "pick_mentions",
+      "label": "Pick the mentions",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 260
+      },
+      "configuration": {
+        "expression": "( $field := \"${corroborate_field}\"; $system := \"${external_id_system}\"; {\"items\": [params.mentions[$type($) = \"object\" and $type(name) = \"string\" and $length($trim(name)) > 0].(  $ext := $type(externalId) = \"string\" and $length(externalId) > 0 and $length($system) > 0;  $merge([$, {   \"name\": $trim(name),   \"aliases\": [aliases[$type($) = \"string\"]],   \"externalIds\": $ext ? $merge([{}, {$system: externalId}]) : {},   \"_identity\": $ext ? (\"ext:\" & externalId) : ($trim(name) & \"|\" & ($length($field) > 0 ? $string($lookup($, $field)) : \"\"))  }]) )]} )"
+      }
+    },
+    {
+      "instanceId": "n_dedupe",
+      "nodeType": "dedupe-items",
+      "version": "1.0.0",
+      "alias": "dedupe",
+      "label": "One per identity",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 600,
+        "y": 260
+      },
+      "configuration": {
+        "itemsPath": "result.items",
+        "keys": [
+          "_identity"
+        ],
+        "normalise": "names",
+        "merge": {
+          "aliases": "union"
+        },
+        "keepSources": true
+      }
+    },
+    {
+      "instanceId": "n_match_map",
+      "nodeType": "map-items",
+      "version": "1.0.0",
+      "alias": "match_map",
+      "label": "Match each identity",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 260
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "items",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 10
+        },
+        "max_concurrency": 4,
+        "max_iterations": 1000,
+        "processor": {
+          "node_instance_id": "n_match"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "concat"
+        },
+        "initial_jitter_ms": 0
+      }
+    },
+    {
+      "instanceId": "n_match",
+      "nodeType": "find-match-entity",
+      "version": "1.0.0",
+      "alias": "match",
+      "label": "Score candidates",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 460
+      },
+      "configuration": {
+        "mode": "scored",
+        "entityTypeId": "${entity_type_id}",
+        "resolution": "${resolution}",
+        "linkThreshold": "${link_threshold}",
+        "reviewThreshold": "${review_threshold}",
+        "nameSourcePath": "name",
+        "aliasesSourcePath": "aliases",
+        "corroborateWith": [
+          "${corroborate_field}"
+        ],
+        "corroborateSourcePath": "",
+        "externalIdKey": "${external_id_system}",
+        "externalIdValueSourcePath": "externalId",
+        "pageSize": 25
+      }
+    },
+    {
+      "instanceId": "n_split",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "split",
+      "label": "Link, review or create",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 260
+      },
+      "configuration": {
+        "expression": "( $items := $inputs.dedupe.items; $res := $inputs.match_map.results; $rows := [$map($items, function($v, $i) { $merge([$v, {\"_match\": $res[$i]}]) })]; {\"link\": [$rows[_match.decision = \"link\"]],  \"review\": [$rows[_match.decision = \"review\"]],  \"create\": [$rows[_match.decision = \"create\"]]} )"
+      }
+    },
+    {
+      "instanceId": "n_create_map",
+      "nodeType": "map-items",
+      "version": "1.0.0",
+      "alias": "create_map",
+      "label": "Create the new ones",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 260
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "result.create",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 10
+        },
+        "max_concurrency": 4,
+        "max_iterations": 1000,
+        "processor": {
+          "node_instance_id": "n_create"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "concat"
+        },
+        "initial_jitter_ms": 0
+      }
+    },
+    {
+      "instanceId": "n_create",
+      "nodeType": "create-entity",
+      "version": "1.0.0",
+      "alias": "create",
+      "label": "Create once per identity",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 460
+      },
+      "configuration": {
+        "entityTypeId": "${entity_type_id}",
+        "resolution": "${resolution}",
+        "nameSourcePath": "name",
+        "aliasesSourcePath": "aliases",
+        "externalIdsSourcePath": "externalIds",
+        "corroborateWith": [
+          "${corroborate_field}"
+        ],
+        "corroborateSourcePath": "",
+        "externalIdKey": "${external_id_system}"
+      }
+    },
+    {
+      "instanceId": "n_settle",
+      "nodeType": "delay",
+      "version": "1.0.0",
+      "alias": "settle",
+      "label": "Let search catch up (optional)",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 260
+      },
+      "configuration": {
+        "flow_type": "wait",
+        "seconds": "${settle_seconds}"
+      }
+    },
+    {
+      "instanceId": "n_join",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "resolved",
+      "label": "Resolved entities",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 260
+      },
+      "configuration": {
+        "expression": "( $linked := [$inputs.split.result.link.{\"name\": name, \"entity_id\": _match.entity_id, \"score\": _match.score, \"resolution\": _match.resolution}]; $created := [$inputs.create_map.results[$type($) = \"object\"].{\"name\": name, \"entity_id\": entity_id, \"resolution\": resolution}]; $review := [$inputs.split.result.review.{\"name\": name, \"candidate_id\": _match.candidate_id, \"score\": _match.score, \"resolution\": _match.resolution}]; {\"resolved\": [$linked, $created], \"review\": $review,  \"counts\": {\"linked\": $count($linked), \"created\": $count($created), \"review\": $count($review)}} )"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_pick",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_pick",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_pick_dedupe",
+      "source": "n_pick",
+      "sourceHandle": "output",
+      "target": "n_dedupe",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_dedupe_match_map",
+      "source": "n_dedupe",
+      "sourceHandle": "output",
+      "target": "n_match_map",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_match_map_split",
+      "source": "n_match_map",
+      "sourceHandle": "output",
+      "target": "n_split",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_dedupe_split",
+      "source": "n_dedupe",
+      "sourceHandle": "output",
+      "target": "n_split",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_split_create_map",
+      "source": "n_split",
+      "sourceHandle": "output",
+      "target": "n_create_map",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_create_map_settle",
+      "source": "n_create_map",
+      "sourceHandle": "output",
+      "target": "n_settle",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_settle_join",
+      "source": "n_settle",
+      "sourceHandle": "output",
+      "target": "n_join",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_split_join",
+      "source": "n_split",
+      "sourceHandle": "output",
+      "target": "n_join",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_create_map_join",
+      "source": "n_create_map",
+      "sourceHandle": "output",
+      "target": "n_join",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 5
+  }
+}

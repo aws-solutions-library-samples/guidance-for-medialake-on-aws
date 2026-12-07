@@ -1,0 +1,40 @@
+# Template package: Pipeline Basics — Learning Pack (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: pipeline-basics-learning-pack
+  name: "Pipeline Basics — Learning Pack"
+  description: >-
+    Small, cheap pipelines the user guide walks through: a first pipeline, the ways to
+    connect pipelines together, and one that works on plain data.
+  category: learning
+  tags: [learn, tutorial, chaining, basics]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/pipeline-basics-learning-pack/1.0.0
+  hydration:
+    auto: false
+    platform: false
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    - logical_id: learn_first_pipeline
+      kind: pipeline
+      resource_ref: learn-first-pipeline
+      version_range: "~1.0.0"
+    - logical_id: learn_chain_by_artifact
+      kind: pipeline
+      resource_ref: learn-chain-by-artifact
+      version_range: "~1.0.0"
+    - logical_id: learn_sub_workflow_child
+      kind: pipeline
+      resource_ref: learn-sub-workflow-child
+      version_range: "~1.0.0"
+    - logical_id: learn_general_purpose_nodes
+      kind: pipeline
+      resource_ref: learn-general-purpose-nodes
+      version_range: "~1.0.0"

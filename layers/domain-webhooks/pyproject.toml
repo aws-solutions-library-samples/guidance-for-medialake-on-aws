@@ -1,0 +1,19 @@
+[project]
+name = "domain-webhooks"
+version = "1.0.0"
+description = "Webhooks domain layer (inbound endpoints, verification, delivery ledger)"
+requires-python = ">=3.13"
+dependencies = [
+    # ED25519 (fal) and RS256/ES256/EdDSA (jwt) signature verification in
+    # shared_utilities.webhooks.verifiers.
+    "cryptography>=41.0.0",
+    # Endpoint field mapping. Also ships with boto3 in the Lambda runtime; pinned
+    # here so the layer does not depend on that.
+    "jmespath>=1.0.1",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/webhooks/domain", dst = "python/domain" },
+    { src = "backend/src/webhooks/infra", dst = "python/infra" },
+]

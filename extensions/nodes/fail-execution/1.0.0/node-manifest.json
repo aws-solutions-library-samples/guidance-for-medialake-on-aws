@@ -1,0 +1,82 @@
+{
+  "node_id": "fail-execution",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Fail Execution",
+  "description": "Stops the run as failed, with your error code and message. Compiles to a native Step Functions Fail state; place it on a branch, an outcome or a failure output.",
+  "icon": "octagon-x",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The path that should stop the run. Its data is not read."
+      }
+    ],
+    "outputs": []
+  },
+  "parameters": [
+    {
+      "name": "flow_type",
+      "type": "select",
+      "label": "Flow Type",
+      "description": "Compiles to a native Step Functions Fail state.",
+      "required": true,
+      "default": "fail",
+      "options": [
+        {
+          "value": "fail",
+          "label": "Fail"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "code",
+      "type": "text",
+      "label": "Error Code",
+      "description": "A short code for why the run stopped, in capitals: letters, digits and underscores. Shown with the failed run and in the run's Cause.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "max_length": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "placeholder": "NO_MATCH"
+    },
+    {
+      "name": "message",
+      "type": "text",
+      "label": "Message",
+      "description": "What happened, for whoever reads the failed run. Fixed text: {{...}} references are not supported in this version.",
+      "required": false,
+      "face": true,
+      "max_length": 512,
+      "pattern": "^[^{}]*$",
+      "placeholder": "No TMDB match for this title"
+    }
+  ],
+  "tags": [
+    "fail",
+    "stop",
+    "error",
+    "terminate",
+    "flow"
+  ]
+}

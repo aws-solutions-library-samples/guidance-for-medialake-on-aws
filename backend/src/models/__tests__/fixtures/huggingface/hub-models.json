@@ -1,0 +1,229 @@
+{
+ "_recorded": "2026-11-10, anonymous GET /api/models/<repo>?expand[]=inferenceProviderMapping&expand[]=pipeline_tag&expand[]=cardData, trimmed to those fields",
+ "models": {
+  "Qwen/Qwen-Image": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "Qwen/Qwen-Image",
+   "inferenceProviderMapping": {
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/qwen-image",
+     "status": "live",
+     "task": "text-to-image"
+    },
+    "together": {
+     "isModelAuthor": false,
+     "providerId": "Qwen/Qwen-Image",
+     "status": "error",
+     "task": "text-to-image"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/qwen-image/text-to-image",
+     "status": "live",
+     "task": "text-to-image"
+    }
+   },
+   "pipeline_tag": "text-to-image"
+  },
+  "Qwen/Qwen-Image-Edit": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "Qwen/Qwen-Image-Edit",
+   "inferenceProviderMapping": {
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/qwen-image-edit",
+     "status": "live",
+     "task": "image-to-image"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/qwen-image/edit",
+     "status": "live",
+     "task": "image-to-image"
+    }
+   },
+   "pipeline_tag": "image-to-image"
+  },
+  "ResembleAI/chatterbox": {
+   "cardData": {
+    "license": "mit"
+   },
+   "id": "ResembleAI/chatterbox",
+   "inferenceProviderMapping": {
+    "deepinfra": {
+     "isModelAuthor": false,
+     "providerId": "ResembleAI/chatterbox",
+     "status": "live",
+     "task": "text-to-speech"
+    },
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/chatterbox/text-to-speech",
+     "status": "live",
+     "task": "text-to-speech"
+    }
+   },
+   "pipeline_tag": "text-to-speech"
+  },
+  "Tongyi-MAI/Z-Image-Turbo": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "Tongyi-MAI/Z-Image-Turbo",
+   "inferenceProviderMapping": {
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/z-image/turbo",
+     "status": "live",
+     "task": "text-to-image"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/z-image/turbo",
+     "status": "live",
+     "task": "text-to-image"
+    }
+   },
+   "pipeline_tag": "text-to-image"
+  },
+  "Wan-AI/Wan2.1-T2V-14B": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "Wan-AI/Wan2.1-T2V-14B",
+   "inferenceProviderMapping": {
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/wan-t2v",
+     "status": "live",
+     "task": "text-to-video"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/wan-2.1/t2v-720p",
+     "status": "live",
+     "task": "text-to-video"
+    }
+   },
+   "pipeline_tag": "text-to-video"
+  },
+  "Wan-AI/Wan2.2-I2V-A14B": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "Wan-AI/Wan2.2-I2V-A14B",
+   "inferenceProviderMapping": {
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/wan/v2.2-a14b/image-to-video",
+     "status": "live",
+     "task": "image-to-video"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/wan-2.2/i2v-720p",
+     "status": "live",
+     "task": "image-to-video"
+    }
+   },
+   "pipeline_tag": "image-to-video"
+  },
+  "black-forest-labs/FLUX.1-schnell": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "black-forest-labs/FLUX.1-schnell",
+   "inferenceProviderMapping": {
+    "deepinfra": {
+     "isModelAuthor": false,
+     "providerId": "black-forest-labs/FLUX-1-schnell",
+     "status": "error",
+     "task": "text-to-image"
+    },
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/flux/schnell",
+     "status": "live",
+     "task": "text-to-image"
+    },
+    "wavespeed": {
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/flux-schnell",
+     "status": "live",
+     "task": "text-to-image"
+    }
+   },
+   "pipeline_tag": "text-to-image"
+  },
+  "hexgrad/Kokoro-82M": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "hexgrad/Kokoro-82M",
+   "inferenceProviderMapping": {
+    "deepinfra": {
+     "isModelAuthor": false,
+     "providerId": "hexgrad/Kokoro-82M",
+     "status": "error",
+     "task": "text-to-speech"
+    },
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/kokoro/american-english",
+     "status": "live",
+     "task": "text-to-speech"
+    }
+   },
+   "pipeline_tag": "text-to-speech"
+  },
+  "larryvrh/MiniMax-H3-Turbo-Lora": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "larryvrh/MiniMax-H3-Turbo-Lora",
+   "inferenceProviderMapping": {
+    "wavespeed": {
+     "adapter": "lora",
+     "adapterWeightsPath": "minimax_h3_turbo_4step.safetensors",
+     "isModelAuthor": false,
+     "providerId": "wavespeed-ai/minimax-h3/text-to-video-lora",
+     "status": "live",
+     "task": "text-to-video"
+    }
+   },
+   "pipeline_tag": "text-to-video"
+  },
+  "openai/whisper-large-v3": {
+   "cardData": {
+    "license": "apache-2.0"
+   },
+   "id": "openai/whisper-large-v3",
+   "inferenceProviderMapping": {
+    "deepinfra": {
+     "isModelAuthor": false,
+     "providerId": "openai/whisper-large-v3",
+     "status": "live",
+     "task": "automatic-speech-recognition"
+    },
+    "fal-ai": {
+     "isModelAuthor": false,
+     "providerId": "fal-ai/whisper",
+     "status": "live",
+     "task": "automatic-speech-recognition"
+    },
+    "hf-inference": {
+     "isModelAuthor": false,
+     "providerId": "openai/whisper-large-v3",
+     "status": "live",
+     "task": "automatic-speech-recognition"
+    }
+   },
+   "pipeline_tag": "automatic-speech-recognition"
+  }
+ }
+}

@@ -1,0 +1,272 @@
+{
+  "TITLE": "Intégrations",
+  "DESC": "Gérer les identifiants des services externes utilisés par vos pipelines et agents",
+  "TABS": {
+    "ALL": "Toutes",
+    "INFERENCE_PROVIDERS": "Fournisseurs d'inférence"
+  },
+  "COLUMNS": {
+    "NAME": "Nom",
+    "TYPE": "Type",
+    "PROVIDER": "Fournisseur",
+    "AUTH_METHOD": "Méthode d'auth.",
+    "STATUS": "Statut",
+    "HEALTH": "Santé",
+    "LAST_UPDATED": "Dernière mise à jour"
+  },
+  "TABLE": {
+    "ARIA_LABEL": "Intégrations"
+  },
+  "ACTIONS": {
+    "CREATE": "Créer une intégration",
+    "EDIT": "Modifier",
+    "DELETE": "Supprimer",
+    "TEST": "Tester la connexion",
+    "ROTATE": "Rotation des identifiants",
+    "CHECK_ACCESS": "Vérifier l'accès à l'identifiant",
+    "TEST_CONNECTION": "Tester la connexion"
+  },
+  "DIALOGS": {
+    "CREATE_TITLE": "Créer une intégration",
+    "EDIT_TITLE": "Modifier l'intégration",
+    "DELETE_TITLE": "Supprimer l'intégration",
+    "DELETE_CONFIRM": "Voulez-vous vraiment supprimer cette intégration ? Cette action est irréversible.",
+    "DELETE_IN_USE_TITLE": "Impossible de supprimer l'intégration",
+    "DELETE_IN_USE_DESC": "Cette intégration est encore référencée par les ressources suivantes. Supprimez d'abord ces références.",
+    "ROTATE_TITLE": "Renouveler les identifiants",
+    "ROTATE_CONFIRM": "Entrez les nouveaux identifiants pour remplacer les actuels.",
+    "TEST_TITLE": "Test de connexion",
+    "ROTATE_DESC": "Saisissez les identifiants de remplacement pour {{name}}.",
+    "ROTATE_WARNING": "La valeur actuelle est remplacée immédiatement. Ce qui l'utilise encore continue de fonctionner seulement jusqu'à l'expiration du cache (jusqu'à 15 minutes)."
+  },
+  "STATUS": {
+    "PENDING": "En attente",
+    "ACTIVE": "Actif",
+    "INACTIVE": "Inactif",
+    "EXPIRED": "Expiré",
+    "ROTATING": "En rotation",
+    "FAILED": "Échoué",
+    "REVOKED": "Révoqué",
+    "DELETED": "Supprimé"
+  },
+  "AUTH_METHODS": {
+    "BASIC_AUTH": "Auth. basique",
+    "API_KEY": "Clé API",
+    "OAUTH2_CLIENT_CREDENTIALS": "OAuth2 Client Credentials",
+    "OAUTH2_AUTHORIZATION_CODE": "OAuth2 Authorization Code",
+    "AWS_IAM_ROLE": "Rôle AWS IAM",
+    "OPAQUE": "Valeur opaque"
+  },
+  "TYPES": {
+    "INFERENCE_PROVIDER": "Fournisseur d'inférence",
+    "SEARCH_PROVIDER": "Fournisseur de recherche",
+    "STORAGE_CONNECTOR": "Connecteur de stockage",
+    "PIPELINE_NODE": "Nœud de pipeline",
+    "NOTIFICATION_CHANNEL": "Canal de notification",
+    "CUSTOM": "Personnalisé",
+    "SECURE_VALUE": "Valeur sécurisée"
+  },
+  "PROVIDERS": {
+    "FIREWORKS": "Fireworks AI",
+    "FAL": "fal.ai",
+    "TWELVELABS": "TwelveLabs",
+    "HIGGSFIELD": "Higgsfield",
+    "ELEVENLABS": "ElevenLabs",
+    "AUDIOSHAKE": "AudioShake",
+    "HUGGINGFACE": "Hugging Face",
+    "OPENAI": "OpenAI",
+    "ANTHROPIC": "Anthropic",
+    "COHERE": "Cohere",
+    "CUSTOM": "Fournisseur personnalisé"
+  },
+  "ERRORS": {
+    "LOAD_FAILED": "Échec du chargement des identifiants",
+    "CREATE_FAILED": "Échec de la création de l'identifiant",
+    "UPDATE_FAILED": "Échec de la mise à jour",
+    "DELETE_FAILED": "Échec de la suppression de l'identifiant",
+    "TEST_FAILED": "Échec du test de connexion",
+    "ROTATE_FAILED": "Échec du renouvellement",
+    "ROTATE_MISSING_FIELDS": "Remplissez tous les champs d'identifiant avant le renouvellement.",
+    "VERSION_CONFLICT": "Cette intégration a changé depuis son ouverture. Rechargez puis réessayez.",
+    "INVALID_INTERVAL": "L'intervalle de rotation doit être entre 1 et 365 jours.",
+    "CHECK_ACCESS_FAILED": "Échec de la vérification d'accès",
+    "AUDIT_LOAD_FAILED": "Impossible de charger le journal d'audit"
+  },
+  "TOAST": {
+    "CREATE_SUCCESS": "Intégration créée avec succès",
+    "UPDATE_SUCCESS": "Intégration mise à jour",
+    "DELETE_SUCCESS": "Intégration supprimée avec succès",
+    "TEST_SUCCESS": "Test de connexion réussi",
+    "ROTATE_SUCCESS": "Identifiants renouvelés",
+    "CHECK_ACCESS_SUCCESS": "L'identifiant est lisible (le système externe n'a pas été contacté)"
+  },
+  "DETAIL": {
+    "CREDENTIALS": "Identifiants",
+    "NO_CREDENTIALS": "Aucune donnée d'identifiant disponible",
+    "MASKED_VALUE": "Valeur masquée",
+    "TABS": {
+      "OVERVIEW": "Aperçu",
+      "AUDIT": "Journal d'audit"
+    }
+  },
+  "EMPTY": {
+    "TITLE": "Aucun identifiant",
+    "DESC": "Créez un identifiant pour connecter des services externes.",
+    "NO_MATCHES_TITLE": "Aucune intégration correspondante",
+    "NO_MATCHES_DESC": "Essayez une autre recherche ou effacez les filtres."
+  },
+  "FORM": {
+    "NAME": "Nom",
+    "NAME_PLACEHOLDER": "ex. Clé OpenAI de production",
+    "DISPLAY_NAME": "Nom d'affichage",
+    "DISPLAY_NAME_PLACEHOLDER": "Entrez le nom d'affichage",
+    "DESCRIPTION": "Description",
+    "DESCRIPTION_PLACEHOLDER": "Décrivez cet identifiant",
+    "TYPE": "Type",
+    "TYPE_PLACEHOLDER": "Sélectionnez un type",
+    "AUTH_METHOD": "Méthode d'authentification",
+    "AUTH_METHOD_PLACEHOLDER": "Sélectionnez une méthode",
+    "PROVIDER": "Fournisseur",
+    "PROVIDER_PLACEHOLDER": "Entrez le nom du fournisseur",
+    "PROVIDER_LOCKED_HINT": "Défini par le nœud auquel cette intégration est destinée. Les pipelines refusent une intégration d'un autre fournisseur.",
+    "TAGS": "Étiquettes",
+    "TAGS_PLACEHOLDER": "Entrez une étiquette et appuyez sur Entrée",
+    "ROTATION": "Rotation des identifiants",
+    "ROTATION_ENABLED": "Activer les rappels de rotation",
+    "ROTATION_INTERVAL": "Intervalle de rotation (jours)",
+    "CREDENTIALS": "Identifiants",
+    "USERNAME": "Nom d'utilisateur",
+    "USERNAME_PLACEHOLDER": "Entrez le nom d'utilisateur",
+    "PASSWORD": "Mot de passe",
+    "PASSWORD_PLACEHOLDER": "Entrez le mot de passe",
+    "API_KEY": "Clé API",
+    "API_KEY_PLACEHOLDER": "Entrez la clé API",
+    "HEADER_NAME": "Nom de l'en-tête",
+    "HEADER_NAME_PLACEHOLDER": "ex. X-API-Key",
+    "HEADER_PREFIX": "Préfixe de l'en-tête",
+    "HEADER_PREFIX_PLACEHOLDER": "ex. Bearer",
+    "ROLE_ARN": "ARN du rôle",
+    "ROLE_ARN_PLACEHOLDER": "arn:aws:iam::123456789012:role/MonRole",
+    "EXTERNAL_ID": "ID externe",
+    "EXTERNAL_ID_PLACEHOLDER": "Entrez l'ID externe",
+    "SESSION_DURATION": "Durée de session (secondes)",
+    "CLIENT_ID": "ID client",
+    "CLIENT_ID_PLACEHOLDER": "Entrez l'ID client",
+    "CLIENT_SECRET": "Secret client",
+    "CLIENT_SECRET_PLACEHOLDER": "Entrez le secret client",
+    "TOKEN_URL": "URL du jeton",
+    "TOKEN_URL_PLACEHOLDER": "https://fournisseur.com/oauth/token",
+    "SCOPES": "Portées",
+    "SCOPES_PLACEHOLDER": "Entrez les portées (séparées par des virgules)",
+    "AUTHORIZATION_URL": "URL d'autorisation",
+    "AUTHORIZATION_URL_PLACEHOLDER": "https://fournisseur.com/oauth/authorize",
+    "SECURE_VALUE": "Valeur",
+    "SECURE_VALUE_PLACEHOLDER": "La valeur sensible à stocker",
+    "NODE_TYPES": "Types de nœuds",
+    "NODE_TYPES_PLACEHOLDER": "ex. http-request, puis appuyez sur Entrée",
+    "NODE_TYPES_HINT": "Types de nœuds de pipeline autorisés à utiliser ces identifiants. HTTP Request ne peut utiliser que les intégrations qui le listent. Laissez vide pour que tout nœud du même fournisseur puisse l'utiliser.",
+    "ALLOWED_HOSTS": "Hôtes autorisés (facultatif)",
+    "ALLOWED_HOSTS_PLACEHOLDER": "ex. api.example.com ou *.example.com",
+    "ALLOWED_HOSTS_HINT": "Les identifiants ne sont envoyés qu'à ces hôtes. Laissez vide pour les envoyer à l'hôte appelé par le nœud."
+  },
+  "VALIDATION": {
+    "NAME_REQUIRED": "Le nom est requis",
+    "NAME_TOO_LONG": "Le nom doit contenir 255 caractères ou moins",
+    "TYPE_REQUIRED": "Le type est requis",
+    "AUTH_METHOD_REQUIRED": "La méthode d'authentification est requise",
+    "TAGS_MAX": "Maximum 20 étiquettes autorisées",
+    "INTERVAL_RANGE": "L'intervalle doit être entre 1 et 365 jours",
+    "SECURE_VALUE_REQUIRED": "Saisissez la valeur à stocker.",
+    "NODE_TYPE_INVALID": "Utilisez un identifiant de type de nœud en minuscules avec des tirets, comme http-request.",
+    "HOST_INVALID": "Utilisez un nom d'hôte comme api.example.com ou *.example.com, sans https:// ni port."
+  },
+  "PICKER": {
+    "LABEL": "Intégration",
+    "PLACEHOLDER": "Rechercher des identifiants...",
+    "NO_RESULTS": "Aucun identifiant trouvé",
+    "CREATE_NEW": "Créer une intégration",
+    "LOADING": "Chargement des identifiants..."
+  },
+  "HELP_LINK": {
+    "LABEL": "Obtenir une clé API",
+    "ARIA_LABEL": "Obtenir une clé API auprès du fournisseur (s'ouvre dans un nouvel onglet)"
+  },
+  "FILTERS": {
+    "SEARCH": "Rechercher",
+    "SEARCH_PLACEHOLDER": "Nom, fournisseur ou étiquette",
+    "ALL_TYPES": "Tous les types",
+    "ALL_STATUSES": "Tous les statuts",
+    "CLEAR": "Effacer les filtres"
+  },
+  "ROTATION": {
+    "OVERDUE": "Rotation en retard",
+    "DUE_IN_DAYS_one": "Rotation dans {{count}} jour",
+    "DUE_IN_DAYS_other": "Rotation dans {{count}} jours"
+  },
+  "AUDIT": {
+    "EMPTY": "Aucune activité d'identifiant enregistrée.",
+    "CLEARTEXT": "En clair",
+    "ACTIONS": {
+      "INTEGRATION_CREATED": "Créée",
+      "INTEGRATION_UPDATED": "Mise à jour",
+      "INTEGRATION_DELETED": "Supprimée",
+      "CREDENTIAL_ACCESSED": "Identifiant consulté",
+      "CREDENTIAL_ROTATED": "Identifiant renouvelé",
+      "CONNECTION_TESTED": "Accès à l'identifiant vérifié",
+      "ROTATION_REMINDER_SENT": "Rappel de rotation envoyé"
+    },
+    "RESULTS": {
+      "SUCCESS": "Succès",
+      "FAILURE": "Échec"
+    },
+    "LOAD_MORE": "Charger plus"
+  },
+  "CONNECTION_TEST": {
+    "TITLE": "Test de connexion",
+    "PASSED": "Réussi",
+    "FAILED": "Échoué",
+    "LATENCY": "{{ms}} ms",
+    "CHECKS_LABEL": "Vérifications effectuées",
+    "PROBES": {
+      "DEFAULT": "Vérification de l'identifiant",
+      "TAMS": "Sonde du magasin TAMS"
+    },
+    "CHECKS": {
+      "CREDENTIAL_READABLE": "Identifiant lisible",
+      "CREDENTIAL_COMPLETE": "Identifiant complet",
+      "URLS_ALLOWED": "Adresses https publiques",
+      "SAME_ENDPOINT": "Même magasin que l'autre intégration",
+      "CONFIGURED_SCOPES": "Portées configurées",
+      "TOKEN_GRANTED": "Jeton accordé",
+      "GRANTED_SCOPES": "Portées accordées",
+      "SERVICE_REACHABLE": "Le magasin a répondu"
+    },
+    "STATUS": {
+      "PASSED": "Réussi",
+      "FAILED": "Échoué",
+      "SKIPPED": "Ignoré"
+    },
+    "REASONS": {
+      "OK": "Toutes les vérifications ont réussi",
+      "CREDENTIAL_UNREADABLE": "L'identifiant enregistré n'a pas pu être lu",
+      "CREDENTIAL_INCOMPLETE": "Il manque un champ obligatoire à l'identifiant",
+      "URL_NOT_ALLOWED": "L'URL du jeton ou le point de terminaison n'est pas une adresse https publique",
+      "EXPECTATION_UNSUPPORTED": "Ce fournisseur n'a pas de sonde de connexion, l'exigence ne peut donc pas être vérifiée",
+      "ENDPOINT_MISMATCH": "Le point de terminaison n'est pas le même magasin que l'autre intégration",
+      "SAME_ENDPOINT_UNRESOLVED": "L'autre intégration à comparer est introuvable",
+      "SCOPE_MISSING": "L'identifiant n'a pas les portées nécessaires",
+      "ADMIN_GRANTED": "L'identifiant a la portée admin, qui n'est pas autorisée ici",
+      "AUTH_REFUSED": "Les identifiants client ou le jeton ont été refusés",
+      "UNREACHABLE": "Le point de terminaison du jeton ou le magasin est injoignable",
+      "NOT_A_TAMS_STORE": "Le point de terminaison n'a pas répondu comme un magasin TAMS",
+      "UPSTREAM_ERROR": "Le point de terminaison du jeton ou le magasin a renvoyé une erreur",
+      "PROBE_ERROR": "Le test de connexion n'a pas pu aboutir"
+    },
+    "FACTS": {
+      "ENDPOINT_HOST": "Hôte du magasin",
+      "TOKEN_HOST": "Hôte du jeton",
+      "GRANTED_SCOPES": "Portées accordées",
+      "SERVICE_API_VERSION": "Version de l'API du magasin"
+    }
+  }
+}

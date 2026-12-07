@@ -1,873 +1,895 @@
-# Guidance for a Media Lake on AWS
+# Guidance for a Media Lake on AWS 2.0 (Beta)
+
+A domain-oriented, event-driven digital asset management (DAM) platform with a themed
+glassmorphism UI. Media Lake lets teams ingest, search, organize, and process media assets
+(images, video, audio) at scale on AWS serverless infrastructure.
+
+> [!IMPORTANT]
+> **Media Lake 2.0 is a complete rewrite of Media Lake 1.x, and it is in beta.**
+>
+> - **No upgrades.** An existing Media Lake 1.x deployment cannot be upgraded to 2.0, and there
+>   are currently no migration or transition scripts. Deploy 2.0 as a new, separate deployment.
+> - **Breaking changes between beta versions.** Until the 2.0.0 release, each beta can change
+>   APIs, configuration and stored data in ways that are not compatible with the previous beta.
+>   Moving to a new beta means deploying it as a new deployment; there is no in-place upgrade.
+>   See [CHANGELOG.md](CHANGELOG.md) for what changed in each beta.
 
 > **Table of Contents**
 >
-> - [Overview](#overview)
+> - [Features](#features)
+> - [Releases](#releases)
+> - [Architecture](#architecture)
 > - [Cost](#cost)
->   - [Base Services Cost Table - OpenSearch Deployment](#base-services-cost-table---opensearch-deployment)
->   - [Base Services Cost Table - S3 Vectors Deployment](#base-services-cost-table---s3-vectors-deployment)
->   - [Usage Based Cost Example Table](#usage-based-cost-example-table)
-> - [Quick Deployment (CloudFormation)](#quick-deployment-cloudformation)
-> - [Development Environment Setup and CDK Deployment](#development-environment-setup-and-cdk-deployment)
->   - [Clone the repository](#1-clone-the-repository)
->   - [Prepare the environment](#2-prepare-the-environment)
->   - [Configuration Setup](#3-configuration-setup)
->   - [Create the required roles](#4-create-the-required-roles)
->   - [Configure AWS account and region](#5-configure-aws-account-and-region)
->   - [Deploy using AWS CDK](#6-deploy-using-aws-cdk)
+> - [Prerequisites](#prerequisites)
+> - [Quick Start](#quick-start)
+> - [Configuration](#configuration)
+> - [Deployment](#deployment)
 > - [Deployment Validation](#deployment-validation)
-> - [Custom Domain Setup (Optional)](#custom-domain-setup-optional)
-> - [External Pipeline Nodes (Optional)](#external-pipeline-nodes-optional)
 > - [Running the Guidance](#running-the-guidance)
->   - [Login](#1-login)
->   - [Connect Storage](#2-connect-storage)
->   - [Enable Semantic Search and Integrations](#3-enable-semantic-search-and-integrations)
->   - [Ingest Media](#4-ingest-media)
->   - [Process and Retrieve Assets](#5-process-and-retrieve-assets)
 > - [Next Steps](#next-steps)
-> - [Project Structure](#project-structure)
-> - [Key Components](#key-components)
->   - [Storage Connectors](#storage-connectors)
->   - [Processing Pipelines](#processing-pipelines)
->   - [AWS Services Used](#aws-services-used)
-> - [Security Features](#security-features)
-> - [Supported Media Types](#supported-media-types)
->   - [Audio Files](#audio-files)
->   - [Video Files](#video-files)
->   - [Image Files](#image-files)
 > - [Cleanup](#cleanup)
->   - [Manual Cleanup (AWS Console)](#manual-cleanup-aws-console)
+> - [Local Frontend Development](#local-frontend-development)
+> - [Development](#development)
+> - [Documentation](#documentation)
 > - [FAQ, Known Issues, and Additional Considerations](#faq-known-issues-and-additional-considerations)
-> - [Revisions](#revisions)
+> - [Contributing and security](#contributing-and-security)
+> - [License](#license)
 > - [Notices](#notices)
 > - [Authors](#authors)
 
----
+## Features
 
-## Overview
+- Browse, search, and manage media assets (images, video, audio)
+- Organize assets into collections (personal and shared)
+- Visual workflow canvas for AI/automation pipelines
+- AI assistant (interface agent) backed by Bedrock AgentCore
+- Customizable dashboard with drag-and-drop widgets
+- Multi-tenant with tenant isolation, fine-grained permissions (Cedar / Amazon Verified Permissions)
+- Multi-language support (English, French)
+- 14 built-in themes with light/dark modes and aurora glassmorphism effects
 
-**Guidance for a Media Lake on AWS** provides a comprehensive, serverless, and scalable platform for media ingestion, processing, management, metadata management, and workflow orchestration on AWS. Media lake enables you to connect multiple storage sources, known as connectors, ingest and organize media at scale, creating a unified search space for your media. Workflows, known as pipelines, run customizable processing workflows (such as proxy/thumbnail generation and AI enrichment), and integrate with both AWS native and partner services.
+## Releases
 
-### High-Level Overview
+Media Lake 2.0 is in beta and is published on the
+[`v2-beta`](https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws/tree/v2-beta)
+branch. Each beta is a tagged pre-release (`v2.0.0-beta.N`) with release notes on the
+[Releases](https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws/releases)
+page; [`CHANGELOG.md`](CHANGELOG.md) lists the changes in each version. Media Lake 1.x stays on
+the `main` branch.
 
-![Guidance for a Media Lake Overview](assets/images/medialake-architecture-overview.png)
+## Architecture
 
-> _Diagram: Media Lake provides a comprehensive serverless platform connecting storage sources, processing pipelines, and enrichment services with secure user interfaces and API endpoints for scalable media management workflows._
+Media Lake 2.0 is four codebases that deploy together as a single CDK app:
 
-### Application Architecture
+| Codebase     | Path        | Stack                                                                 |
+| ------------ | ----------- | --------------------------------------------------------------------- |
+| Frontend     | `frontend/` | React 19, TypeScript, Vite 7, Tailwind CSS 4, React Aria Components    |
+| Backend      | `backend/`  | Domain Python Lambda service packages (domain-driven)                 |
+| Infrastructure | `infra/`  | AWS CDK (Python), one set of stacks per environment                   |
+| Layers       | `layers/`   | Shared Lambda layers + per-domain layers (built by CodeBuild)         |
 
-![Guidance for a Media Lake Architecture](assets/images/medialake-architecture-application.png)
+### Design principles
 
-> _Diagram: Media lake application layer shows the React UI, API Gateway endpoints, Lambda functions, and data flow between Cognito authentication, DynamoDB storage, and OpenSearch indexing for user interactions and asset management._
+- **Domain-driven**: each backend domain has a pure `domain/` layer (no AWS imports), an
+  `infra/` layer (DynamoDB / OpenSearch / Neptune adapters), and `api/` + `workers/` handlers.
+- **Event-driven**: domains announce changes as EventBridge events; a request that needs another
+  domain's answer calls its API with a signed, on-behalf-of request. Domain stacks never depend
+  on each other.
+- **Tenant isolation**: all data is partitioned by `TENANT#{tenantId}`.
+- **SSM-only cross-stack references**: no `Fn.importValue` / CloudFormation exports. Stacks
+  publish and resolve values through SSM Parameter Store, so they can be updated independently.
 
-### Pipeline Execution and Deployment
+### Stack hierarchy
 
-![Guidance for a Media Lake Pipeline Architecture](assets/images/medialake-architecture-pipeline.png)
+Stacks are created per environment and named `{resource_prefix}-{environment}-{Stack}`
+(e.g. `<prefix>-<env>-AuthStack`). All stacks depend on a pre-deployment validation stack that runs first.
 
-> _Diagram: Media lake processes media through S3 ingestion, EventBridge routing, Lambda orchestration, Step Functions, and enrichment with metadata, search, and integration endpoints._
+```
+PreDeploymentValidationStack            (log-group cleanup, runs first)
+├── LayerBuildStack                     (CodeBuild → shared + domain Lambda layers → SSM)
+├── CoreStack                           (VPC, KMS, security groups, VPC endpoints)
+│     └── DataPlaneStack                (DynamoDB, Neptune, S3, EventBridge, OpenSearch + FGAC)
+├── AuthStack                           (Cognito user/identity pools, triggers)
+│     └── AuthorizationStack            (Amazon Verified Permissions / Cedar policy store)
+│           └── ApiStack                (REST API Gateway, WAF, Lambda authorizer)
+│                 └── domain ServiceStacks (assets, search, pipelines, nodes, models, …)
+├── NotificationsStack                  (notification delivery, EventBridge bus)
+├── WebsocketTransportStack             (WebSocket API for realtime updates)
+├── EdgeStack (us-east-1)               (CloudFront WAF WebACL, optional certificate)
+├── UIStack                             (CloudFront, S3, CodeBuild UI build)
+├── InitialUserStack                    (provisions the first Cognito admin user)
+└── DeprovisionStack                    (deployed last / destroyed first; sweeps runtime resources)
+```
 
----
+Build-support stacks (`ConnectorBuildStack`, `NodeBuildStack`, `PipelineNodeBuildStack`) package
+connector and pipeline-node artifacts via CodeBuild.
+
+The stack definitions in [`infra/stacks/`](infra/stacks/) are the reference for each stack's
+resources, dependencies and cross-stack SSM contracts.
+
+## Tech Stack
+
+**Frontend** — React 19, TypeScript, Vite 7, Tailwind CSS 4, React Aria Components,
+TanStack Router + Query, Zustand, Ky, i18next, Framer Motion.
+
+**Backend** — Python 3.13 Lambda handlers (+ a few Node.js handlers for the Models domain),
+Pydantic, AWS Lambda Powertools, domain-driven layering.
+
+**Infrastructure** — AWS CDK (Python): Cognito, Amazon Verified Permissions, API Gateway
+(REST + WebSocket), Lambda, DynamoDB, OpenSearch (FGAC), Neptune Serverless (openCypher), EventBridge,
+Step Functions, S3 + CloudFront, CodeBuild, WAF, Bedrock AgentCore.
 
 ## Cost
 
-You are responsible for the cost of the AWS services used while running this Guidance.
+You are responsible for the cost of the AWS services used while running this Guidance. Costs
+depend on the Region, the volume of media you ingest, which pipelines you run on it, and the AI
+models those pipelines call.
 
-**Base Infrastructure Cost (without variable workloads):**
-As of July 2025, the cost for running this Guidance with the **small deployment configuration** in the **US East (N. Virginia)** region is approximately **$73.20 per month** for the baseline services only.
+Cost tables for Media Lake 2.0, covering the base services of an idle deployment and a
+usage-based example, will be added before general availability.
 
-**Variable Workload Costs:**
-Additional costs will be incurred based on actual usage:
+We recommend creating a [budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
+through [AWS Cost Explorer](https://aws.amazon.com/aws-cost-management/aws-cost-explorer/) to help
+manage costs. Prices are subject to change; for full details, see the pricing page for each AWS
+service used in this Guidance.
 
-- Media processing and enrichment services (Lambda, Step Functions, MediaConvert, TwelveLabs, Transcription)
-- Media and Metadata storage (OpenSearch, DynamoDB, S3)
-- Interactions with the user interface and viewing media (CloudFront, Data Transfer Out, Step Functions, Lambda, OpenSearch and DynamoDB queries)
+## Prerequisites
 
-The total monthly cost will vary based on the volume of media processed, storage requirements, and usage patterns.
+To deploy:
 
-We recommend creating a **Budget through AWS Cost Explorer** to help manage costs. Prices are subject to change. For full details, refer to the pricing webpage for each AWS service used in this guidance.
-
-### Base Services Cost Table - OpenSearch Deployment
-
-| **Service & Usage**                | **How It Relates to Your Team's Usage**                    | **Estimated Monthly Cost (USD)**                        |
-| ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
-| **Cognito (Users)**                | 50 active users signing in and using the system each month | \$2.00                                                  |
-| **OpenSearch Service (Search)**    | Search and index storage and compute                       | t3.small: \$28.72 (1 instance)<br>Storage: \$2.44 (gp3) |
-| **NAT Gateway (VPC)**              | Outbound internet access from VPC                          | \$33.30                                                 |
-| **WAF (Web Application Firewall)** | API & web protection (rules + ACLs + requests)             | WebACL: \$5.00<br>Rules: \$2.00                         |
-| **TOTAL**                          | **Monthly cost estimate for small deployment**             | **\$73.20**                                             |
-
-### Base Services Cost Table - S3 Vectors Deployment
-
-| **Service & Usage**                | **How It Relates to Your Team's Usage**                    | **Estimated Monthly Cost (USD)** |
-| ---------------------------------- | ---------------------------------------------------------- | -------------------------------- |
-| **Cognito (Users)**                | 50 active users signing in and using the system each month | \$2.00                           |
-| **WAF (Web Application Firewall)** | API & web protection (rules + ACLs + requests)             | WebACL: \$5.00<br>Rules: \$2.00  |
-| **TOTAL**                          | **Monthly cost estimate for small deployment**             | **\$9.00**                       |
-
-### Usage Based Cost Example Table
-
-| **Service & Usage**                           | **How It Relates to Your Team’s Usage**                                                                           | **Estimated Monthly Cost (USD)**                                                        |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **S3 + Step Functions (Uploads)**             | 1,000 new media files uploaded/month, each triggering a workflow                                                  | S3 storage: \$23.55<br>Step Functions: \$2.40                                           |
-| **S3/CloudFront (Images, Audio, Video)**      | All users viewing/downloading images, audio, and video each month (aggregate, served via S3 and CloudFront)       | S3 requests: \$0.05 + \$0.40<br>CloudFront data: \$29.75<br>CloudFront requests: \$0.03 |
-| **Total Media Downloaded (S3/CloudFront)**    | About 350GB of media files viewed/downloaded per month                                                            | S3 data transfer out: \$45.00                                                           |
-| **Web/App Requests (CloudFront)**             | 25,000 clicks or page loads/month through CDN                                                                     | \$0.03                                                                                  |
-| **API Gateway (API Requests)**                | 500,000 system actions/searches/uploads per month                                                                 | \$1.75                                                                                  |
-| **Lambda (All Automated and API Processing)** | All automated backend tasks, API logic, file processing, and event handling; includes 1,000,000 invocations/month | \~\$13.00                                                                               |
-| **Database Usage (DynamoDB)**                 | 200,000 new or updated records per month (write/read/storage)                                                     | Writes: \$18.75<br>Reads: \$7.50<br>Storage: \$25.00                                    |
-| **Message Queues (SQS)**                      | 10,000 standard and 1,000 FIFO auto-messages per month                                                            | Standard: \$0.002<br>FIFO: \$0.0005                                                     |
-| **Workflow Automations (Step Functions)**     | 1,000 automated workflows (pipelines), 20 steps each every month                                                  | \$2.40                                                                                  |
-| **WAF (Web Application Firewall)**            | API & web protection (rules + ACLs + requests)                                                                    | Requests: \$0.30                                                                        |
-| **Encryption (KMS)**                          | 311,000 encryption/decryption actions per month                                                                   | \$15.00                                                                                 |
-| **Monitoring/Logging (CloudWatch)**           | Storage, metrics, logs for all services                                                                           | Data: \$7.50<br>Storage: \$0.07                                                         |
-| **EventBridge**                               | Event-driven triggers                                                                                             | \$0.01                                                                                  |
-| **X-Ray (Tracing)**                           | Distributed trace monitoring                                                                                      | \$5.00                                                                                  |
-| **TOTAL**                                     | **Monthly cost estimate for usage-based services**                                                                | **\$197.50**                                                                            |
-
-## Quick Deployment (CloudFormation)
-
-**Recommended for most users** - Deploy media lake quickly using the pre-built CloudFormation template without setting up a development environment.
-
-### Prerequisites
-
-- An AWS account with appropriate permissions to create and manage resources
-- Access to the AWS Console
-
-### Deployment Steps
-
-1. **Download the CloudFormation template**
-   - Download `medialake.template` from the GitHub repository
-
-2. **Deploy using AWS Console**
-   - Go to the AWS Console > CloudFormation > "Create Stack" > "With new resources (standard)"
-   - Choose **Upload a template file**, select `medialake.template`
-   - Set stack name to `medialake-cf`
-
-3. **Configure template parameters:**
-
-   #### Initial Media Lake User
-   - **InitialUserEmail**: Email address for the initial administrator account (required)
-   - **InitialUserFirstName**: First name of the initial administrator (1-50 characters, letters/spaces/hyphens/periods only)
-   - **InitialUserLastName**: Last name of the initial administrator (1-50 characters, letters/spaces/hyphens/periods only)
-
-   #### Media Lake Configuration
-   - **MediaLakeEnvironmentName**: Environment identifier (1-4 alphanumeric characters, default: `dev`)
-   - **OpenSearchDeploymentSize**: Controls the size of your OpenSearch cluster
-     - `small`: Suitable for development and testing environments
-     - `medium`: Recommended for moderate production workloads
-     - `large`: Designed for high-volume production environments
-   - **ExternalS3Bucket** _(optional)_: Name of an external S3 bucket containing custom pipeline nodes. Leave empty if not needed. The bucket must already exist and follow S3 naming rules (3-63 characters, lowercase letters, numbers, and hyphens only).
-
-   #### Media Lake Deployment Configuration
-   - **SourceType**: Deployment source method
-     - `Git`: Deploy directly from a public Git repository
-     - `S3PresignedURL`: Deploy from a ZIP file via presigned URL
-   - **GitRepositoryUrl**: Public Git repository URL (default: AWS Solutions Library media lake repository)
-   - **S3PresignedURL**: Presigned URL for ZIP file download (required when using S3PresignedURL source type)
-
-   > **Note:** You can use the default deployment configuration settings without making any changes. The defaults are configured to deploy from the official AWS Solutions Library repository.
-
-4. **Initiate deployment**
-   - Accept the required IAM capabilities
-   - Click "Create stack" to begin the deployment process
-   - The initial CloudFormation stack will be created first
-   - Monitor the stack creation progress in the CloudFormation console
-
-5. **Monitor CodePipeline deployment**
-   - A CodePipeline will be automatically created to deploy the CDK code
-   - This deployment process will take approximately 1 hour to complete
-   - You will receive a welcome email at the address you provided once deployment is finished
-   - To monitor deployment progress:
-     - Go to the CloudFormation console
-     - Navigate to your stack's "Outputs" tab
-     - Click on the CodePipeline link to view the deployment status
-
-See the [`MediaLake-Installation-Guide.md`](assets/docs/MediaLake-Installation-Guide.md) for a complete CloudFormation deployment guide.
-
-### Deploying Multiple Instances
-
-Media Lake supports multiple independent instances in the same AWS account and region. To deploy a second instance:
-
-1. Launch the same `medialake.template` in CloudFormation with a **different stack name**
-2. Set the **Deployment Name** parameter to a unique value (e.g., `ml-team2` instead of the default `medialake`)
-3. The template automatically allocates a non-overlapping VPC CIDR and prefixes all resource names
-
-Each instance is fully isolated with its own VPC, OpenSearch cluster, Cognito user pool, and all other resources. See the [Installation Guide](assets/docs/MediaLake-Installation-Guide.md) for detailed multi-deployment instructions and CDK CLI examples.
-
-> ⚠️ **S3 Bucket Sharing**: Do NOT connect the same S3 bucket with the same prefixes to multiple Media Lake instances. Each instance creates its own event triggers on the bucket — overlapping paths cause duplicate processing and data corruption. You CAN share a bucket if each instance uses different, non-overlapping object prefixes.
-
----
-
-## Development Environment Setup and CDK Deployment
-
-**For developers** who want to customize the solution, contribute to the project, or deploy using AWS CDK.
-
-### Prerequisites
-
-- An AWS account with appropriate permissions to create and manage resources
-- **AWS CLI** configured with your account credentials
+- **Node.js 24** (see `.nvmrc`), for the AWS CDK CLI
+- **Python 3.13+** with `pip` and `venv`
+- **AWS CLI v2**, configured with credentials (`aws configure` or a named profile)
 - **AWS CDK CLI** (`npm install -g aws-cdk`)
-- **Node.js** (v20.x or later)
-- **Python** (3.12)
-- **Docker** (for local development)
-- **Git** for cloning the repository
-- Optional: Third-party services (such as Twelve Labs) require separate setup and API credentials for integration
+- **make** (optional; used by `make deploy-configure` and `make deploy`)
 
-### 1. **Clone the repository**
+Docker and `uv` are not needed. Lambda layers, pipeline nodes, connectors, container images and the
+frontend are built by AWS CodeBuild during the deploy.
+
+To develop (tests, linting, local frontend), you also need **uv** and **pnpm**; see [Development](#development).
+
+## Quick Start
 
 ```bash
-git clone https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws.git
+# 1. Clone the v2 branch (the default branch, main, is Media Lake 1.x)
+git clone -b v2-beta https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws.git
 cd guidance-for-medialake-on-aws
-```
 
-### 2. **Prepare the environment**
-
-#### (a) **Python virtual environment (recommended):**
-
-```bash
+# 2. Install the CDK app's Python dependencies in a virtual environment
 python3 -m venv .venv
-source .venv/bin/activate      # Mac
-# OR for Windows
-.venv\Scripts\activate.bat     # Windows
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r infra/requirements.txt
+#    (or `make venv`, which creates infra/.venv; make targets then use it automatically)
+
+# 3. Create infra/deploy-config.yaml with the interactive wizard
+#    (environments, region, initial admin user — see Configuration below)
+make deploy-configure
+
+# 4. Bootstrap CDK once per account, in your region and in us-east-1
+cdk bootstrap aws://<ACCOUNT_ID>/<REGION>
+cdk bootstrap aws://<ACCOUNT_ID>/us-east-1
+
+# 5. Deploy
+make deploy
 ```
 
-#### (b) **Install dependencies:**
+> Using a named AWS profile? Add `PROFILE=<aws-profile>` to any make target,
+> e.g. `make deploy-configure PROFILE=<aws-profile>` and `make deploy PROFILE=<aws-profile>`.
+> The wizard checks whether both regions are bootstrapped and prints the exact commands if not.
+
+## Configuration
+
+Configuration lives in `infra/` and is resolved at synth time by the `ConfigManager`
+(`infra/config/config_manager.py`). There are two things to know: the **environment list +
+initial user** (`deploy-config.yaml`) and the **3-layer settings hierarchy**.
+
+### Environments and the initial admin user — `infra/deploy-config.yaml`
+
+This is the file you almost always create before a first deploy. The easiest way is the
+interactive wizard:
 
 ```bash
-pip install -r requirements.txt
-npm install
+make deploy-configure
 ```
 
-For development:
+The wizard walks you through each setting with explanations and examples, runs preflight
+checks against your AWS credentials (including whether CDK is bootstrapped), validates the
+result against the same schema the CDK uses, and backs up any existing file before writing.
+You can also copy `infra/deploy-config.example.yaml` and edit it by hand.
+
+The file defines which environments exist (the CDK app builds stacks for **every** environment
+listed here), their AWS region, the **resource naming prefix**, and the
+**initial Cognito admin user**:
+
+```yaml
+resource_prefix: ml2                    # global naming prefix (optional per-env override below)
+environments:
+  dev:
+    aws_region: us-east-1
+    # resource_prefix: myprefix        # optional override for this environment only
+    cognito:
+      initial_user:
+        first_name: Media
+        last_name: Lake
+        email: your-admin@example.com   # ← set this to a mailbox you control
+```
+
+- Environment names are 1–4 lowercase letters (`dev`, `stg`, `prod`, `qa`, …).
+- `resource_prefix` (2–10 lowercase alphanumerics, starting with a letter) drives all resource
+  naming: `{resource_prefix}-{environment}-{name}` and the `/{prefix}/{env}/…` SSM paths. Set it
+  globally, or override it per environment (useful for running several Media Lake instances in
+  one account). If omitted, the value in `base-config.json` applies.
+- There is **no password** in config. On deploy, `InitialUserStack` creates the user via
+  Cognito `AdminCreateUser`; Cognito emails a **temporary password** using the invitation
+  template in `base-config.json`. The user sets a real password on first login.
+- Uncomment additional environments (`stg`, `prod`) to have them built as well.
+
+### Settings hierarchy (highest priority wins)
+
+| Priority | Source                                            | Purpose                                                                 |
+| -------- | ------------------------------------------------- | ----------------------------------------------------------------------- |
+| Lowest   | `infra/config/defaults.py`                        | Code defaults for infrastructure, Lambda, OpenSearch, etc.              |
+| Medium   | `infra/base-config.json`                          | Shared base: fallback `resource_prefix` (`ml2`), infra sizing, Cognito email template |
+| High     | `infra/config/environments/{env}/config.json`     | Per-environment overrides (e.g. dev uses 1 OpenSearch node)             |
+| Highest  | `infra/deploy-config.yaml`                        | Environment list, region, `resource_prefix` (global + per-env), and Cognito `initial_user` |
+
+The `resource_prefix` drives all resource naming (`{resource_prefix}-{environment}-{name}`).
+Set it in `deploy-config.yaml` (per-environment override beats the global value, which beats
+`base-config.json`).
+
+Validate the merged config any time with:
 
 ```bash
-pip install -r requirements-dev.txt
+make synth
 ```
 
-### 3. **Configuration Setup**
+## Deployment
 
-Create a [`config.json`](config.json) file in the project root with your deployment settings:
+There are two ways to deploy Media Lake:
+
+- **Directly with the AWS CDK** (below) — best for development; you run `cdk`/`make` from your machine.
+- **With the CloudFormation + CodePipeline templates in `cicd/`** (see
+  [CloudFormation deployment (`cicd/`)](#cloudformation-deployment-cicd)) — a hands-off, in-account
+  deploy that builds and runs the CDK for you, plus a matching teardown pipeline.
+
+Media Lake deploys through the AWS CDK. The CDK app (`infra/app.py`) reads `deploy-config.yaml`
+and synthesizes the full set of stacks for each configured environment.
+
+### Configure your environments (`deploy-config.yaml`)
+
+`infra/deploy-config.yaml` is the config file the CDK reads to know which environments to build,
+their AWS regions, and each environment's initial Cognito admin user. It is **git-ignored** (it
+holds an account-specific admin email), so create your own — the recommended way is the
+interactive wizard:
 
 ```bash
-touch config.json
+make deploy-configure
 ```
 
-Key configuration parameters include:
+The wizard:
 
-- **environment**: Choose between 1-4 letters that are alphanumeric that represent an environment name
-- **deployment_size**: OpenSearch deployment size ("small", "medium", "large")
-- **resource_prefix**: Prefix for all AWS resources created
-- **account_id**: AWS Account ID for deployment
-- **primary_region**: Primary region for deployment
-- **initial_user**: Initial user configuration with email and name
-- **vpc**: VPC configuration for using existing or creating new VPC
-- **authZ**: Identity provider configuration (Cognito, SAML)
-- **video_download_enabled** (optional): Enable/disable video download functionality (defaults to `true`)
-- **temporary_password_validity_days** (optional): Number of days a new user's temporary password remains valid before they must sign in and set a permanent password (defaults to `7`, maximum `365` — the Cognito limit). If a temporary password expires, an administrator can resend a new one from **Settings > User Management > Reset Password**, or the user can request one via the "Forgot password?" link on the sign-in page.
-- **external_nodes_bucket** (optional): Name of an external S3 bucket containing custom pipeline nodes. The bucket must exist in the same AWS account and follow S3 naming rules (3-63 characters, lowercase letters, numbers, and hyphens only). Leave empty or omit if not needed.
-- **waf_captcha_integration_url** and **waf_captcha_api_key** (optional): AWS WAF CAPTCHA settings for upload portals that have **Require CAPTCHA** turned on. Copy both from the AWS WAF console of your own account (**Application integration** > **CAPTCHA integration**). The URL must be an `https://*.awswaf.com` address and may include or omit the trailing `/jsapi.js`. Create the API key for your CloudFront domain, plus your custom domain if you use one. The UI loads the CAPTCHA SDK only on a CAPTCHA-enabled portal. If these keys are not set, those portals show "CAPTCHA configuration is missing" and do not accept uploads. There are no defaults.
-- **cloudfront_custom_domain** (optional): Custom domain configuration for CloudFront distribution
-  - **domain_name**: Your custom domain name (e.g., "medialake.example.com")
-  - **certificate_arn**: ARN of your ACM certificate in us-east-1 region
-  - **Requirements**:
-    - Both `domain_name` and `certificate_arn` must be provided together, or both omitted
-    - ACM certificate must be in `us-east-1` region (CloudFront requirement)
-    - Certificate must be in `ISSUED` status before deployment
-    - Certificate must cover the specified domain name (exact match or wildcard)
-    - After deployment, you must create a DNS CNAME or Alias record pointing your domain to the CloudFront distribution domain
-  - **Note**: This configuration is entirely optional. If omitted, MediaLake will use the default CloudFront domain name
-- **use_prefixed_names** (optional): Set to `true` for additional deployments in the same account/region. When enabled, all CloudFormation stack names, SSM parameters, and exports are prefixed with `resource_prefix` and `environment` to avoid collisions. Defaults to `false` for backward compatibility with existing deployments.
-- **unique_personal_assets_bucket_name** (optional): Controls how much of the AWS account ID appears in the personal-assets S3 bucket name. **Leave it unset.** The default is auto-detection: MediaLake reads the SSM parameter `/medialake/<environment>/personal-assets-bucket-name` (or `/<resource_prefix>/<environment>/...` when `use_prefixed_names` is enabled) and keeps whichever name your deployment already uses, so upgrades never rename the bucket. A brand-new deployment gets the full account ID, which makes the name globally unique.
+- Runs **preflight checks**: verifies the AWS CLI and your credentials, shows the resolved
+  account ID, and prints the exact `cdk bootstrap` command if the target region isn't
+  bootstrapped yet (warnings only — nothing is changed in your account).
+- Walks through the **resource naming prefix** and **each environment** (name, region,
+  optional per-environment prefix override, initial admin user) with inline explanations
+  and examples for every prompt.
+- Covers **advanced options** (S3 config mode, enterprise SSO/federation — for federation it
+  writes a documented template into the file to fill in later).
+- Shows the full generated YAML for review, **validates it against the same Pydantic schema
+  the CDK uses**, and backs up any existing `deploy-config.yaml` with a timestamp before
+  writing.
 
-  Set it explicitly only to override that:
-  - `false` — force the legacy form (first 7 digits of the account ID).
-  - `true` — force the full account ID.
-
-  > ⚠️ **Setting this to `true` on a deployment currently on the 7-digit form destroys data.** `BucketName` forces resource replacement in CloudFormation and this bucket is created with `destroy_on_delete`, so changing the name **deletes the existing bucket and every personal asset stored in it**. In practice CloudFormation cancels the update before it gets that far, because the bucket ARN is exported to `MediaLakeAssetsApi` and an in-use export cannot be updated:
-  >
-  > ```
-  > Update canceled. Cannot update export MediaLakeStack:ExportsOutputFnGetAtt...
-  > PersonalAssetsBucketS3Bucket...Arn as it is in use by MediaLakeAssetsApi.
-  > ```
-  >
-  > Auto-detection exists specifically to avoid this. Earlier releases defaulted to `true` with no way to opt out through the release template, which blocked upgrades for every deployment created before the option existed.
-  >
-  > To check which form you are on, read the SSM parameter above. If the segment after `-personal-assets-` is 7 digits rather than 12, you are on the legacy form.
-  >
-  > Why new deployments get the full ID: the 7-digit form does not contain enough of the account ID to guarantee global uniqueness. Another AWS account whose ID shares those 7 digits and that deploys the same `resource_prefix`, region, and `environment` produces an identical bucket name, and your deployment then fails with `BucketAlreadyExists` — unrecoverably, since the name is owned by an account you cannot access.
-
-See the [`config-example.json`](config-example.json) for a complete configuration example.
-
-### 4. **Create the required roles**
-
-OpenSearch Provisioned CDK creates service-linked roles, but these may not be immediately recognized during a first-time deployment. You might encounter the following error:
-"Invalid request provided: Before you can proceed, you must enable a service-linked role to give Amazon OpenSearch Service permissions to access your VPC."
-
-To make sure this doesn't happen, manually create the required roles using the following AWS CLI commands:
+Prefer to do it by hand? Copy the tracked template and edit it:
 
 ```bash
-aws iam create-service-linked-role --aws-service-name es.amazonaws.com
-aws iam create-service-linked-role --aws-service-name opensearchservice.amazonaws.com
-aws iam create-service-linked-role --aws-service-name osis.amazonaws.com
+cp infra/deploy-config.example.yaml infra/deploy-config.yaml
 ```
 
-- **Note**: If you receive an error "An error occurred (InvalidInput) when calling the CreateServiceLinkedRole operation: Service role name XXXXX has been taken in this account, please try a different suffix." this means that the service-linked-role for the service XXXXX already exists and you can move to the next instruction.
-- **Note**: If you are new to IAM: These roles are not user roles nor allow general access to your account. A service-linked role is a special type of IAM role that's directly associated with an AWS service. For more information, see this [AWS re:Post article](https://repost.aws/articles/ARtUa9sqlFR02vngsy1zgmHg/what-s-special-about-aws-service-linked-iam-roles) or the [AWS Documentation](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create-service-linked-role.html).
+Whichever way you create it, the key settings in `infra/deploy-config.yaml` are:
 
-### 5. **Configure AWS account and region**
+- Set `aws_region` per environment (the AWS **account** comes from your CDK credentials at deploy
+  time, not this file).
+- Set `resource_prefix` (global, with optional per-environment override) to control resource
+  naming — `{prefix}-{environment}-{name}`. Falls back to `base-config.json` when omitted.
+- Set `cognito.initial_user` (`first_name`, `last_name`, `email`) to a mailbox you control — the
+  bootstrap admin's temporary password is emailed there.
+- Optionally size the Neptune Serverless entity graph with a `neptune:` block: `profile: dev`
+  (default; 1–8 NCU, writer only), `profile: production` (2.5–64 NCU, a reader in a second AZ,
+  deletion protection), or `profile: custom` with every capacity, reader and backup field set.
+  Individual fields override the chosen profile (see `infra/deploy-config.example.yaml`).
+- Keep only the environments you want deployed uncommented; `make deploy` builds **every**
+  environment listed. Environment names are 1–4 lowercase letters (e.g. `dev`, `prod`).
+- Optional enterprise SSO/federation (SAML/OIDC IdPs) is documented inline in the template. OIDC
+  client secrets are referenced from SSM/Secrets Manager, never inline.
 
-Ensure AWS credentials are configured (`aws configure`), and bootstrap your account for CDK:
+> The CloudFormation deploy path (`cicd/medialake.yaml`, below) does **not** use this file — it
+> generates its own `deploy-config.yaml` at build time from the stack parameters. You only create
+> this file for direct CDK deploys.
+
+### First-time setup (per AWS account/region)
 
 ```bash
-cdk bootstrap --profile <profile> --region <region>
+# Bootstrap CDK in the target region AND in us-east-1 (one time per account)
+cdk bootstrap aws://<ACCOUNT_ID>/<REGION>
+cdk bootstrap aws://<ACCOUNT_ID>/us-east-1
 ```
 
-- **Note**: Bootstrapping itself is a one-time operation performed by AWS account administrators, and we recommend executing it using `AdministratorAccess` privileges. This makes sure you are safe against future changes, and since the bootstrapping process will—by design—create new Roles with arbitrary policies anyway, there is no real benefit to restricting the permissions. For more information, see the [CDK Security and Safety Dev Guide](https://github.com/aws/aws-cdk/wiki/Security-And-Safety-Dev-Guide).
+> **Why us-east-1 whatever your region.** CloudFront's WAF WebACL (scope `CLOUDFRONT`) and the
+> ACM certificate on a distribution can only exist in us-east-1. Each environment therefore gets a
+> small `{prefix}-{env}-EdgeStack` in us-east-1 holding its own WebACL (plus its WAF log group
+> `aws-waf-logs-{prefix}-{env}-cloudfront` and, optionally, a DNS-validated certificate). The UI
+> stack reads the ARNs across regions at deploy time.
 
-### 6. **Deploy using AWS CDK**
+> `make deploy-configure` checks for this and prints the exact bootstrap command
+> (with your account ID filled in) if the region isn't bootstrapped yet.
 
-Deploy all stacks using CDK:
+> **Lambda layers are built during the deploy.** `LayerBuildStack` triggers CodeBuild to build
+> the shared and per-domain layers and publishes their ARNs to SSM; the stacks that use them
+> depend on it, so one `cdk deploy --all` (or `make deploy`) builds them first, including on a
+> new account. The layer build itself is documented in [layers/README.md](layers/README.md).
+
+### Deploy
+
+With the virtual environment from the Quick Start active (or `make venv`):
 
 ```bash
-cdk deploy --all --profile <profile> --region <region>
+# Deploy all stacks for one environment
+cdk deploy --all -c environment=dev
+
+# Or: deploy every environment defined in deploy-config.yaml
+make deploy
 ```
 
-The media-processing Lambda layers (ffmpeg, ffprobe, resvg, NumPy, OpenEXR) are built in Docker during synthesis. Each build is cached in `~/.cache/medialake/lambda-layers` and reused on later deploys until its recipe changes or the build is 7 days old. The first deploy on a machine builds them all; later ones skip the builds. To change this, set `MEDIALAKE_LAYER_CACHE=off` (always rebuild), `MEDIALAKE_LAYER_CACHE_DIR` (cache location) or `MEDIALAKE_LAYER_CACHE_MAX_AGE_DAYS`. Delete the cache directory to force a rebuild.
+Before it builds any stack, the app prints the AWS account, the CLI region, the stack
+synthesizer and the source revision it is deploying, so you can confirm the target first.
 
----
+`make deploy` runs `cdk deploy --all --concurrency 3 --require-approval never`. Without a
+selector the app builds stacks for every environment in `deploy-config.yaml`, across however
+many regions they span.
+
+**Target environments** with `-c environment` (comma-separated). Only those are synthesized, so
+`--all` means "all of their stacks", including the us-east-1 EdgeStack:
+
+```bash
+cdk deploy --all -c environment=dev --require-approval never
+```
+
+**Custom domain and WAF** are per environment in `deploy-config.yaml`:
+
+```yaml
+environments:
+  prod:
+    aws_region: eu-west-1
+    account_id: "123456789012"      # optional: only synthesized with this account's credentials
+    cloudfront:
+      waf:
+        enabled: true               # default; each environment gets its own WebACL
+        rate_limit_per_5min: 10000  # per source IP
+        # web_acl_arn: arn:aws:wafv2:us-east-1:<acct>:global/webacl/<name>/<id>  # attach an existing ACL instead
+      custom_domain:
+        domain_name: app.example.com
+        hosted_zone_id: Z1234567890ABC
+        hosted_zone_name: example.com
+        # certificate_arn: arn:aws:acm:us-east-1:...  # omit to have EdgeStack issue one (DNS-validated)
+```
+
+> Certificates and WebACL ARNs must be in `us-east-1` (CloudFront requirement); config load
+> rejects anything else. The old global `-c custom_domain_name/hosted_zone_*/certificate_arn/web_acl_arn`
+> context values still work for one release, but only when a single environment is synthesized.
+
+### Deploying without the CDK bootstrap roles (`use_cli_credentials`)
+
+By default `cdk deploy` works through the IAM roles that `cdk bootstrap` creates
+(`cdk-hnb659fds-*`). If your organization blocks those roles, deploy with your own
+credentials instead:
+
+```yaml
+# infra/deploy-config.yaml (top level; applies to every environment)
+deployment_options:
+  use_cli_credentials: true
+```
+
+Every stack then uses the CDK `CliCredentialsStackSynthesizer`. Run `cdk bootstrap` anyway: this
+mode still needs the bootstrap's staging S3 bucket and ECR repository. The identity you deploy
+with must be allowed to create every resource Media Lake deploys. `make deploy-configure` asks
+about this option, and the CloudFormation template exposes it as the `UseCliCredentials`
+parameter.
+
+### Deploying into an existing VPC (`network.existing_vpc`)
+
+By default Media Lake creates its own VPC: 3 availability zones of public, private and
+isolated subnets, two NAT gateways, VPC endpoints and a flow log. To deploy into a VPC you
+already have, add a `network` block to the environment in `infra/deploy-config.yaml`:
+
+```yaml
+environments:
+  dev:
+    network:
+      existing_vpc:
+        vpc_id: vpc-0abc1234def567890
+        private_subnet_ids: [subnet-0aaa..., subnet-0bbb...]   # 2 or 3, one per AZ
+        # model_subnet_ids: [...]   # optional; Media Lake creates them when omitted
+      endpoints: true               # true (default) | false | per service
+      flow_logs: false              # default false
+```
+
+- **Private subnets** (2 or 3, in different AZs) need IPv4 internet egress through a NAT
+  gateway, Transit Gateway, Cloud WAN, firewall or appliance. Internet gateway and VPC
+  peering routes are rejected. The deploy checks the routes and network ACLs, then runs a
+  short probe from each subnet, and fails within minutes, naming the subnet, if Media Lake
+  could not work there.
+- **Model subnets** run self-hosted models with no internet route. Supply isolated subnets
+  (their own route table, only the local route), or omit them and Media Lake creates one per
+  AZ from free /24 blocks of the VPC CIDR (`model_subnet_cidrs` or `model_subnet_mask` to
+  choose).
+- **VPC endpoints** (S3, DynamoDB, Secrets Manager, EventBridge, EventBridge V2): `true`
+  creates every one, `false` none, or a mapping chooses per service. Set a service to `false`
+  when the VPC already has that endpoint; the deploy fails with a clear message otherwise.
+  Media Lake then uses your endpoint, so the deploy also fails when an interface endpoint's
+  security group does not allow HTTPS from the private subnets, and warns when your endpoint
+  has a custom endpoint policy, which must allow Media Lake's buckets, tables, secrets and
+  event buses.
+- **Cleanup** never deletes your VPC, subnets, route tables, NAT or internet gateways. It
+  removes only the security groups, endpoints, model subnets and network interfaces Media
+  Lake created in it.
+
+Find the ids, and check the result before deploying:
+
+```bash
+make network-discover PROFILE=<aws-profile>                      # list VPCs
+make network-discover VPC=vpc-0abc... PROFILE=<aws-profile>       # subnets + a suggested block
+make validate-config PROFILE=<aws-profile>                        # check the whole config
+```
+
+`make deploy-configure` offers the same choices under **Advanced networking**, and the
+CloudFormation route uses `cicd/medialake-advanced.yaml` (below).
+
+### Checking a config before deploying (`make validate-config`)
+
+`make validate-config` loads `infra/deploy-config.yaml` through the CDK app's own config model,
+then checks each environment against its account and region with read-only AWS CLI calls: the
+account id, CDK bootstrap (including `us-east-1` for the edge stack), existing stacks with the
+same prefix, the existing-VPC network checks, VPC, Elastic IP and Elemental Inference feed
+quotas, the CloudFront certificate, hosted zone and WebACL, KMS keys, federation secrets and
+the Bedrock model. It prints pass, warn, fail or skip per check, with the fix.
+
+| Option | Meaning |
+| --- | --- |
+| `PROFILE=<name>` | AWS CLI profile; without it the CLI's default credentials apply. |
+| `CONFIG=<file>` | Another config file (default `infra/deploy-config.yaml`). |
+| `ENV=<env>` | One environment only (default: all). |
+| `OFFLINE=1` | Config checks only, no AWS calls. |
+
+It exits 0 when nothing failed, 1 when a check failed, and 2 for a usage or credentials error.
+Both CloudFormation pipelines run it before `cdk deploy`.
+
+### Inspect and tear down
+
+```bash
+make diff       # show a CloudFormation diff
+make synth      # synthesize templates only
+make destroy    # destroy all stacks (clears SSM cache first)
+```
+
+### CloudFormation deployment (`cicd/`)
+
+Instead of running the CDK yourself, you can deploy (and later tear down) an entire instance with
+the two CloudFormation templates in `cicd/`. They provision the pipeline/automation in the target
+account and run the CDK for you.
+
+| Template | Purpose |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `cicd/medialake.yaml`           | **Deploy pipeline** — downloads a release from the public GitHub repository (or a source bundle from a presigned S3 URL), then runs a CodePipeline that bootstraps CDK and does `cdk synth` + `cdk deploy --all`. |
+| `cicd/medialake-advanced.yaml`  | **Deploy pipeline, advanced** — the same pipeline plus the existing-VPC parameters below. |
+| `cicd/medialake-cleanup.yaml`   | **Teardown** — a Step Functions state machine that deletes every CloudFormation stack (and orphaned resource) matching a resource prefix. |
+
+By default the pipeline downloads the newest v2 beta release from the public GitHub repository
+([aws-solutions-library-samples/guidance-for-medialake-on-aws](https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws)),
+so there is nothing to prepare: skip to step 2. The release is looked up again on every pipeline
+run, so **Release change** in CodePipeline deploys the newest one (on beta 1, a Release change after
+beta 3 is published deploys beta 3).
+
+| `SourceVersion` | Deploys |
+| --- | --- |
+| `latest-beta` (default) | The newest `v2.X.Y-beta.N` tag. |
+| `latest` | The newest `v2.X.Y` release tag (for GA). |
+| an exact tag, e.g. `v2.0.0-beta.3` | That tag, on every run. |
+
+The resolved tag is in the build log of the **Download** stage and in its `SOURCE_TAG` output
+variable.
+
+#### 1. Optional: generate a source-bundle presigned URL
+
+To deploy code that is not a GitHub release (your own branch, for example), set
+`SourceType=S3PresignedURL` and pass a presigned S3 URL. Zip your checkout, upload the zip to a bucket you own, and presign it:
+
+```bash
+git archive --format=zip -o medialake-source.zip HEAD
+aws s3 cp medialake-source.zip s3://<your-bucket>/medialake-source.zip --profile <aws-profile>
+aws s3 presign s3://<your-bucket>/medialake-source.zip --expires-in 604800 --profile <aws-profile>
+```
+
+`git archive` packages the last commit, so commit your changes first. Pass the printed URL as the
+`S3PresignedURL` parameter below, together with `SourceType=S3PresignedURL`. The URL above is valid
+for 7 days (`--expires-in` is in seconds; role sessions can end it sooner).
+
+#### 2. Deploy the pipeline
+
+`cicd/medialake.yaml` takes its configuration as CloudFormation **stack parameters** — there is no
+config file to create here, because the pipeline generates its own `infra/deploy-config.yaml` at
+build time from these values.
+
+The template is meant to be uploaded in the CloudFormation console: **Create stack** →
+**With new resources** → **Upload a template file**, choose `cicd/medialake.yaml`, then fill in the
+grouped parameter form. Acknowledge the IAM capabilities on the last page.
+
+You can also deploy from the CLI:
+
+```bash
+aws cloudformation create-stack \
+  --stack-name medialake \
+  --template-body file://cicd/medialake.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameters \
+    ParameterKey=DeploymentName,ParameterValue=ml2 \
+    ParameterKey=InitialUserEmail,ParameterValue=admin@example.com \
+    ParameterKey=InitialUserFirstName,ParameterValue=Media \
+    ParameterKey=InitialUserLastName,ParameterValue=Lake \
+    ParameterKey=MediaLakeEnvironmentName,ParameterValue=dev \
+    ParameterKey=OpenSearchDeploymentSize,ParameterValue=small \
+    ParameterKey=NeptuneProfile,ParameterValue=dev \
+  --region us-east-1 --no-cli-pager
+```
+
+For a presigned bundle, add `ParameterKey=SourceType,ParameterValue=S3PresignedURL` and
+`ParameterKey=S3PresignedURL,ParameterValue='<presigned-url-from-step-1>'`. Single-quote the
+presigned URL — it contains `&` and `?`.
+
+| Parameter | Description |
+| --- | --- |
+| `DeploymentName` | Resource prefix (2–10 lowercase alphanumerics, e.g. `ml2`); drives all naming. |
+| `SourceType` | Optional, default `GitHub`. `S3PresignedURL` downloads the ZIP behind `S3PresignedURL` instead. |
+| `SourceVersion` | Optional, default `latest-beta`. GitHub release to deploy: `latest-beta`, `latest` or an exact tag (see the table above). |
+| `GitHubRepository` | Optional. Public `owner/name` repository to download from. Default `aws-solutions-library-samples/guidance-for-medialake-on-aws`. |
+| `S3PresignedURL` | Presigned URL to the source-bundle ZIP (from step 1). Required only when `SourceType` is `S3PresignedURL`. |
+| `InitialUserEmail` | Email for the initial Cognito admin user (a mailbox you control). |
+| `InitialUserFirstName` / `InitialUserLastName` | Display name for the initial admin user. |
+| `MediaLakeEnvironmentName` | Environment name, 1–4 lowercase letters (e.g. `dev`, `prod`). |
+| `OpenSearchDeploymentSize` | `small` (1 node), `medium` (2 nodes), or `large` (3 nodes). |
+| `NeptuneProfile` | Entity graph sizing: `dev` (1–8 NCU, writer only, single AZ) or `production` (2.5–64 NCU, a reader in a second AZ, 14-day backups, deletion protection). |
+| `Reframe` | Optional, default `Enabled`. `Disabled` turns social reframing and smart crop off: no Reframe button, no reframe default pipelines, and no MediaConvert queues (jobs run on the account's `Default` queue). For an account where `mediaconvert:CreateQueue` or Elemental Inference is not allowed. |
+| `LambdaReservedConcurrency` | Optional, default `Enabled`. `Disabled` turns every Lambda concurrency reservation off, for an account whose unreserved concurrency is already consumed from outside this deployment. |
+| `ApiProvisionedConcurrency` | Optional, default `default` (none). Warm instances per API Lambda, `0`–`100`; billed continuously. |
+| `AuthorizerProvisionedConcurrency` | Optional, default `default` (5). Warm instances of the API custom authorizer, `0`–`100`. Never reserved by default. |
+| `ConfigOverrides` | Optional. JSON object deep-merged into the Media Lake configuration, default `{}`. Its keys win over every other setting, including the `deploy-config.yaml` sections the pipeline writes. Use it for settings without a parameter, e.g. a per-function reservation, `{"infrastructure":{"lambda":{"reserved_concurrency":{"functions":{"dlq-escalator":5}}}}}`, or a smaller per-sync intake reservation for an account that can reserve little Lambda concurrency, `{"connector_sync":{"intake_reserved_concurrency":1}}`. The pipeline writes it to `environments.<env>.config_overrides` in `deploy-config.yaml`. Lists replace. Unknown keys fail the synth. |
+| `UseCliCredentials` | Optional, default `false`. `true` makes the pipeline deploy with its own CodeBuild role instead of the CDK bootstrap roles, for accounts where those roles are blocked (see [Deploying without the CDK bootstrap roles](#deploying-without-the-cdk-bootstrap-roles-use_cli_credentials)). |
+| `WaitForDeployment` | Optional, default `false`. `true` keeps the stack in `CREATE_IN_PROGRESS` until the pipeline has deployed Media Lake, and fails it if the deploy fails or takes longer than 4 hours — for automation that needs a usable deployment when the stack completes. |
+
+**Existing VPC.** Use `cicd/medialake-advanced.yaml` instead. It takes every parameter above
+plus an **Advanced Networking** group:
+
+| Parameter | Description |
+| --- | --- |
+| `ExistingVpcId` | VPC to deploy into. Empty (default) = Media Lake creates its own VPC and the parameters below are ignored. |
+| `PrivateSubnetIds` | 2 or 3 private subnets with internet egress, one per AZ, comma-separated. |
+| `ModelSubnetIds` | Optional isolated subnets for runtime models, one per AZ. Empty = Media Lake creates them. |
+| `ModelSubnetCidrs` | Optional CIDRs for the model subnets Media Lake creates. Empty = free /24 blocks. |
+| `VpcEndpoints` | `All` (default), `None`, or `Custom` to use the per-service `S3Endpoint`, `DynamoDbEndpoint`, `SecretsManagerEndpoint`, `EventBridgeEndpoint` and `EventBridgeV2Endpoint` (`Create` / `Skip`). |
+| `VpcFlowLogs` | `true` adds a flow log to the VPC. Default `false`. |
+
+Run `make network-discover` and `make validate-config` (see [Deploying into an existing
+VPC](#deploying-into-an-existing-vpc-networkexisting_vpc)) before creating the stack. The pipeline
+runs the same validation before it deploys.
+
+> Edit `cicd/medialake-advanced.yaml` only. `cicd/medialake.yaml` is generated from it:
+> `python3 scripts/build-cicd-templates.py` (a test fails when they differ).
+
+Once the stack is created, the pipeline runs automatically: it downloads the bundle, bootstraps
+CDK, and deploys all stacks. Track progress in the CodePipeline console — the stack's `PipelineUrl`
+output links straight to it.
+
+> Media Lake 2.0 supports new deployments only. To move to a new release, deploy it as a new
+> stack with its own `DeploymentName`; in-place upgrades of an existing deployment are not
+> supported yet.
+
+### Tearing down with the cleanup pipeline (`cicd/medialake-cleanup.yaml`)
+
+> ⚠️ **Destructive and irreversible.** The cleanup state machine deletes **every** CloudFormation
+> stack whose name starts with the given prefix, then sweeps orphaned resources with that prefix
+> (S3 buckets, Lambdas, VPCs, OpenSearch domains, Cognito pools, and more). Only run it against an
+> instance you intend to permanently destroy, and double-check the prefix first.
+
+Deploy the cleanup stack once (it creates the Lambdas + Step Functions state machine). The template
+is larger than the 51,200-byte limit for `aws cloudformation create-stack --template-body`, so
+upload it in the CloudFormation console: **Create stack** → **Upload a template file**, choose
+`cicd/medialake-cleanup.yaml`, name the stack (for example `mlcleanup`), and acknowledge the IAM
+capabilities. From the CLI, upload the file to an S3 bucket you own and pass
+`--template-url https://<bucket>.s3.<region>.amazonaws.com/<key>` instead.
+
+The optional `CleanupTimeout` parameter (default `600` seconds) sets how long a stuck stack gets
+clean-delete retries before being force-deleted.
+
+Run it by starting a state-machine execution with the prefix to remove. The `prefix` is required;
+the execution fails without it:
+
+```bash
+# Grab the state machine ARN from the stack outputs
+SM_ARN=$(aws cloudformation describe-stacks \
+  --stack-name mlcleanup \
+  --query "Stacks[0].Outputs[?OutputKey=='StateMachineArn'].OutputValue" \
+  --output text --region us-east-1 --no-cli-pager)
+
+# Start the cleanup for prefix "ml2"
+aws stepfunctions start-execution \
+  --state-machine-arn "$SM_ARN" \
+  --input '{"prefix": "ml2"}' \
+  --region us-east-1 --no-cli-pager
+```
+
+Run the cleanup in the environment's **own** region. An environment outside us-east-1 also has a
+`{prefix}-{env}-EdgeStack` in us-east-1; the final sweep deletes it (after the UI stack is gone)
+because it is tagged `media_lake_home_region=<that region>`. A us-east-1 run never deletes another
+region's EdgeStack, even with the same prefix.
+
+The stack's `StateMachineConsoleUrl` output opens the run in the Step Functions console, where you
+can watch each stack drain in dependency order. The execution loops until all matching stacks and
+orphaned resources are gone (bounded by an internal iteration cap of roughly an hour).
 
 ## Deployment Validation
 
-1. In the AWS CloudFormation console, check that the related media lake stacks are in **CREATE_COMPLETE** status.
-2. After deployment, you will receive a welcome email at the address you provided, containing:
-   - The media lake application URL
-   - Username (your email)
-   - Temporary password
-3. Log in at the URL provided. You should see the media lake user interface and be able to add storage connectors and media.
+1. In the CloudFormation console (or `aws cloudformation list-stacks`), check that every stack
+   named `<resource_prefix>-<environment>-…` is `CREATE_COMPLETE` or `UPDATE_COMPLETE`. With the
+   `cicd/` templates, the CodePipeline run linked from the `PipelineUrl` output must also succeed.
+2. Run the smoke check, which asks every service to test itself and reports anything degraded:
 
----
+   ```bash
+   make post-deploy-check ENVIRONMENT=<environment>        # add PROFILE=<aws-profile> if needed
+   ```
 
-## Custom Domain Setup (Optional)
-
-If you configured a custom domain in your `config.json`, follow these additional steps to complete the setup:
-
-### Prerequisites
-
-Before deploying with a custom domain, ensure you have:
-
-1. **Domain Ownership**: You must own or control the domain name you want to use
-2. **ACM Certificate**: Create an SSL/TLS certificate in AWS Certificate Manager (ACM)
-   - **Region Requirement**: Certificate MUST be in `us-east-1` region (CloudFront requirement)
-   - **Status**: Certificate must be in `ISSUED` status before deployment
-   - **Domain Coverage**: Certificate must cover your domain name (exact match or wildcard)
-
-### Creating an ACM Certificate
-
-If you don't have a certificate yet:
-
-1. Open the AWS Certificate Manager console in `us-east-1` region
-2. Click **Request a certificate**
-3. Choose **Request a public certificate**
-4. Enter your domain name (e.g., `medialake.example.com` or `*.example.com` for wildcard)
-5. Choose validation method (DNS or Email)
-6. Complete the validation process
-7. Wait for certificate status to become `ISSUED`
-8. Copy the certificate ARN for use in your `config.json`
-
-### Configuration
-
-Add the following to your `config.json`:
-
-```json
-{
-  "cloudfront_custom_domain": {
-    "domain_name": "medialake.example.com",
-    "certificate_arn": "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
-  }
-}
-```
-
-**Important**: Both `domain_name` and `certificate_arn` must be provided together, or both must be omitted.
-
-### DNS Configuration (Post-Deployment)
-
-After successful deployment with custom domain configuration:
-
-1. **Get CloudFront Domain**: Find your CloudFront distribution domain name in the AWS Console or deployment outputs
-2. **Create DNS Record**: In your DNS provider (Route 53, GoDaddy, Cloudflare, etc.):
-   - **For Route 53**: Create an Alias record pointing to the CloudFront distribution
-   - **For Other Providers**: Create a CNAME record pointing to the CloudFront domain
-3. **Wait for Propagation**: DNS changes typically take 5-60 minutes to propagate
-4. **Verify**: Access your custom domain in a browser to confirm it's working
-
-### Example DNS Configuration
-
-**Route 53 (Recommended)**:
-
-- Record Type: A (Alias)
-- Name: medialake.example.com
-- Alias Target: Your CloudFront distribution
-- Routing Policy: Simple
-
-**Other DNS Providers**:
-
-- Record Type: CNAME
-- Name: medialake
-- Value: d111111abcdef8.cloudfront.net (your CloudFront domain)
-- TTL: 300
-
-### Troubleshooting
-
-- **Certificate not found**: Verify the certificate ARN is correct and in `us-east-1` region
-- **Certificate not validated**: Complete the ACM certificate validation process
-- **Domain mismatch**: Ensure the certificate covers your domain name
-- **DNS not resolving**: Wait for DNS propagation (up to 48 hours in rare cases)
-- **HTTPS errors**: Verify the certificate is in `ISSUED` status and covers the domain
-
----
-
-## External Pipeline Nodes (Optional)
-
-You can extend Media Lake with custom pipeline nodes by hosting them in an external S3 bucket. External nodes are deployed alongside built-in nodes and appear in the pipeline builder as first-class peers — indistinguishable to end users.
-
-### How It Works
-
-During `cdk deploy` (or the CloudFormation CodeBuild pipeline), CDK reads the `external_nodes_bucket` configuration, downloads your YAML templates and Lambda source code from the bucket, packages them using the same build process as built-in nodes, and deploys them into the node catalogue. External nodes are validated at synthesis time — invalid templates, missing source code, or duplicate node IDs will fail the deployment with a clear error.
-
-### S3 Bucket Layout
-
-Your external bucket must follow this structure:
-
-```
-my-custom-pipeline-nodes/
-├── node_templates/
-│   └── utility/
-│       └── my_custom_node.yaml        # Node definition template
-└── lambdas/
-    └── nodes/
-        └── my_custom_node/             # Lambda source folder
-            ├── index.py                # Handler code
-            └── requirements.txt        # Python dependencies
-```
-
-- `node_templates/` — YAML node definitions (any subfolder structure is fine)
-- The Lambda source folder path is declared in the YAML template via `lambda_source_path`
-
-### Example: Custom Watermark Node
-
-This example creates a node that adds a text watermark to image metadata.
-
-**1. Node template** (`node_templates/utility/image_watermark.yaml`):
-
-```yaml
-spec: v1.0.0
-node:
-  id: image_watermark
-  title: Image Watermark
-  description: Add a text watermark reference to image assets
-  version: 1.0.0
-  type: utility
-  integration:
-    config:
-      lambda:
-        handler: utility/ImageWatermarkLambdaDeployment
-        lambda_source_path: lambdas/nodes/image_watermark
-        runtime: python3.12
-        memory_size: 256
-        timeout: 60
-        iam_policy:
-          statements:
-            - effect: Allow
-              actions:
-                - s3:GetObject
-                - s3:PutObject
-              resources:
-                - arn:aws:s3:::${MEDIA_ASSETS_BUCKET_NAME}/*
-                - arn:aws:s3:::${MEDIA_ASSETS_BUCKET_NAME}
-            - effect: Allow
-              actions:
-                - dynamodb:GetItem
-                - dynamodb:UpdateItem
-              resources:
-                - ${MEDIALAKE_ASSET_TABLE}
-actions:
-  process:
-    summary: Apply watermark
-    description: Add a text watermark reference to the asset metadata
-    operationId: applyWatermark
-    parameters:
-      - in: body
-        name: watermark_text
-        required: false
-        default: "DRAFT"
-        schema:
-          type: string
-          description: Watermark text to apply
-    connections:
-      incoming:
-        type: [image]
-      outgoing:
-        type: [image]
-```
-
-Key differences from built-in templates:
-
-- `lambda_source_path` is required — points to the Lambda source folder in your S3 bucket
-- `handler` still follows the `{type}/{ConstructId}` pattern and is used at runtime for artifact resolution
-- `node.id` must be globally unique across all built-in and external nodes
-
-**2. Lambda source** (`lambdas/nodes/image_watermark/index.py`):
-
-```python
-import json
-import os
-
-import boto3
-from aws_lambda_powertools import Logger, Tracer
-from aws_lambda_powertools.utilities.typing import LambdaContext
-
-logger = Logger()
-tracer = Tracer()
-dynamodb = boto3.resource("dynamodb")
-
-
-@logger.inject_lambda_context
-@tracer.capture_lambda_handler
-def lambda_handler(event, context: LambdaContext):
-    logger.info("Processing watermark request")
-
-    input_payload = event.get("payload", {}).get("event", {}).get("input", {}) or {}
-    watermark_text = os.environ.get(
-        "WATERMARK_TEXT", input_payload.get("watermark_text", "DRAFT")
-    )
-
-    # Add watermark metadata to the asset record
-    asset_id = input_payload.get("assetId")
-    if asset_id:
-        logger.info(f"Applying watermark '{watermark_text}' to asset {asset_id}")
-
-    return {
-        "statusCode": 200,
-        "body": json.dumps({
-            "message": f"Watermark '{watermark_text}' applied",
-            "assetId": asset_id,
-        }),
-    }
-```
-
-**3. Dependencies** (`lambdas/nodes/image_watermark/requirements.txt`):
-
-```
-aws-lambda-powertools>=2.0.0
-aws-xray-sdk
-```
-
-### Making Node Outputs Downloadable
-
-If your node produces a file, record it on the asset as a derived representation (with `StorageInfo.PrimaryLocation` giving the bucket, object key, and size) before the step returns. Doing so is what surfaces the output on the asset **and** what lets users package a batch of pipeline outputs into a single zip download from the bin. The rule is the same for every node and every purpose — a node that writes to S3 without recording a representation has nothing for packaging to collect. See [`pipeline-output-packaging.md`](assets/docs/pipeline-output-packaging.md).
-
-### Bucket Permissions
-
-Your external S3 bucket must grant read access to the MediaLake deployment role. Add a bucket policy like:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "AllowMediaLakeRead",
-      "Effect": "Allow",
-      "Principal": {
-        "AWS": "arn:aws:iam::<YOUR_ACCOUNT_ID>:root"
-      },
-      "Action": ["s3:GetObject", "s3:ListBucket"],
-      "Resource": [
-        "arn:aws:s3:::my-custom-pipeline-nodes",
-        "arn:aws:s3:::my-custom-pipeline-nodes/*"
-      ]
-    }
-  ]
-}
-```
-
-### Configuration
-
-Set the bucket name in `config.json`:
-
-```json
-{
-  "external_nodes_bucket": "my-custom-pipeline-nodes"
-}
-```
-
-Or via the CloudFormation `ExternalS3Bucket` parameter when deploying with the template.
-
-Then run `cdk deploy` (or trigger the CodePipeline). Your custom nodes will appear in the pipeline builder after deployment.
-
-### Validation Rules
-
-Deployment will fail fast if any of these conditions are detected:
-
-- External bucket is inaccessible or does not exist
-- No `.yaml`/`.yml` files found under `node_templates/`
-- Missing required YAML fields (`node.id`, `node.title`, `node.type`, `node.integration.config.lambda.handler`, `node.integration.config.lambda.lambda_source_path`)
-- No source files found at the declared `lambda_source_path`
-- Duplicate `node.id` across built-in and external nodes
-- Construct ID naming collisions
-
----
+   Add `STRICT=1` to fail on degraded or unknown results as well as errors.
+3. Open the `<resource_prefix>-<environment>-UIStack` stack's **Outputs**. `DeploymentInstructions`
+   holds the URL of the web application.
+4. Check the mailbox you set as the initial admin user for the invitation email with your
+   temporary password.
 
 ## Running the Guidance
 
-### 1. **Login**
-
-Use the emailed credentials and link to log in to the media lake UI.
-
-### 2. **Connect Storage**
-
-- Navigate to **Settings > Connectors** in the UI.
-- Add a connector, choosing Amazon S3 and providing your bucket details.
-- **Note**: If you create new S3 buckets through media lake, remember that these will need to be manually emptied and deleted during cleanup as they are not automatically removed when the media lake stack is deleted.
-- ⚠️ **Multi-Instance Warning**: If running multiple Media Lake instances, do NOT connect the same S3 bucket with the same paths/prefixes to more than one instance. Overlapping bucket+prefix combinations cause duplicate processing, event conflicts, and data corruption. You CAN share a bucket across instances if each uses different, non-overlapping object prefixes.
-
-### 3. **Enable Semantic Search and Integrations**
-
-- Enable and configure semantic search providers as described in the UI and [`MediaLake-Installation-Guide.md`](assets/docs/MediaLake-Installation-Guide.md).
-- **Semantic Search Architecture**: Media lake supports two architectural patterns:
-  - **Provider + Store Architecture** (TwelveLabs): AI provider generates embeddings stored in OpenSearch or S3 Vectors
-  - **External Semantic Service Architecture** (Coactive): External service manages both embedding generation and storage
-- **Embedding Store Options** (for Provider + Store Architecture): OpenSearch (recommended for production) or S3 Vectors (cost-effective, preview mode)
-  - **S3 Vectors Preview Note**: As S3 Vectors is currently in preview, queries return a maximum of 30 vectors per request (topK=30), meaning each search will return up to 30 results.
-- **Supported Providers**:
-  - **TwelveLabs**: Via direct API or AWS Bedrock integration
-  - **Coactive**: Direct API integration for multimodal search
-- **Integration Configuration**: Integrations provide secure credential storage for pipelines requiring external API access. Configure integrations in **Settings > Integrations** before importing dependent pipelines:
-  - **Required for**: TwelveLabs API pipelines, Coactive pipelines
-  - **Not required for**: TwelveLabs Bedrock pipelines (uses IAM role permissions) and others
-- Import pipelines for semantic search, enrichment, and transcription.
-
-### 4. **Ingest Media**
-
-- Upload media to your configured S3 bucket.
-
-### 5. **Process and Retrieve Assets**
-
-- Monitor pipeline executions, view extracted metadata, and use search/discovery features in the UI.
-
----
+1. **Sign in.** Open the web application URL, sign in with the initial admin user's email and
+   temporary password, and choose a new password.
+2. **Get oriented.** The first time you open a workspace, a welcome dialog offers a three-minute
+   tour, the setup checklist, sample data and the user guide. Every option stays available under
+   **Help** (the **?** in the top bar). See [Getting started](frontend/user-guide/11-getting-started.md).
+3. **Connect storage.** Add an S3 connector so Media Lake can ingest the media in a bucket you own,
+   including what is already there. See [Storage and integrations](frontend/user-guide/20-storage-and-integrations.md).
+4. **Add service credentials** for the AI providers your pipelines call, under the same page.
+5. **Process media.** Install a pipeline from the template catalog, open it on the canvas, deploy
+   it, and run it on an asset. See [Your first pipeline](frontend/user-guide/02-first-pipeline.md).
+6. **Find and organize.** Search across assets and entities, group assets into collections, and
+   review them with your team. See [Assets](frontend/user-guide/12-assets.md),
+   [Search](frontend/user-guide/13-search.md) and [Collections](frontend/user-guide/14-collections.md).
+7. **Invite your team** and give them permissions. See
+   [Users, teams and permissions](frontend/user-guide/21-users-teams-permissions.md).
 
 ## Next Steps
 
-- Customize pipeline configurations for your use case.
-- Scale up OpenSearch or DynamoDB for higher performance.
+- Read the [user guide](frontend/user-guide/index.md) for the canvas, triggers, connecting
+  pipelines, the assistant and agents, and platform administration.
+- Build your own pipeline nodes, templates, models or connectors: each family under
+  `extensions/` has an `AUTHORING.md`, starting with [extensions/README.md](extensions/README.md).
+- Learn how the platform works in the [knowledge base](openwiki/index.md) before changing it,
+  and see [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change.
 
----
+## Cleanup
+
+> ⚠ Removing a deployment deletes its stacks and the data they hold. Media you connected through
+> an S3 connector stays in your own bucket.
+
+- Deployed with the CDK: run `make destroy` (see [Inspect and tear down](#inspect-and-tear-down)).
+- Deployed with the `cicd/` templates, or to remove every resource that carries a prefix: use the
+  [cleanup pipeline](#tearing-down-with-the-cleanup-pipeline-cicdmedialake-cleanupyaml).
+
+Then delete the CDK bootstrap stack (`CDKToolkit`) in each Region only if nothing else in the
+account uses it.
+
+## Local Frontend Development
+
+The frontend reads runtime config (Cognito IDs, API + WebSocket endpoints) from SSM parameters
+created by a deployment. After deploying:
+
+```bash
+# Pull env vars from SSM (dev) and start the Vite dev server
+make dev
+```
+
+Other helpers:
+
+```bash
+make setup-frontend-env     # only refresh frontend/.env from SSM
+make fetch-aws-exports ENV=dev   # download aws-exports.json from the UI bucket
+```
+
+See `scripts/setup-frontend-env.sh` for the full SSM parameter mapping and troubleshooting.
+
+## Makefile Commands
+
+| Command                  | Description                                                  |
+| ------------------------ | ------------------------------------------------------------ |
+| `make setup`             | Full dev setup (dependencies + pre-commit hooks)             |
+| `make venv`              | Install the CDK app's Python dependencies into `infra/.venv` |
+| `make deploy-configure`  | Interactive wizard: create `infra/deploy-config.yaml`        |
+| `make validate-config`   | Check a config and the target account before deploying      |
+| `make network-discover`  | Find VPC and subnet ids for `network.existing_vpc`           |
+| `make install`           | Install Python (`uv`/pip) and frontend (`pnpm`) dependencies |
+| `make dev`               | Set up frontend env from SSM and start the Vite dev server   |
+| `make test`              | Run all tests (infra pytest + frontend + shared-node)        |
+| `make test-scope`        | Run only the suites your current changes touch               |
+| `make lint`              | Run linters (ruff + eslint)                                  |
+| `make format`            | Format code (ruff + prettier)                                |
+| `make build`             | Build the frontend                                           |
+| `make synth`             | Synthesize CloudFormation templates                          |
+| `make diff`              | Show a CDK diff                                              |
+| `make deploy`            | Deploy all CDK stacks                                        |
+| `make destroy`           | Destroy all CDK stacks (clears SSM cache first)              |
+| `make fetch-aws-exports` | Download `aws-exports.json` from the deployed UI bucket      |
+
+> Add `PROFILE=<name>` to any AWS/CDK target to use a named AWS profile, e.g.
+> `make deploy PROFILE=<aws-profile>`.
 
 ## Project Structure
 
 ```
-guidance-for-medialake-on-aws/
-├── assets/                          # Documentation, images, and scripts
-│   ├── docs/                        # Installation and configuration guides
-│   └── images/                      # Architecture diagrams and screenshots
-├── medialake_constructs/            # CDK construct definitions
-│   ├── api_gateway/                 # API Gateway constructs
-│   ├── auth/                        # Authentication constructs
-│   └── shared_constructs/           # Shared AWS constructs
-├── medialake_stacks/                # CDK stack definitions
-│   ├── api_gateway_core_stack.py    # Core API Gateway stack
-│   ├── api_gateway_deployment_stack.py # API deployment stack
-│   ├── api_gateway_stack.py         # Main API Gateway stack
-│   └── [additional stack files]     # Infrastructure and service stacks
-├── medialake_user_interface/        # React TypeScript frontend
-│   ├── src/                         # Source code
-│   │   ├── api/                     # API service layer
-│   │   ├── features/                # Feature-based modules
-│   │   ├── pages/                   # Page components
-│   │   ├── shared/                  # Common utilities and types
-│   │   └── [additional folders]     # Components, hooks, contexts
-│   ├── tests/                       # End-to-end tests
-│   ├── package.json                 # Node.js dependencies
-│   └── playwright.config.ts         # Testing configuration
-├── lambdas/                         # Lambda function source code
-│   ├── api/                         # API endpoint handlers
-│   ├── auth/                        # Authentication functions
-│   ├── back_end/                    # Backend processing functions
-│   ├── custom_resources/            # CloudFormation custom resources
-│   ├── edge/                        # CloudFront edge functions
-│   ├── ingest/                      # Media ingestion functions
-│   ├── layers/                      # Lambda layers
-│   ├── nodes/                       # Pipeline processing nodes
-│   ├── pipelines/                   # Pipeline orchestration
-│   └── common_libraries/            # Shared Lambda utilities
-├── pipeline_library/               # Default pipeline templates
-├── s3_bucket_assets/               # S3 deployment assets
-│   └── pipeline_nodes/             # Node templates and specs
-├── tests/                          # Unit and integration tests
-├── app.py                          # Main CDK application entry point
-├── cdk.json                        # CDK configuration and settings
-├── config_utils.py                 # Configuration utilities
-├── config-example.json              # Configuration example
-├── requirements.txt                # Python dependencies
-├── requirements-dev.txt            # Development Python dependencies
-├── package.json                    # Node.js dependencies for CDK
-└── README.md                       # This documentation file
+.
+├── frontend/                 # React 19 app (Vite, TypeScript, Tailwind, RAC)
+│   └── src/
+│       ├── features/         # Feature modules
+│       ├── shared/           # Cross-feature components, hooks, Ky API client
+│       ├── routes/           # TanStack Router file-based routes
+│       └── i18n/locales/     # en + fr translations
+│
+├── backend/                  # Domain Lambda service packages
+│   └── src/{domain}/
+│       ├── api/handler.py    # REST proxy Lambda (handler() entry)
+│       ├── workers/          # Background Lambdas
+│       ├── domain/           # Pure Python (no AWS imports)
+│       └── infra/            # AWS adapters (DynamoDB, OpenSearch, Neptune)
+│
+├── infra/                    # AWS CDK (Python)
+│   ├── app.py                # CDK app entry — builds stacks for every environment
+│   ├── constants/            # Centralized resource names / SSM paths
+│   ├── deploy-config.example.yaml  # Template for deploy-config.yaml (git-ignored; created by make deploy-configure)
+│   ├── base-config.json      # Shared base config (fallback resource_prefix, infra sizing)
+│   ├── config/               # ConfigManager + 3-layer config hierarchy
+│   ├── stacks/               # Stack definitions
+│   └── constructs/           # Reusable CDK constructs (LambdaFactory, SearchPlatform, …)
+│
+├── layers/                   # Shared + per-domain Lambda layers (CodeBuild)
+├── extensions/               # Versioned connectors, pipeline nodes, templates, models, images
+├── cicd/                     # CloudFormation + CodePipeline deployment templates
+├── scripts/                  # Setup, deploy, and utility scripts
+├── Makefile                  # Common commands
+└── cdk.json                  # CDK configuration
 ```
 
----
+## Development
 
-## Key Components
+### Pre-commit Hooks
 
-### Storage Connectors
+This project uses pre-commit hooks for code quality and security. Hooks are **automatically
+installed** by `make setup` (or `./scripts/setup-local.sh`).
 
-- S3 Connector with EventBridge/S3 event integration
-- Automatic resource provisioning (SQS, Lambda, IAM roles)
-- Bucket exploration and management capabilities
+**Runs on every commit:** Ruff (lint + format), ESLint + Prettier + TypeScript, mypy,
+security scanning (gitleaks, Bandit, detect-aws-credentials), Lambda security/packaging checks,
+i18n key sync, and CDK constants validation.
 
-### Processing Pipelines
+**Manual commands:**
 
-- FIFO queue-based media processing
-- Step Functions workflow orchestration
-- Customizable processing steps
-- Event-driven architecture
-- Run a manual pipeline over a selection of assets and get the outputs back as
-  a single zip download — see
-  [`pipeline-output-packaging.md`](assets/docs/pipeline-output-packaging.md),
-  which also covers what a node must record for its output to be packaged
+```bash
+pre-commit run --all-files        # run all hooks on all files
+pre-commit run ruff --all-files   # run a specific hook
+make install-hooks                # reinstall hooks
+make check-hooks                  # verify hooks are installed
+```
 
-### AWS Services Used
+**Optional pre-push checks:**
 
-**Core Services:**
+```bash
+PRE_COMMIT_RUN_TESTS=1 git push       # run tests on push
+PRE_COMMIT_RUN_CDK_NAG=1 git push     # run cdk-nag compliance checks
+```
 
-- **AWS Lambda** - Serverless compute for API handlers and media processing
-- **Amazon S3** - Object storage for media assets and metadata
-- **AWS Step Functions** - Orchestration of media processing workflows
-- **Amazon SQS** - Queues for ordered media processing
-- **Amazon EventBridge** - Event routing and pipeline triggers
-- **Amazon API Gateway** - REST API endpoint management
-- **Amazon DynamoDB** - Asset metadata and configuration storage
-- **AWS MediaConvert** - Media transcoding and format conversion service
-- **Amazon CloudWatch** - Metrics, logging, and alerting
-- **Amazon OpenSearch** - Search and analytics engine
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, …).
 
-**Security & Authentication:**
+### Testing
 
-- **AWS Cognito** - User authentication and authorization
-- **AWS KMS** - Encryption key management
-- **AWS IAM** - Resource access control
+Start with the scoped runner. It maps your changed paths to the narrowest suites
+that cover them and prints the plan before executing, so the usual iteration loop
+costs seconds instead of the ~10-15 minutes a full `make test` takes:
 
----
+```bash
+make test-scope              # only the suites your uncommitted changes touch
+make test-scope LIST=1       # print the plan, run nothing
+make test-scope SINCE=main   # everything on this branch
+make test-scope LINT=1       # also lint just the changed files
+```
 
-## Security Features
+Run the full suites at a boundary — a finished feature, a change that crosses a
+contract, or before submitting a change:
 
-- AWS Cognito authentication and authorization including support for local username/password and federated authentication via SAML
-- KMS encryption for sensitive data
-- CORS-enabled API endpoints
-- VPC deployment options for network isolation
+```bash
+make test            # everything
+make test-infra      # infra pytest only (two invocations: tests/ + the OpenSearch provisioner suite)
+make test-frontend   # frontend vitest only
+```
 
----
+Infra's development environment is `infra/.venv`, built from `infra/uv.lock` by
+`make test-setup` (`uv sync --extra dev`). Tests and ruff run through
+`uv run --extra dev`, because the test and lint toolchain lives in that `dev` extra and
+a plain `uv run` does **not** install an extra; without it the OpenSearch provisioner
+suite fails collection with `ModuleNotFoundError: opensearchpy`.
 
-## Supported Media Types
+The CDK app itself (`cdk.json`: `python3 infra/app.py`) needs only
+`infra/requirements.txt`, which lists the same runtime dependencies as
+`[project].dependencies` in `infra/pyproject.toml` with lower bounds
+(`infra/tests/test_requirements_parity.py` keeps the two equal). `make` targets put
+`infra/.venv/bin` first on `PATH` unless a virtualenv is already active.
 
-Media lake supports processing of the following file types through its default pipelines:
+```bash
+cd infra && uv run --extra dev pytest tests/
+cd infra && uv run --extra dev pytest constructs/data/opensearch/provisioner/tests
+cd infra && uv run --extra dev ruff check .
+```
 
-### Audio Files
+## Documentation
 
-- **WAV** - Waveform Audio File Format
-- **AIFF/AIF** - Audio Interchange File Format
-- **MP3** - MPEG Audio Layer III
-- **PCM** - Pulse Code Modulation
-- **M4A** - MPEG-4 Audio
-
-### Video Files
-
-- **FLV** - Flash Video
-- **MP4** - MPEG-4 Part 14
-- **MOV** - QuickTime Movie
-- **AVI** - Audio Video Interleave
-- **MKV** - Matroska Video
-- **WEBM** - WebM Video
-- **MXF** - Material Exchange Format
-
-### Image Files
-
-**Standard Formats:**
-
-- **APNG** - Animated Portable Network Graphics
-- **AVIF** - AV1 Image File Format
-- **BMP** - Bitmap Image File
-- **GIF** - Graphics Interchange Format
-- **ICO** - Icon File Format
-- **J2K** - JPEG 2000 Code Stream
-- **JP2** - JPEG 2000
-- **JPEG/JPG** - Joint Photographic Experts Group
-- **PBM** - Portable Bitmap
-- **PCX** - Picture Exchange
-- **PGM** - Portable Graymap
-- **PNG** - Portable Network Graphics
-- **PPM** - Portable Pixmap
-- **PSD** - Adobe Photoshop Document
-- **SVG** - Scalable Vector Graphics
-- **TIF/TIFF** - Tagged Image File Format
-- **WEBP** - WebP Image Format
-- **WMF** - Windows Metafile
-- **XBM** - X11 Bitmap
-- **XPM** - X11 Pixmap
-
-**RAW Camera Formats:**
-
-- **CR2** - Canon Raw 2 (Note: CHDK-modified files are not supported)
-- **ERF** - Epson Raw Format
-- **NEF** - Nikon Electronic Format
-
-Each media type is automatically processed through dedicated pipelines that handle metadata extraction, proxy/thumbnail generation, and integration with AI services for enhanced search and analysis capabilities.
-
----
-
-## Cleanup
-
-To remove all media lake resources:
-
-### Manual Cleanup (AWS Console):
-
-- Go to CloudFormation console
-- Delete all stacks belonging to the deployment you want to remove:
-  - Default deployment: stacks prefixed with `MediaLake` and the `medialake-cf` pipeline stack
-  - Additional deployments: stacks prefixed with the deployment name (e.g., `ml-team2-dev-MediaLake*`) and the pipeline stack
-- **Important for S3 Buckets**: For new buckets created via media lake, you must manually empty and delete them as they are not automatically cleaned up during stack deletion
-- Delete any other associated S3 buckets, DynamoDB tables, or resources as needed
-- **Note**: Deleting one instance does not affect other instances in the same account
-
-> **Warning:** This will permanently remove all media lake data and resources. Use with caution.
-
----
+- [User guide](frontend/user-guide/) — using Media Lake, including the pipeline node reference
+- [Knowledge base](openwiki/index.md) — how the system works: domains, events, contracts, runbooks
+- [Lambda Layer Build System](layers/README.md)
+- [Deployment templates](cicd/) — `cicd/medialake.yaml`, `cicd/medialake-advanced.yaml` and `cicd/medialake-cleanup.yaml`
+- [Changelog](CHANGELOG.md)
 
 ## FAQ, Known Issues, and Additional Considerations
 
-- **S3 bucket sharing across instances**: Do NOT connect the same S3 bucket with the same prefixes to multiple Media Lake instances. Each instance creates EventBridge rules and Lambda triggers on the bucket — overlapping paths will cause duplicate processing, event conflicts, and data corruption. You CAN connect the same bucket to multiple instances if each instance uses different, non-overlapping object prefixes (e.g., instance 1 uses `team-a/` prefix and instance 2 uses `team-b/` prefix).
-- For feedback, questions, or suggestions, please use the [GitHub Issues page](https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws/issues).
-- Known issues and deployment tips will be tracked in the Issues section.
-- Service quotas: media lake relies on OpenSearch, DynamoDB, Lambda, and S3 limits; monitor and request increases if needed for large-scale deployments.
-- For SAML integration and advanced identity provider setup, refer to the SAML instructions in [MediaLake-Installation-Guide.md](assets/docs/MediaLake-Installation-Guide.md).
+- **No upgrade from Media Lake 1.x.** Media Lake 2.0 is a separate deployment; deploy it alongside
+  or instead of 1.x. See the note at the top of this page.
+- **Each beta is a new deployment.** Betas can change APIs, configuration and stored data; deploy a
+  new beta with its own resource prefix rather than updating an existing one.
+- **Service quotas.** Media Lake relies on Lambda, Step Functions, DynamoDB, OpenSearch, S3 and
+  CodeBuild. Large ingests can reach the account's default quotas; monitor them and request
+  increases where needed.
+- **Feedback and known issues** are tracked in
+  [GitHub Issues](https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws/issues).
+  For Media Lake 1.x, use the `main` branch.
 
----
+## Contributing and security
 
-## Revisions
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for how a pull
+request is reviewed, merged and credited. To report a security issue, follow
+[SECURITY.md](SECURITY.md) rather than opening a public issue.
 
-- Nov 5 2025: Initial Semantic Version release v1.0.0.
-- July 2025: Initial release and commit of repository.
-- See repository commit history for further changes.
+## Code of Conduct
 
----
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
+
+This project is licensed under the MIT No Attribution License (MIT-0); see
+[LICENSE.txt](LICENSE.txt). Third-party components, including the machine learning models it can
+install, are listed with their own licenses in [NOTICE.txt](NOTICE.txt).
 
 ## Notices
 
-Customers are responsible for making their own independent assessment of the information in this Guidance. This Guidance: (a) is for informational purposes only, (b) represents AWS current product offerings and practices, which are subject to change without notice, and (c) does not create any commitments or assurances from AWS and its affiliates, suppliers or licensors. AWS products or services are provided "as is" without warranties, representations, or conditions of any kind, whether express or implied. AWS responsibilities and liabilities to its customers are controlled by AWS agreements, and this Guidance is not part of, nor does it modify, any agreement between AWS and its customers.
-
----
+Customers are responsible for making their own independent assessment of the information in this
+Guidance. This Guidance: (a) is for informational purposes only, (b) represents AWS current product
+offerings and practices, which are subject to change without notice, and (c) does not create any
+commitments or assurances from AWS and its affiliates, suppliers or licensors. AWS products or
+services are provided "as is" without warranties, representations, or conditions of any kind,
+whether express or implied. AWS responsibilities and liabilities to its customers are controlled by
+AWS agreements, and this Guidance is not part of, nor does it modify, any agreement between AWS and
+its customers.
 
 ## Authors
 
-- Joao Seike
-- Lior Berezinski
 - Robert Raver
+- Joao Seike

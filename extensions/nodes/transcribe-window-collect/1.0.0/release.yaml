@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Gathers every window's finished transcription after a map-items fan-out of
+  transcribe-window-submit: reads each chunk's job id off the map manifest, fetches the
+  completed job from the Models…

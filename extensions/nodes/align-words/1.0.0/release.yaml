@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Collects a finished wav2vec2 forced-alignment job and emits the timed WORD
+  LIST the sentence splitter consumes. Pair it with Submit Word Alignment across a Wait For
+  Async Job step.

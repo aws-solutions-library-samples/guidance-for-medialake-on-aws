@@ -1,0 +1,16 @@
+{
+  "data": {
+    "mounts": [
+      {
+        "mountId": "mnt-7b1e4d92-0a3c-4e58-9f26-8c5d1b7a3e04",
+        "profileId": "video",
+        "major": 3,
+        "path": "technical.audio"
+      }
+    ]
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "node_id": "segment-window",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "content_analysis",
+  "title": "Segment VAD Chunk",
+  "description": "Runs speaker segmentation (VAD) over ONE fixed chunk of a long asset \u2014 submits its own async Models job and polls for it, so N chunks run concurrently as N Map iterations and the pipeline pays the\u2026",
+  "icon": "audio-waveform",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 870
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "map_compatible": true,
+  "tags": [
+    "audio",
+    "diarization",
+    "vad",
+    "segmentation",
+    "long-form",
+    "map"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "chunk",
+        "kinds": [
+          "any"
+        ],
+        "label": "Planned chunk",
+        "description": "Plan Time Windows' output, whose 'items' hold this iteration's chunk. Exactly one chunk per invocation \u2014 this node reports a single chunk offset, so a chunk list of more than one would make the fold stack them. The audio is NOT read from here (a chunk carries a timeline, not a file), so audioUri must be configured."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "regions",
+        "kinds": [
+          "any"
+        ],
+        "label": "Chunk regions",
+        "description": "speech_regions and overlap_regions in CHUNK-LOCAL time, plus chunk_start_sec (where this chunk's frame 0 sits in the asset, from the sample index the image cropped at), frame_duration_sec, num_frames, and the job id and wait. Collect Speaker Segmentation reads exactly these keys when folding a map manifest."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio (s3:// URI)",
+      "description": "The 16 kHz mono ASR derivative. Required rather than inferred: a Map iteration's input is its chunk of the timeline and carries no audio, so there is nothing to fall back to, and falling back to a stale key would segment the wrong asset and report success. Every chunk crops this SAME unchanged file.",
+      "required": true,
+      "placeholder": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+      "face": true
+    },
+    {
+      "name": "maxWaitSeconds",
+      "type": "number",
+      "label": "Max wait for this chunk (seconds)",
+      "description": "How long to poll this chunk's job before refusing. Sits under the node's 870 s timeout with room for the middleware's own guard, so this refusal is what an operator sees rather than a SIGALRM.",
+      "default": 780,
+      "placeholder": "780",
+      "min": 1.0
+    },
+    {
+      "name": "pollIntervalSeconds",
+      "type": "number",
+      "label": "Poll interval (seconds)",
+      "description": "Seconds between job-status polls. 10 s bounds the overshoot past completion to 10 s at a negligible request cost.",
+      "default": 10,
+      "placeholder": "10",
+      "min": 1.0
+    },
+    {
+      "name": "transientRetries",
+      "type": "number",
+      "label": "Transient retries",
+      "description": "How many times a chunk whose job failed for an INFRASTRUCTURE reason (signature skew, throttle, service unavailable) is resubmitted inside this same invocation. Resubmitting here rather than retrying the Step Functions iteration is load-bearing: the Models client keys idempotency on a per-invocation call index, so a retry of the whole iteration presents the same key and is handed the same failed job back forever.",
+      "default": 1,
+      "placeholder": "1",
+      "min": 0.0
+    },
+    {
+      "name": "min_speech_duration_sec",
+      "type": "number",
+      "label": "Minimum speech duration (seconds)",
+      "description": "m2cv6's vad_cfg.min_speech_duration_sec. A speech run shorter than this is a flicker, not speech. Applied PER CHUNK, which is where m2cv6 applies it too.",
+      "default": 0.5,
+      "placeholder": "0.5",
+      "min": 0.0
+    },
+    {
+      "name": "min_silence_duration_sec",
+      "type": "number",
+      "label": "Minimum silence duration (seconds)",
+      "description": "m2cv6's vad_cfg.min_silence_duration_sec. A gap shorter than this is a breath, not a boundary.",
+      "default": 0.3,
+      "placeholder": "0.3",
+      "min": 0.0
+    },
+    {
+      "name": "speech_group_max_gap_sec",
+      "type": "number",
+      "label": "Speech group max gap (seconds)",
+      "description": "m2cv6's vad_cfg.speech_group_max_gap_sec. Set here only so a chunk's own regions merge consistently; the merge that DECIDES speech groups runs again in Collect Speaker Segmentation across the chunk boundaries, because two regions 0.4 s apart are one group and a 720-second boundary landing in that gap would otherwise invent a speaker turn.",
+      "default": 1.0,
+      "placeholder": "1.0",
+      "min": 0.0
+    },
+    {
+      "name": "audioS3Uri",
+      "type": "text",
+      "label": "Audio S3 Uri",
+      "description": "Accepted alias for audioUri, so a pipeline copied from transcribe-window's wiring resolves.",
+      "input_mode": "wired"
+    }
+  ],
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

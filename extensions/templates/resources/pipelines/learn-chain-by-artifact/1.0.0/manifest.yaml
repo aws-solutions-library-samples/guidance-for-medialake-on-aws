@@ -1,0 +1,32 @@
+# Standalone resource: "Learn: Chain by Artifact" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-chain-by-artifact
+  name: "Learn: Chain by Artifact"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: starts whenever a proxy/web representation is registered — for example by Learn: First Pipeline — and echoes what arrived.
+  category: learning
+  tags: [learn, tutorial, chaining, representation-registered-trigger]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-chain-by-artifact/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: chain_by_artifact_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-Chain-By-Artifact"
+  dependencies: []

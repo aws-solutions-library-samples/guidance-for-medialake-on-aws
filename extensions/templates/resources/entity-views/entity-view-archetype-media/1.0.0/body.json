@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "${entity_type_id}",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "keyArt": false,
+    "aspect": "16:9",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    },
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "zone": "b"
+      }
+    },
+    {
+      "id": "related",
+      "component": "relationship-list",
+      "label": "Related",
+      "placement": {
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "zone": "b"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

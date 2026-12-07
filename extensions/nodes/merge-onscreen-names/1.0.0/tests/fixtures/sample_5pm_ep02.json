@@ -1,0 +1,4266 @@
+{
+ "source": {
+  "note": "Synthetic example programme. analysis.items are the merge input (kind, times and the participant fields the merge and collect read); frames are 49 name-card frames; cues are transcript cues without their text. merge_1_4_0 / merge_1_4_0_placed are the merge output under an earlier rule set. No web-search result text.",
+  "merge_config": {
+   "analysisPath": "",
+   "segmentsPath": "items",
+   "participantsPath": "participants",
+   "participantSpeakerField": "speaker_id",
+   "framesPath": "frames",
+   "frameSpeakerField": "speaker_id",
+   "frameAnalysisField": "analysis",
+   "nameCardField": "nameCard",
+   "nameField": "name",
+   "namePromoteThreshold": 0.55,
+   "verbatimField": "verbatimText",
+   "crossTurnThreshold": 0.72,
+   "roleField": "role",
+   "orgField": "organization",
+   "writeNameField": "name_on_screen",
+   "onScreenSpeakersField": "on_screen_speakers",
+   "itemStartField": "start_time",
+   "itemEndField": "end_time",
+   "frameTimeField": "time"
+  }
+ },
+ "analysis": {
+  "items": [
+   {
+    "kind": "programme_frame",
+    "start_time": "00:00:14.985",
+    "end_time": "00:01:42.722",
+    "participants": []
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:01:43.362",
+    "end_time": "00:03:12.341",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_02",
+      "name": "Tyson Kendrick",
+      "name_as_spoken": "Tyson Kendrick",
+      "name_evidence_sentence_id": 20,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": "Northwind"
+     }
+    ]
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:03:14.434",
+    "end_time": "00:10:33.336",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_03",
+      "name": "Nadine Cookson",
+      "name_as_spoken": "Nadine Cookson",
+      "name_evidence_sentence_id": 38,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": "Northwind"
+     },
+     {
+      "speaker_id": "SPEAKER_04",
+      "name": "Kit Ackland",
+      "name_as_spoken": "Kit Ackland",
+      "name_evidence_sentence_id": 38,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": "Northwind"
+     }
+    ]
+   },
+   {
+    "kind": "clip",
+    "start_time": "00:10:53.332",
+    "end_time": "00:11:26.914",
+    "participants": []
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:11:30.356",
+    "end_time": "00:18:43.009",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_06",
+      "name": "Kacie Brand",
+      "name_as_spoken": "Kacie Brand",
+      "name_evidence_sentence_id": 35,
+      "name_spelling_corrected": false,
+      "role": "Republican Senator of Oregon",
+      "affiliation": null
+     }
+    ]
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:18:54.129",
+    "end_time": "00:22:34.374",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_07",
+      "name": "Brock Stanton",
+      "name_as_spoken": "Brock Stanton",
+      "name_evidence_sentence_id": 154,
+      "name_spelling_corrected": false,
+      "role": "editor",
+      "affiliation": "Northwind Weekly"
+     }
+    ]
+   },
+   {
+    "kind": "clip",
+    "start_time": "00:22:48.641",
+    "end_time": "00:23:38.389",
+    "participants": []
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:23:41.089",
+    "end_time": "00:31:39.911",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_11",
+      "name": "Lora Bexley",
+      "name_as_spoken": "Lora Bexley",
+      "name_evidence_sentence_id": 199,
+      "name_spelling_corrected": false,
+      "role": "co-chair of the National Unity Committee",
+      "affiliation": null
+     }
+    ]
+   },
+   {
+    "kind": "clip",
+    "start_time": "00:31:55.436",
+    "end_time": "00:32:29.068",
+    "participants": []
+   },
+   {
+    "kind": "clip",
+    "start_time": "00:32:30.705",
+    "end_time": "00:32:57.789",
+    "participants": []
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:33:01.401",
+    "end_time": "00:38:03.103",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_13",
+      "name": "Rex Dawson",
+      "name_as_spoken": "Rex Dawson",
+      "name_evidence_sentence_id": 259,
+      "name_spelling_corrected": false,
+      "role": "Ashcourt Capital Partner",
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_12",
+      "name": "Joanie Shanzari",
+      "name_as_spoken": "Joanie Shanzari",
+      "name_evidence_sentence_id": 259,
+      "name_spelling_corrected": false,
+      "role": "political science professor",
+      "affiliation": "Orlia University"
+     }
+    ]
+   },
+   {
+    "kind": "interview",
+    "start_time": "00:38:29.934",
+    "end_time": "00:44:21.660",
+    "participants": [
+     {
+      "speaker_id": "SPEAKER_00",
+      "name": "Haylee Ryons",
+      "name_as_spoken": "Haylee Ryons",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_01",
+      "name": "Tom Bertram",
+      "name_as_spoken": "Tom Bertram",
+      "name_evidence_sentence_id": 1,
+      "name_spelling_corrected": false,
+      "role": null,
+      "affiliation": null
+     },
+     {
+      "speaker_id": "SPEAKER_14",
+      "name": "Bryce Donnelly",
+      "name_as_spoken": "Bryce Donnelly",
+      "name_evidence_sentence_id": 310,
+      "name_spelling_corrected": false,
+      "role": "Congressman of Florida",
+      "affiliation": null
+     }
+    ]
+   }
+  ]
+ },
+ "frames": [
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 117.75,
+   "analysis": {
+    "nameCard": true,
+    "name": "Tyson Kendrick",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Tyson Kendrick",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "NUC DAY 2 TO FOCUS ON IMMIGRATION, CRIME"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 121.75,
+   "analysis": {
+    "nameCard": true,
+    "name": "Tyson Kendrick",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Tyson Kendrick",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "NUC DAY 2 TO FOCUS ON IMMIGRATION, CRIME"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_02",
+   "time": 126.75,
+   "analysis": {
+    "nameCard": true,
+    "name": "Tyson Kendrick",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Tyson Kendrick",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "NUC DAY 2 TO FOCUS ON IMMIGRATION, CRIME"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 368.993,
+   "analysis": {
+    "nameCard": true,
+    "name": "Kit Ackland",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Kit Ackland",
+     "NORTHWIND NEWS",
+     "ON 2024",
+     "ELECTION 2024",
+     "ASHBY QUESTIONS WHETHER US HAS DUTY TO DEFEND TAIWAN"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_04",
+   "time": 373.993,
+   "analysis": {
+    "nameCard": true,
+    "name": "Kit Ackland",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "ON 2024",
+     "Kit Ackland",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "ASHBY QUESTIONS WHETHER US HAS DUTY TO DEFEND TAIWAN"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 498.627,
+   "analysis": {
+    "nameCard": true,
+    "name": "Nadine Cookson",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Nadine Cookson",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "ASHBY TAPS KESSLER AS RUNNING MATE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_03",
+   "time": 503.627,
+   "analysis": {
+    "nameCard": true,
+    "name": "Nadine Cookson",
+    "role": null,
+    "organization": "NORTHWIND NEWS",
+    "verbatimText": [
+     "Nadine Cookson",
+     "NORTHWIND NEWS",
+     "ELECTION 2024",
+     "ASHBY TAPS KESSLER AS RUNNING MATE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 660.332,
+   "analysis": {
+    "nameCard": true,
+    "name": "SEN. KACIE BRAND",
+    "role": null,
+    "organization": "(R) OREGON",
+    "verbatimText": [
+     "SEN. KACIE BRAND",
+     "(R) OREGON"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 665.332,
+   "analysis": {
+    "nameCard": true,
+    "name": "SEN. KACIE BRAND",
+    "role": "(R) OREGON",
+    "organization": null,
+    "verbatimText": [
+     "ELECTION",
+     "2024",
+     "SEN. KACIE BRAND",
+     "(R) OREGON"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 747.354,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Kacie Brand",
+    "role": "(R) OREGON",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Kacie Brand",
+     "(R) OREGON",
+     "ELECTION 2024",
+     "NUC DAY 2 TO FOCUS ON IMMIGRATION, CRIME"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 752.354,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Kacie Brand",
+    "role": "(R) OREGON",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Kacie Brand",
+     "(R) OREGON",
+     "ELECTION 2024",
+     "NUC DAY 2 TO FOCUS ON IMMIGRATION, CRIME"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 870.528,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Kacie Brand",
+    "role": "(R) OREGON",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Kacie Brand",
+     "(R) OREGON",
+     "ELECTION 2024",
+     "BRAND: SO EXCITED FOR RT KESSLER"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_06",
+   "time": 875.528,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Kacie Brand",
+    "role": "(R) OREGON",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Kacie Brand",
+     "(R) OREGON",
+     "ELECTION 2024",
+     "BRAND: SO EXCITED FOR RT KESSLER"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1194.462,
+   "analysis": {
+    "nameCard": true,
+    "name": "Brock Stanton",
+    "role": null,
+    "organization": "NORTHWIND WEEKLY",
+    "verbatimText": [
+     "Brock Stanton",
+     "NORTHWIND",
+     "WEEKLY",
+     "ELECTION",
+     "2024",
+     "WEEKLY EXCLUSIVE WITH WARREN ASHBY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1199.462,
+   "analysis": {
+    "nameCard": true,
+    "name": "Brock Stanton",
+    "role": null,
+    "organization": "NORTHWIND WEEKLY",
+    "verbatimText": [
+     "Brock Stanton",
+     "NORTHWIND WEEKLY",
+     "ELECTION 2024",
+     "WEEKLY EXCLUSIVE WITH WARREN ASHBY"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1265.469,
+   "analysis": {
+    "nameCard": true,
+    "name": "BROCK STANTON",
+    "role": null,
+    "organization": "NORTHWIND WEEKLY",
+    "verbatimText": [
+     "ELECTION",
+     "2024",
+     "BROCK STANTON",
+     "NORTHWIND WEEKLY",
+     "FOMC Forecas",
+     "+2.16",
+     "+2.11"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_07",
+   "time": 1270.469,
+   "analysis": {
+    "nameCard": true,
+    "name": "BROCK STANTON",
+    "role": null,
+    "organization": "NORTHWIND WEEKLY",
+    "verbatimText": [
+     "ELECTION",
+     "2024",
+     "BROCK STANTON",
+     "NORTHWIND WEEKLY",
+     "+2.16",
+     "+2.11",
+     "FOMC Foreca",
+     "GDP (y",
+     "PCE (y"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1371.641,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Margery Tyler Greer",
+    "role": "(R-GA)",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Margery Tyler Greer",
+     "(R-GA)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_08",
+   "time": 1375.641,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Margery Tyler Greer",
+    "role": "(R-GA)",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Margery Tyler Greer",
+     "(R-GA)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_10",
+   "time": 1387.021,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Ty Sutton",
+    "role": "(R-SC)",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Ty Sutton",
+     "(R-SC)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_10",
+   "time": 1391.021,
+   "analysis": {
+    "nameCard": true,
+    "name": "Sen. Ty Sutton",
+    "role": "(R-SC)",
+    "organization": null,
+    "verbatimText": [
+     "Sen. Ty Sutton",
+     "(R-SC)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 1399.543,
+   "analysis": {
+    "nameCard": true,
+    "name": "Gov. Kirsty Nolan",
+    "role": "(R-SD)",
+    "organization": null,
+    "verbatimText": [
+     "Gov. Kirsty Nolan",
+     "(R-SD)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_09",
+   "time": 1403.543,
+   "analysis": {
+    "nameCard": true,
+    "name": "Gov. Kirsty Nolan",
+    "role": "(R-SD)",
+    "organization": null,
+    "verbatimText": [
+     "Gov. Kirsty Nolan",
+     "(R-SD)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_10",
+   "time": 1412.225,
+   "analysis": {
+    "nameCard": true,
+    "name": "Gov. Glenn Yorkin",
+    "role": "(R-VA)",
+    "organization": null,
+    "verbatimText": [
+     "Gov. Glenn Yorkin",
+     "(R-VA)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_10",
+   "time": 1416.225,
+   "analysis": {
+    "nameCard": true,
+    "name": "Gov. Glenn Yorkin",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "Gov. Glenn Yorkin",
+     "(R-VA)",
+     "ELECTION",
+     "2024"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1467.34,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "N NATIONAL",
+     "E CO-CHAIR",
+     "ELECTION 2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1472.34,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION 2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1530.825,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "TEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "CAN NATIONAL",
+     "TEE CO-CHAIR",
+     "ELECTION 2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1534.825,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY",
+     "COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN",
+     "ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1539.825,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1610.388,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: CAN'T OVERSTATE WARREN ASHBY AS FUNDRAISING MACHINE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1698.893,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION 2024",
+     "LORA BEXLEY: TIME TO REFLECT ON WHO WE ARE AS AMERICANS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1703.893,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: TIME TO REFLECT ON WHO WE ARE AS AMERICANS"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1756.815,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY",
+     "COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: WANT TO EXPAND LEAD",
+     "IN THE HOUSE, TAKE BACK THE SENATE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1761.815,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY",
+     "COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: WANT TO EXPAND LEAD",
+     "IN THE HOUSE, TAKE BACK THE SENATE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_11",
+   "time": 1835.285,
+   "analysis": {
+    "nameCard": true,
+    "name": "Lora Bexley",
+    "role": "NATIONAL UNITY COMMITTEE CO-CHAIR",
+    "organization": null,
+    "verbatimText": [
+     "Lora Bexley",
+     "NATIONAL UNITY COMMITTEE CO-CHAIR",
+     "ELECTION",
+     "2024",
+     "LORA BEXLEY: WANT TO EXPAND LEAD",
+     "IN THE HOUSE, TAKE BACK THE SENATE"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_12",
+   "time": 2028.376,
+   "analysis": {
+    "nameCard": true,
+    "name": "JOANNE SHELARI ZANNI",
+    "role": "POLITICAL SCIENCE PROFESSOR",
+    "organization": "ORLA UNIVERSITY",
+    "verbatimText": [
+     "ELECTION 2024",
+     "JOANNE SHELARI ZANNI",
+     "ORLA UNIVERSITY POLITICAL SCIENCE PROFESSOR"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_13",
+   "time": 2102.506,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rex Dawson",
+    "role": "PARTNER",
+    "organization": "ASHCOURT CAPITAL",
+    "verbatimText": [
+     "Rex Dawson",
+     "ASHCOURT CAPITAL",
+     "PARTNER",
+     "ELECTION",
+     "2024",
+     "CALLOWAY INTERVIEWED BY XTV, MTV1"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_13",
+   "time": 2107.506,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rex Dawson",
+    "role": "PARTNER",
+    "organization": "ASHCOURT CAPITAL",
+    "verbatimText": [
+     "Rex Dawson",
+     "ASHCOURT CAPITAL",
+     "PARTNER",
+     "ELECTION 2024",
+     "CALLOWAY INTERVIEWED BY XTV, MTV1"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_13",
+   "time": 2195.64,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rex Dawson",
+    "role": "PARTNER",
+    "organization": "ASHCOURT CAPITAL",
+    "verbatimText": [
+     "Rex Dawson",
+     "ASHCOURT CAPITAL",
+     "PARTNER",
+     "ELECTION",
+     "2024",
+     "HADLEY, DESALVO TO SPEAK AT NUC TONIGHT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_13",
+   "time": 2200.64,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rex Dawson",
+    "role": "PARTNER",
+    "organization": "ASHCOURT CAPITAL",
+    "verbatimText": [
+     "Rex Dawson",
+     "ASHCOURT CAPITAL",
+     "PARTNER",
+     "ELECTION",
+     "2024",
+     "HADLEY, DESALVO TO SPEAK AT NUC TONIGHT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_12",
+   "time": 2243.1,
+   "analysis": {
+    "nameCard": true,
+    "name": "Joanne Shelari Zanni",
+    "role": "POLITICAL SCIENCE PROFESSOR",
+    "organization": "ORLA UNIVERSITY",
+    "verbatimText": [
+     "Joanne Shelari",
+     "Zanni",
+     "ORLA UNIVERSITY",
+     "POLITICAL SCIENCE",
+     "PROFESSOR",
+     "ELECTION",
+     "2024",
+     "HADLEY, DESALVO TO SPEAK AT NUC TONIGHT"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_00",
+   "time": 2316.934,
+   "analysis": {
+    "nameCard": true,
+    "name": "HAILEY REINZ",
+    "role": null,
+    "organization": null,
+    "verbatimText": [
+     "HAILEY REINZ",
+     "TOM BERTRAND",
+     "ELECTION 2024",
+     "EXPECTATIONS FOR NUC NIGHT 2"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2351.59,
+   "analysis": {
+    "nameCard": true,
+    "name": "Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION",
+     "2024",
+     "EXPECTATIONS FOR NUC NIGHT 2"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2356.59,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Bryce Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION",
+     "2024",
+     "EXPECTATIONS FOR NUC NIGHT 2"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2429.26,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Bryce Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION",
+     "2024",
+     "ASHBY-KESSLER ALLIES RALLY GOP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2434.26,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Bryce Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep.Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION 2024",
+     "ASHBY-KESSLER ALLIES RALLY GOP"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2519.9,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Bryce Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION",
+     "2024",
+     "DONNELLY: ASHBY TAX CUTS HAVE BEEN BEST TAX POLICY WE'VE EVER HAD"
+    ]
+   }
+  },
+  {
+   "speaker_id": "SPEAKER_14",
+   "time": 2524.9,
+   "analysis": {
+    "nameCard": true,
+    "name": "Rep. Bryce Donnelly",
+    "role": "(R) FLORIDA",
+    "organization": null,
+    "verbatimText": [
+     "Rep. Bryce",
+     "Donnelly",
+     "(R) FLORIDA",
+     "ELECTION 2024",
+     "DONNELLY: ASHBY TAX CUTS HAVE BEEN BEST TAX POLICY WE'VE EVER HAD"
+    ]
+   }
+  }
+ ],
+ "cues": [
+  {
+   "start_time": "00:00:14.985",
+   "end_time": "00:00:21.838",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:21.838",
+   "end_time": "00:00:24.270",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:24.610",
+   "end_time": "00:00:30.543",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:30.543",
+   "end_time": "00:00:33.755",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:34.435",
+   "end_time": "00:00:42.539",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:00:43.559",
+   "end_time": "00:00:50.853",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:50.853",
+   "end_time": "00:00:54.855",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:54.855",
+   "end_time": "00:00:56.365",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:56.365",
+   "end_time": "00:00:59.677",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:00:59.677",
+   "end_time": "00:01:04.858",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:04.858",
+   "end_time": "00:01:06.669",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:06.989",
+   "end_time": "00:01:08.040",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:08.040",
+   "end_time": "00:01:17.503",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:17.503",
+   "end_time": "00:01:29.077",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:29.317",
+   "end_time": "00:01:31.978",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:31.978",
+   "end_time": "00:01:34.109",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:34.109",
+   "end_time": "00:01:35.059",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:35.059",
+   "end_time": "00:01:41.791",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:41.791",
+   "end_time": "00:01:42.722",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:01:43.362",
+   "end_time": "00:01:49.974",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:49.974",
+   "end_time": "00:01:51.695",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:51.695",
+   "end_time": "00:01:52.050",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:01:54.750",
+   "end_time": "00:01:55.040",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:01:55.040",
+   "end_time": "00:01:55.470",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:01:55.470",
+   "end_time": "00:02:03.184",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:03.184",
+   "end_time": "00:02:06.465",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:06.465",
+   "end_time": "00:02:12.778",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:12.778",
+   "end_time": "00:02:17.130",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:17.130",
+   "end_time": "00:02:19.741",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:19.741",
+   "end_time": "00:02:21.372",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:21.372",
+   "end_time": "00:02:22.292",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:22.292",
+   "end_time": "00:02:26.444",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:26.444",
+   "end_time": "00:02:28.966",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:28.966",
+   "end_time": "00:02:35.918",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:35.918",
+   "end_time": "00:02:39.160",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:39.160",
+   "end_time": "00:02:42.111",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:42.111",
+   "end_time": "00:02:46.934",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:46.934",
+   "end_time": "00:02:48.174",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:48.174",
+   "end_time": "00:02:51.946",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:51.946",
+   "end_time": "00:02:54.757",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:54.757",
+   "end_time": "00:02:57.038",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:02:57.038",
+   "end_time": "00:03:07.403",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:03:07.403",
+   "end_time": "00:03:12.341",
+   "speaker_id": "SPEAKER_02"
+  },
+  {
+   "start_time": "00:03:14.434",
+   "end_time": "00:03:15.447",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:15.447",
+   "end_time": "00:03:16.707",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:16.707",
+   "end_time": "00:03:25.431",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:25.431",
+   "end_time": "00:03:28.122",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:28.122",
+   "end_time": "00:03:29.143",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:29.143",
+   "end_time": "00:03:29.723",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:29.723",
+   "end_time": "00:03:32.394",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:32.394",
+   "end_time": "00:03:39.148",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:39.148",
+   "end_time": "00:03:45.362",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:45.362",
+   "end_time": "00:03:51.045",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:51.045",
+   "end_time": "00:03:55.648",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:03:56.408",
+   "end_time": "00:04:01.781",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:01.781",
+   "end_time": "00:04:03.932",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:03.932",
+   "end_time": "00:04:11.495",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:11.495",
+   "end_time": "00:04:14.966",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:14.966",
+   "end_time": "00:04:19.628",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:19.628",
+   "end_time": "00:04:21.378",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:21.378",
+   "end_time": "00:04:23.939",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:23.939",
+   "end_time": "00:04:28.681",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:28.681",
+   "end_time": "00:04:32.812",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:32.812",
+   "end_time": "00:04:34.193",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:34.193",
+   "end_time": "00:04:37.224",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:04:37.904",
+   "end_time": "00:04:41.285",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:41.285",
+   "end_time": "00:04:44.216",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:04:44.216",
+   "end_time": "00:05:01.842",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:05:01.842",
+   "end_time": "00:05:03.213",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:05:03.873",
+   "end_time": "00:05:06.344",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:06.344",
+   "end_time": "00:05:10.605",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:10.605",
+   "end_time": "00:05:13.817",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:13.817",
+   "end_time": "00:05:18.638",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:18.638",
+   "end_time": "00:05:21.979",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:21.979",
+   "end_time": "00:05:24.080",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:24.080",
+   "end_time": "00:05:29.512",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:29.512",
+   "end_time": "00:05:31.543",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:05:31.583",
+   "end_time": "00:05:33.293",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:33.293",
+   "end_time": "00:05:36.314",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:36.314",
+   "end_time": "00:05:40.256",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:40.256",
+   "end_time": "00:05:46.628",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:46.628",
+   "end_time": "00:05:52.950",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:52.950",
+   "end_time": "00:05:56.051",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:56.051",
+   "end_time": "00:05:58.392",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:05:58.392",
+   "end_time": "00:06:01.673",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:06:01.993",
+   "end_time": "00:06:15.320",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:06:15.880",
+   "end_time": "00:06:17.001",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:06:17.161",
+   "end_time": "00:06:20.233",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:06:20.233",
+   "end_time": "00:06:22.604",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:06:23.144",
+   "end_time": "00:06:23.965",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:06:23.965",
+   "end_time": "00:06:33.750",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:06:33.750",
+   "end_time": "00:06:46.284",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:06:46.284",
+   "end_time": "00:07:01.306",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:07:01.306",
+   "end_time": "00:07:02.997",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:07:04.137",
+   "end_time": "00:07:07.957",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:07.957",
+   "end_time": "00:07:13.788",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:13.788",
+   "end_time": "00:07:14.659",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:14.659",
+   "end_time": "00:07:20.969",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:20.969",
+   "end_time": "00:07:21.510",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:21.510",
+   "end_time": "00:07:23.960",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:23.960",
+   "end_time": "00:07:28.801",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:28.801",
+   "end_time": "00:07:34.714",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:34.622",
+   "end_time": "00:07:37.202",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:07:36.502",
+   "end_time": "00:07:39.847",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:07:39.847",
+   "end_time": "00:07:41.801",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:07:41.801",
+   "end_time": "00:07:43.074",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:07:43.074",
+   "end_time": "00:07:46.931",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:07:49.918",
+   "end_time": "00:07:57.861",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:57.861",
+   "end_time": "00:07:59.312",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:07:59.312",
+   "end_time": "00:08:02.453",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:02.453",
+   "end_time": "00:08:04.864",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:04.864",
+   "end_time": "00:08:11.187",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:08:11.627",
+   "end_time": "00:08:16.199",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:16.199",
+   "end_time": "00:08:23.932",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:23.932",
+   "end_time": "00:08:34.516",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:34.516",
+   "end_time": "00:08:40.779",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:40.779",
+   "end_time": "00:08:49.303",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:49.303",
+   "end_time": "00:08:52.284",
+   "speaker_id": "SPEAKER_03"
+  },
+  {
+   "start_time": "00:08:52.665",
+   "end_time": "00:08:56.447",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:08:56.447",
+   "end_time": "00:09:07.752",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:09:07.752",
+   "end_time": "00:09:08.752",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:09:08.752",
+   "end_time": "00:09:09.703",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:09:09.703",
+   "end_time": "00:09:12.674",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:09:13.295",
+   "end_time": "00:09:16.376",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:16.376",
+   "end_time": "00:09:26.910",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:26.910",
+   "end_time": "00:09:29.982",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:29.982",
+   "end_time": "00:09:34.274",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:34.274",
+   "end_time": "00:09:42.727",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:42.727",
+   "end_time": "00:09:48.820",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:48.820",
+   "end_time": "00:09:51.601",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:51.601",
+   "end_time": "00:09:54.012",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:54.012",
+   "end_time": "00:09:58.034",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:58.034",
+   "end_time": "00:09:58.724",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:09:58.724",
+   "end_time": "00:10:02.535",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:10:02.716",
+   "end_time": "00:10:04.416",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:10:04.416",
+   "end_time": "00:10:05.897",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:10:06.177",
+   "end_time": "00:10:17.011",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:10:17.011",
+   "end_time": "00:10:18.982",
+   "speaker_id": "SPEAKER_04"
+  },
+  {
+   "start_time": "00:10:19.002",
+   "end_time": "00:10:20.172",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:20.172",
+   "end_time": "00:10:24.684",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:24.684",
+   "end_time": "00:10:28.476",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:28.476",
+   "end_time": "00:10:33.336",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:10:53.332",
+   "end_time": "00:10:58.837",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:10:58.837",
+   "end_time": "00:11:04.740",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:04.720",
+   "end_time": "00:11:05.240",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:06.444",
+   "end_time": "00:11:17.751",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:18.814",
+   "end_time": "00:11:26.914",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:30.356",
+   "end_time": "00:11:35.858",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:35.858",
+   "end_time": "00:11:36.868",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:36.868",
+   "end_time": "00:11:41.740",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:41.740",
+   "end_time": "00:11:43.831",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:43.831",
+   "end_time": "00:11:45.261",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:45.261",
+   "end_time": "00:11:46.082",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:46.282",
+   "end_time": "00:11:46.912",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:46.912",
+   "end_time": "00:11:51.043",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:11:51.143",
+   "end_time": "00:11:51.784",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:51.784",
+   "end_time": "00:11:53.294",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:53.294",
+   "end_time": "00:11:55.205",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:11:55.205",
+   "end_time": "00:12:06.689",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:06.689",
+   "end_time": "00:12:07.579",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:07.579",
+   "end_time": "00:12:07.959",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:07.959",
+   "end_time": "00:12:09.220",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:09.220",
+   "end_time": "00:12:14.652",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:15.052",
+   "end_time": "00:12:15.452",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:12:15.992",
+   "end_time": "00:12:16.843",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:16.843",
+   "end_time": "00:12:20.314",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:12:20.354",
+   "end_time": "00:12:25.266",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:25.266",
+   "end_time": "00:12:36.059",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:36.059",
+   "end_time": "00:12:47.194",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:47.194",
+   "end_time": "00:12:49.485",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:49.485",
+   "end_time": "00:12:52.536",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:52.536",
+   "end_time": "00:12:55.167",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:55.167",
+   "end_time": "00:12:57.207",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:12:57.207",
+   "end_time": "00:13:05.601",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:05.601",
+   "end_time": "00:13:17.735",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:17.735",
+   "end_time": "00:13:25.810",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:25.810",
+   "end_time": "00:13:28.202",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:28.202",
+   "end_time": "00:13:30.934",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:30.934",
+   "end_time": "00:13:41.362",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:41.362",
+   "end_time": "00:13:45.065",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:45.065",
+   "end_time": "00:13:51.998",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:13:52.158",
+   "end_time": "00:13:58.070",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:13:58.070",
+   "end_time": "00:14:00.000",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:00.020",
+   "end_time": "00:14:01.821",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:01.841",
+   "end_time": "00:14:03.261",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:03.261",
+   "end_time": "00:14:08.233",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:08.233",
+   "end_time": "00:14:16.796",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:16.796",
+   "end_time": "00:14:23.208",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:14:23.528",
+   "end_time": "00:14:32.671",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:32.671",
+   "end_time": "00:14:35.422",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:35.422",
+   "end_time": "00:14:36.693",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:36.693",
+   "end_time": "00:14:39.484",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:39.484",
+   "end_time": "00:14:47.827",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:14:47.827",
+   "end_time": "00:15:00.341",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:00.341",
+   "end_time": "00:15:02.852",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:02.852",
+   "end_time": "00:15:09.974",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:09.974",
+   "end_time": "00:15:17.607",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:17.607",
+   "end_time": "00:15:27.220",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:27.220",
+   "end_time": "00:15:31.032",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:31.032",
+   "end_time": "00:15:33.743",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:33.743",
+   "end_time": "00:15:38.534",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:38.534",
+   "end_time": "00:15:41.555",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:41.615",
+   "end_time": "00:15:45.277",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:15:45.297",
+   "end_time": "00:15:49.468",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:15:49.468",
+   "end_time": "00:16:02.424",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:02.424",
+   "end_time": "00:16:12.728",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:13.188",
+   "end_time": "00:16:24.553",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:24.553",
+   "end_time": "00:16:28.544",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:28.544",
+   "end_time": "00:16:31.485",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:31.485",
+   "end_time": "00:16:33.546",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:33.546",
+   "end_time": "00:16:37.859",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:37.879",
+   "end_time": "00:16:39.750",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:39.750",
+   "end_time": "00:16:40.301",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:40.441",
+   "end_time": "00:16:42.822",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:42.822",
+   "end_time": "00:16:45.024",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:16:45.684",
+   "end_time": "00:16:47.666",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:47.666",
+   "end_time": "00:16:53.689",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:53.689",
+   "end_time": "00:16:55.521",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:55.521",
+   "end_time": "00:16:57.632",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:16:57.632",
+   "end_time": "00:17:01.415",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:01.415",
+   "end_time": "00:17:03.546",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:03.546",
+   "end_time": "00:17:08.498",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:08.498",
+   "end_time": "00:17:16.282",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:16.282",
+   "end_time": "00:17:17.423",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:17.423",
+   "end_time": "00:17:21.255",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:21.255",
+   "end_time": "00:17:22.815",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:22.815",
+   "end_time": "00:17:30.519",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:30.519",
+   "end_time": "00:17:31.509",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:31.509",
+   "end_time": "00:17:34.841",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:34.841",
+   "end_time": "00:17:42.454",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:42.454",
+   "end_time": "00:17:47.236",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:47.236",
+   "end_time": "00:17:49.897",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:49.897",
+   "end_time": "00:17:57.850",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:57.850",
+   "end_time": "00:17:59.671",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:17:59.671",
+   "end_time": "00:18:00.441",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:00.441",
+   "end_time": "00:18:03.282",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:03.282",
+   "end_time": "00:18:07.454",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:07.454",
+   "end_time": "00:18:08.824",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:08.824",
+   "end_time": "00:18:13.166",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:13.166",
+   "end_time": "00:18:15.336",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:15.336",
+   "end_time": "00:18:21.248",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:21.589",
+   "end_time": "00:18:23.989",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:23.989",
+   "end_time": "00:18:25.550",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:25.550",
+   "end_time": "00:18:26.490",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:26.530",
+   "end_time": "00:18:27.371",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:18:27.391",
+   "end_time": "00:18:28.211",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:28.211",
+   "end_time": "00:18:29.161",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:29.161",
+   "end_time": "00:18:35.023",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:35.023",
+   "end_time": "00:18:43.009",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:54.129",
+   "end_time": "00:18:56.832",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:18:56.832",
+   "end_time": "00:19:07.635",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:07.635",
+   "end_time": "00:19:20.902",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:20.902",
+   "end_time": "00:19:29.595",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:29.595",
+   "end_time": "00:19:33.897",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:33.897",
+   "end_time": "00:19:37.678",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:37.678",
+   "end_time": "00:19:46.441",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:19:47.462",
+   "end_time": "00:19:48.672",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:19:48.672",
+   "end_time": "00:19:57.055",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:19:57.055",
+   "end_time": "00:20:01.807",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:20:01.807",
+   "end_time": "00:20:09.439",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:20:09.439",
+   "end_time": "00:20:33.679",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:20:33.679",
+   "end_time": "00:20:35.379",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:20:37.911",
+   "end_time": "00:20:39.801",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:20:39.801",
+   "end_time": "00:20:44.123",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:20:44.123",
+   "end_time": "00:20:50.996",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:20:50.996",
+   "end_time": "00:20:57.408",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:20:58.469",
+   "end_time": "00:20:59.559",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:20:59.559",
+   "end_time": "00:21:01.710",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:01.710",
+   "end_time": "00:21:07.442",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:07.442",
+   "end_time": "00:21:13.294",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:13.294",
+   "end_time": "00:21:21.467",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:21.467",
+   "end_time": "00:21:36.492",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:36.492",
+   "end_time": "00:21:40.834",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:40.834",
+   "end_time": "00:21:46.035",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:46.035",
+   "end_time": "00:21:48.026",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:48.026",
+   "end_time": "00:21:50.807",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:50.807",
+   "end_time": "00:21:52.558",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:21:52.558",
+   "end_time": "00:21:59.046",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:02.826",
+   "end_time": "00:22:04.005",
+   "speaker_id": "SPEAKER_07"
+  },
+  {
+   "start_time": "00:22:04.145",
+   "end_time": "00:22:06.156",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:06.156",
+   "end_time": "00:22:10.557",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:10.557",
+   "end_time": "00:22:12.698",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:12.698",
+   "end_time": "00:22:13.578",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:13.578",
+   "end_time": "00:22:19.269",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:19.610",
+   "end_time": "00:22:24.471",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:22:24.471",
+   "end_time": "00:22:25.791",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:22:25.951",
+   "end_time": "00:22:26.421",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:26.421",
+   "end_time": "00:22:34.374",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:22:48.641",
+   "end_time": "00:22:50.888",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:22:50.888",
+   "end_time": "00:22:54.369",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:22:54.369",
+   "end_time": "00:23:03.861",
+   "speaker_id": "SPEAKER_08"
+  },
+  {
+   "start_time": "00:23:04.021",
+   "end_time": "00:23:11.342",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:23:11.342",
+   "end_time": "00:23:16.163",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:23:16.543",
+   "end_time": "00:23:21.104",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:23:21.104",
+   "end_time": "00:23:22.904",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:23:22.904",
+   "end_time": "00:23:26.074",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:23:26.074",
+   "end_time": "00:23:28.865",
+   "speaker_id": "SPEAKER_09"
+  },
+  {
+   "start_time": "00:23:29.225",
+   "end_time": "00:23:30.145",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:23:30.145",
+   "end_time": "00:23:36.066",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:23:36.066",
+   "end_time": "00:23:38.389",
+   "speaker_id": "SPEAKER_10"
+  },
+  {
+   "start_time": "00:23:41.089",
+   "end_time": "00:23:46.627",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:23:46.627",
+   "end_time": "00:23:49.118",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:23:49.118",
+   "end_time": "00:23:52.868",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:23:52.868",
+   "end_time": "00:23:57.910",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:23:57.910",
+   "end_time": "00:24:01.812",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:24:01.812",
+   "end_time": "00:24:03.283",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:24:03.283",
+   "end_time": "00:24:03.783",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:24:03.783",
+   "end_time": "00:24:09.795",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:24:09.795",
+   "end_time": "00:24:19.720",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:24:20.340",
+   "end_time": "00:24:27.353",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:27.353",
+   "end_time": "00:24:32.376",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:32.376",
+   "end_time": "00:24:34.457",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:34.457",
+   "end_time": "00:24:36.257",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:36.257",
+   "end_time": "00:24:37.018",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:37.018",
+   "end_time": "00:24:37.938",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:37.938",
+   "end_time": "00:24:39.118",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:39.118",
+   "end_time": "00:24:42.550",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:42.550",
+   "end_time": "00:24:47.551",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:47.551",
+   "end_time": "00:24:49.532",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:49.532",
+   "end_time": "00:24:52.523",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:24:52.523",
+   "end_time": "00:25:00.106",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:00.106",
+   "end_time": "00:25:04.777",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:04.777",
+   "end_time": "00:25:07.788",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:07.788",
+   "end_time": "00:25:08.338",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:08.618",
+   "end_time": "00:25:18.772",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:18.772",
+   "end_time": "00:25:22.203",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:22.203",
+   "end_time": "00:25:23.773",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:23.773",
+   "end_time": "00:25:24.834",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:24.834",
+   "end_time": "00:25:27.545",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:25:27.825",
+   "end_time": "00:25:35.037",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:35.037",
+   "end_time": "00:25:36.038",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:36.038",
+   "end_time": "00:25:37.458",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:37.458",
+   "end_time": "00:25:39.923",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:39.923",
+   "end_time": "00:25:40.395",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:40.395",
+   "end_time": "00:25:41.118",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:41.118",
+   "end_time": "00:25:44.479",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:44.479",
+   "end_time": "00:25:47.920",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:47.920",
+   "end_time": "00:25:53.652",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:53.652",
+   "end_time": "00:25:56.443",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:56.443",
+   "end_time": "00:25:57.644",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:25:57.644",
+   "end_time": "00:26:02.626",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:02.626",
+   "end_time": "00:26:09.978",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:09.978",
+   "end_time": "00:26:13.239",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:13.880",
+   "end_time": "00:26:25.654",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:25.654",
+   "end_time": "00:26:28.545",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:28.545",
+   "end_time": "00:26:34.687",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:34.687",
+   "end_time": "00:26:37.828",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:26:38.388",
+   "end_time": "00:26:46.431",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:46.431",
+   "end_time": "00:26:48.082",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:48.082",
+   "end_time": "00:26:50.722",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:50.722",
+   "end_time": "00:26:54.124",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:54.124",
+   "end_time": "00:26:57.065",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:26:57.065",
+   "end_time": "00:27:04.997",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:04.997",
+   "end_time": "00:27:13.350",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:13.350",
+   "end_time": "00:27:17.502",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:17.502",
+   "end_time": "00:27:18.842",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:18.842",
+   "end_time": "00:27:19.973",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:19.973",
+   "end_time": "00:27:22.644",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:22.644",
+   "end_time": "00:27:26.635",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:26.635",
+   "end_time": "00:27:30.856",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:30.856",
+   "end_time": "00:27:32.787",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:32.787",
+   "end_time": "00:27:35.398",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:35.398",
+   "end_time": "00:27:38.240",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:38.240",
+   "end_time": "00:27:41.263",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:41.263",
+   "end_time": "00:27:44.386",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:44.386",
+   "end_time": "00:27:46.758",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:27:47.298",
+   "end_time": "00:27:59.508",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:27:59.508",
+   "end_time": "00:28:04.640",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:04.640",
+   "end_time": "00:28:11.793",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:28:11.893",
+   "end_time": "00:28:12.954",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:12.954",
+   "end_time": "00:28:13.574",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:13.574",
+   "end_time": "00:28:15.525",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:15.525",
+   "end_time": "00:28:21.277",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:21.277",
+   "end_time": "00:28:24.238",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:24.238",
+   "end_time": "00:28:30.311",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:30.311",
+   "end_time": "00:28:37.774",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:37.774",
+   "end_time": "00:28:42.636",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:42.636",
+   "end_time": "00:28:45.047",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:45.047",
+   "end_time": "00:28:48.968",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:28:49.468",
+   "end_time": "00:28:52.470",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:28:52.470",
+   "end_time": "00:28:55.821",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:28:55.821",
+   "end_time": "00:28:59.992",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:28:59.992",
+   "end_time": "00:29:00.872",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:00.872",
+   "end_time": "00:29:02.013",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:02.013",
+   "end_time": "00:29:05.264",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:05.264",
+   "end_time": "00:29:09.235",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:29:09.815",
+   "end_time": "00:29:14.557",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:14.557",
+   "end_time": "00:29:19.499",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:19.499",
+   "end_time": "00:29:24.630",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:24.630",
+   "end_time": "00:29:31.273",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:31.273",
+   "end_time": "00:29:34.664",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:34.664",
+   "end_time": "00:29:35.404",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:35.404",
+   "end_time": "00:29:39.095",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:39.095",
+   "end_time": "00:29:41.036",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:41.036",
+   "end_time": "00:29:47.188",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:47.188",
+   "end_time": "00:29:50.289",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:50.289",
+   "end_time": "00:29:56.662",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:56.662",
+   "end_time": "00:29:58.733",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:29:59.214",
+   "end_time": "00:30:10.559",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:10.559",
+   "end_time": "00:30:12.510",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:12.510",
+   "end_time": "00:30:19.273",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:19.273",
+   "end_time": "00:30:22.945",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:30:23.285",
+   "end_time": "00:30:30.568",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:30.568",
+   "end_time": "00:30:32.749",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:32.749",
+   "end_time": "00:30:38.221",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:38.221",
+   "end_time": "00:30:41.222",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:41.222",
+   "end_time": "00:30:46.994",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:46.994",
+   "end_time": "00:30:51.426",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:51.426",
+   "end_time": "00:30:57.868",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:57.868",
+   "end_time": "00:30:59.588",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:30:59.588",
+   "end_time": "00:31:04.220",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:04.220",
+   "end_time": "00:31:06.601",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:06.601",
+   "end_time": "00:31:08.802",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:08.802",
+   "end_time": "00:31:12.153",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:12.153",
+   "end_time": "00:31:13.023",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:13.023",
+   "end_time": "00:31:17.905",
+   "speaker_id": "SPEAKER_11"
+  },
+  {
+   "start_time": "00:31:18.145",
+   "end_time": "00:31:18.785",
+   "speaker_id": "SPEAKER_06"
+  },
+  {
+   "start_time": "00:31:18.825",
+   "end_time": "00:31:19.536",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:31:19.536",
+   "end_time": "00:31:26.558",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:31:26.558",
+   "end_time": "00:31:33.589",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:31:33.589",
+   "end_time": "00:31:39.090",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:31:39.090",
+   "end_time": "00:31:39.490",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:31:39.550",
+   "end_time": "00:31:39.911",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:31:55.436",
+   "end_time": "00:31:59.254",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:31:59.274",
+   "end_time": "00:32:00.374",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:32:00.394",
+   "end_time": "00:32:02.274",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:02.274",
+   "end_time": "00:32:11.400",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:14.944",
+   "end_time": "00:32:20.546",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:32:20.546",
+   "end_time": "00:32:29.068",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:32:30.705",
+   "end_time": "00:32:34.233",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:34.233",
+   "end_time": "00:32:42.487",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:42.487",
+   "end_time": "00:32:45.499",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:45.499",
+   "end_time": "00:32:47.930",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:47.930",
+   "end_time": "00:32:49.541",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:49.541",
+   "end_time": "00:32:51.712",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:51.712",
+   "end_time": "00:32:55.164",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:32:55.164",
+   "end_time": "00:32:57.789",
+   "speaker_id": "SPEAKER_05"
+  },
+  {
+   "start_time": "00:33:01.401",
+   "end_time": "00:33:17.206",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:17.206",
+   "end_time": "00:33:19.677",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:19.677",
+   "end_time": "00:33:25.059",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:25.059",
+   "end_time": "00:33:27.780",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:27.780",
+   "end_time": "00:33:29.021",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:29.021",
+   "end_time": "00:33:31.652",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:31.652",
+   "end_time": "00:33:40.495",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:33:41.376",
+   "end_time": "00:33:46.107",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:33:46.107",
+   "end_time": "00:33:53.400",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:33:53.400",
+   "end_time": "00:34:06.836",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:06.836",
+   "end_time": "00:34:08.306",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:08.306",
+   "end_time": "00:34:14.039",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:14.039",
+   "end_time": "00:34:16.360",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:16.360",
+   "end_time": "00:34:23.373",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:23.373",
+   "end_time": "00:34:29.495",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:29.495",
+   "end_time": "00:34:33.237",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:33.237",
+   "end_time": "00:34:34.297",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:34.317",
+   "end_time": "00:34:37.699",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:34:37.879",
+   "end_time": "00:34:40.160",
+   "speaker_id": null
+  },
+  {
+   "start_time": "00:34:40.400",
+   "end_time": "00:34:40.920",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:34:41.040",
+   "end_time": "00:34:44.171",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:34:44.171",
+   "end_time": "00:34:53.655",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:34:53.655",
+   "end_time": "00:34:54.465",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:34:55.506",
+   "end_time": "00:34:56.356",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:34:56.356",
+   "end_time": "00:35:00.427",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:00.427",
+   "end_time": "00:35:00.837",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:00.837",
+   "end_time": "00:35:05.669",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:05.669",
+   "end_time": "00:35:10.151",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:10.151",
+   "end_time": "00:35:17.123",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:17.123",
+   "end_time": "00:35:20.215",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:20.215",
+   "end_time": "00:35:29.138",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:29.138",
+   "end_time": "00:35:35.300",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:35.300",
+   "end_time": "00:35:43.933",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:43.933",
+   "end_time": "00:35:55.388",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:35:55.388",
+   "end_time": "00:36:03.791",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:03.791",
+   "end_time": "00:36:04.701",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:04.701",
+   "end_time": "00:36:05.591",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:06.412",
+   "end_time": "00:36:21.838",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:21.838",
+   "end_time": "00:36:28.140",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:36:28.640",
+   "end_time": "00:36:29.390",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:29.390",
+   "end_time": "00:36:37.154",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:37.154",
+   "end_time": "00:36:41.276",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:41.276",
+   "end_time": "00:36:50.431",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:50.431",
+   "end_time": "00:36:54.372",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:54.372",
+   "end_time": "00:36:56.253",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:56.253",
+   "end_time": "00:36:59.745",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:36:59.745",
+   "end_time": "00:37:01.556",
+   "speaker_id": "SPEAKER_13"
+  },
+  {
+   "start_time": "00:37:02.096",
+   "end_time": "00:37:04.177",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:04.177",
+   "end_time": "00:37:05.688",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:05.688",
+   "end_time": "00:37:07.468",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:07.468",
+   "end_time": "00:37:10.660",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:11.100",
+   "end_time": "00:37:19.333",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:19.333",
+   "end_time": "00:37:24.005",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:24.005",
+   "end_time": "00:37:25.556",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:25.556",
+   "end_time": "00:37:28.607",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:28.607",
+   "end_time": "00:37:32.748",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:32.748",
+   "end_time": "00:37:40.011",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:40.011",
+   "end_time": "00:37:47.294",
+   "speaker_id": "SPEAKER_12"
+  },
+  {
+   "start_time": "00:37:47.374",
+   "end_time": "00:37:54.077",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:54.077",
+   "end_time": "00:37:57.108",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:37:57.108",
+   "end_time": "00:38:01.289",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:38:01.289",
+   "end_time": "00:38:03.103",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:38:29.934",
+   "end_time": "00:38:40.489",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:40.489",
+   "end_time": "00:38:42.540",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:42.540",
+   "end_time": "00:38:45.161",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:45.161",
+   "end_time": "00:38:53.795",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:53.795",
+   "end_time": "00:38:54.906",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:54.906",
+   "end_time": "00:38:55.276",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:55.276",
+   "end_time": "00:38:57.957",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:38:57.957",
+   "end_time": "00:39:04.310",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:39:04.590",
+   "end_time": "00:39:07.032",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:07.032",
+   "end_time": "00:39:08.322",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:08.322",
+   "end_time": "00:39:10.803",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:10.803",
+   "end_time": "00:39:16.425",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:16.425",
+   "end_time": "00:39:19.036",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:19.036",
+   "end_time": "00:39:22.408",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:22.408",
+   "end_time": "00:39:34.692",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:34.692",
+   "end_time": "00:39:36.362",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:36.362",
+   "end_time": "00:39:37.813",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:37.813",
+   "end_time": "00:39:39.934",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:39.934",
+   "end_time": "00:39:50.657",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:50.657",
+   "end_time": "00:39:54.739",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:54.739",
+   "end_time": "00:39:59.370",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:39:59.731",
+   "end_time": "00:40:05.253",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:40:05.253",
+   "end_time": "00:40:10.845",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:40:10.845",
+   "end_time": "00:40:15.057",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:40:15.057",
+   "end_time": "00:40:17.488",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:40:17.488",
+   "end_time": "00:40:21.879",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:40:22.260",
+   "end_time": "00:40:22.980",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:22.980",
+   "end_time": "00:40:24.661",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:24.661",
+   "end_time": "00:40:28.612",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:28.612",
+   "end_time": "00:40:29.823",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:29.823",
+   "end_time": "00:40:37.906",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:37.906",
+   "end_time": "00:40:44.619",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:44.619",
+   "end_time": "00:40:52.973",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:52.973",
+   "end_time": "00:40:55.674",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:55.674",
+   "end_time": "00:40:58.965",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:40:58.965",
+   "end_time": "00:41:00.086",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:00.086",
+   "end_time": "00:41:08.959",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:08.959",
+   "end_time": "00:41:15.892",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:15.892",
+   "end_time": "00:41:20.584",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:20.584",
+   "end_time": "00:41:30.048",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:30.048",
+   "end_time": "00:41:33.049",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:41:33.429",
+   "end_time": "00:41:41.672",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:41.672",
+   "end_time": "00:41:46.444",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:46.444",
+   "end_time": "00:41:52.699",
+   "speaker_id": "SPEAKER_00"
+  },
+  {
+   "start_time": "00:41:52.900",
+   "end_time": "00:42:08.494",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:08.494",
+   "end_time": "00:42:18.597",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:18.597",
+   "end_time": "00:42:30.091",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:30.091",
+   "end_time": "00:42:34.583",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:34.583",
+   "end_time": "00:42:46.947",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:46.947",
+   "end_time": "00:42:50.468",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:42:50.808",
+   "end_time": "00:42:52.689",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:42:52.689",
+   "end_time": "00:42:53.859",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:42:53.859",
+   "end_time": "00:42:58.731",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:42:58.731",
+   "end_time": "00:43:08.814",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:43:09.115",
+   "end_time": "00:43:10.455",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:10.455",
+   "end_time": "00:43:14.586",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:14.586",
+   "end_time": "00:43:15.507",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:15.507",
+   "end_time": "00:43:17.707",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:17.707",
+   "end_time": "00:43:22.189",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:22.189",
+   "end_time": "00:43:33.983",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:34.003",
+   "end_time": "00:43:35.384",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:43:35.404",
+   "end_time": "00:43:39.925",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:39.925",
+   "end_time": "00:43:41.756",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:41.756",
+   "end_time": "00:43:55.241",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:55.241",
+   "end_time": "00:43:58.872",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:58.872",
+   "end_time": "00:43:59.202",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:43:59.202",
+   "end_time": "00:44:03.874",
+   "speaker_id": "SPEAKER_14"
+  },
+  {
+   "start_time": "00:44:04.314",
+   "end_time": "00:44:06.126",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:06.126",
+   "end_time": "00:44:07.007",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:07.007",
+   "end_time": "00:44:07.318",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:07.318",
+   "end_time": "00:44:08.329",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:08.329",
+   "end_time": "00:44:11.733",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:11.733",
+   "end_time": "00:44:13.655",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:13.655",
+   "end_time": "00:44:17.950",
+   "speaker_id": "SPEAKER_01"
+  },
+  {
+   "start_time": "00:44:17.950",
+   "end_time": "00:44:21.660",
+   "speaker_id": "SPEAKER_01"
+  }
+ ],
+ "merge_1_4_0": [
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_02",
+    "name": "Tyson Kendrick",
+    "name_as_spoken": "Tyson Kendrick",
+    "name_on_screen": "Tyson Kendrick",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": "Northwind"
+   }
+  ],
+  [
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_03",
+    "name": "Nadine Cookson",
+    "name_as_spoken": "Nadine Cookson",
+    "name_on_screen": "Nadine Cookson",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": "Northwind"
+   },
+   {
+    "speaker_id": "SPEAKER_04",
+    "name": "Kit Ackland",
+    "name_as_spoken": "Kit Ackland",
+    "name_on_screen": "Kit Ackland",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": "Northwind"
+   }
+  ],
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_06",
+    "name": "Sen. Kacie Brand",
+    "name_as_spoken": "Kacie Brand",
+    "name_on_screen": "Sen. Kacie Brand",
+    "name_on_screen_origin": "own_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   }
+  ],
+  [
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_07",
+    "name": "Brock Stanton",
+    "name_as_spoken": "Brock Stanton",
+    "name_on_screen": "Brock Stanton",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": "Northwind Weekly"
+   }
+  ],
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_11",
+    "name": "Lora Bexley",
+    "name_as_spoken": "Lora Bexley",
+    "name_on_screen": "Lora Bexley",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": null
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_13",
+    "name": "Rex Dawson",
+    "name_as_spoken": "Rex Dawson",
+    "name_on_screen": "Rex Dawson",
+    "name_on_screen_origin": "own_turn",
+    "name_source": null,
+    "affiliation": "Ashcourt Capital"
+   },
+   {
+    "speaker_id": "SPEAKER_12",
+    "name": "Joanne Shelari Zanni",
+    "name_as_spoken": "Joanie Shanzari",
+    "name_on_screen": "JOANNE SHELARI ZANNI",
+    "name_on_screen_origin": "own_turn",
+    "name_source": "lower_third",
+    "affiliation": "Orla University"
+   }
+  ],
+  [
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Haylee Ryons",
+    "name_as_spoken": "Haylee Ryons",
+    "name_on_screen": null,
+    "name_on_screen_origin": null,
+    "name_source": null,
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_01",
+    "name": "Tom Bertrand",
+    "name_as_spoken": "Tom Bertram",
+    "name_on_screen": "TOM BERTRAND",
+    "name_on_screen_origin": "cross_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   },
+   {
+    "speaker_id": "SPEAKER_14",
+    "name": "Rep. Bryce Donnelly",
+    "name_as_spoken": "Bryce Donnelly",
+    "name_on_screen": "Rep. Bryce Donnelly",
+    "name_on_screen_origin": "own_turn",
+    "name_source": "lower_third",
+    "affiliation": null
+   }
+  ]
+ ],
+ "merge_1_4_0_placed": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_08",
+    "name": "Margery Tyler Greer",
+    "name_on_screen": "Rep. Margery Tyler Greer"
+   },
+   {
+    "speaker_id": "SPEAKER_10",
+    "name": "Glenn Yorkin",
+    "name_on_screen": "Gov. Glenn Yorkin"
+   },
+   {
+    "speaker_id": "SPEAKER_09",
+    "name": "Kirsty Nolan",
+    "name_on_screen": "Gov. Kirsty Nolan"
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "speaker_id": "SPEAKER_00",
+    "name": "Hailey Reinz",
+    "name_on_screen": "HAILEY REINZ"
+   }
+  ]
+ ]
+}

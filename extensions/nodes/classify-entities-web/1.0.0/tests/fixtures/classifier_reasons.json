@@ -1,0 +1,323 @@
+{
+  "source": "Example classifier reasons (model prose about the results, never result text) for three example programmes. refused is the expected _UNCERTAIN result.",
+  "reasons": [
+    {
+      "verdict": "person",
+      "canonical_name": "Dale Hendry",
+      "reason": "Wikipedia and the official congressional pages describe Dale Hendry as the US House Speaker, a human politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Mitchell Feldon",
+      "reason": "Multiple results describe Mitchell Feldon as a TV legal analyst and former federal prosecutor, a person; Lee Feldon is a different person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Paula Richardson",
+      "reason": "Northwind author pages and a video transcript describe Paula Richardson as a Northwind senior editor, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Hailey Reinz",
+      "reason": "Several results describe Hailey Reinz as a Northwind co-anchor, a person; the spelling Haylee Ryons is not supported by results.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Northwind",
+      "reason": "The company description identifies Northwind as a global information and technology company, and the site results are its news outlet.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Scarlet Fen",
+      "reason": "Multiple results describe Scarlet Fen as a Northwind anchor and journalist, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Ben Cho",
+      "reason": "Results describe Ben Cho as a Westbrook University communications vice president and spokesperson, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Marco Pellegrin",
+      "reason": "Results are Northwind author and reporter profiles for Marco Pellegrin, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Hailey Reinz, Tom Bertrand",
+      "reason": "Results describe Northwind Washington correspondents Tom Bertrand and Hailey Reinz, two people; the combined candidate is treated as a pair of people.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Margery Tyler Greer",
+      "reason": "Wikipedia and House history results describe Margery Tyler Greer as a US congresswoman, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Tom Bertrand",
+      "reason": "Results 1 and 2 describe Tom Bertrand as a Northwind Washington correspondent and broadcaster; result 5 is an unrelated illustrator entry.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Nina Park",
+      "reason": "Multiple results describe Nina Park as Chief U.S. Economist at Northwind Research.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Northwind Research",
+      "reason": "Results describe Northwind Research as the economics research unit of Northwind, a company providing news and data.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Adrian Lewis Mercer",
+      "reason": "Results describe Adrian Lewis Mercer as a senior fellow at Harbor Institute for International Peace and a former diplomat and analyst.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Alden Bragdon",
+      "reason": "Results describe Alden Bragdon as the Manhattan District Attorney and a lawyer and politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Mitchell Colton",
+      "reason": "Results describe Mitchell Dean Colton, an American lawyer and former attorney for Warren Ashby, a human being.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Brent Gruen",
+      "reason": "Results describe Brent Gruen as president of the Meridian Advisory and a former U.S. diplomat, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Meridian Advisory",
+      "reason": "Results describe The Meridian Advisory Inc., a public relations firm.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Anton Blinkov",
+      "reason": "Results describe Anton Blinkov, a U.S. Secretary of State, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Benedict Navon",
+      "reason": "Results describe Benedict Navon, the Israeli prime minister and politician, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Sandra Whitlock",
+      "reason": "Multiple results are biographies of Sandra Whitlock, CEO of the Republican Market Square Partnership.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Karin Dahlin",
+      "reason": "Team and news results describe Karin Dahlin as a partner at DOKK Solutions, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Dock Solutions",
+      "reason": "Results describe Dock Solutions, LLC, a drilling and blasting company, and a rock breaker seller; these are companies with the same name, so the match to the affiliation is uncertain.",
+      "refused": true
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Hakan Jefferson",
+      "reason": "Results are a Wikipedia biography and official congressional pages for Hakan Jefferson, a US politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Evelyn Strand",
+      "reason": "Results are a Wikipedia biography and official House pages for Evelyn Strand, a US Congresswoman.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Haylee Ryons",
+      "reason": "Community Impact article names Haylee Ryons as owner of a bakery, and TikTok results list the name as a user profile; the results show a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Tyson Kendrick",
+      "reason": "Northwind talent page and other results describe Tyson Kendrick as a Northwind Television Washington correspondent.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Northwind",
+      "reason": "Results describe Northwind as a global information and technology company with a news site.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Nina Hadley",
+      "reason": "Wikipedia, Britannica and WNN results describe Nina Hadley as a US politician and diplomat.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Tom Bertrand",
+      "reason": "Northwind talent page and Lantern at Six podcast results describe Tom Bertrand as a Northwind Washington correspondent and co-anchor.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Nadine Cookson",
+      "reason": "Result 1 is a Northwind author page describing Nadine Cookson as a senior national political correspondent.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Kit Ackland",
+      "reason": "Results describe Kit Ackland as a senior reporter for Northwind Policy, a journalist.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Rob Menard",
+      "reason": "Wikipedia and Britannica describe Rob Menard as a New Jersey politician and U.S. senator.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "RT Kessler",
+      "reason": "Results describe RT Kessler as the US vice president and a politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Elias Mott",
+      "reason": "Results describe Elias Mott as an industrialist and CEO of Tesla and SpaceX.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Glenn Yorkin",
+      "reason": "Wikipedia and NGA results describe Glenn Yorkin as a Virginia governor and American politician, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Kirsty Nolan",
+      "reason": "Results describe Kirsty Nolan as an American politician and former governor and DHS secretary, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Lora Bexley",
+      "reason": "Wikipedia and WNN results describe Lora Bexley as a former NUC co-chair and political figure, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Leland Holte",
+      "reason": "Results describe Leland Holte as an Metro News journalist and news anchor, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Rex Dawson",
+      "reason": "Ashcourt and Wikipedia results describe Rex Dawson as a partner at Ashcourt Capital and a political consultant, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Ashcourt Capital",
+      "reason": "Results describe Ashcourt Capital as a multi-family office and private equity investor with partners listed on its team page.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Joanne Shelari Zanni",
+      "reason": "Faculty profiles and news items describe her as a professor at Orla University, a human being.",
+      "refused": false
+    },
+    {
+      "verdict": "organization",
+      "canonical_name": "Orla University",
+      "reason": "Results describe Orla University as a New York university with faculty and departments.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Aaron Shiffer",
+      "reason": "Wikipedia and official Senate pages describe Aaron Shiffer as a U.S. senator and politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Tad Cruse",
+      "reason": "Wikipedia, Senate and Britannica results describe Tad Cruse as a U.S. senator and politician.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Bryce Donnelly",
+      "reason": "Wikipedia and the congressional office pages describe Bryce Donnelly as a Florida congressman and politician.",
+      "refused": false
+    },
+    {
+      "verdict": "ambiguous",
+      "canonical_name": "Gary Pryce",
+      "reason": "Results cover Gareth Pryce, the Federal Reserve chair, and Gary Pryce, a baseball pitcher, so the intended person cannot be determined.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Hailey Reinz",
+      "reason": "Northwind talent pages and show listings describe Hailey Reinz as a Northwind co-anchor and correspondent.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Tessa Holden",
+      "reason": "Multiple results describe Tessa Holden as a Northwind TV UK correspondent and presenter, a person; the Italian Tezzie Borden result is a different subject.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Priti Mehra",
+      "reason": "Results describe Priti Mehra as a person: a Northwind anchor and J.P. Morgan strategist, and also a cricketer; the cricket and finance results are about people, though not necessarily the same one.",
+      "refused": true
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Warren Ashby",
+      "reason": "Wikipedia results describe Warren Ashby as an American politician and 2024 Republican presidential candidate, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Mack Cadwell",
+      "reason": "Results describe Mack Cadwell as a Northwind macro strategist and former trader, a person.",
+      "refused": false
+    },
+    {
+      "verdict": "person",
+      "canonical_name": "Rhona Reeder",
+      "reason": "Wikipedia results describe Rhona Reeder as a British politician who served as Chancellor of the Exchequer, a person.",
+      "refused": false
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+# Standalone resource: Person Identity — Video (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: person-identity-pipeline
+  name: Person Identity — Video
+  kind: pipeline
+  description: >-
+    Identifies the people in a video and connects them to the entity graph: the
+    appearance chain runs first, then each clustered person is searched against the
+    tenant's face collection and resolved —…
+  category: person-identity
+  tags:
+    [face, faces, identity, people, entities, recognition, video, rekognition, collection]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/person-identity-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: face_index
+      type: string
+      required: false
+      default: ""
+      description: >-
+        Slug of the CUSTOM face index a NEWLY MINTED identity is enrolled into
+        (tenant-face-indexes). Leave empty to let the Entity Service decide: the entity
+        type's routing, then the tenant default. Applies only to identities this pipeline
+        mints — a matched identity already has a home index and no request can move it.
+        The Entity Service refuses a slug that does not name an active, searchable index
+        rather than falling back, so a typo fails the attachment loudly instead of
+        silently enrolling into the default. Platform administrators create custom
+        indexes at /platform/tenants/{tenantId}/face-indexes.
+    - name: identity_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in the suite declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name. See the video appearance pipeline's
+      # manifest.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Person-Identity-Video
+      description: Display name for the instantiated pipeline.
+
+    - name: frame_fps
+      type: number
+      required: false
+      default: 1
+      validation:
+        minimum: 0.1
+        maximum: 10
+      description: >-
+        How often the video is sampled, in frames per second. Stated as a RATE rather
+        than an interval because that is what the extractor takes, and it is stated
+        ONCE: `frame-extract-plan` publishes the matching interval as
+        `frame_interval_seconds`, and the plan, tracking and naming steps all read it
+        from there. They used to take a separately configured interval, which is two
+        values that must agree — sample at one rate while the consumers believe another
+        and every appearance lands at a multiple of its real timestamp, with nothing
+        failing anywhere.
+
+        Sub-second rates are now reachable. The old whole-seconds floor was not a
+        modelling choice, it was MediaConvert's: `frame_sequence.interval_seconds` is an
+        integer with a minimum of 1. Frames now come from ffmpeg against the asset's
+        existing viewing proxy, which has no such floor. Raising the rate costs roughly
+        linearly and catches briefer appearances; the Rekognition call cost is stated
+        at 1 fps.
+
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: >-
+        Content seconds per extraction invocation. Sized against the DECODE budget
+        rather than the frame count: the HEAVY profile allows 900 s, and five minutes of
+        content plus its uploads finishes with wide margin even if the proxy decodes
+        only at real time. Raising it toward the ceiling risks the single failure this
+        fan-out exists to remove; lowering it only adds invocations.
+
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many extraction windows run in parallel. Lower than the detection
+        concurrency on purpose: each window is a HEAVY (4 GB) function doing sustained
+        decode, so this is the knob that decides how much of the account's Lambda
+        concurrency one asset consumes.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        How many probe windows are detected in parallel. This governs the DETECTION
+        fan-out only; the identity-resolution fan-out is fixed, because it multiplies
+        write pressure on the shared API rather than throughput.
+
+    - name: enable_celebrity_naming
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Whether to run the RecognizeCelebrities plurality vote over each cluster's best
+        frames. It pre-fills a name; it does not decide an identity, and with it off
+        collection matching and minting are unaffected.
+
+    - name: review_mode
+      type: string
+      required: false
+      default: confidence
+      enum:
+        - confidence
+        - "off"
+      description: >-
+        How candidate resolutions are decided. 'confidence' routes each match by band —
+        at or above identity_auto_accept it resolves unattended, between the review floor
+        and that it stays candidate evidence in this version, below the floor it is
+        evidence only. 'off' folds the middle band into evidence-only and resolves the
+        rest unattended. BOTH require the deployment to have set
+        faces.unattended_identities; the pipeline deploy validator rejects them otherwise
+        rather than letting an unattended pipeline run in a review-gated deployment. The
+        third policy in the design, 'required', is not offered by this version — see this
+        manifest's header for what it still needs.
+
+    - name: identity_auto_accept
+      type: number
+      required: false
+      default: 99
+      validation:
+        minimum: 95
+        maximum: 100
+      description: >-
+        The similarity at or above which a collection match is applied without a human.
+        Floored at 95 and rejected below it at pipeline deploy, which is what makes
+        exposing it safe: an importer can make unattended acceptance stricter, never
+        meaningfully looser. The review floor below it is deliberately not adjustable —
+        lowering it creates review volume rather than risk.

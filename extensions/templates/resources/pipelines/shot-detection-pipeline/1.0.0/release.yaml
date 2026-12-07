@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Detects camera-shot boundaries in a video using DINOv2 embeddings and
+  publishes the 'video.shots' lane: cuts, fades and dissolves, sync-pop and flash-frame marks,
+  shot types (content/black/static)…

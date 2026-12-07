@@ -1,0 +1,60 @@
+{
+  "namespace": "entity.event",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Event",
+  "description": "Event entity type — a dated occurrence, with a start and an end.",
+  "fields": [
+    {
+      "fieldId": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
+      "name": "name",
+      "required": true
+    },
+    {
+      "fieldId": "fld-41b3c189-75f9-438f-ada9-c07904f40efe",
+      "name": "slug"
+    },
+    {
+      "fieldId": "fld-23f75efc-17ec-4c95-9441-2becce669ffd",
+      "name": "synopsis"
+    },
+    {
+      "fieldId": "fld-c034af16-a736-4d61-be0b-e45b8a98b87d",
+      "name": "startsAt"
+    },
+    {
+      "fieldId": "fld-0241da0e-9907-4894-8406-806ac0c348a4",
+      "name": "endsAt"
+    },
+    {
+      "fieldId": "fld-db0e715a-ca94-48ae-b196-7db2567d11fd",
+      "name": "venue"
+    },
+    {
+      "fieldId": "fld-8af32f43-fbf3-497b-9c0d-8a220a25858f",
+      "name": "eventKind"
+    }
+  ],
+  "presentation": {
+    "icon": "calendar",
+    "color": "amber",
+    "pluralDisplayName": "Events",
+    "titleField": "name",
+    "subtitleField": "venue",
+    "listColumns": [
+      "name",
+      "startsAt",
+      "venue",
+      "eventKind"
+    ],
+    "facetOrder": [
+      "eventKind",
+      "startsAt",
+      "venue"
+    ]
+  },
+  "keyPolicy": [
+    "slug",
+    "name"
+  ]
+}

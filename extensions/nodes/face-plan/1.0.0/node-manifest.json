@@ -1,0 +1,119 @@
+{
+  "node_id": "face-plan",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Plan",
+  "description": "Builds the frame manifest and the probe plan for the native face pipeline.",
+  "icon": "scan-face",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "frames_output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frames Output",
+        "description": "Output from the upstream mediaconvert-submit step (or any step carrying asset_id plus the frame-sequence prefix). May also carry shot_boundaries when a shots lane has been produced."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "probe_plan",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_probe_plan",
+        "label": "Probe Plan",
+        "description": "windows[] is the map-items payload \u2014 one entry per detect invocation, each carrying its frame indices and keys. frames is the {uri, total_items, parts, sha256} reference to the immutable frames artifact. frame_count, window_count, skipped_frames and frame_interval_sec describe what was planned."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset being analysed. Falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "face": true
+    },
+    {
+      "name": "framesPrefix",
+      "type": "text",
+      "label": "Frames Prefix",
+      "description": "s3:// URI of the frame-sequence output directory. Falls back to the upstream step's frames_prefix, then to the common prefix of an upstream frame_manifest \u2014 the shape mediaconvert-proxy-finalize actually emits. No default \u2014 guessing a prefix would list something, find no frames, and report an empty asset.",
+      "face": true
+    },
+    {
+      "name": "frameUris",
+      "type": "json",
+      "label": "Explicit Frame URIs",
+      "description": "An ordered list of s3:// URIs to use as the frame set, bypassing the prefix listing. This is how a single still image is analysed: a photograph is a one-frame timeline, but its key carries no frame number, so the listing path cannot see it at all. One bucket only, no repeated keys, and timestamps come from position in this list.",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "frameIntervalSec",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "Sampling interval the frames were extracted at, used to derive each frame's timestamp. Range 0.2\u201310. Note the managed mediaconvert-submit frame_sequence output takes an INTEGER interval_seconds with a minimum of 1, so anything denser than 1 fps must come from ffmpeg extraction instead.",
+      "default": 1,
+      "face": true,
+      "min": 0.2,
+      "max": 10.0
+    },
+    {
+      "name": "framesPerWindow",
+      "type": "number",
+      "label": "Frames Per Window",
+      "description": "How many frames one face-detect invocation packs into a single grid. Capped at 30 (6x5 at 320x216 within a 1920x1080 canvas): DetectFaces returns at most the 100 largest faces per image, so a denser grid loses faces in crowded windows with no error to show for it.",
+      "default": 30,
+      "integer": true,
+      "min": 1.0,
+      "max": 30.0,
+      "face": false
+    },
+    {
+      "name": "shotBoundaries",
+      "type": "text",
+      "label": "Shot Boundary Frames",
+      "description": "Comma-separated shot-start frame indices, normally wired from a shots lane. When present the dense-skip predicate keeps only the opening frames of each shot. When absent every frame is probed.",
+      "face": false
+    },
+    {
+      "name": "keepFramesPerShot",
+      "type": "number",
+      "label": "Frames Kept Per Shot",
+      "description": "How many opening frames of each shot survive the dense-skip predicate. First rather than evenly spaced: a shot's opening frames are where a new face enters, and someone present throughout is caught by the frames that are kept anyway.",
+      "default": 3,
+      "integer": true,
+      "min": 1.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "planning",
+    "frames",
+    "map-items",
+    "analysis"
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "version": "0",
+  "id": "9f1c7a2e-5b3d-4e6f-8a90-1b2c3d4e5f60",
+  "detail-type": "BatchSettled",
+  "source": "media-lake.pipelines",
+  "account": "123456789012",
+  "time": "2026-11-08T10:05:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "tenant_id": "tenant-a",
+    "batch_id": "rg-0a1b2c3d4e5f",
+    "kind": "run_group",
+    "state": "settled_with_failures",
+    "created_by": "user-7",
+    "permissions_snapshot": [
+      "assets:read",
+      "assets:download",
+      "pipelines:trigger"
+    ],
+    "batch_source": {
+      "pipeline_id": "pipe-social-reframe",
+      "pipeline_name": "Social Reframe",
+      "pipeline_version_id": "arn:aws:states:us-east-1:123456789012:stateMachine:example-dev-pipe-social:1",
+      "environment_id": "production"
+    },
+    "counts": {
+      "total": 2,
+      "succeeded": 1,
+      "failed": 1,
+      "failed_start": 0
+    },
+    "members": [
+      {
+        "ref": {
+          "kind": "asset",
+          "assetId": "0a1b2c3d4e5f_0123456789ab"
+        },
+        "ref_key": "ASSET#0a1b2c3d4e5f_0123456789ab",
+        "asset_type": "video",
+        "outcome": "succeeded",
+        "execution_id": "exec-1",
+        "error_class": null
+      },
+      {
+        "ref": {
+          "kind": "asset_segment",
+          "assetId": "0a1b2c3d4e5f_7c1d2e3f4a5b",
+          "extent": {
+            "kind": "time_range",
+            "timeRange": {
+              "start_time": {
+                "value": 0,
+                "rate": 1000
+              },
+              "duration": {
+                "value": 15000,
+                "rate": 1000
+              }
+            }
+          }
+        },
+        "ref_key": "SEGMENT#0a1b2c3d4e5f_7c1d2e3f4a5b#t0-15000",
+        "asset_type": "video",
+        "outcome": "failed",
+        "execution_id": "exec-2",
+        "error_class": "NodePermanentError"
+      }
+    ],
+    "produced": [
+      {
+        "asset_id": "0a1b2c3d4e5f_0123456789ab",
+        "representation_id": "rep-rf-3f0a6b4b8f3c",
+        "version": 1,
+        "kind": "representation",
+        "purposes": [
+          "proxy/reframe"
+        ],
+        "execution_id": "exec-1",
+        "subject_ref_key": "ASSET#0a1b2c3d4e5f_0123456789ab"
+      }
+    ],
+    "settled_at": "2026-11-08T10:05:00+00:00",
+    "initiator_user_id": "user-7",
+    "triggered_by": "user-7",
+    "envelope": {
+      "schema": "trigger-output/3",
+      "assetId": "0a1b2c3d4e5f_0123456789ab",
+      "subject": {
+        "kind": "asset",
+        "assetId": "0a1b2c3d4e5f_0123456789ab"
+      },
+      "subjects": [
+        {
+          "kind": "asset",
+          "assetId": "0a1b2c3d4e5f_0123456789ab"
+        },
+        {
+          "kind": "asset_segment",
+          "assetId": "0a1b2c3d4e5f_7c1d2e3f4a5b",
+          "extent": {
+            "kind": "time_range",
+            "timeRange": {
+              "start_time": {
+                "value": 0,
+                "rate": 1000
+              },
+              "duration": {
+                "value": 15000,
+                "rate": 1000
+              }
+            }
+          }
+        }
+      ],
+      "origin": {
+        "kind": "batch",
+        "triggeredBy": "user-7"
+      },
+      "params": {
+        "batch": {
+          "batch_id": "rg-0a1b2c3d4e5f",
+          "kind": "run_group",
+          "state": "settled_with_failures",
+          "created_by": "user-7",
+          "counts": {
+            "total": 2,
+            "succeeded": 1,
+            "failed": 1,
+            "failed_start": 0
+          },
+          "produced": [
+            {
+              "asset_id": "0a1b2c3d4e5f_0123456789ab",
+              "representation_id": "rep-rf-3f0a6b4b8f3c",
+              "version": 1,
+              "kind": "representation",
+              "purposes": [
+                "proxy/reframe"
+              ],
+              "execution_id": "exec-1"
+            }
+          ],
+          "permissions_snapshot": [
+            "assets:read",
+            "assets:download",
+            "pipelines:trigger"
+          ]
+        }
+      }
+    }
+  }
+}

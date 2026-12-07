@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Creates a typed entity-to-entity relationship through the Entity Service
+  (POST /v1/entities/{sourceEntityId}/relationships).

@@ -1,0 +1,26 @@
+{
+    "preset_id": "appearances-to-segments",
+    "name": "Face Appearances → Timeline Segments",
+    "description": "Publishes a face-name step's appearance rows as a new version of the 'appearances.people' timeline namespace — the write that puts people on the asset's player lanes and Segment Metadata tab. This is the bulk path: the rows arrive as a run ARTIFACT REFERENCE (itemsSourceUri) rather than as an inline list, because 7,327 face detections from a two-hour broadcast cannot cross a Step Functions payload at all. The node streams the artifact's parts, verifies every checksum, and writes the lane as a bounded assembly under the route's 1,000-item / 5 MB per-call cap, committing once — so a corrupt or truncated artifact fails the step with the previous lane version still live. face-name is a pure producer: it emits write-ready {timeRange, payload} rows and THIS step is the visible DAG node that writes them. The rows carry no personId; that arrives separately from the identity overlay, because personId means the canonical entity id and a cluster id is never one. skipIfEmpty is on because an asset with no faces in it is a legitimate outcome — a landscape shot writes a zero-item artifact and must not fail the run. Requires the upstream nodes to use the aliases 'manual_trigger' and 'face_name'.",
+    "icon": "scan-face",
+    "tags": [
+        "face",
+        "identity",
+        "appearances",
+        "segments",
+        "timeline",
+        "people"
+    ],
+    "version": "1.0.0",
+    "node_version_range": ">=1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "appearances.people",
+        "itemsSourceUri": "{{nodes.face_name.output.appearances.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+    }
+}

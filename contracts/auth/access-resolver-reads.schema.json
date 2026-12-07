@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/auth/access-resolver-reads.schema.json",
+  "title": "AccessResolverReads",
+  "description": "Access resolver reads (provider: auth domain). The two row shapes resolve_effective_access reads with one BatchGetItem per resolution, the tenant in every key: the tenant config row (status) and the resolved-permissions rows (a list of strings). Consumers: the custom authorizer's access_resolver.py and the agents API Lambda's shared_utilities.access.resolve_effective_access. Open-content.",
+  "type": "object",
+  "$defs": {
+    "tenant_config_row": {
+      "type": "object",
+      "description": "The config table (TENANTS_TABLE_NAME), written by the tenants domain. Only status is relied on: suspended or inactive yields no permissions; a missing row or attribute does not revoke.",
+      "required": ["PK", "SK"],
+      "properties": {
+        "PK": { "type": "string", "pattern": "^TENANT#[^#]+$" },
+        "SK": { "const": "CONFIG" },
+        "status": { "type": "string" }
+      }
+    },
+    "resolved_permissions_row": {
+      "type": "object",
+      "description": "The permissions table (PERMISSIONS_TABLE_NAME), written by the permissions resolution worker. permissions is a list of strings.",
+      "required": ["PK", "SK", "permissions"],
+      "properties": {
+        "PK": {
+          "type": "string",
+          "pattern": "^TENANT#[^#]+#(USER|TEAM)#.+$"
+        },
+        "SK": { "const": "RESOLVED_PERMISSIONS" },
+        "permissions": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "x_note": "vocabulary is a $defs bundle; any object validates against the permissive root",
+  "exampleEffectClass": "destructive"
+}

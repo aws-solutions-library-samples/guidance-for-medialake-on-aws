@@ -1,0 +1,127 @@
+{
+  "TITLE": "Notifications",
+  "SUBTITLE": "Restez informé de votre activité",
+  "EMPTY_MESSAGE": "Aucune notification",
+  "LOADING": "Chargement des notifications...",
+  "PANEL": {
+    "OPEN": "Ouvrir les notifications",
+    "CLOSE": "Fermer les notifications",
+    "TITLE": "Notifications"
+  },
+  "GROUP": {
+    "LAST_FIRST": "Dernier : {{last}} • Premier : {{first}}",
+    "VIEW_ALL": "Voir les {{count}} notifications",
+    "EXPAND": "Développer le groupe",
+    "COLLAPSE": "Réduire le groupe",
+    "DISMISS_ALL": "Ignorer les {{count}} notifications"
+  },
+  "ACTIONS": {
+    "MARK_READ": "Marquer comme lu",
+    "MARK_UNREAD": "Marquer comme non lu",
+    "MARK_ALL_READ": "Tout marquer comme lu",
+    "CLEAR_ALL": "Tout effacer",
+    "DELETE": "Supprimer",
+    "DELETE_ALL": "Tout supprimer",
+    "VIEW": "Voir",
+    "RETRY": "Réessayer",
+    "DISMISS": "Ignorer",
+    "UNDO": "Annuler"
+  },
+  "FILTERS": {
+    "ALL": "Tout",
+    "UNREAD": "Non lus",
+    "READ": "Lus",
+    "SYSTEM": "Système",
+    "ACTIVITY": "Activité",
+    "ALERTS": "Alertes"
+  },
+  "TYPES": {
+    "UPLOAD_COMPLETE": "Téléversement terminé",
+    "UPLOAD_FAILED": "Échec du téléversement",
+    "PIPELINE_COMPLETE": "Pipeline terminé",
+    "PIPELINE_FAILED": "Échec du pipeline",
+    "REVIEW_REQUESTED": "Révision demandée",
+    "REVIEW_APPROVED": "Révision approuvée",
+    "REVIEW_REJECTED": "Révision rejetée",
+    "SHARE_RECEIVED": "Partagé avec vous",
+    "COMMENT_ADDED": "Nouveau commentaire",
+    "MENTION": "Vous avez été mentionné",
+    "SYSTEM": "Notification système",
+    "ANNOUNCEMENT": "Annonce"
+  },
+  "MESSAGES": {
+    "UPLOAD_COMPLETE": "{{fileName}} téléversé avec succès",
+    "UPLOAD_FAILED": "Échec du téléversement de {{fileName}}",
+    "PIPELINE_COMPLETE": "Le pipeline « {{pipelineName}} » s'est terminé avec succès",
+    "PIPELINE_FAILED": "Le pipeline « {{pipelineName}} » a échoué",
+    "REVIEW_REQUESTED": "{{userName}} a demandé votre révision sur {{assetName}}",
+    "REVIEW_APPROVED": "Votre soumission a été approuvée",
+    "REVIEW_REJECTED": "Votre soumission a été rejetée",
+    "SHARE_RECEIVED": "{{userName}} a partagé {{itemName}} avec vous",
+    "COMMENT_ADDED": "{{userName}} a commenté sur {{assetName}}",
+    "MENTION": "{{userName}} vous a mentionné dans {{context}}",
+    "CLEARED_one": "{{count}} notification effacée",
+    "CLEARED_other": "{{count}} notifications effacées"
+  },
+  "SETTINGS": {
+    "TITLE": "Paramètres de notification",
+    "EMAIL": "Notifications par email",
+    "PUSH": "Notifications push",
+    "IN_APP": "Notifications dans l'application",
+    "SOUND": "Son",
+    "DESKTOP": "Notifications bureau"
+  },
+  "PREFERENCES": {
+    "UPLOADS": "Notifications de téléversement",
+    "PIPELINES": "Notifications de pipeline",
+    "REVIEWS": "Notifications de révision",
+    "SHARES": "Notifications de partage",
+    "COMMENTS": "Notifications de commentaire",
+    "MENTIONS": "Notifications de mention",
+    "SYSTEM": "Notifications système",
+    "CARD": {
+      "TITLE": "Notifications",
+      "LOADING": "Chargement des préférences…",
+      "REALTIME": "Diffusion en temps réel (mises à jour en direct lorsque vous êtes en ligne)",
+      "TOAST_MASTER": "Afficher les notifications éphémères",
+      "PER_TYPE_HELP": "Désactivez entièrement un type, ou gardez-le dans votre centre de notifications tout en masquant sa notification éphémère.",
+      "COL_TYPE": "Type",
+      "COL_ENABLED": "Activé",
+      "COL_TOAST": "Éphémère",
+      "ENABLE_ARIA": "Activer {{label}}",
+      "TOAST_ARIA": "Notification éphémère pour {{label}}",
+      "TYPE_JOB_COMPLETED": "Tâche terminée",
+      "TYPE_JOB_FAILED": "Tâche échouée",
+      "TYPE_COMMENT_ADDED": "Nouveau commentaire",
+      "TYPE_COMMENT_MENTION": "Vous avez été mentionné",
+      "TYPE_APPROVAL_REQUESTED": "Approbation demandée",
+      "TYPE_APPROVAL_GRANTED": "Approbation accordée",
+      "TYPE_APPROVAL_REJECTED": "Approbation refusée",
+      "TYPE_ASSET_SHARED": "Ressource partagée avec vous",
+      "TYPE_ENTITY_VIEW_SUPERSEDED": "Votre vue publiée a été remplacée",
+      "TYPE_SYSTEM_ANNOUNCEMENT": "Annonces système",
+      "TYPE_DOWNLOAD_RESTORE_STARTED": "Fichiers archivés en cours de restauration pour un téléchargement"
+    }
+  },
+  "COUNTS": {
+    "UNREAD_one": "{{count}} notification non lue",
+    "UNREAD_other": "{{count}} notifications non lues",
+    "NEW_one": "{{count}} nouvelle notification",
+    "NEW_other": "{{count}} nouvelles notifications"
+  },
+  "EMPTY": {
+    "TITLE": "Aucune notification",
+    "DESCRIPTION": "Vous êtes à jour ! Les nouvelles notifications apparaîtront ici."
+  },
+  "ACCESSIBILITY": {
+    "NOTIFICATION_LIST": "Notifications"
+  },
+  "TOAST": {
+    "BURST_TITLE_one": "{{count}} nouvelle notification",
+    "BURST_TITLE_other": "{{count}} nouvelles notifications",
+    "BURST_DESCRIPTION": "Ouvrez le centre de notifications pour toutes les voir.",
+    "BURST_FAILED_one": "{{count}} en échec. Ouvrez le centre de notifications pour plus de détails.",
+    "BURST_FAILED_other": "{{count}} en échec. Ouvrez le centre de notifications pour plus de détails.",
+    "VIEW_ALL": "Tout afficher"
+  }
+}

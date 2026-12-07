@@ -1,0 +1,27 @@
+# Underscore, not "domain-platform-ops", and deliberately so.
+#
+# DomainLayerBuildConstruct derives the source directory from the layer name with
+# `layer_name.removeprefix("domain-")`, and the buildspec then copies
+# `backend/src/$DOMAIN_NAME/{domain,infra}`. The package on disk is `platform_ops`,
+# so a hyphenated layer name would point the build at `backend/src/platform-ops`,
+# which does not exist. The buildspec skips missing directories with a log line
+# rather than failing, so the result would be a layer that publishes successfully
+# and contains no domain code at all — and the failure would only surface as an
+# ImportError inside a Lambda at runtime.
+#
+# Every other domain package happens to be a single lowercase word, which is why
+# this is the first place the mismatch can bite.
+
+[project]
+name = "domain-platform_ops"
+version = "1.0.0"
+description = "Platform operations domain layer (failed-message inbox, observability)"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/platform_ops/domain", dst = "python/domain" },
+    { src = "backend/src/platform_ops/infra", dst = "python/infra" },
+]

@@ -1,0 +1,159 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "clip_ready",
+      "label": "Streaming Clip Ready",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.fanout",
+        "event_types": [
+          "FanOutItem"
+        ],
+        "detail_filter": {
+          "topic": [
+            "streaming-clips"
+          ]
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_embed",
+      "nodeType": "generate-embeddings",
+      "alias": "embed_clip",
+      "label": "Embed Clip (visual + audio + transcript)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "twelvelabs.marengo-embed-3-0-v1:0"
+        },
+        "modality": "video",
+        "execution": "async",
+        "assetId": "{{nodes.clip_ready.output.params.item.asset_id}}",
+        "mediaUri": "{{nodes.clip_ready.output.params.item.uri}}",
+        "dimension": 512,
+        "failOnMissing": true,
+        "embeddingOptions": [
+          "visual",
+          "audio",
+          "transcription"
+        ],
+        "embeddingScopes": [
+          "clip"
+        ],
+        "segmentationMethod": "fixed",
+        "segmentationDurationSec": 6,
+        "fusedEmbedding": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_embed",
+      "label": "Wait For Embedding",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 3600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_store",
+      "nodeType": "store-embeddings",
+      "alias": "store_clip_vectors",
+      "label": "Store Clip Vectors in Asset Time",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "replaceAssetVectors": false,
+        "timeOffsetMs": "{{nodes.clip_ready.output.params.item.start_ms}}",
+        "modelVersion": "3.0",
+        "failOnEmpty": true,
+        "routes": [
+          {
+            "representation": "visual",
+            "granularity": "segment",
+            "routeAlias": "video-visual-segment"
+          },
+          {
+            "representation": "audio",
+            "granularity": "segment",
+            "routeAlias": "video-audio-segment"
+          },
+          {
+            "representation": "text",
+            "granularity": "segment",
+            "routeAlias": "video-text-segment"
+          }
+        ],
+        "onUnmapped": "fail"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_embed",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_embed",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_embed_wait",
+      "source": "n_embed",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_store",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_store",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 5400,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

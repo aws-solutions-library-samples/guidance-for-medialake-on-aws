@@ -1,0 +1,10 @@
+{
+  "detail-type": "FacePurgeRequested",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "requested_by": "user-1",
+    "requested_at": "2026-11-25T12:00:00+00:00",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

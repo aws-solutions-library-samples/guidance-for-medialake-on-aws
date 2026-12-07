@@ -1,12 +1,11 @@
-MediaLake Solution Guidance
+Guidance for a Media Lake on AWS 2.0
 
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
-Licensed under the Apache License, Version 2.0 (the "License").
-You may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+Licensed under the MIT No Attribution License (MIT-0). You may obtain a copy of
+the License in the LICENSE.txt file distributed with this software, or at
 
-    http://www.apache.org/licenses/LICENSE-2.0
+    https://spdx.org/licenses/MIT-0.html
 
 Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,
@@ -17,34 +16,162 @@ limitations under the License.
 **********************
 THIRD PARTY COMPONENTS
 **********************
-This software includes third party software subject to the following copyrights:
+This software includes, depends on, or installs during deployment the third
+party components listed below. Each component is licensed under its own terms,
+which are not changed by this software's MIT-0 license. Components are grouped
+by where they are used; a package family is listed once.
 
-AWS SDK under the Apache License Version 2.0
-Amazon Cognito Identity SDK for JavaScript under the Apache License Version 2.0
-MediaInfo under the BSD-2-Clause License
-ReactFlow under the Massachusetts Institute of Technology (MIT) license
-Tanstack Query under the Massachusetts Institute of Technology (MIT) license
-Omakase Player under the Apache License Version 2.0
-Uppy under the Massachusetts Institute of Technology (MIT) license
-@byomakase/omakase-player under the Massachusetts Institute of Technology (MIT) license
-@mui components under the Massachusetts Institute of Technology (MIT) license
-@emotion/react and @emotion/styled under the Massachusetts Institute of Technology (MIT) license
-React under the Massachusetts Institute of Technology (MIT) license
-React Router under the Massachusetts Institute of Technology (MIT) license
-Axios under the Massachusetts Institute of Technology (MIT) license
-date-fns under the Massachusetts Institute of Technology (MIT) license
-i18next under the Massachusetts Institute of Technology (MIT) license
-zod under the Massachusetts Institute of Technology (MIT) license
-yup under the Massachusetts Institute of Technology (MIT) license
-notistack under the Massachusetts Institute of Technology (MIT) license
-lucide-react under the Massachusetts Institute of Technology (MIT) license
-rxjs under the Apache License Version 2.0
-boto3 under the Apache License Version 2.0
-pydantic under the Massachusetts Institute of Technology (MIT) license
-Jinja2 under the BSD-3-Clause License
-aws-lambda-powertools under the Massachusetts Institute of Technology (MIT) license
-pytest under the Massachusetts Institute of Technology (MIT) license
-opensearch-py under the Apache License Version 2.0
-requests_aws4auth under the Massachusetts Institute of Technology (MIT) license
-pynamodb under the Massachusetts Institute of Technology (MIT) license
-pyaml under the Massachusetts Institute of Technology (MIT) license
+Web application (frontend/)
+---------------------------
+AG-UI (@ag-ui/client, @ag-ui/core) under the MIT license
+assistant-ui (@assistant-ui/react, @assistant-ui/react-ag-ui, @assistant-ui/react-markdown) under the MIT license
+AWS Amplify (aws-amplify) under the Apache License Version 2.0
+Babylon.js (@babylonjs/core, @babylonjs/loaders) under the Apache License Version 2.0
+CASL (@casl/ability, @casl/react) under the MIT license
+clsx under the MIT license
+crypto-js under the MIT license
+dagre (@dagrejs/dagre) under the MIT license
+dnd kit (@dnd-kit/core, @dnd-kit/modifiers, @dnd-kit/sortable) under the MIT license
+Floating UI (@floating-ui/react-dom) under the MIT license
+Framer Motion (framer-motion) under the MIT license
+i18next (i18next, react-i18next, i18next-browser-languagedetector) under the MIT license
+Ky (ky) under the MIT license
+Lucide (lucide-react) under the ISC license
+MapLibre GL JS (maplibre-gl) under the BSD-3-Clause license
+Monaco Editor (monaco-editor, @monaco-editor/react) under the MIT license
+Omakase Player (@byomakase/omakase-player) under the Apache License Version 2.0
+OpenSeadragon (openseadragon) under the BSD-3-Clause license
+PDF.js (pdfjs-dist) under the Apache License Version 2.0
+React (react, react-dom) under the MIT license
+React Aria (react-aria, react-aria-components, @internationalized/date) under the Apache License Version 2.0
+react-arborist under the MIT license
+react-easy-crop under the MIT license
+React Flow (@xyflow/react) under the MIT license
+react-grid-layout under the MIT license
+React Hook Form (react-hook-form, @hookform/resolvers) under the MIT license
+react-map-gl under the MIT license
+react-markdown and remark-gfm under the MIT license
+React-PDF (react-pdf) under the MIT license
+tailwind-merge under the MIT license
+TanStack Query, Router, Table and Virtual (@tanstack/*) under the MIT license
+Uppy (@uppy/aws-s3, @uppy/core, @uppy/react) under the MIT license
+visx (@visx/*) under the MIT license
+Zod (zod) under the MIT license
+Zustand (zustand) under the MIT license
+
+Node.js Lambda functions and pipeline nodes
+-------------------------------------------
+AI SDK (ai, @ai-sdk/amazon-bedrock, @ai-sdk/openai) under the Apache License Version 2.0
+AWS Crypto Helpers (@aws-crypto/sha256-js) under the Apache License Version 2.0
+AWS SDK for JavaScript v3 (@aws-sdk/*) under the Apache License Version 2.0
+Gremlin JavaScript (gremlin) under the Apache License Version 2.0
+Hugging Face Inference (@huggingface/inference) under the MIT license
+MediaInfo.js (mediainfo.js) under the BSD-2-Clause license
+Middy (@middy/core) under the MIT license
+OpenSearch JavaScript client (@opensearch-project/opensearch) under the Apache License Version 2.0
+Powertools for AWS Lambda (TypeScript) (@aws-lambda-powertools/*) under the MIT No Attribution (MIT-0) license
+sharp under the Apache License Version 2.0
+Smithy TypeScript (@smithy/protocol-http, @smithy/signature-v4) under the Apache License Version 2.0
+
+Python: infrastructure, Lambda functions, layers, connectors, nodes, agents and model images
+--------------------------------------------------------------------------------------------
+AG-UI Strands integration (ag-ui-strands) under the MIT license
+AWS CDK (aws-cdk-lib, aws-cdk.aws-lambda-python-alpha) under the Apache License Version 2.0
+AWS CRT (awscrt) under the Apache License Version 2.0
+AWS Lambda Python Runtime Interface Client (awslambdaric) under the Apache License Version 2.0
+AWS SDK for Python (boto3, botocore) under the Apache License Version 2.0
+aws-requests-auth under the BSD-3-Clause license
+Amazon Bedrock AgentCore SDK (bedrock-agentcore) under the Apache License Version 2.0
+cachetools under the MIT license
+cdk-nag under the Apache License Version 2.0
+Constructs (constructs) under the Apache License Version 2.0
+crhelper under the Apache License Version 2.0
+cryptography under the Apache License Version 2.0 or BSD-3-Clause license
+CTranslate2 (ctranslate2) under the MIT license
+faster-whisper under the MIT license
+filelock under the MIT license
+fsspec under the BSD-3-Clause license
+Hugging Face Hub (huggingface-hub) under the Apache License Version 2.0
+Hugging Face Tokenizers (tokenizers) under the Apache License Version 2.0
+imageio-ffmpeg under the BSD-2-Clause license
+JMESPath (jmespath) under the MIT license
+jsonata-python under the Apache License Version 2.0
+jsonschema under the MIT license
+LangGraph (langgraph) under the MIT license
+llama-cpp-python under the MIT license
+Model Context Protocol SDK (mcp) under the MIT license
+NumPy (numpy) under the BSD-3-Clause license
+ONNX Runtime (onnxruntime) under the MIT license
+OpenEXR under the BSD-3-Clause license
+OpenSearch Python client (opensearch-py) under the Apache License Version 2.0
+OpenTelemetry for Python (opentelemetry-*) under the Apache License Version 2.0
+packaging under the Apache License Version 2.0 or BSD-2-Clause license
+Pillow (pillow) under the MIT-CMU (HPND) license
+pillow-jxl-plugin under the GNU General Public License v3.0
+Powertools for AWS Lambda (Python) (aws-lambda-powertools) under the MIT No Attribution (MIT-0) license
+Protocol Buffers (protobuf) under the BSD-3-Clause license
+psd-tools under the MIT license
+Pydantic (pydantic) under the MIT license
+PyAV (av) under the BSD-3-Clause license
+PyJWT under the MIT license
+pypdf under the BSD-3-Clause license
+pypdfium2 under the Apache License Version 2.0 or BSD-3-Clause license
+pysubs2 under the MIT license
+python-dateutil under the Apache License Version 2.0 and BSD-3-Clause license (dual licensed)
+python-magic under the MIT license
+pyvips under the MIT license
+PyYAML under the MIT license
+rawpy under the MIT license
+Requests (requests) under the Apache License Version 2.0
+requests-aws4auth under the MIT license
+SciPy (scipy) under the BSD-3-Clause license
+Strands Agents (strands-agents) under the Apache License Version 2.0
+tqdm under the MPL-2.0 and MIT licenses
+trimesh under the MIT license
+urllib3 under the MIT license
+
+Rust and Java pipeline-node middleware
+--------------------------------------
+AWS SDK for Rust (aws-config, aws-sdk-*) under the Apache License Version 2.0
+AWS Lambda Rust Runtime (lambda_runtime) under the Apache License Version 2.0
+hex, serde, serde_json and sha2 under the MIT or Apache License Version 2.0
+Tokio (tokio) under the MIT license
+AWS Lambda Java Core (com.amazonaws:aws-lambda-java-core) under the Apache License Version 2.0
+AWS SDK for Java 2.x (software.amazon.awssdk:*) under the Apache License Version 2.0
+Jackson Databind (com.fasterxml.jackson.core:jackson-databind) under the Apache License Version 2.0
+
+Native libraries and tools built or installed by AWS CodeBuild during deployment
+--------------------------------------------------------------------------------
+FFmpeg and FFprobe static builds (Lambda layers) under the GNU General Public License v3.0
+FFmpeg from distribution packages (container nodes) under the GNU Lesser General Public License v2.1 or later and, for GPL-enabled builds, the GNU General Public License v2.0 or later
+libvips (bundled by pyvips binary wheels) under the GNU Lesser General Public License v2.1 or later
+LibRaw (bundled by rawpy) under the GNU Lesser General Public License v2.1 or the Common Development and Distribution License v1.0
+PDFium (bundled by pypdfium2) under the BSD-3-Clause and Apache License Version 2.0
+libmagic (used by python-magic) under the BSD-2-Clause license
+libsndfile under the GNU Lesser General Public License v2.1 or later
+LibreOffice (office-to-pdf node) under the Mozilla Public License v2.0
+Blender (blend-to-glb node) under the GNU General Public License v3.0 or later
+DejaVu fonts under the Bitstream Vera Fonts license with public domain changes
+Liberation fonts under the SIL Open Font License v1.1
+PyTorch and torchaudio (model images) under the BSD-3-Clause license
+
+Container base images
+---------------------
+AWS Lambda base images (public.ecr.aws/lambda/python, public.ecr.aws/lambda/provided) under the AWS Lambda base image terms
+AWS Deep Learning Containers (pytorch-inference, huggingface-vllm, tei-cpu) under the AWS Deep Learning Containers terms
+Docker Official Images (python, debian, rust) under the licenses of the software they contain
+
+Machine learning models (extensions/models)
+-------------------------------------------
+All-In-One music structure model (allin1-structure) under the MIT license
+Demucs HTDemucs (demucs-htdemucs) under the MIT license
+DINOv2 ViT-S/14 with registers (dinov2-vits14-reg-cls) under the Apache License Version 2.0
+MOSS transcribe-diarize 0.9B (moss-transcribe-diarize-0-9b) under the Apache License Version 2.0
+pyannote segmentation 3.0 (pyannote-segmentation-3-0-onnx) under the MIT license
+Qwen2.5 0.5B search-intent model (qwen25-05b-search-intent) under the Apache License Version 2.0
+Segment any Text 3L (sat-3l-sm-onnx) under the MIT license
+Strands decider 2B (strands-decider-2b-v21-onnx-q8) under the Apache License Version 2.0
+wav2vec2 English alignment (wav2vec2-align-en-onnx) under the Apache License Version 2.0
+WeSpeaker VoxCeleb ResNet34-LM (wespeaker-voxceleb-resnet34-lm-onnx) under the Creative Commons Attribution 4.0 International license
+Whisper large-v3-turbo (whisper-large-v3-turbo-ct2, whisper-large-v3-turbo-onnx) under the MIT license
+Whisper small (whisper-small-onnx) under the Apache License Version 2.0

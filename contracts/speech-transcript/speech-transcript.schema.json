@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/speech-transcript/speech-transcript.schema.json",
+  "title": "SpeechTranscript",
+  "description": "The canonical speaker-attributed transcript document a speech model writes to S3 as result.json and a stitching/linking node rewrites. It is the container contract for MOSS-Transcribe-Diarize (one window) and the stitched/linked document (several windows). Times are SECONDS on the ASSET timeline (the serving container adds the region start back). Open-content: a reader must ignore fields it does not know, and a producer may add optional fields without a new contract version. Semantic invariants JSON Schema cannot express (speakers empty when diarization is false, words null when word_timestamps is false, segments sorted, header/body agreement) live in validate.py and are enforced by the conformance suite.",
+  "type": "object",
+  "required": [
+    "schema",
+    "status",
+    "candidate_id",
+    "model_id",
+    "duration_seconds",
+    "capabilities",
+    "timeline",
+    "speaker_scope",
+    "speakers",
+    "segments"
+  ],
+  "properties": {
+    "schema": {
+      "const": "speech-transcript.v1",
+      "description": "Schema discriminator. Always the literal 'speech-transcript.v1'."
+    },
+    "status": {
+      "enum": ["complete", "incomplete", "failed"],
+      "description": "complete: the whole audio was transcribed. incomplete: a recoverable shortfall (token budget, parse error, a failed window) — text is still present. failed: no usable transcript."
+    },
+    "incomplete_reason": {
+      "type": ["string", "null"],
+      "enum": [
+        null,
+        "token_budget_exhausted",
+        "parse_error",
+        "timeout",
+        "oom",
+        "duration_exceeded",
+        "window_failed",
+        "early_stop"
+      ],
+      "description": "Why status is not 'complete'. null iff status is 'complete'; a non-null value otherwise. 'window_failed' is the stitched-document reason for one or more windows that did not produce a transcript. 'early_stop' means the model ended generation itself, under its token budget, while a substantial part of the region had no transcript — distinct from 'token_budget_exhausted', where the budget cut it off."
+    },
+    "candidate_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The candidate that produced this document, e.g. 'moss_native'. Distinguishes this transcript from alternative candidates of the same asset."
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The model registry id, e.g. 'moss-transcribe-diarize-0-9b'."
+    },
+    "language": {
+      "type": ["string", "null"],
+      "description": "BCP-47-ish language tag, e.g. 'en'. null when the language was not detected or reported; distinct from an empty string."
+    },
+    "duration_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Duration of the analysed audio on the asset timeline. Reported as fact, never derived from the last segment end."
+    },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "transcription",
+        "segment_timestamps",
+        "word_timestamps",
+        "diarization"
+      ],
+      "properties": {
+        "transcription": { "type": "boolean" },
+        "segment_timestamps": { "type": "boolean" },
+        "word_timestamps": {
+          "type": "boolean",
+          "description": "When false, every segment's words field is null. MOSS does not emit word timings."
+        },
+        "diarization": {
+          "type": "boolean",
+          "description": "When false, speakers is [] and every segment speaker_id is null."
+        }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "required": ["origin", "region", "rendition"],
+      "properties": {
+        "origin": {
+          "const": "asset",
+          "description": "Times are on the asset timeline. The serving container adds the region start back before writing, so no downstream offset arithmetic is needed."
+        },
+        "region": {
+          "type": ["object", "null"],
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "type": "number", "minimum": 0 },
+            "end": { "type": "number", "minimum": 0 }
+          },
+          "description": "The asset-time span this window covered, or null when the whole asset was covered."
+        },
+        "source_time_base": {
+          "type": ["string", "number", "null"],
+          "description": "Opaque upstream time base, when one applies."
+        },
+        "rendition": {
+          "type": "object",
+          "required": ["sample_rate", "channels"],
+          "properties": {
+            "sample_rate": { "type": "integer", "minimum": 1 },
+            "channels": { "type": "integer", "minimum": 1 },
+            "representation_id": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "speaker_scope": {
+      "enum": ["window", "asset", "window_partial"],
+      "description": "'window': labels are local to a single window (a container document). 'asset': every speaker is linked asset-wide. 'window_partial': some speakers could not be linked asset-wide (at least one link_method 'none')."
+    },
+    "speakers": {
+      "type": "array",
+      "description": "Distinct speakers. Empty iff diarization is false.",
+      "items": { "$ref": "#/$defs/speaker" }
+    },
+    "segments": {
+      "type": "array",
+      "description": "Speaker-attributed segments in time order.",
+      "items": { "$ref": "#/$defs/segment" }
+    },
+    "speaker_activity": {
+      "type": "array",
+      "description": "Speaker-attributed activity spans; overlap between speakers is permitted.",
+      "items": { "$ref": "#/$defs/activity" }
+    },
+    "events": {
+      "type": "array",
+      "description": "Acoustic event markup (applause, music…). Event text never appears inside a segment's text.",
+      "items": { "$ref": "#/$defs/event" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/warning" }
+    },
+    "seams": {
+      "type": "array",
+      "description": "One entry per adjacent-window seam, on stitched documents only; [] otherwise.",
+      "items": { "$ref": "#/$defs/seam" }
+    },
+    "metrics": { "$ref": "#/$defs/metrics" },
+    "provenance": { "$ref": "#/$defs/provenance" }
+  },
+  "$defs": {
+    "speaker": {
+      "type": "object",
+      "required": ["speaker_id", "native_label", "link_method"],
+      "properties": {
+        "speaker_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The speaker label: 'S01' in a container document (window-local), 'SPEAKER_00' in a stitched document (asset-global)."
+        },
+        "native_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The model's own local label (always 'Sxx')."
+        },
+        "window_index": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Which window this speaker's native label came from; null in a container document."
+        },
+        "identity_id": {
+          "type": ["string", "null"],
+          "description": "A resolved cross-asset identity, when one is known."
+        },
+        "link_method": {
+          "type": ["string", "null"],
+          "enum": ["single_window", "overlap", "voiceprint", "none", null],
+          "description": "How this speaker was linked asset-wide. null in a raw container document; 'single_window' for a one-window asset; 'overlap'/'voiceprint' for a linked speaker; 'none' for an unlinked speaker."
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": [
+        "segment_id",
+        "start",
+        "end",
+        "text",
+        "speaker_id",
+        "timing_source",
+        "words"
+      ],
+      "properties": {
+        "segment_id": {
+          "type": "string",
+          "pattern": "^seg_[0-9]{5}$",
+          "description": "Stable id 'seg_00000'…, assigned in time order."
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds on the asset timeline."
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds on the asset timeline; not before start."
+        },
+        "text": { "type": "string" },
+        "speaker_id": {
+          "type": ["string", "null"],
+          "description": "The speaker label for this segment, or null when diarization is off or the segment is unattributed."
+        },
+        "native_speaker": {
+          "type": ["string", "null"],
+          "description": "The window-local label ('S01') this segment was transcribed under."
+        },
+        "window_index": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Which window produced this segment; null in a container document."
+        },
+        "confidence": {
+          "type": "null",
+          "description": "Always null — MOSS reports no per-segment confidence, and a fabricated one must never appear."
+        },
+        "timing_source": {
+          "const": "native_model",
+          "description": "The segment timing came from the model itself."
+        },
+        "speaker_source": {
+          "type": ["string", "null"],
+          "enum": ["native_model", "overlap_link", "voiceprint_link", null],
+          "description": "How the segment's speaker_id was decided."
+        },
+        "words": {
+          "type": "null",
+          "description": "Always null — word_timestamps is false for MOSS."
+        }
+      }
+    },
+    "activity": {
+      "type": "object",
+      "required": ["start", "end", "speaker_id"],
+      "properties": {
+        "start": { "type": "number", "minimum": 0 },
+        "end": { "type": "number", "minimum": 0 },
+        "speaker_id": { "type": ["string", "null"] }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["label"],
+      "properties": {
+        "start": { "type": ["number", "null"], "minimum": 0 },
+        "end": { "type": ["number", "null"], "minimum": 0 },
+        "label": { "type": "string", "minLength": 1 },
+        "window_index": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "window_index": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "seam": {
+      "type": "object",
+      "required": ["index", "overlap_start", "overlap_end", "cut"],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The seam between window index and window index+1."
+        },
+        "overlap_start": { "type": "number", "minimum": 0 },
+        "overlap_end": { "type": "number", "minimum": 0 },
+        "cut": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The asset-time cut point: segments kept by the left window have their midpoint below it, the right window at or above."
+        },
+        "dropped_left": { "type": "integer", "minimum": 0 },
+        "dropped_right": { "type": "integer", "minimum": 0 },
+        "single_sided_texts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Overlap texts that appeared on only one side — possible loss."
+        },
+        "duplicate_texts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Near-duplicate overlap texts kept on both sides — possible duplication."
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "description": "All fields nullable; a metric never fabricated.",
+      "properties": {
+        "model_load_seconds": { "type": ["number", "null"] },
+        "inference_seconds": { "type": ["number", "null"] },
+        "audio_seconds": { "type": ["number", "null"] },
+        "generated_tokens": { "type": ["integer", "null"] },
+        "max_new_tokens": { "type": ["integer", "null"] },
+        "peak_gpu_memory_bytes": { "type": ["integer", "null"] },
+        "peak_host_memory_bytes": { "type": ["integer", "null"] },
+        "gpu": { "type": ["string", "null"] },
+        "precision": { "type": ["string", "null"] },
+        "warm": { "type": ["boolean", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "model_revision": { "type": ["string", "null"] },
+        "code_revision": { "type": ["string", "null"] },
+        "artifact_sha256": {
+          "type": "object",
+          "description": "filename -> sha256, pinning the artefacts the container loaded.",
+          "additionalProperties": { "type": "string" }
+        },
+        "image_version": { "type": ["string", "null"] },
+        "container_digest": { "type": ["string", "null"] },
+        "profile": { "type": ["string", "null"] },
+        "config_hash": { "type": ["string", "null"] },
+        "framework_versions": {
+          "type": "object",
+          "properties": {
+            "torch": { "type": ["string", "null"] },
+            "transformers": { "type": ["string", "null"] },
+            "cuda": { "type": ["string", "null"] },
+            "python": { "type": ["string", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

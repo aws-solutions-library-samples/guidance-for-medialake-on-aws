@@ -1,0 +1,58 @@
+[project]
+name = "authorizer"
+version = "1.0.0"
+description = "Custom Authorizer Lambda for API Gateway with multi-strategy authentication"
+requires-python = ">=3.13"
+# Runtime dependencies are provided by Lambda layers:
+# - aws-lambda-powertools: Powertools layer (attached by BaseLambdaConstruct)
+# - boto3: Lambda runtime
+# - pydantic, pyjwt[crypto], cryptography, requests, cachetools: authorizer-deps layer
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=4.1.0",
+    "pytest-mock>=3.12.0",
+    "moto[all]>=5.0.0",
+    "black>=23.12.0",
+    "ruff>=0.8.0",
+    "mypy>=1.8.0",
+    "boto3-stubs[cognito-idp,dynamodb,verifiedpermissions,secretsmanager]>=1.35.0",
+    # The suite imports the runtime dependencies directly, and at runtime they
+    # come from Lambda layers (see the comment above `dependencies`), so they
+    # must be declared HERE or the suite cannot even be collected — for months
+    # nobody could run the authorizer's tests without guessing at five
+    # transitive dependencies.
+    "aws-lambda-powertools[all]>=3.0.0",
+    "boto3>=1.35.0",
+    "pydantic>=2.5.0",
+    "pyjwt[crypto]>=2.8.0",
+    "cachetools>=5.3.0",
+    "requests>=2.31.0",
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+addopts = "-v --cov=. --cov-report=term-missing --cov-report=html"

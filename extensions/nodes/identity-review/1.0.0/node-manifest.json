@@ -1,0 +1,213 @@
+{
+  "node_id": "identity-review",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "review",
+  "title": "Identity Review",
+  "description": "Opens a TYPED identity.naming review for one candidate face cluster and pauses the workflow on its task token.",
+  "icon": "scan-face",
+  "execution_pattern": "human_approval",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "candidate",
+        "kinds": [
+          "any"
+        ],
+        "label": "Candidate Cluster",
+        "description": "One review descriptor from face-suggest's review_chunks plan: {chunk_index, asset_id, cluster_id, candidates}. Under map-items this arrives wrapped as {items: [descriptor]} and is unwrapped; a chunk carrying more than one descriptor is refused, because this invocation holds exactly one task token."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "decision",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Decision",
+        "description": "With waitForCompletion=true the workflow resumes on the Review Service's SendTaskSuccess, whose payload carries {decision, status, decidedBy, notes, revisionCycle, purpose, identityDecision} — the full typed IdentityDecision, which identity-apply consumes without re-deriving anything. With waitForCompletion=false, carries the created {review_id} and the workflow continues.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "reviewType",
+      "type": "text",
+      "label": "Review Type",
+      "description": "The Review Service review type id (typeId). Default identity, the built-in naming type, whose reviews wait in the Identity queue. It constrains the allowed decisions and the default SLA and priority server-side.",
+      "face": true,
+      "default": "identity"
+    },
+    {
+      "name": "candidatesArtifact",
+      "type": "json",
+      "label": "Candidates Artifact",
+      "description": "Explicit candidate artifact reference. Normally omitted — each review_chunks descriptor already names the artifact it came from.",
+      "face": false
+    },
+    {
+      "name": "clusterId",
+      "type": "text",
+      "label": "Cluster",
+      "description": "Explicit cluster id, for a single-invocation wiring without map-items. Normally omitted.",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "Explicit asset id. Normally omitted — the descriptor carries it.",
+      "face": false
+    },
+    {
+      "name": "reviewMode",
+      "type": "select",
+      "label": "Review Mode",
+      "description": "The pipeline's review policy, passed through so this node can refuse to run in a deployment where reviews are switched off. 'off' is a hard error: opening reviews nobody intended is the failure this catches.",
+      "options": [
+        {
+          "value": "required",
+          "label": "required"
+        },
+        {
+          "value": "confidence",
+          "label": "confidence"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "queueId",
+      "type": "select",
+      "label": "Queue",
+      "description": "Queue the review goes to. Pick it by name; the review stores its queue id. Empty: the review type's default queue (Identity for the identity type), then General. With no assignees the review waits there for a member to claim it.",
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=queues"
+    },
+    {
+      "name": "assignees",
+      "type": "array",
+      "label": "Assignees",
+      "description": "Optional user ids to assign the review to. Empty: the review waits in its queue for a member to claim, which is usually right for identity triage.",
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "priority",
+      "type": "select",
+      "label": "Priority",
+      "description": "Review priority. Defaults to the review type's default.",
+      "options": [
+        {
+          "value": "low",
+          "label": "low"
+        },
+        {
+          "value": "normal",
+          "label": "normal"
+        },
+        {
+          "value": "high",
+          "label": "high"
+        },
+        {
+          "value": "urgent",
+          "label": "urgent"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "instructions",
+      "type": "text",
+      "label": "Instructions",
+      "description": "Free-text guidance surfaced to the reviewer.",
+      "face": false
+    },
+    {
+      "name": "timeoutHours",
+      "type": "number",
+      "label": "Timeout (hours)",
+      "description": "Hours until the primary review timeout fires; used to derive dueAt when an explicit one is not supplied.",
+      "face": true,
+      "min": 0.0
+    },
+    {
+      "name": "timeoutAction",
+      "type": "select",
+      "label": "Timeout Action",
+      "description": "Action applied when the primary timeout fires: auto_approve, auto_reject, or fail. For identity work 'fail' is usually right — auto-approving an unanswered 'who is this?' would name somebody nobody looked at.",
+      "options": [
+        {
+          "value": "auto_approve",
+          "label": "auto_approve"
+        },
+        {
+          "value": "auto_reject",
+          "label": "auto_reject"
+        },
+        {
+          "value": "fail",
+          "label": "fail"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "waitForCompletion",
+      "type": "boolean",
+      "label": "Wait for Completion",
+      "description": "When true (default) the workflow pauses until the review is decided. When false the review is created and the workflow continues — which means nothing applies the decision, so only use it for a queue-filling pass.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "maxOccurrences",
+      "type": "number",
+      "label": "Max Evidence Frames",
+      "description": "How many quality-ranked evidence frames to copy into the review (default 24, the Review Service's own cap). The payload has to fit a DynamoDB item, and the trim takes the low-quality tail rather than the frames the ranking exists to surface.",
+      "default": 24,
+      "min": 1.0,
+      "max": 24.0,
+      "face": false
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Title",
+      "description": "Review title. Defaults to 'Who is this? (asset / cluster)'.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "review",
+    "identity",
+    "person",
+    "faces",
+    "human",
+    "task-token",
+    "persona-identity"
+  ]
+}

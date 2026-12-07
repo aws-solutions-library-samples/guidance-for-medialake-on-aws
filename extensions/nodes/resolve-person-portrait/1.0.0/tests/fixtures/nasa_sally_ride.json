@@ -1,0 +1,225 @@
+{
+ "_fixture_note": "Captured live; trimmed to the fields the parser reads. A composite: the three hits for q='Sally Ride portrait' plus one hit from q='Sally Ride' — the 2013 'Sally Ride Tribute', which is NOT a photograph of her.",
+ "collection": {
+  "items": [
+   {
+    "href": "https://images-assets.nasa.gov/image/S84-37256/collection.json",
+    "data": [
+     {
+      "center": "JSC",
+      "date_created": "1984-07-10T00:00:00Z",
+      "description": "S84-37256 (June 1984) - Astronaut Sally K. Ride.",
+      "keywords": [
+       "ASTRONAUTS",
+       "PORTRAIT"
+      ],
+      "media_type": "image",
+      "nasa_id": "S84-37256",
+      "title": "Portrait - Ride, Sally K."
+     }
+    ],
+    "links": [
+     {
+      "href": "https://images-assets.nasa.gov/image/S84-37256/S84-37256~medium.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1024,
+      "height": 1280
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S84-37256/S84-37256~small.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 512,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S84-37256/S84-37256~thumb.jpg",
+      "rel": "preview",
+      "render": "image",
+      "width": 512,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S84-37256/S84-37256~large.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1536,
+      "height": 1920
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S84-37256/S84-37256~orig.jpg",
+      "rel": "canonical",
+      "render": "image",
+      "width": null,
+      "height": null
+     }
+    ]
+   },
+   {
+    "href": "https://images-assets.nasa.gov/image/S83-29016/collection.json",
+    "data": [
+     {
+      "center": "JSC",
+      "date_created": "1983-03-29T00:00:00Z",
+      "description": "S83-29016 (4 March 1983) --- These five astronauts represent the Space Transportation System's (STS) first five-member crew. They will be aboard the Space Shuttle Challenger for the mission, scheduled for June of this year.  Astronaut Robert L. Crippen (center, first row) is crew commander.  Other crew members are astronauts Frederick H. Hauck, right, pilot; and Sally K. Ride, John M. Fabian and Norman E. Thagard, mission specialists.  Seven stars and the Challenger provide the backdrop for the crew's portrait.",
+      "keywords": [
+       "ASTRONAUTS",
+       "PORTRAIT",
+       "SPACE TRANSPORTATION SYSTEM 7 FLIGHT"
+      ],
+      "media_type": "image",
+      "nasa_id": "S83-29016",
+      "title": "STS-7 - CREW PORTRAIT"
+     }
+    ],
+    "links": [
+     {
+      "href": "https://images-assets.nasa.gov/image/S83-29016/S83-29016~medium.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1280,
+      "height": 1024
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S83-29016/S83-29016~small.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 640,
+      "height": 512
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S83-29016/S83-29016~thumb.jpg",
+      "rel": "preview",
+      "render": "image",
+      "width": 640,
+      "height": 512
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S83-29016/S83-29016~large.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1919,
+      "height": 1536
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/S83-29016/S83-29016~orig.jpg",
+      "rel": "canonical",
+      "render": "image",
+      "width": null,
+      "height": null
+     }
+    ]
+   },
+   {
+    "href": "https://images-assets.nasa.gov/image/s78-26481/collection.json",
+    "data": [
+     {
+      "center": "JSC",
+      "date_created": "2010-01-25T00:00:00Z",
+      "description": "S78-26481 (January 1978) --- This is a montage of the individual portraits of the 35-member 1978 class of astronaut candidates. From left to right are Guion S. Bluford, Daniel C. Brandenstein, James F. Buchli, Michael L. Coats, Richard O. Covey, John O. Creighton, John M. Fabian, Anna L. Fisher, Dale A. Gardner, Robert L. Gibson, Frederick D. Gregory, S. David Griggs, Terry J. Hart, Frederick H. (Rick) Hauck, Steven A. Hawley, Jeffrey A. Hoffman, Shannon W. Lucid, Jon A. McBride, Ronald E. McNair, Richard M. (Mike) Mullane, Steven R. Nagel, George D. Nelson, Ellison S. Onizuka, Judith A. Resnik, Sally K. Ride, Francis R. (Dick) Scobee, Rhea Seddon, Brewster H. Shaw Jr., Loren J. Shriver, Robert L. Stewart, Kathryn D. Sullivan, Norman E. Thagard, James D. Van Hoften, David M. Walker and Donald E. Williams. Photo credit: NASA or National Aeronautics and Space Administration",
+      "media_type": "image",
+      "nasa_id": "s78-26481",
+      "title": "Astronaut Candiates - 1978 Shuttle Program"
+     }
+    ],
+    "links": [
+     {
+      "href": "https://images-assets.nasa.gov/image/s78-26481/s78-26481~medium.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1060,
+      "height": 1280
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/s78-26481/s78-26481~small.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 530,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/s78-26481/s78-26481~thumb.jpg",
+      "rel": "preview",
+      "render": "image",
+      "width": 530,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/s78-26481/s78-26481~large.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1590,
+      "height": 1920
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/s78-26481/s78-26481~orig.jpg",
+      "rel": "canonical",
+      "render": "image",
+      "width": 2997,
+      "height": 3617
+     }
+    ]
+   },
+   {
+    "href": "https://images-assets.nasa.gov/image/201305200006HQ/collection.json",
+    "data": [
+     {
+      "center": "HQ",
+      "date_created": "2013-05-20T00:00:00Z",
+      "description": "NASA Administrator Chester Boland announces during a National Tribute to Sally Ride that NASA is recognizing Ride, first American woman in space, by renaming a camera aboard the International Space Station the Sally Ride EarthKAM and that President Hargrove will award a posthumous Presidential Medal of Freedom to Dr. Sally Ride at the John F. Kennedy Center for the Performing Arts, Monday, May 20, 2013 in Washington. Photo Credit: (NASA/Bert Ingram)",
+      "keywords": [
+       "Chester Boland",
+       "Kennedy Center for the Performing Arts",
+       "Sally Ride Science",
+       "Sally Ride Tribute",
+       "Washington, DC"
+      ],
+      "location": "Kennedy Center for the Performin",
+      "media_type": "image",
+      "nasa_id": "201305200006HQ",
+      "photographer": "NASA/Bert Ingram",
+      "title": "Sally Ride Tribute"
+     }
+    ],
+    "links": [
+     {
+      "href": "https://images-assets.nasa.gov/image/201305200006HQ/201305200006HQ~medium.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 852,
+      "height": 1280
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/201305200006HQ/201305200006HQ~small.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 426,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/201305200006HQ/201305200006HQ~thumb.jpg",
+      "rel": "preview",
+      "render": "image",
+      "width": 426,
+      "height": 640
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/201305200006HQ/201305200006HQ~large.jpg",
+      "rel": "alternate",
+      "render": "image",
+      "width": 1278,
+      "height": 1920
+     },
+     {
+      "href": "https://images-assets.nasa.gov/image/201305200006HQ/201305200006HQ~orig.tif",
+      "rel": "canonical",
+      "render": "image",
+      "width": 3046,
+      "height": 4576
+     }
+    ]
+   }
+  ]
+ }
+}

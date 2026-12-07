@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. ONNX Runtime + numpy + Pillow on the Lambda Python 3.13 base, with
+  deterministic thread sizing and the shared node middleware on the task-root import path.
+  Pillow is the JPEG decoder and the…

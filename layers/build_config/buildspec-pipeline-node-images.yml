@@ -1,0 +1,646 @@
+version: 0.2
+
+# CodeBuild buildspec: Pipeline Node CONTAINER-IMAGE Build
+#
+# Builds every node version whose node-manifest.json declares a `build` block (derived via layers/build_config/node_registry.py) whose
+# `packaging` field equals "container" into an ARM64 Docker image, pushes it to
+# the shared pipeline-nodes ECR repository under two tags, and writes the image
+# reference + change-detection SSM parameters per node version:
+#
+# MULTI-PLATFORM (audio-intelligence OI-6)
+# ----------------------------------------
+# This buildspec runs in TWO projects, one per architecture, selected by the
+# `TARGET_PLATFORM` environment variable (default `linux/arm64`):
+#
+#   * the arm64 project builds every `extensions/images/` entry whose `platform`
+#     is `linux/arm64` (the default when the field is absent) AND every container
+#     NODE image whose manifest `architecture` is `arm64` (the default) — the
+#     platform every node that graduated from a node Lambda was built for;
+#   * the amd64 project builds the `extensions/images/` entries declaring
+#     `"platform": "linux/amd64"` (SageMaker Serverless Inference is x86-only,
+#     GPU serving images whose CUDA/PyTorch wheels have no arm64 build) AND the
+#     container NODE images declaring `"architecture": "x86_64"` (red-raw-mezzanine
+#     wraps REDline, which RED ships as an x86-64 binary only).
+#
+# Node images may also declare `build_assets` — files the image needs that the
+# repository cannot carry (a licence-restricted installer). Each is downloaded at
+# build time from the s3:// URI the customer published at
+# `{SSM_PREFIX}/pipeline-nodes/{node_id}/build-assets/{ssm_key}` into
+# `.build-assets/{node_id}/{name}` and handed to the Dockerfile as
+# BUILD_ASSETS_DIR; a missing parameter builds the image without the asset.
+#
+# Two native projects rather than one project emulating the other: a PyTorch
+# serving image takes tens of minutes to build natively, and QEMU multiplies that
+# by roughly an order of magnitude — the build would time out instead of producing
+# anything.
+#
+# Each image id therefore has exactly ONE platform, so image tags and SSM
+# parameter paths need no architecture segment; the platform is published at
+# `.../platform` for consumers that must verify what they are about to run.
+#
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/image-uri     (digest-pinned)
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/image-digest
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/packaging     ("container")
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/architecture  ("arm64" | "x86_64")
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/runtime
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/built-at
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/source-hash
+#
+# Image tags pushed (semantically versioned, mirroring the zip node folders):
+#   {node_id}-{version}            (mutable — moves to the latest build)
+#   {node_id}-{version}-{sha12}    (immutable — content-addressed)
+# The digest-pinned `image-uri` ({repo}@sha256:...) is what the deploy worker
+# provisions, so a pipeline always runs the exact image that was built.
+#
+# Change detection: hashes the node's build context and skips rebuild when the
+# hash equals the previously stored `source-hash` SSM parameter (same helper the
+# zip build uses). Nothing is built locally — CodeBuild is the only builder.
+#
+# Base-image lock: every external FROM is built on the digest pinned for it in
+# layers/build_config/base-images.lock.json (refreshed only by
+# scripts/bump-base-images.py; lint gate G20 keeps it complete). Before each
+# build, base_image_lock.py `materialize` pulls `<repo>@<digest>` and tags it as
+# the reference the Dockerfile names; `docker build` runs WITHOUT --pull so FROM
+# resolves to that local image, and `verify-built-on` fails the build unless the
+# image's first layers are the pinned base's. The versioned Dockerfiles stay
+# untouched (they are immutable): a Dockerfile comment that says its base is
+# "pinned by tag AND digest" is made true by the lock. The hash also covers a
+# per-image pin file (`base-image-pins.txt`: the lock digests, plus the
+# digest-pinned URI of an internal base_image) and the node middleware's
+# requirements.txt, so a lock refresh or a rebuilt base image rebuilds every
+# image built on it. A deployed pipeline keeps its image until it is redeployed.
+#
+# Zip-packaged nodes are ignored here (built by buildspec-pipeline-nodes.yml).
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - echo "=== Pipeline Node Container-Image Build ==="
+      - docker --version
+      - aws --version
+      - jq --version
+      - python --version
+
+  pre_build:
+    commands:
+      - echo "ECR repo URI $ECR_REPO_URI  ($ECR_REPO_NAME)"
+      - echo "SSM prefix $SSM_PREFIX"
+      - echo "Region $AWS_REGION"
+      # Default rather than required: an existing deployment's project has no
+      # TARGET_PLATFORM set, and arm64 is what it was building.
+      - TARGET_PLATFORM="${TARGET_PLATFORM:-linux/arm64}"
+      - export TARGET_PLATFORM
+      - echo "Target platform $TARGET_PLATFORM"
+      - |
+        case "$TARGET_PLATFORM" in
+          linux/arm64|linux/amd64) ;;
+          *) echo "ERROR: unsupported TARGET_PLATFORM '$TARGET_PLATFORM'"; exit 1 ;;
+        esac
+      # The build host must be able to produce the target natively. A mismatch
+      # here means the project was wired to the wrong CodeBuild image, and it
+      # would otherwise surface as either a silent QEMU build (slow, may time out)
+      # or an exec-format failure long after deploy.
+      - HOST_ARCH=$(uname -m)
+      - |
+        case "$HOST_ARCH:$TARGET_PLATFORM" in
+          aarch64:linux/arm64|arm64:linux/arm64|x86_64:linux/amd64) ;;
+          *)
+            echo "ERROR: host architecture $HOST_ARCH cannot natively build $TARGET_PLATFORM."
+            echo "       Check the build_image on this CodeBuild project."
+            exit 1
+            ;;
+        esac
+      - MANIFEST=/tmp/pipeline-node-manifest.json
+      # Derived from every node-manifest.json carrying a `build` block — there
+      # is no checked-in registry to drift from the manifests.
+      - python layers/build_config/node_registry.py --emit > "$MANIFEST"
+      - |
+        if [ ! -f "$MANIFEST" ]; then
+          echo "ERROR: $MANIFEST not found"
+          exit 1
+        fi
+      # Authenticate the Docker daemon to the target ECR registry.
+      - REGISTRY=$(echo "$ECR_REPO_URI" | cut -d'/' -f1)
+      - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+
+  build:
+    commands:
+      # =================================================================
+      # PASS 1 — BASE images, built BEFORE node images (PersonaIdentity)
+      # =================================================================
+      # A base image is a shared runtime with no handler and no model (today:
+      # onnx-runtime-base = ONNX Runtime + numpy + thread sizing + the node
+      # middleware). It exists so every consumer does not re-resolve the same
+      # native dependency, and so a fix to the hard part is a version bump rather
+      # than an edit copied into N Dockerfiles.
+      #
+      # Ordering is not an optimisation, it is a correctness requirement: pass 2
+      # resolves each node's `base_image` to the DIGEST this pass just pushed. Run
+      # in the reverse order, a node would build against whatever `latest`-ish tag
+      # happened to be in ECR from a previous build.
+      #
+      # The resolved references are written to a file rather than kept in a shell
+      # variable so the mapping survives independently of how these command blocks
+      # are split, and so a failure to resolve one is a missing FILE ENTRY (a clear
+      # error in pass 2) rather than an empty string silently expanding into a
+      # `--build-arg BASE_IMAGE=` that Docker accepts and then fails on obscurely.
+      - |
+        set -e
+        # Derived from extensions/images/<id>/<version>/image-manifest.json, in
+        # build order (bases before the images built FROM them) — see
+        # layers/build_config/image_registry.py. There is no registry file.
+        # --for-nodes: only the images a pipeline node builds FROM, and their bases.
+        # Model serving images are built per install by modelctl-build
+        # (buildspec-model-image.yml); building all of them here exceeded the
+        # 50-minute project timeout on a cold deploy.
+        IMAGE_MANIFEST=/tmp/image-manifest.json
+        python layers/build_config/image_registry.py --emit --for-nodes > "$IMAGE_MANIFEST"
+        BASE_REFS=/tmp/base-image-refs.txt
+        TARGET_PLATFORM="${TARGET_PLATFORM:-linux/arm64}"
+        : > "$BASE_REFS"
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        BASES_BUILT=0
+        BASES_SKIPPED=0
+
+        if [ "$(jq '.images | length' "$IMAGE_MANIFEST")" = "0" ]; then
+          echo "No shared images declared under extensions/images/ — no base images to build"
+        else
+          TOTAL_IMAGES=$(jq '.images | length' "$IMAGE_MANIFEST")
+          echo "Base image manifest lists $TOTAL_IMAGES image(s)"
+
+          for b in $(seq 0 $((TOTAL_IMAGES - 1))); do
+            IMAGE_ID=$(jq -r ".images[$b].image_id" "$IMAGE_MANIFEST")
+            IMAGE_VERSION=$(jq -r ".images[$b].version" "$IMAGE_MANIFEST")
+            IMAGE_CONTEXT=$(jq -r ".images[$b].source_path" "$IMAGE_MANIFEST")
+            IMAGE_DOCKERFILE=$(jq -r ".images[$b].dockerfile // \"Dockerfile\"" "$IMAGE_MANIFEST")
+            IMAGE_PLATFORM=$(jq -r ".images[$b].platform // \"linux/arm64\"" "$IMAGE_MANIFEST")
+            IMAGE_BASE_SPEC=$(jq -r ".images[$b].base_image // \"\"" "$IMAGE_MANIFEST")
+
+            # Each project builds only its OWN platform, natively. The alternative
+            # — one ARM project emulating amd64 through QEMU — was rejected: a
+            # PyTorch/CUDA serving image takes tens of minutes to build natively
+            # and QEMU multiplies that by roughly an order of magnitude, so the
+            # build would time out rather than produce anything. So an amd64 image
+            # is built by the sibling x86 project, and this loop skips it.
+            if [ "$IMAGE_PLATFORM" != "$TARGET_PLATFORM" ]; then
+              echo "Skipping $IMAGE_ID@$IMAGE_VERSION — platform $IMAGE_PLATFORM, this project builds $TARGET_PLATFORM"
+              continue
+            fi
+
+            echo ""
+            echo "============================================"
+            echo "BASE image $IMAGE_ID @ $IMAGE_VERSION  (context=$IMAGE_CONTEXT)"
+            echo "============================================"
+
+            if [ ! -f "$IMAGE_CONTEXT/$IMAGE_DOCKERFILE" ]; then
+              echo "ERROR: base Dockerfile not found: $IMAGE_CONTEXT/$IMAGE_DOCKERFILE"
+              exit 1
+            fi
+
+            # An image in this manifest may itself derive from an earlier one — that
+            # is how `onnx-inference` gets the runtime without re-resolving it. The
+            # reference is looked up in BASE_REFS, which only holds entries processed
+            # SO FAR, so list order is the build order. image_registry.py emits the
+            # list topologically sorted over base_image (and refuses a cycle or an
+            # unknown base), so the order is derived, not maintained by hand.
+            IMAGE_BASE_BUILD_ARG=""
+            IMAGE_BASE_EXTRA_PATH=""
+            # Reset per iteration: a previous image's resolved base must never
+            # leak into this image's pin file (and so its hash).
+            IMAGE_BASE_URI=""
+            if [ -n "$IMAGE_BASE_SPEC" ]; then
+              IMAGE_BASE_URI=$(awk -v k="$IMAGE_BASE_SPEC" '$1 == k {print $2}' "$BASE_REFS" 2>/dev/null || echo "")
+              if [ -z "$IMAGE_BASE_URI" ]; then                echo "ERROR: image $IMAGE_ID declares base_image '$IMAGE_BASE_SPEC', which has"
+                echo "       not been built yet (image_registry.py orders bases first; this"
+                echo "       means the base was skipped — check its platform)."
+                exit 1
+              fi
+              echo "Base image: $IMAGE_BASE_SPEC -> $IMAGE_BASE_URI"
+              IMAGE_BASE_BUILD_ARG="--build-arg BASE_IMAGE=$IMAGE_BASE_URI"
+              IMAGE_BASE_ID="${IMAGE_BASE_SPEC%@*}"
+              IMAGE_BASE_VER="${IMAGE_BASE_SPEC#*@}"
+              IMAGE_BASE_PLATFORM=$(jq -r ".images[] | select(.image_id == \"$IMAGE_BASE_ID\" and .version == \"$IMAGE_BASE_VER\") | .platform // \"linux/arm64\"" "$IMAGE_MANIFEST")
+              if [ "$IMAGE_BASE_PLATFORM" != "$IMAGE_PLATFORM" ]; then
+                # A cross-platform FROM produces an image that builds and then
+                # fails at every startup with an exec-format error — the worst
+                # possible failure mode, because the build is green.
+                echo "ERROR: image $IMAGE_ID is $IMAGE_PLATFORM but its base_image"
+                echo "       '$IMAGE_BASE_SPEC' is $IMAGE_BASE_PLATFORM. A base must"
+                echo "       match its dependents' platform."
+                exit 1
+              fi
+              IMAGE_BASE_SRC=$(jq -r ".images[] | select(.image_id == \"$IMAGE_BASE_ID\" and .version == \"$IMAGE_BASE_VER\") | .source_path" "$IMAGE_MANIFEST")
+              if [ -z "$IMAGE_BASE_SRC" ] || [ "$IMAGE_BASE_SRC" = "null" ]; then
+                echo "ERROR: cannot resolve source_path for base image $IMAGE_BASE_SPEC"
+                exit 1
+              fi
+              IMAGE_BASE_EXTRA_PATH="--extra-path $CODEBUILD_SRC_DIR/$IMAGE_BASE_SRC"
+            fi
+
+            # Same hash rule as a node image, and for the same reason: the base
+            # bakes in the shared Python trees, so both must be --extra-path or a
+            # middleware fix leaves the base — and therefore every dependent —
+            # running the stale copy already inside the image.
+            #
+            # The pin file (base_image_lock.py) holds the digest every external
+            # FROM is pinned to in layers/build_config/base-images.lock.json, plus
+            # the digest-pinned URI of this image's internal base when it has one.
+            # Hashing it rebuilds the image when its pinned base moves, and
+            # rebuilds a dependent when its internal base was rebuilt — even when
+            # no source changed. The file name is constant because the hash
+            # namespaces an extra path by its name.
+            PIN_DIR="/tmp/pins/$IMAGE_ID-$IMAGE_VERSION"
+            mkdir -p "$PIN_DIR"
+            PIN_FILE="$PIN_DIR/base-image-pins.txt"
+            python layers/build_config/base_image_lock.py write-pin-file \
+              "$IMAGE_CONTEXT/$IMAGE_DOCKERFILE" "$PIN_FILE" \
+              ${IMAGE_BASE_URI:+--internal-base "$IMAGE_BASE_URI"}
+            BASE_SOURCE_HASH=$(python "$CODEBUILD_SRC_DIR/layers/build_config/detect_pipeline_node_change.py" \
+              --source-path "$IMAGE_CONTEXT" \
+              --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/python/node_middleware" \
+              --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/python/medialake_node_core" \
+              --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/requirements.txt" \
+              --extra-path "$PIN_FILE" \
+              $IMAGE_BASE_EXTRA_PATH)
+            BASE_SSM="$SSM_PREFIX/pipeline-images/$IMAGE_ID/$IMAGE_VERSION"
+            STORED_BASE_HASH=$(aws ssm get-parameter --name "$BASE_SSM/source-hash" \
+              --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+            STORED_BASE_URI=$(aws ssm get-parameter --name "$BASE_SSM/image-uri" \
+              --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+
+            BASE_TAG="$IMAGE_ID-$IMAGE_VERSION"
+            # The stack seeds image-uri with IMAGE-NOT-YET-PUBLISHED-BY-BUILD:<id>@<version>
+            # until a build overwrites it. A seeded value is no published reference: a
+            # rolled-back deploy deletes the parameter the build had overwritten, the next
+            # deploy re-seeds it, and source-hash and the ECR tag both survive, so without
+            # this the base was skipped and every consumer deployed against the placeholder.
+            case "$STORED_BASE_URI" in
+              IMAGE-NOT-YET-PUBLISHED-BY-BUILD:*) STORED_BASE_URI="" ;;
+            esac
+            BASE_PRESENT="no"
+            if [ -n "$STORED_BASE_URI" ] && aws ecr describe-images \
+                --repository-name "$ECR_REPO_NAME" \
+                --image-ids "imageTag=$BASE_TAG" \
+                --region "$AWS_REGION" >/dev/null 2>&1; then
+              BASE_PRESENT="yes"
+            fi
+
+            if [ "$BASE_SOURCE_HASH" = "$STORED_BASE_HASH" ] && [ -n "$STORED_BASE_HASH" ] \
+               && [ "$BASE_PRESENT" = "yes" ]; then
+              echo "Base unchanged (hash $BASE_SOURCE_HASH) and image present — skipping rebuild"
+              # A skipped base STILL has to publish its reference: pass 2 pins to
+              # the digest, and an unchanged base is the common case. Omitting this
+              # would make every dependent node fail to build whenever the base
+              # was cached.
+              echo "$IMAGE_ID@$IMAGE_VERSION $STORED_BASE_URI" >> "$BASE_REFS"
+              BASES_SKIPPED=$((BASES_SKIPPED + 1))
+              continue
+            fi
+
+            BASE_SHA12="${BASE_SOURCE_HASH:0:12}"
+            BASE_TAG_IMMUTABLE="$IMAGE_ID-$IMAGE_VERSION-$BASE_SHA12"
+
+            # Authenticate to any FOREIGN registry this image's Dockerfile pulls from.
+            # `docker login` against our own ECR does not authorize a pull from an
+            # AWS-owned account, and the failure is a bare 401 naming a registry nothing
+            # in the build mentions — which is exactly how the Demucs DLC base failed.
+            # Declared per image in its manifest (`build.base_registries`) so the buildspec
+            # stays generic and the cross-account dependency is reviewable where it is
+            # taken on.
+            EXTRA_REGISTRIES=$(jq -r ".images[$b].base_registries // [] | .[]" "$IMAGE_MANIFEST")
+            for REG in $EXTRA_REGISTRIES; do
+              echo "logging in to foreign registry $REG"
+              REG_REGION=$(echo "$REG" | sed -n 's/.*\.dkr\.ecr\.\([a-z0-9-]*\)\.amazonaws\.com/\1/p')
+              aws ecr get-login-password --region "${REG_REGION:-$AWS_REGION}" \
+                | docker login --username AWS --password-stdin "$REG"
+            done
+
+            # Pull every external base at the digest the lock pins and tag it as
+            # the reference the Dockerfile names. `docker build` below has no
+            # --pull, so FROM resolves to this local image, not to whatever the
+            # tag points at today. After the foreign-registry login: a DLC base
+            # is pulled from an AWS-owned account.
+            python layers/build_config/base_image_lock.py materialize \
+              "$IMAGE_CONTEXT/$IMAGE_DOCKERFILE" --platform "$IMAGE_PLATFORM"
+
+            echo "--- docker build base ($IMAGE_PLATFORM, context=repo root) ---"
+            docker build --platform "$IMAGE_PLATFORM" \
+              $IMAGE_BASE_BUILD_ARG \
+              -f "$IMAGE_CONTEXT/$IMAGE_DOCKERFILE" \
+              -t "$ECR_REPO_URI:$BASE_TAG" \
+              -t "$ECR_REPO_URI:$BASE_TAG_IMMUTABLE" \
+              "$CODEBUILD_SRC_DIR"
+
+            # Prove it: the built image's first layers are the pinned base's.
+            python layers/build_config/base_image_lock.py verify-built-on \
+              "$IMAGE_CONTEXT/$IMAGE_DOCKERFILE" "$ECR_REPO_URI:$BASE_TAG"
+
+            echo "--- docker push base ---"
+            docker push "$ECR_REPO_URI:$BASE_TAG"
+            docker push "$ECR_REPO_URI:$BASE_TAG_IMMUTABLE"
+
+            BASE_DIGEST=$(aws ecr describe-images \
+              --repository-name "$ECR_REPO_NAME" \
+              --image-ids imageTag="$BASE_TAG_IMMUTABLE" \
+              --region "$AWS_REGION" \
+              --query 'imageDetails[0].imageDigest' --output text)
+            BASE_URI="$ECR_REPO_URI@$BASE_DIGEST"
+            echo "Base image URI (digest-pinned): $BASE_URI"
+            echo "$IMAGE_ID@$IMAGE_VERSION $BASE_URI" >> "$BASE_REFS"
+
+            aws ssm put-parameter --name "$BASE_SSM/image-uri" \
+              --value "$BASE_URI" --type String --overwrite --region "$AWS_REGION"
+            aws ssm put-parameter --name "$BASE_SSM/image-digest" \
+              --value "$BASE_DIGEST" --type String --overwrite --region "$AWS_REGION"
+            # Published so a consumer can VERIFY the architecture it is about to
+            # run on rather than assume it. SageMaker refuses nothing at deploy
+            # time for a platform mismatch — it fails at every cold start — so the
+            # fact has to be readable where the endpoint is defined.
+            aws ssm put-parameter --name "$BASE_SSM/platform" \
+              --value "$IMAGE_PLATFORM" --type String --overwrite --region "$AWS_REGION"
+            aws ssm put-parameter --name "$BASE_SSM/built-at" \
+              --value "$BUILD_DATE" --type String --overwrite --region "$AWS_REGION"
+            aws ssm put-parameter --name "$BASE_SSM/source-hash" \
+              --value "$BASE_SOURCE_HASH" --type String --overwrite --region "$AWS_REGION"
+
+            BASES_BUILT=$((BASES_BUILT + 1))
+          done
+
+          echo ""
+          echo "Base images built $BASES_BUILT, skipped $BASES_SKIPPED"
+        fi
+
+      # =================================================================
+      # PASS 2 — NODE images
+      # =================================================================
+      - |
+        set -e
+        MANIFEST=/tmp/pipeline-node-manifest.json
+        [ -s "$MANIFEST" ] || python layers/build_config/node_registry.py --emit > "$MANIFEST"
+        IMAGE_MANIFEST=/tmp/image-manifest.json
+        [ -s "$IMAGE_MANIFEST" ] || python layers/build_config/image_registry.py --emit --for-nodes > "$IMAGE_MANIFEST"
+        BASE_REFS=/tmp/base-image-refs.txt
+        TARGET_PLATFORM="${TARGET_PLATFORM:-linux/arm64}"
+        TOTAL_NODES=$(jq '.nodes | length' "$MANIFEST")
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        IMAGES_BUILT=0
+        IMAGES_SKIPPED=0
+
+        # Each node image has exactly ONE platform, declared by the node's
+        # manifest `architecture` (absent = arm64, the platform every node that
+        # graduated from a node Lambda was built for). The arm64 project builds
+        # the arm64 nodes and the amd64 project builds the x86_64 ones
+        # (red-raw-mezzanine wraps REDline, which RED ships x86-64 only) —
+        # disjoint sets, so neither project ever pushes over the other's tag.
+        # The provisioner reads the published `architecture` parameter and
+        # registers the Lambda / Fargate task definition for that platform: an
+        # image built for the wrong one is not slow, it never starts.
+        for i in $(seq 0 $((TOTAL_NODES - 1))); do
+          PACKAGING=$(jq -r ".nodes[$i].packaging // \"zip\"" "$MANIFEST")
+          if [ "$PACKAGING" != "container" ]; then
+            continue
+          fi
+
+          NODE_ID=$(jq -r ".nodes[$i].node_id" "$MANIFEST")
+          VERSION=$(jq -r ".nodes[$i].version" "$MANIFEST")
+          RUNTIME=$(jq -r ".nodes[$i].runtime // \"provided.al2023\"" "$MANIFEST")
+          ARCHITECTURE=$(jq -r ".nodes[$i].architecture // \"arm64\"" "$MANIFEST")
+          case "$ARCHITECTURE" in
+            arm64)  NODE_PLATFORM="linux/arm64" ;;
+            x86_64) NODE_PLATFORM="linux/amd64" ;;
+            *) echo "ERROR: node $NODE_ID@$VERSION declares unsupported architecture '$ARCHITECTURE' (arm64 | x86_64)"; exit 1 ;;
+          esac
+          if [ "$NODE_PLATFORM" != "$TARGET_PLATFORM" ]; then
+            echo "Skipping $NODE_ID@$VERSION — architecture $ARCHITECTURE ($NODE_PLATFORM), this project builds $TARGET_PLATFORM"
+            continue
+          fi
+          # For container nodes source_path is the Docker build context (the dir
+          # holding the Dockerfile). `dockerfile` overrides the Dockerfile name.
+          CONTEXT=$(jq -r ".nodes[$i].source_path" "$MANIFEST")
+          DOCKERFILE=$(jq -r ".nodes[$i].dockerfile // \"Dockerfile\"" "$MANIFEST")
+          # Optional shared base image, as "{image_id}@{version}".
+          BASE_IMAGE_SPEC=$(jq -r ".nodes[$i].base_image // \"\"" "$MANIFEST")
+
+          echo ""
+          echo "============================================"
+          echo "Container build $NODE_ID @ $VERSION  (context=$CONTEXT, dockerfile=$DOCKERFILE)"
+          echo "============================================"
+
+          if [ ! -d "$CONTEXT" ]; then
+            echo "ERROR: build context not found: $CONTEXT"
+            exit 1
+          fi
+          if [ ! -f "$CONTEXT/$DOCKERFILE" ]; then
+            echo "ERROR: Dockerfile not found: $CONTEXT/$DOCKERFILE"
+            exit 1
+          fi
+
+          # --- Resolve the base image, if the node declares one --------------
+          # Resolved to the DIGEST pass 1 pushed, not to a tag. A tag would let a
+          # concurrent or later base build change what this node was built on
+          # after the fact, which is the whole class of problem digest pinning
+          # exists to remove.
+          BASE_BUILD_ARG=""
+          BASE_EXTRA_PATH_ARGS=""
+          # Reset per iteration so a previous node's base never reaches this
+          # node's pin file (and so its hash).
+          BASE_IMAGE_URI=""
+          if [ -n "$BASE_IMAGE_SPEC" ]; then
+            BASE_IMAGE_URI=$(awk -v k="$BASE_IMAGE_SPEC" '$1 == k {print $2}' "$BASE_REFS" 2>/dev/null || echo "")
+            if [ -z "$BASE_IMAGE_URI" ]; then
+              echo "ERROR: node $NODE_ID declares base_image '$BASE_IMAGE_SPEC' but no such"
+              echo "       image was built or resolved in pass 1. Declare it under"
+              echo "       extensions/images/<image_id>/<version>/image-manifest.json"
+              echo "       (image_id + version must match exactly)."
+              exit 1
+            fi
+            echo "Base image: $BASE_IMAGE_SPEC -> $BASE_IMAGE_URI"
+            BASE_BUILD_ARG="--build-arg BASE_IMAGE=$BASE_IMAGE_URI"
+
+            # The base image's SOURCE participates in this node's hash. Without
+            # this a base fix would silently not propagate: the node's own src/ is
+            # unchanged, so the hash matches, the rebuild is skipped, and the node
+            # keeps running an image built on the OLD base. Exactly the failure the
+            # middleware --extra-path was added to prevent, one level up.
+            BASE_IMAGE_ID="${BASE_IMAGE_SPEC%@*}"
+            BASE_IMAGE_VER="${BASE_IMAGE_SPEC#*@}"
+            BASE_SRC=$(jq -r ".images[] | select(.image_id == \"$BASE_IMAGE_ID\" and .version == \"$BASE_IMAGE_VER\") | .source_path" "$IMAGE_MANIFEST")
+            if [ -z "$BASE_SRC" ] || [ "$BASE_SRC" = "null" ]; then
+              echo "ERROR: cannot resolve source_path for base image $BASE_IMAGE_SPEC"
+              exit 1
+            fi
+            BASE_EXTRA_PATH_ARGS="--extra-path $CODEBUILD_SRC_DIR/$BASE_SRC"
+          fi
+
+          # --- Bring-your-own build assets ----------------------------------
+          # A node may declare `build_assets`: files the image needs that the
+          # repository cannot carry — today the REDline installer, which RED's
+          # licence forbids redistributing. For each, the deploying customer
+          # publishes an s3:// URI at
+          #   $SSM_PREFIX/pipeline-nodes/$NODE_ID/build-assets/<ssm_key>
+          # and the object is downloaded into .build-assets/$NODE_ID/<name>,
+          # which the Dockerfile receives as BUILD_ASSETS_DIR. The directory is
+          # created even when nothing is staged so the Dockerfile's COPY always
+          # has a source and the image still builds (the node then fails at run
+          # time with instructions instead of the whole node build failing for
+          # every deployment that never asked for that feature). Staged files
+          # join the node's source hash so re-staging a new installer rebuilds.
+          ASSETS_BUILD_ARG=""
+          ASSETS_EXTRA_PATH_ARGS=""
+          ASSET_COUNT=$(jq -r ".nodes[$i].build_assets // [] | length" "$MANIFEST")
+          if [ "$ASSET_COUNT" -gt 0 ]; then
+            ASSETS_DIR="$CODEBUILD_SRC_DIR/.build-assets/$NODE_ID"
+            rm -rf "$ASSETS_DIR" && mkdir -p "$ASSETS_DIR"
+            for a in $(seq 0 $((ASSET_COUNT - 1))); do
+              ASSET_NAME=$(jq -r ".nodes[$i].build_assets[$a].name" "$MANIFEST")
+              ASSET_SSM_KEY=$(jq -r ".nodes[$i].build_assets[$a].ssm_key" "$MANIFEST")
+              ASSET_PARAM="$SSM_PREFIX/pipeline-nodes/$NODE_ID/build-assets/$ASSET_SSM_KEY"
+              ASSET_URI=$(aws ssm get-parameter --name "$ASSET_PARAM" \
+                --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+              if [ -z "$ASSET_URI" ] || [ "$ASSET_URI" = "None" ]; then
+                echo "Build asset '$ASSET_NAME' for $NODE_ID: no value at $ASSET_PARAM — building WITHOUT it"
+                continue
+              fi
+              case "$ASSET_URI" in
+                s3://*/node-build-assets/*) ;;
+                *) echo "ERROR: $ASSET_PARAM must be an s3:// URI under a node-build-assets/ key prefix (the build role is only granted that prefix); got '$ASSET_URI'"; exit 1 ;;
+              esac
+              echo "Build asset '$ASSET_NAME' for $NODE_ID <- $ASSET_URI"
+              aws s3 cp --only-show-errors "$ASSET_URI" "$ASSETS_DIR/$ASSET_NAME" --region "$AWS_REGION"
+            done
+            ASSETS_BUILD_ARG="--build-arg BUILD_ASSETS_DIR=.build-assets/$NODE_ID"
+            ASSETS_EXTRA_PATH_ARGS="--extra-path $ASSETS_DIR"
+          fi
+
+          # --- Change detection via SSM-stored source hash ------------------
+          # Container images bake the shared Python node sources into the image
+          # (the Dockerfiles COPY both `node_middleware` AND `medialake_node_core`
+          # from layers/node-middleware-python/python/), so BOTH trees participate
+          # in the hash — a change to either must rebuild every container node
+          # even when the node's own src/ is untouched.
+          #
+          # `medialake_node_core` was missing here, and its absence was silent in
+          # the worst way: the hash matched, the rebuild was skipped, and every
+          # container node kept running the OLD copy of the shared code baked into
+          # its existing image. The node's src/ would have to change by coincidence
+          # for the fix to ship. Each COPY in a Dockerfile needs a matching
+          # --extra-path or the image is stale by construction. 43 Dockerfiles
+          # also COPY the middleware's requirements.txt and pip-install it.
+          #
+          # The pin file carries the lock digest of every external FROM and the
+          # digest-pinned URI of the node's base image (pass 1's output), so a
+          # lock refresh or a rebuilt base rebuilds the node. See pass 1.
+          PIN_DIR="/tmp/pins/$NODE_ID-$VERSION"
+          mkdir -p "$PIN_DIR"
+          PIN_FILE="$PIN_DIR/base-image-pins.txt"
+          python layers/build_config/base_image_lock.py write-pin-file \
+            "$CONTEXT/$DOCKERFILE" "$PIN_FILE" \
+            ${BASE_IMAGE_URI:+--internal-base "$BASE_IMAGE_URI"}
+          SOURCE_HASH=$(python "$CODEBUILD_SRC_DIR/layers/build_config/detect_pipeline_node_change.py" \
+            --source-path "$CONTEXT" \
+            --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/python/node_middleware" \
+            --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/python/medialake_node_core" \
+            --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/requirements.txt" \
+            --extra-path "$PIN_FILE" \
+            $BASE_EXTRA_PATH_ARGS $ASSETS_EXTRA_PATH_ARGS)
+          SSM_BASE="$SSM_PREFIX/pipeline-nodes/$NODE_ID/$VERSION"
+          STORED_SOURCE_HASH=$(aws ssm get-parameter --name "$SSM_BASE/source-hash" \
+            --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+          STORED_IMAGE_URI=$(aws ssm get-parameter --name "$SSM_BASE/image-uri" \
+            --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+
+          # A non-empty image-uri parameter only proves an image was PUBLISHED
+          # once, not that it still exists: SSM survives a `cdk destroy` while the
+          # ECR repository does not. Verify the tag is actually resolvable, the
+          # same way the zip buildspec head-objects its handler.zip — otherwise an
+          # unchanged node is skipped after a rebuild and pipeline provisioning
+          # fails at preflight on a missing artifact.
+          IMAGE_PRESENT="no"
+          if [ -n "$STORED_IMAGE_URI" ] && aws ecr describe-images \
+              --repository-name "$ECR_REPO_NAME" \
+              --image-ids "imageTag=$NODE_ID-$VERSION" \
+              --region "$AWS_REGION" >/dev/null 2>&1; then
+            IMAGE_PRESENT="yes"
+          fi
+
+          if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ -n "$STORED_SOURCE_HASH" ] \
+             && [ "$IMAGE_PRESENT" = "yes" ]; then
+            echo "Source unchanged (hash $SOURCE_HASH) and image present — skipping rebuild"
+            IMAGES_SKIPPED=$((IMAGES_SKIPPED + 1))
+            continue
+          fi
+          if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ "$IMAGE_PRESENT" = "no" ]; then
+            echo "Source unchanged but image MISSING for tag $NODE_ID-$VERSION — rebuilding"
+          else
+            echo "Source changed or first build (hash $SOURCE_HASH)"
+          fi
+
+          SHA12="${SOURCE_HASH:0:12}"
+          TAG_VERSION="$NODE_ID-$VERSION"
+          TAG_IMMUTABLE="$NODE_ID-$VERSION-$SHA12"
+
+          # Build with the REPO ROOT as the Docker context (not just the node
+          # dir) so a node's Dockerfile can COPY shared sources it needs — e.g.
+          # the node_middleware Python layer (layers/node-middleware-python/...)
+          # — using repo-root-relative paths. The Dockerfile itself lives in the
+          # node dir ($CONTEXT/$DOCKERFILE). Change detection still hashes only
+          # the node dir, so unrelated repo changes don't force a rebuild.
+          echo "--- materialize pinned bases ---"
+          python layers/build_config/base_image_lock.py materialize \
+            "$CONTEXT/$DOCKERFILE" --platform "$NODE_PLATFORM"
+
+          echo "--- docker build ($NODE_PLATFORM, context=repo root) ---"
+          docker build --platform "$NODE_PLATFORM" \
+            $BASE_BUILD_ARG $ASSETS_BUILD_ARG \
+            -f "$CONTEXT/$DOCKERFILE" \
+            -t "$ECR_REPO_URI:$TAG_VERSION" \
+            -t "$ECR_REPO_URI:$TAG_IMMUTABLE" \
+            "$CODEBUILD_SRC_DIR"
+
+          python layers/build_config/base_image_lock.py verify-built-on \
+            "$CONTEXT/$DOCKERFILE" "$ECR_REPO_URI:$TAG_VERSION"
+
+          echo "--- docker push ---"
+          docker push "$ECR_REPO_URI:$TAG_VERSION"
+          docker push "$ECR_REPO_URI:$TAG_IMMUTABLE"
+
+          # Resolve the immutable image digest so we can pin the deploy reference.
+          DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPO_NAME" \
+            --image-ids imageTag="$TAG_IMMUTABLE" \
+            --region "$AWS_REGION" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          IMAGE_URI="$ECR_REPO_URI@$DIGEST"
+          echo "Image URI (digest-pinned): $IMAGE_URI"
+
+          # --- SSM parameter writes ---------------------------------------
+          aws ssm put-parameter --name "$SSM_BASE/image-uri" \
+            --value "$IMAGE_URI" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/image-digest" \
+            --value "$DIGEST" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/packaging" \
+            --value "container" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/runtime" \
+            --value "$RUNTIME" --type String --overwrite --region "$AWS_REGION"
+          # The platform this image was built for. The deploy worker reads it
+          # (same parameter the zip build publishes) and the provisioner sets
+          # Lambda Architectures / Fargate runtimePlatform from it.
+          aws ssm put-parameter --name "$SSM_BASE/architecture" \
+            --value "$ARCHITECTURE" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/built-at" \
+            --value "$BUILD_DATE" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/source-hash" \
+            --value "$SOURCE_HASH" --type String --overwrite --region "$AWS_REGION"
+
+          IMAGES_BUILT=$((IMAGES_BUILT + 1))
+          echo "=== Built image $NODE_ID@$VERSION ($IMAGES_BUILT built, $IMAGES_SKIPPED skipped) ==="
+        done
+
+        echo ""
+        echo "Container images built $IMAGES_BUILT, skipped $IMAGES_SKIPPED (of $TOTAL_NODES manifest entries)"
+
+  post_build:
+    commands:
+      - echo "=== Pipeline node container-image build completed ==="

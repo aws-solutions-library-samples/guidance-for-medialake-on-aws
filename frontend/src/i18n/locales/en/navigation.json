@@ -1,0 +1,97 @@
+{
+  "HOME": "Home",
+  "ASSETS": "Assets",
+  "VIDEO_EDITOR": "Video Editor",
+  "COLLECTIONS": "Collections",
+  "ENTITIES": "Entities",
+  "SCHEMA": "Schema",
+  "WORKFLOWS": "Workflows",
+  "REVIEW": "Review",
+  "REVIEW_IDENTITY": "Person identity",
+  "SEARCH": "Search",
+  "SETTINGS": "Settings",
+  "PLATFORM_CONFIG": "Platform Config",
+  "PLATFORM": "Platform",
+  "OVERVIEW": "Overview",
+  "LANES": {
+    "GENERAL": "General",
+    "ACCESS": "Access",
+    "REVIEW": "Review",
+    "DATA": "Data",
+    "IDENTITY": "Identity",
+    "HEALTH": "Health",
+    "ENV": "Env",
+    "AUTHOR": "Author"
+  },
+  "PLATFORM_HEALTH_MENU": "{{name}} Health",
+  "PROFILE": "Profile",
+  "MENU": {
+    "OPEN": "Open menu",
+    "CLOSE": "Close menu",
+    "TOGGLE": "Toggle menu"
+  },
+  "SIDEBAR": {
+    "COLLAPSE": "Collapse sidebar",
+    "EXPAND": "Expand sidebar",
+    "TOGGLE": "Toggle sidebar"
+  },
+  "BREADCRUMB": {
+    "HOME": "Home",
+    "BACK": "Go back"
+  },
+  "METADATA": "Metadata",
+  "SECONDARY": {
+    "TEMPLATES": "Templates",
+    "PROMPTS": "Prompts",
+    "AGENTS": "Agents",
+    "SKILLS": "Skills",
+    "PIPELINES": "Pipelines",
+    "PRESETS": "Presets",
+    "EXECUTIONS": "Executions",
+    "AI_MODELS": "AI Models",
+    "NODES": "Nodes",
+    "INTEGRATIONS": "Integrations",
+    "COLLECTIONS": "All",
+    "TYPES": "Types",
+    "ENTITIES": "Entities",
+    "SCHEMA": "Schema",
+    "FIELDS": "Fields",
+    "BLOCKS": "Blocks",
+    "PROFILES": "Profiles"
+  },
+  "SECONDARY_GROUPS": {
+    "PIPELINES": "Pipelines",
+    "AGENTS": "Agents",
+    "LIBRARY": "Library"
+  },
+  "DESCRIPTIONS": {
+    "HOME": "Go to home page",
+    "ASSETS": "Browse all assets",
+    "COLLECTIONS": "View collections",
+    "METADATA": "Manage metadata",
+    "REVIEW": "Review items",
+    "WORKFLOWS": "Manage workflows",
+    "SETTINGS": "Application settings",
+    "PROFILE": "View your profile"
+  },
+  "PALETTE": {
+    "GROUP_RECENT": "Recent searches",
+    "GROUP_ACTIONS": "Actions",
+    "GROUP_NAVIGATION": "Go to",
+    "NEW_COLLECTION": "New collection",
+    "NEW_WORKFLOW": "New workflow",
+    "UPLOAD_ASSETS": "Upload assets",
+    "SEARCH_EVERYTHING": "Search everything for “{{query}}”"
+  },
+  "HELP": "Help",
+  "NAV": {
+    "HELP": "Help",
+    "DESCRIPTIONS": {
+      "HELP": "Open the user guide",
+      "REVIEW_IDENTITY": "Review voice, face and name questions about people"
+    },
+    "REVIEW_IDENTITY": "Person identity"
+  },
+  "AGENTS_AND_TOOLS": "Agents and tools",
+  "AGENT_CATALOGUE": "Agent catalogue"
+}

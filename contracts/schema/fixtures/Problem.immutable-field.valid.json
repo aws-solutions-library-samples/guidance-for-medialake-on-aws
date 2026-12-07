@@ -1,0 +1,16 @@
+{
+  "error": {
+    "code": "SCHEMA-041",
+    "message": "type is immutable: this field is referenced by a published major.",
+    "field": "type",
+    "details": {
+      "referencedByPublishedMajors": [
+        "technical.audio@3"
+      ]
+    }
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

@@ -1,0 +1,11 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes embedding vectors to the tenant's vector indexes through the vector
+  route layer, routing each embedding family to its own index.
+  An empty Vectors Artifact override ({} or "") counts as unset. It is the parameter's default,
+  which deploy writes into the node config, so it no longer fails every run that reads a
+  finished embedding job ("artifact reference ... could not be parsed ... got keys []").

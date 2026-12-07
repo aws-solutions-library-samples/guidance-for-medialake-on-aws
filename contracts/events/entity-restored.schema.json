@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-restored.schema.json",
+  "title": "EntityRestored",
+  "description": "Emitted by the Entities service when an entity comes back from Trash, committed with EntityUpdated. Projections rebuild from the row; this event is the audit record. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EntityRestored"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "entity_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The committed operation's id; a relayed duplicate carries the same id."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

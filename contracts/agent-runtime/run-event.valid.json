@@ -1,0 +1,12 @@
+{
+  "sequence": 0,
+  "type": "RunStarted",
+  "occurredAt": "2026-08-25T10:15:00Z",
+  "traceId": "trace-1",
+  "spanId": "span-1",
+  "actionId": null,
+  "interruptId": null,
+  "relayedFrom": null,
+  "payload": {},
+  "x_extension_field": "ignored"
+}

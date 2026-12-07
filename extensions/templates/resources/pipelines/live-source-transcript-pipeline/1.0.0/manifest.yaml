@@ -1,0 +1,40 @@
+# Standalone resource: Live Source Transcript (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: live-source-transcript-pipeline
+  name: Live Source Transcript
+  kind: pipeline
+  description: >-
+    One run per window of a live source: stages the window's audio, transcribes it with
+    Amazon Transcribe and publishes the cues as that window's slice of audio.transcript.
+  category: live
+  tags: [live, live-source, window, transcript, transcription, aws-transcribe, segments, slice, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/live-source-transcript-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: transcript_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Live-Source-Transcript" when omitted.
+      default: Live-Source-Transcript
+    - name: transcribe_language
+      substitute_into: body
+      type: string
+      required: false
+      default: en-US
+      description: >-
+        Amazon Transcribe language code for the source's speech. Required by the provider:
+        it has no reliable language identification for a one-minute window.
+  dependencies: []

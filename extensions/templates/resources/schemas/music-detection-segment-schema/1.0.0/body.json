@@ -1,0 +1,16 @@
+{
+  "namespace": "audio.music-detection",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Music Detection",
+  "description": "Where music plays — one span per detected stretch of music, on the asset's own timeline.",
+  "fields": [
+    { "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4", "name": "label" },
+    { "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f", "name": "confidence" },
+    { "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65", "name": "notes" }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

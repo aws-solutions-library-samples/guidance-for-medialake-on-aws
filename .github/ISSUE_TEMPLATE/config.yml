@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security issue
+    url: https://aws.amazon.com/security/vulnerability-reporting/
+    about: Please report security issues to AWS Security, not in a public issue.
+  - name: Media Lake v1
+    url: https://github.com/aws-solutions-library-samples/guidance-for-medialake-on-aws/tree/main
+    about: Media Lake v1 lives on the main branch; open v1 issues against it.

@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-message-parts/parts.schema.json",
+  "title": "MessagePartPayloads",
+  "description": "Part payloads: one JSON Schema per part type. Each $def is the payload object for an envelope whose type is the $def name. a2ui.surface is reserved and always renders the unsupported-content fallback. Open-content: a new optional field is a minor version; a removed or retyped field is a major version.",
+  "type": "object",
+  "$defs": {
+    "text": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "format": { "type": "string", "enum": ["markdown", "plain"] }
+      }
+    },
+    "tool.call": {
+      "type": "object",
+      "required": ["toolCallId", "toolId", "gatewayToolName"],
+      "properties": {
+        "toolCallId": { "type": "string" },
+        "toolId": { "type": "string" },
+        "gatewayToolName": { "type": "string" },
+        "arguments": { "type": "object" },
+        "argumentsRef": { "type": "string", "description": "For large input." }
+      }
+    },
+    "tool.result": {
+      "type": "object",
+      "required": ["toolCallId", "status"],
+      "properties": {
+        "toolCallId": { "type": "string" },
+        "status": { "type": "string", "enum": ["ok", "error"] },
+        "content": { "description": "parts or summary." },
+        "resultRef": { "type": "string" },
+        "errorCode": { "type": "string" }
+      }
+    },
+    "media.asset": {
+      "type": "object",
+      "required": ["assetId", "title", "mediaType"],
+      "properties": {
+        "assetId": { "type": "string" },
+        "title": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "mediaType": { "type": "string" }
+      }
+    },
+    "media.asset.collection": {
+      "type": "object",
+      "required": ["title", "assetIds"],
+      "properties": {
+        "collectionId": { "type": "string" },
+        "title": { "type": "string" },
+        "assetIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "media.transcript": {
+      "type": "object",
+      "required": ["assetId", "language", "segments"],
+      "properties": {
+        "assetId": { "type": "string" },
+        "language": { "type": "string" },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["start", "end", "text"],
+            "properties": {
+              "start": { "type": "number" },
+              "end": { "type": "number" },
+              "speaker": { "type": "string" },
+              "text": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "media.timeline.range": {
+      "type": "object",
+      "required": ["assetId", "start", "end"],
+      "properties": {
+        "assetId": { "type": "string" },
+        "start": { "type": "number" },
+        "end": { "type": "number" },
+        "label": { "type": "string" }
+      }
+    },
+    "media.citation": {
+      "type": "object",
+      "required": ["sourceType", "sourceId", "title"],
+      "properties": {
+        "sourceType": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "title": { "type": "string" },
+        "excerpt": { "type": "string" }
+      }
+    },
+    "media.search.results": {
+      "type": "object",
+      "required": ["query", "total", "items"],
+      "properties": {
+        "query": { "type": "string" },
+        "total": { "type": "integer" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["assetId", "title"],
+            "properties": {
+              "assetId": { "type": "string" },
+              "title": { "type": "string" },
+              "score": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "media.action": {
+      "type": "object",
+      "required": ["actionId", "uiActionKey", "mode", "arguments"],
+      "properties": {
+        "actionId": { "type": "string" },
+        "uiActionKey": { "type": "string" },
+        "mode": { "type": "string", "enum": ["auto", "confirm", "interrupt"] },
+        "arguments": { "type": "object" }
+      }
+    },
+    "media.approval": {
+      "type": "object",
+      "required": ["interruptId", "actionId", "summary", "effectClass", "resources", "url", "expiresAt"],
+      "properties": {
+        "interruptId": { "type": "string" },
+        "actionId": { "type": "string" },
+        "summary": { "type": "string" },
+        "effectClass": { "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/EffectClass" },
+        "resources": { "type": "array", "items": { "type": "string" } },
+        "url": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "media.consent": {
+      "type": "object",
+      "required": ["interruptId", "attemptId", "connectionId", "provider", "scopes", "url"],
+      "properties": {
+        "interruptId": { "type": "string" },
+        "attemptId": { "type": "string" },
+        "connectionId": { "type": "string" },
+        "provider": { "type": "string" },
+        "scopes": { "type": "array", "items": { "type": "string" } },
+        "url": { "type": "string" },
+        "approvalActionId": { "type": "string" }
+      }
+    },
+    "media.input": {
+      "type": "object",
+      "required": ["interruptId", "message", "responseSchema", "url", "expiresAt"],
+      "properties": {
+        "interruptId": { "type": "string" },
+        "message": { "type": "string" },
+        "responseSchema": { "type": "object", "description": "flat, primitive fields only." },
+        "url": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "media.progress": {
+      "type": "object",
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string" },
+        "fraction": { "type": "number" }
+      }
+    },
+    "media.error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "media.generated": {
+      "type": "object",
+      "description": "One output of a model generation job. Carries no URL: the browser reads a fresh preview URL from GET models/jobs/{jobId}. A part without storageKey stands for its job until the job's outputs arrive.",
+      "required": ["jobId", "jobStatus", "toolCallId", "sourceAssetIds"],
+      "properties": {
+        "jobId": { "type": "string", "minLength": 1 },
+        "jobStatus": { "enum": ["queued", "processing", "succeeded", "failed"] },
+        "toolCallId": { "type": "string" },
+        "sourceAssetIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "maxItems": 8,
+          "description": "From the runtime's own call: input.sourceAssetIds, then input.image.assetId, primary first."
+        },
+        "storageKey": { "type": "string", "minLength": 1 },
+        "contentType": { "type": "string" },
+        "sizeBytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "a2ui.surface": {
+      "type": "object",
+      "description": "Reserved; always renders the unsupported-content fallback. No payload fields are defined."
+    }
+  }
+}

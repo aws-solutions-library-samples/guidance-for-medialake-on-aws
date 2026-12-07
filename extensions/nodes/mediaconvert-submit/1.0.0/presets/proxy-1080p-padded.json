@@ -1,0 +1,33 @@
+{
+  "preset_id": "proxy-1080p-padded",
+  "name": "Viewing Proxy 1080p (padded)",
+  "description": "The Default Video Pipeline's viewing-proxy job: one H.264 MP4, QVBR quality 7 capped at 1080p / 8000 kbps, stereo AAC 128 kbps at 48 kHz. `input.pad_video` is on, so MediaConvert synthesizes black frames when the audio outlives the video track and the proxy carries the complete program for in-app playback. H.264 rather than H.265 because H.265-in-MP4 does not decode in Firefox on any platform, nor in Chrome/Edge on Windows without a hardware HEVC path. Padding cannot share a job with a frame-sequence output (MediaConvert requires every output group of a padded job to carry audio, which a frame capture cannot), so frame grabs live in the companion `frames-1fps-with-carrier` preset and a second job.",
+  "tags": ["proxy", "h264", "1080p", "padded", "default-pipeline"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream",
+      "pad_video": true
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "proxy",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 7,
+        "max_height": 1080,
+        "max_bitrate_kbps": 8000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

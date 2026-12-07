@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/block-version-published.schema.json",
+  "title": "BlockVersionPublished",
+  "description": "Emitted when a block major moves `draft -> active`. This is the cache-refresh signal for compiled-artifact consumers and the trigger for the indexes service's content-index reconcile. Each tenant's index is mapped on its own and reported by ContentIndexReconciled. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BlockVersionPublished"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "block_id",
+        "namespace",
+        "major",
+        "content_hash",
+        "plane",
+        "scope"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque, stable block id."
+        },
+        "namespace": {
+          "$ref": "common.defs.schema.json#/$defs/blockNamespace",
+          "description": "The IMMUTABLE wire identifier. Consumers key projections on this."
+        },
+        "major": {
+          "$ref": "common.defs.schema.json#/$defs/blockMajor"
+        },
+        "content_hash": {
+          "$ref": "common.defs.schema.json#/$defs/contentHash",
+          "description": "Of the published field snapshot. Keys the infinite-TTL compiled memo."
+        },
+        "plane": {
+          "$ref": "common.defs.schema.json#/$defs/blockPlane"
+        },
+        "scope": {
+          "enum": [
+            "asset",
+            "entity",
+            "collection",
+            "relationship",
+            "representation"
+          ],
+          "description": "The block's scope. Routes the ontology half (entity and relationship types) to the Entity Service catalogs; `representation` arrives with the representation scope."
+        },
+        "is_breaking": {
+          "type": "boolean"
+        },
+        "supersedes_major": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The previous major, for readers building a lineage. NOT a retirement — mounts legitimately keep pinning it."
+        }
+      }
+    }
+  }
+}

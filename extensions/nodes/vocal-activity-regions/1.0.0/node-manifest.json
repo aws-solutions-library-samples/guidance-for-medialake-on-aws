@@ -1,0 +1,131 @@
+{
+  "node_id": "vocal-activity-regions",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Vocal Activity Regions",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "none",
+  "description": "Derives transcription spans from where the singing actually is, by reading frame energy on the separated vocal stem's 16 kHz mono ASR derivative.",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Normalized Vocals",
+        "description": "The audio-normalize output for the separated vocal stem \u2014 its asr_derivative.uri is the 16 kHz mono WAV the transcriber will read"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Vocal Spans",
+        "description": "regions [{startMs, endMs}] in asset time, plus region_count, voiced_ms and total_ms for observability"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    },
+    {
+      "name": "audioS3Uri",
+      "type": "text",
+      "label": "Audio S3 Uri",
+      "description": "Override the audio to analyse. Defaults to the upstream asr_derivative.uri, which is deliberate: analysing the exact bytes the transcriber reads means a boundary cannot drift from the audio it is applied to, and a few frames of drift is what clips a consonant.",
+      "input_mode": "wired",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "offsetMs",
+      "type": "number",
+      "label": "Offset Ms",
+      "description": "Where this audio starts in the asset. Added once, after every threshold and merge decision, so the region arithmetic lives in one place \u2014 a double-applied offset is invisible in the output.",
+      "input_mode": "wired",
+      "default": 0,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "silenceRatio",
+      "type": "number",
+      "label": "Silence Ratio",
+      "description": "Fraction of the loudest frame below which a frame counts as silence. Relative, not absolute dBFS: a stem's level depends on the mix and the separator, so any fixed threshold is right for one track and wrong for the next.",
+      "input_mode": "wired",
+      "default": 0.02,
+      "face": false
+    },
+    {
+      "name": "mergeGapMs",
+      "type": "number",
+      "label": "Merge Gap Ms",
+      "description": "Gaps shorter than this do not split a span. A breath between lines is not a boundary, and splitting on one yields two windows whose halves each start mid-sentence \u2014 the failure this node removes. Longer than a breath, shorter than an instrumental rest.",
+      "input_mode": "wired",
+      "default": 600,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "minSpanMs",
+      "type": "number",
+      "label": "Min Span Ms",
+      "description": "Spans shorter than this are dropped. Energy that brief is a cymbal bleeding through the separation or a click, not a lyric, and transcribing it invites a hallucinated word with a confident timestamp.",
+      "input_mode": "wired",
+      "default": 350,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "minWindowMs",
+      "type": "number",
+      "label": "Min Window Ms",
+      "description": "Floor on the audio handed to the decoder. Whisper pads anything under its 30 s window with silence, so a 1 s span arrives as 1 s of singing followed by 29 s of nothing \u2014 a near-empty window, which is the same hallucination trigger this node exists to remove. Measured on one asset before this floor existed: spans of 4 s and under produced 23.0 chars/s against 4.7 chars/s for spans over 10 s, and the transcript's compression ratio went from 2.95 to 10.94 (runaway repetition) purely from the short spans. Short spans are EXPANDED to this length rather than dropped, because dropping loses a real sung line while the audio either side of a phrase is instrumental the decoder simply will not transcribe \u2014 so widening costs nothing and gives it context. Spans that overlap after widening are merged, since overlapping spans would hand the same audio to the decoder twice and duplicate cues.",
+      "input_mode": "wired",
+      "default": 6000,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "padMs",
+      "type": "number",
+      "label": "Pad Ms",
+      "description": "Padding on each edge. A sung onset ramps up from below the threshold, so a boundary exactly at the crossing clips the first consonant; likewise a decaying vowel at the end.",
+      "input_mode": "wired",
+      "default": 250,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "maxSpanSeconds",
+      "type": "number",
+      "label": "Max Span Seconds",
+      "description": "Ceiling on one span. Whisper's receptive field is 30 s and the runner chunks anything longer at fixed offsets, reintroducing the arbitrary cut this node exists to remove. A span over the ceiling is split at its QUIETEST frame rather than its midpoint, because the point of this node is that cuts land where nobody is singing.",
+      "input_mode": "wired",
+      "default": 28.0,
+      "face": false
+    }
+  ]
+}

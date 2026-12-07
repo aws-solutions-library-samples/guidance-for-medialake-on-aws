@@ -1,0 +1,647 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "video"
+        ],
+        "exclude_asset_sub_types": [
+          "r3d"
+        ],
+        "ingest_events": [
+          "ObjectIngestStarted",
+          "ObjectIngested"
+        ],
+        "decodable_from_start": "exclude"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info_early",
+      "nodeType": "source-media-info",
+      "alias": "early_media_info",
+      "label": "Media Info (first part)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "write_back": false,
+        "promote_source_original": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait_ingest",
+      "nodeType": "wait-for-ingest",
+      "alias": "wait_for_ingest",
+      "label": "Wait for Ingest",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 28800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "source-media-info",
+      "alias": "source_media_info",
+      "label": "Media Info",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 220
+      },
+      "configuration": {
+        "write_back": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "mediaconvert-submit",
+      "alias": "mediaconvert_submit",
+      "label": "Transcode Proxy (padded)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "input": {
+          "source_mode": "upstream",
+          "pad_video": true
+        },
+        "outputs": [
+          {
+            "kind": "proxy_video",
+            "name": "proxy",
+            "codec": "H264",
+            "rate_control": "QVBR",
+            "quality_level": 7,
+            "max_height": 1080,
+            "max_bitrate_kbps": 8000,
+            "container": "MP4",
+            "audio_codec": "AAC",
+            "audio_bitrate_kbps": 128,
+            "audio_channels": 2,
+            "audio_sample_rate": 48000
+          }
+        ],
+        "acceleration_mode": "PREFERRED",
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "proxy-1080p-padded",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_for_job",
+      "label": "Wait for Job",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 28800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_finalize",
+      "nodeType": "mediaconvert-proxy-finalize",
+      "alias": "proxy_finalize",
+      "label": "Proxy Finalize",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_s3copy",
+      "nodeType": "s3-copy",
+      "alias": "s3_copy",
+      "label": "Copy Proxy to Derived",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.proxy_finalize.output.source_asset_id}}",
+        "sourceUri": "{{nodes.proxy_finalize.output.output_location.uri}}",
+        "destinationPlane": "managed",
+        "contentType": "video/mp4"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register",
+      "nodeType": "representation-register",
+      "alias": "register_proxy",
+      "label": "Register Viewing Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 220
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.s3_copy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.s3_copy.output.technical}}",
+        "outputComponents": "{{nodes.s3_copy.output.copied.components}}",
+        "outputSizeBytes": "{{nodes.s3_copy.output.technical.file_size_bytes}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_stem_proxy",
+      "nodeType": "audio-proxy",
+      "alias": "stem_proxy",
+      "label": "Audio Proxy (ffmpeg)",
+      "category": "media_processing",
+      "executionPattern": "ecs_fargate",
+      "position": {
+        "x": 1120,
+        "y": 320
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "audio_bitrate_kbps": 128,
+        "sample_rate": 48000,
+        "channels": 2,
+        "timeout_seconds": 14400,
+        "heartbeat_seconds": 600
+      },
+      "sourcePresetId": "audio-stem-mp3-128k",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_register_stem",
+      "nodeType": "representation-register",
+      "alias": "register_stem",
+      "label": "Register Audio Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 320
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.stem_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/audio"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.stem_proxy.output.proxy.technical ?? null}}",
+        "outputComponents": "{{nodes.stem_proxy.output.proxy.components ?? null}}",
+        "outputSizeBytes": "{{nodes.stem_proxy.output.proxy.technical.size_bytes ?? null}}"
+      }
+    },
+    {
+      "instanceId": "n_submit_frames",
+      "nodeType": "mediaconvert-submit",
+      "alias": "submit_frames",
+      "label": "Transcode Frames (+carrier)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 480
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "frames-1fps-with-carrier",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetOrigin": "system",
+      "configuration": {
+        "input": {
+          "source_mode": "upstream",
+          "pad_video": false
+        },
+        "outputs": [
+          {
+            "kind": "proxy_video",
+            "name": "carrier",
+            "codec": "H264",
+            "rate_control": "QVBR",
+            "quality_level": 4,
+            "max_height": 240,
+            "max_bitrate_kbps": 500,
+            "container": "MP4",
+            "audio_codec": "AAC",
+            "audio_bitrate_kbps": 64,
+            "audio_channels": 2,
+            "audio_sample_rate": 48000,
+            "name_modifier": "_carrier"
+          },
+          {
+            "kind": "frame_sequence",
+            "name": "frames",
+            "format": "JPEG",
+            "interval_seconds": 1,
+            "width": 320,
+            "name_modifier": "frame_"
+          }
+        ],
+        "acceleration_mode": "PREFERRED",
+        "dry_run": false
+      }
+    },
+    {
+      "instanceId": "n_wait_frames",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_for_frames",
+      "label": "Wait for Frames Job",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1400,
+        "y": 480
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "timeout_seconds": 28800
+      }
+    },
+    {
+      "instanceId": "n_finalize_frames",
+      "nodeType": "mediaconvert-proxy-finalize",
+      "alias": "frames_finalize",
+      "label": "Frames Finalize",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 480
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {}
+    },
+    {
+      "instanceId": "n_webvtt",
+      "nodeType": "generate-webvtt",
+      "alias": "generate_webvtt",
+      "label": "Generate Scrub Track",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 420
+      },
+      "configuration": {
+        "track_kind": "thumbnails",
+        "frames_prefix": "",
+        "duration_seconds": "{{nodes.proxy_finalize.output.technical.duration_seconds}}",
+        "poster_frame_seconds": 3,
+        "url_style": "relative"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_scrub_copy",
+      "nodeType": "s3-copy",
+      "alias": "scrub_copy",
+      "label": "Copy Frames + VTT to Derived",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 420
+      },
+      "configuration": {
+        "assetId": "{{nodes.generate_webvtt.output.source_asset_id}}",
+        "sourceUri": "{{nodes.generate_webvtt.output.frames.prefix}}",
+        "copyMode": "prefix",
+        "destinationPlane": "managed",
+        "contentType": "image/jpeg"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_scrub",
+      "nodeType": "representation-register",
+      "alias": "register_scrub",
+      "label": "Register Scrub Filmstrip",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2520,
+        "y": 420
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.scrub_copy.output.asset_id}}",
+        "outputPurposes": [
+          "still/filmstrip"
+        ],
+        "outputStructure": "frame_sequence",
+        "outputTechnical": "{{nodes.scrub_copy.output.technical}}",
+        "outputComponents": "{{nodes.scrub_copy.output.copied.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_poster_copy",
+      "nodeType": "s3-copy",
+      "alias": "poster_copy",
+      "label": "Copy Poster Frame to Derived",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 600
+      },
+      "configuration": {
+        "assetId": "{{nodes.generate_webvtt.output.source_asset_id}}",
+        "sourceUri": "{{nodes.generate_webvtt.output.poster.uri}}",
+        "copyMode": "object",
+        "destinationPlane": "managed",
+        "contentType": "image/jpeg",
+        "destFilename": "poster.jpg",
+        "componentKind": "image",
+        "componentFormat": "jpeg"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_poster",
+      "nodeType": "representation-register",
+      "alias": "register_poster",
+      "label": "Register Poster Thumbnail",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2520,
+        "y": 600
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.poster_copy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.poster_copy.output.technical}}",
+        "outputComponents": "{{nodes.poster_copy.output.copied.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_tech",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_technical_metadata",
+      "label": "Write Technical Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 420
+      },
+      "configuration": {
+        "fail_on_invalid": false,
+        "grain": "representation",
+        "purpose": "source/original",
+        "technicalSourcePath": "technical",
+        "embedStandard": "mediainfo"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_media_info_early",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info_early",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_early_wait",
+      "source": "n_media_info_early",
+      "sourceHandle": "metadata",
+      "target": "n_wait_ingest",
+      "targetHandle": "upstream",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_ingest_media_info",
+      "source": "n_wait_ingest",
+      "sourceHandle": "ingested",
+      "target": "n_media_info",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_submit",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_submit",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_finalize",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_finalize",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_finalize_s3copy",
+      "source": "n_finalize",
+      "sourceHandle": "output_location",
+      "target": "n_s3copy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_s3copy_register",
+      "source": "n_s3copy",
+      "sourceHandle": "copied",
+      "target": "n_register",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_finalize_webvtt",
+      "source": "n_finalize_frames",
+      "sourceHandle": "frame_manifest",
+      "target": "n_webvtt",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_webvtt_scrub_copy",
+      "source": "n_webvtt",
+      "sourceHandle": "vtt",
+      "target": "n_scrub_copy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_scrub_copy_register",
+      "source": "n_scrub_copy",
+      "sourceHandle": "copied",
+      "target": "n_register_scrub",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_write_tech",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_write_tech",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_webvtt_poster_copy",
+      "source": "n_webvtt",
+      "sourceHandle": "poster",
+      "target": "n_poster_copy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_poster_copy_register",
+      "source": "n_poster_copy",
+      "sourceHandle": "copied",
+      "target": "n_register_poster",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_stem_proxy",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_stem_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_stem_proxy_register",
+      "source": "n_stem_proxy",
+      "sourceHandle": "proxy",
+      "target": "n_register_stem",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_submit_frames",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_submit_frames",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_frames_wait",
+      "source": "n_submit_frames",
+      "sourceHandle": "job_handle",
+      "target": "n_wait_frames",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_frames_finalize",
+      "source": "n_wait_frames",
+      "sourceHandle": "completion_result",
+      "target": "n_finalize_frames",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 28800,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

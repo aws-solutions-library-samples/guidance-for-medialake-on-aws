@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcribes a long asset window by window — one async Models job per window,
+  all submitted before any is awaited, so they decode concurrently and the pipeline pays the
+  SLOWEST window rather than the…

@@ -1,0 +1,1845 @@
+{
+  "node_id": "live-hour-advance-prepare",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Live Hour Advance Prepare",
+  "description": "Classifies a live-hour run (window, completion, explicit start, stories-only or finalize sweep), creates the hour's state, then cuts the new stretch with the source's open stories.",
+  "icon": "activity",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 512,
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read_write"
+      },
+      {
+        "slot": "open_hours",
+        "access": "read_write"
+      },
+      {
+        "slot": "readings",
+        "access": "read"
+      },
+      {
+        "slot": "faults",
+        "access": "read_write"
+      },
+      {
+        "slot": "stories",
+        "access": "read"
+      },
+      {
+        "slot": "open_story_sources",
+        "access": "read_write"
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "classify: the trigger output (origin, subject, params). prepare: the coverage step; its data is not read.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "go",
+        "kinds": [
+          "data"
+        ],
+        "label": "Go",
+        "description": "The run has work for its hour: classify names the hour and the coverage target; prepare carries the analysed range and the partition request.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "window",
+        "kinds": [
+          "data"
+        ],
+        "label": "Window",
+        "description": "classify (1.7.0): a window run, when windowRoute is window. It has nothing to wait for: wire it straight to the prepare step, past the coverage step the hour's completion needs.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "skip",
+        "kinds": [
+          "data"
+        ],
+        "label": "Skip",
+        "description": "Nothing to do (not a derived live hour, the hour already final, nothing new transcribed, a stalled hour still young, or a sweep with no stale hour); the reason says which. Leave it unconnected to end the run.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "sweep",
+        "kinds": [
+          "data"
+        ],
+        "label": "Sweep",
+        "description": "classify, schedule start: the open hours whose finalize never came (complete or stalled, quiet past their threshold), in stale. Wire it to requeue-self. 1.4.0: stale also lists closed hours whose faces seal is due, as {assetId, post_close: true, source_asset_id}. 1.5.0: every item names its state group; with params sweep: apply only the open hours with pending actions are listed, as apply items.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "close",
+        "kinds": [
+          "data"
+        ],
+        "label": "Close",
+        "description": "The hour is closed without a model: a stalled hour quiet past stallCloseSeconds, a third failed finalize, or a silent hour. Wire it to the reconcile step, which runs its close.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "stories",
+        "kinds": [
+          "data"
+        ],
+        "label": "Stories",
+        "description": "classify, explicit start of a live source (the sweep's re-drive): its stories document has an open story or a pending story action. stories_close is true, hour_asset_id null. Wire it to the reconcile step, which runs the stories-only decide.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "post_close",
+        "kinds": [
+          "data"
+        ],
+        "label": "Post-Close",
+        "description": "classify (1.4.0): the sweep's spawned run for a closed hour (params post_close: true): hour_asset_id and source_asset_id are set. Wire the faces seal here, then reconcile-live-partition's post_close step.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "apply",
+        "kinds": [
+          "data"
+        ],
+        "label": "Apply",
+        "description": "classify (1.5.0): the apply sweep's spawned run of an hour (params apply: true, group {hour}#apply). Wire the pending, summarize, materialize and ack steps of the hour's actions here; give pending and ack the hour in hourAssetId.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "classify or prepare."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "go, skip, sweep, close or stories: the output this run took."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why: complete, new_transcript, stalled, finalize_failed, stale_hours, advance, finalize, silent_hour, or the skip reason (unhandled_origin, no_subject, asset_gone, not_a_live_hour, hour_final, stalled_no_hour, stalled_recent, nothing_new, no_stale_hour, no_new_cues, empty_tail, fault_drop_hour_complete)."
+          },
+          {
+            "path": "case",
+            "type": "string",
+            "description": "classify: window, complete or stalled (an explicit start resolves to one of them by the hour's liveness); sweep for a schedule start."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group); null on the stories route."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The live source the hour was cut from."
+          },
+          {
+            "path": "liveness",
+            "type": "string",
+            "description": "classify: the hour's media-timeline liveness (open, stalled or complete)."
+          },
+          {
+            "path": "target_ms",
+            "type": "number",
+            "description": "classify: how far the transcript lane must reach before prepare (0 for a window commit, the hour's end for a completion). Wire it to await-lane-coverage's targetMs."
+          },
+          {
+            "path": "head_ms",
+            "type": "number",
+            "description": "The transcript lane's contiguous head: the end of its gap-free committed prefix from the hour's start, in ms (a finalize run: the latest committed end). null when not read."
+          },
+          {
+            "path": "hour_end_ms",
+            "type": "number",
+            "description": "The hour's length in ms once its timeline is complete; null while open."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision this step read or wrote."
+          },
+          {
+            "path": "created",
+            "type": "boolean",
+            "description": "classify: true when this run created the hour document."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "prepare: true when this run settles the hour (completion seen and the lane at the end, or the coverage wait timed out)."
+          },
+          {
+            "path": "from_ms",
+            "type": "number",
+            "description": "prepare: start of the newly analysed range (the hour's processed_until_ms)."
+          },
+          {
+            "path": "to_ms",
+            "type": "number",
+            "description": "prepare: end of the newly analysed range (the lane head)."
+          },
+          {
+            "path": "tail_start_ms",
+            "type": "number",
+            "description": "prepare: where the partitioned tail starts: the oldest open segment, else the last settled one."
+          },
+          {
+            "path": "tail_cut_ms",
+            "type": "number",
+            "description": "prepare (1.6.0): where a bounded tail starts inside the oldest open segment (maxTailSeconds), or null when the whole tail is read. Give it to reconcile-live-partition 1.7.3's decide as tailCutMs."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "prepare: cues in the tail."
+          },
+          {
+            "path": "new_cue_count",
+            "type": "number",
+            "description": "prepare: cues in the newly analysed range."
+          },
+          {
+            "path": "transcript",
+            "type": "string",
+            "description": "prepare: the tail's cues as JSON, each {id, start_time, end_time, speaker_id, text} with hh:mm:ss.sss times: the live prompt's transcript slot and the guard's and normalize-partition's cues."
+          },
+          {
+            "path": "chunk_start_time",
+            "type": "string",
+            "description": "prepare: the tail's first cue start (hh:mm:ss.sss)."
+          },
+          {
+            "path": "chunk_end_time",
+            "type": "string",
+            "description": "prepare: the tail's last cue end (hh:mm:ss.sss)."
+          },
+          {
+            "path": "total_duration",
+            "type": "string",
+            "description": "prepare: the hour's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "transcript_duration",
+            "type": "string",
+            "description": "prepare: the tail's length (hh:mm:ss.sss)."
+          },
+          {
+            "path": "settled_segments",
+            "type": "string",
+            "description": "prepare: the settled segments before the tail, as JSON, for the live prompt's settled_segments slot; 1.3.0: each with its story_key (or null)."
+          },
+          {
+            "path": "hour_speakers",
+            "type": "string",
+            "description": "prepare: the hour's named speakers so far, as JSON, for the live prompt's hour_speakers slot."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "prepare: the tail as flat rows {start, end, speaker_id} in seconds, for extract-lower-third-frames."
+          },
+          {
+            "path": "prior_readings",
+            "type": "array",
+            "description": "prepare: stored frame readings older than the range, in merge-onscreen-names' frame shape."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "prepare: outbox actions an earlier run decided and did not acknowledge."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "close: why the hour is closed without a model: stalled, finalize_failed (classify) or complete (prepare, a silent hour). Empty otherwise."
+          },
+          {
+            "path": "finalize_attempts",
+            "type": "number",
+            "description": "The hour's counted finalize attempts after this run (completions and explicit starts on a complete or stalled hour)."
+          },
+          {
+            "path": "stale",
+            "type": "array",
+            "description": "sweep: the hours to re-drive, each {assetId}, oldest first, then (1.3.0) the live sources whose stories are idle or have pending actions, at most 500 together. Wire it to requeue-self's items."
+          },
+          {
+            "path": "stale_count",
+            "type": "number",
+            "description": "sweep: how many hours and story sources are re-driven."
+          },
+          {
+            "path": "abandoned",
+            "type": "array",
+            "description": "sweep: due hours not re-driven because they reached 6 finalize attempts, each {assetId, source_asset_id, finalize_attempts}."
+          },
+          {
+            "path": "removed_count",
+            "type": "number",
+            "description": "sweep: stale index entries removed (final, gone or deleted hours; story sources whose stories document is gone)."
+          },
+          {
+            "path": "candidate_count",
+            "type": "number",
+            "description": "sweep: index entries old enough to be checked."
+          },
+          {
+            "path": "open_stories",
+            "type": "string",
+            "description": "prepare: the source's open stories near the tail as JSON, for the live prompt's open_stories slot: up to 8 {story_key, title, summary, key_people, key_organizations, key_locations, minutes_before_this_transcript}, newest first; [] when liveStories is false, the hour has no origin_ns or the source has no stories document."
+          },
+          {
+            "path": "stories_close",
+            "type": "boolean",
+            "description": "classify: true on the stories route (a source's stories-only run); wire it to the reconcile steps' storiesClose."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a state store that cannot be reached, or an asset or lane read that keeps failing.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "classify: the first step after the triggers (and the hourly sweep). prepare: after the coverage wait, before the partition.",
+      "default": "classify",
+      "options": [
+        {
+          "value": "classify",
+          "label": "Classify"
+        },
+        {
+          "value": "prepare",
+          "label": "Prepare"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Hour Asset ID",
+      "description": "classify: the hour asset. Blank uses the run's subject (subject.assetId, then params.asset_id).",
+      "default": "",
+      "placeholder": "{{nodes.window_commit.output.assetId}}"
+    },
+    {
+      "name": "namespace",
+      "type": "text",
+      "label": "Transcript Lane",
+      "description": "The hour's transcript segment lane.",
+      "default": "audio.transcript"
+    },
+    {
+      "name": "coverageReady",
+      "type": "text",
+      "label": "Coverage Ready",
+      "description": "prepare: the coverage step's ready flag. A completion whose wait timed out still finalizes, on the lane as it is.",
+      "default": "",
+      "placeholder": "{{nodes.coverage.output.ready}}"
+    },
+    {
+      "name": "finalizeToleranceMs",
+      "type": "number",
+      "label": "Finalize Tolerance (ms)",
+      "description": "prepare: the run finalizes when the lane's head is at most this far short of the hour's end.",
+      "default": 1000,
+      "integer": true,
+      "min": 0,
+      "max": 600000
+    },
+    {
+      "name": "gapToleranceMs",
+      "type": "number",
+      "label": "Gap Tolerance (ms)",
+      "description": "The largest gap between two committed transcript windows that still counts as contiguous, and how near the hour's start the first window must begin. A run never analyses past a wider gap: a window behind it has not committed yet.",
+      "default": 2000,
+      "integer": true,
+      "min": 0,
+      "max": 60000
+    },
+    {
+      "name": "maxTailSeconds",
+      "type": "number",
+      "label": "Longest Partition Tail (s)",
+      "description": "prepare (1.6.0): the longest tail the partition reads. A longer tail whose oldest open segment is itself long is cut at tail_cut_ms, and the cut-off part is given as the last settled segment. 0 reads the whole tail.",
+      "default": 0,
+      "integer": true,
+      "min": 0,
+      "max": 3600
+    },
+    {
+      "name": "windowRoute",
+      "type": "select",
+      "label": "Window Run Outcome",
+      "description": "classify (1.7.0): the outcome a window run takes. Window routes it to the window output, so the template can skip the coverage wait only the hour's completion needs. Blank routes it go, as 1.6.0 does.",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Go (1.6.0)"
+        },
+        {
+          "value": "window",
+          "label": "Window"
+        }
+      ]
+    },
+    {
+      "name": "settledContext",
+      "type": "number",
+      "label": "Settled Segments Given",
+      "description": "prepare: how many of the latest settled segments the partition request carries as fixed facts.",
+      "default": 2,
+      "integer": true,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "name": "stallCloseSeconds",
+      "type": "number",
+      "label": "Stalled Hour Close (s)",
+      "description": "classify: a stalled hour whose state was last written longer ago than this is closed with what was analysed (closedReason stalled). Shorter outages leave it open.",
+      "default": 7200,
+      "integer": true,
+      "min": 600,
+      "max": 518400
+    },
+    {
+      "name": "liveStories",
+      "type": "boolean",
+      "label": "Live Stories",
+      "description": "prepare: true offers the source's open stories to the partition prompt (open_stories). Blank or false offers none. The sweep re-drives sources with open stories whatever this says, so they still close.",
+      "default": false
+    },
+    {
+      "name": "storyMaxGapSeconds",
+      "type": "number",
+      "label": "Story Gap (seconds)",
+      "description": "prepare: an open story is offered when its nearest part is within this time of the tail's start (300-7200).",
+      "default": 1200,
+      "integer": true,
+      "min": 300,
+      "max": 7200
+    },
+    {
+      "name": "storyIdleSeconds",
+      "type": "number",
+      "label": "Story Idle Timeout (seconds)",
+      "description": "classify, sweep: a source no open hour names is re-driven when an open story has been idle this long in wall time (600-14400, never below Story Gap).",
+      "default": 1800,
+      "integer": true,
+      "min": 600,
+      "max": 14400
+    },
+    {
+      "name": "faultInjection",
+      "type": "json",
+      "label": "Failure Injection",
+      "description": "Validation only, off when empty. A list of {point, hourAssetId or sourceAssetId, times} entries, each naming one hour asset or every hour of one live source. This step hosts drop_hour_complete (classify drops that hour's completion event; the sweep's re-drive finalizes it), kill_after_index (classify fails the run after the open-hours index write and before the hour create, times times per hour, default 1) and fail_finalize (every finalize run of that hour fails in prepare until the third attempt force-closes it with finalize_failed). Points other steps host are checked and ignored; an unknown point fails the run.",
+      "default": [],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  ],
+  "tags": [
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "interview",
+    "transcript",
+    "partition",
+    "finalize",
+    "sweep",
+    "story"
+  ]
+}

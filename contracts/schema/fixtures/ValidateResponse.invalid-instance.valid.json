@@ -1,0 +1,18 @@
+{
+  "data": {
+    "valid": false,
+    "contentHash": "sha256:2b7e1f4c9a0d5386e1c4b7a92f0d6e58b3a1c9f742d0e8b6a5c3f1d9e7b4a2c68",
+    "errors": [
+      {
+        "field": "technical.audio.0.sneaky",
+        "rule": "unevaluatedProperties",
+        "message": "Unevaluated properties are not allowed ('sneaky' was unexpected)",
+        "block": "technical.audio@3"
+      }
+    ]
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/mcp-server-registered.schema.json",
+  "title": "McpServerRegistered",
+  "description": "An MCP server was registered and is validating. Source media-lake.agents; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "McpServerRegistered"
+    },
+    "source": {
+      "const": "media-lake.agents"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "correlation_id",
+        "performed_by",
+        "schema_version",
+        "occurred_at",
+        "server_id",
+        "owner_scope",
+        "approval_status"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "description": "The run or resource tenant; SYSTEM when there is none."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "causation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string",
+          "description": "The acting user, or pipeline:{pipelineId} for task runs; never overwritten by the service principal (CQ-08)."
+        },
+        "acting_service": {
+          "type": "string",
+          "description": "The service principal that executed it, when different."
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "owner_scope": {
+          "type": "string"
+        },
+        "approval_status": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

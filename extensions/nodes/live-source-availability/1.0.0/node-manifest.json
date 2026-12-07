@@ -1,0 +1,84 @@
+{
+  "node_id": "live-source-availability",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Live Source Availability",
+  "description": "Writes where a TAMS source's stored media now starts onto its timeline and onto the derived assets that lost media.",
+  "icon": "calendar-x",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "TAMS Event",
+        "required": true,
+        "description": "TamsFlowSegmentsDeleted with available_from_moved: event_params declare connector_id, source_ref, asset_id and available_from."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "availability",
+        "label": "Availability",
+        "kinds": [
+          "data"
+        ],
+        "description": "The availableFrom written and the derived assets updated.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The source asset."
+          },
+          {
+            "path": "available_from",
+            "type": "string",
+            "description": "The new available start (ns)."
+          },
+          {
+            "path": "previous_available_from",
+            "type": "string",
+            "description": "The stored one before this run (ns)."
+          },
+          {
+            "path": "written",
+            "type": "boolean",
+            "description": "Whether the source timeline was written."
+          },
+          {
+            "path": "derived",
+            "type": "array",
+            "description": "Per derived asset touched: asset_id and available_from, or skipped (own_source | no_media | older_event)."
+          },
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector the source belongs to."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "tams",
+    "live",
+    "timeline",
+    "retention"
+  ]
+}

@@ -1,0 +1,46 @@
+# Standalone resource: "Learn: General-Purpose Nodes" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-general-purpose-nodes
+  name: "Learn: General-Purpose Nodes"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: fetch a public JSON API with HTTP Request, trim the list with List
+    Operations, reshape it with Transform, tolerate a failing step and join the results.
+  category: learning
+  tags: [learn, tutorial, http, transform, list, join]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-general-purpose-nodes/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: general_nodes_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-General-Purpose-Nodes"
+    - name: releases_url
+      type: string
+      required: false
+      description: >-
+        An https URL that returns a JSON list of GitHub-style releases (objects with name,
+        tag_name, published_at and assets). Any public repository's releases endpoint works; keep per_page small, the response must fit in 256 KB.
+      default: "https://api.github.com/repos/aws/aws-cdk/releases?per_page=5"
+    - name: release_count
+      type: integer
+      required: false
+      description: >-
+        How many of the newest releases to keep.
+      default: 5
+  dependencies: []

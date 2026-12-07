@@ -1,0 +1,41 @@
+[project]
+name = "models-runtime"
+version = "1.0.0"
+description = "Third-party deps of the runtime-model control plane (PyYAML, jsonschema, cryptography)"
+requires-python = ">=3.13"
+
+# Deps-only layer carried by the two `runtime` Lambdas of ModelRuntimeStack:
+# `modelctl-api` and the `deploy_model` worker. Both import
+# backend/src/models/runtime/driver_registry.py at cold start, which parses the
+# trusted driver registry (`registry.yaml`, bundled into the function asset as
+# `runtime/_registry/`) with PyYAML and validates every driver config against the
+# driver's JSON Schema (`<id>/<major>.schema.json`) with jsonschema. Neither is in
+# the Lambda runtime or the AWS-managed Powertools layer; pydantic is, so it is not
+# pinned here, and the runtime package's own source ships in the function asset,
+# not in this layer.
+#
+# No [build-system], like imaging-python and authorizer-deps: uv treats the member
+# as unpackaged, so `uv export --frozen --no-editable --no-dev --package
+# models-runtime` (layers/buildspecs/build-layer.yml) emits only installable
+# requirements, never a `./models-runtime` self-reference pip cannot build.
+dependencies = [
+    # The Lambda Python runtime's bundled boto3 lags the SageMaker API the
+    # sagemaker-async driver calls: it rejects ProductionVariants[].
+    # VariantInstanceProvisionTimeoutInSeconds and InstancePools at CreateEndpointConfig
+    # (found in the runtime-models Phase 1 gate). The layer sits ahead of the runtime on
+    # sys.path, so pinning boto3 here is what the driver actually imports.
+    "boto3>=1.43.96,<2",
+    "PyYAML>=6.0,<7",
+    "jsonschema>=4.17,<5",
+    # ECDSA P-256 verification of signed location status against pinned public keys
+    # (runtime-models, the status verifier). Same lock entry as authorizer-deps.
+    "cryptography>=44,<51",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]

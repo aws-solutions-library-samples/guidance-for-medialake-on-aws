@@ -1,0 +1,2 @@
+# No third-party dependencies: boto3 (bedrock-agentcore) comes with the runtime and
+# the shared-utilities layer; the handler uses the node middleware layer.

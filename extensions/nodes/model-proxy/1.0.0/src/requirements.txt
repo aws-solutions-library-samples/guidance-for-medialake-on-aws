@@ -1,0 +1,15 @@
+# trimesh loads OBJ/glTF/GLB/PLY/STL/OFF and exports GLB with no GL stack.
+# Pillow encodes the software-rendered thumbnail to WebP (manylinux aarch64
+# wheels; pip-only, mirroring image-proxy's pyvips[binary]).
+trimesh==4.6.4
+numpy==2.2.6
+pillow==13.0.0
+# scipy is NOT optional, despite the "numpy only" claim this comment used to make.
+# trimesh reaches scipy.sparse via Trimesh.faces_sparse whenever it converts FACE
+# colours to VERTEX colours, and the GLB export in handler.py does exactly that:
+#   scene.export("glb") -> geometry.copy() -> visual.copy() -> vertex_colors
+#     -> face_to_vertex_color() -> mesh.faces_sparse   [scipy.sparse]
+# Any mesh carrying per-face colour therefore dies with "No module named 'scipy'".
+# A binary PLY does carry per-face colour, which is why it failed in production while
+# the same model as ASCII PLY succeeded: the ASCII file needed no conversion.
+scipy==1.15.3

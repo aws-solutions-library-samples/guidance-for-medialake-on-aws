@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "scene",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "setting",
+      "timeOfDay"
+    ],
+    "badgeBindings": [
+      "sentiment"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "mediaSize": "feature",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "people",
+      "label": "People in this scene",
+      "chipLabel": "People"
+    },
+    {
+      "id": "context",
+      "label": "Scene details",
+      "chipLabel": "Details"
+    },
+    {
+      "id": "assets",
+      "label": "Source asset",
+      "chipLabel": "Asset"
+    },
+    {
+      "id": "related",
+      "label": "Related entities",
+      "chipLabel": "Graph"
+    }
+  ],
+  "sections": [
+    {
+      "id": "participants",
+      "component": "relationship-list",
+      "label": "Cast",
+      "placement": {
+        "group": "people",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-participant",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "person"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Scene details",
+      "placement": {
+        "group": "context",
+        "span": 2
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Source asset",
+      "placement": {
+        "group": "assets",
+        "span": 2
+      },
+      "style": {
+        "aspect": "16:9",
+        "density": "comfortable"
+      }
+    },
+    {
+      "id": "entities",
+      "component": "entity-graph",
+      "label": "Entities",
+      "placement": {
+        "group": "related",
+        "span": 2
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "related",
+        "span": 2
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

@@ -1,0 +1,15 @@
+[project]
+name = "domain-reviews"
+version = "1.0.0"
+description = "Reviews domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/reviews/domain", dst = "python/domain" },
+    { src = "backend/src/reviews/infra", dst = "python/infra" },
+]

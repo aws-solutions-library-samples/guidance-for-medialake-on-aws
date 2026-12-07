@@ -1,0 +1,12 @@
+# Test-only dependencies, installed beside the tests and never into handler.zip.
+# aws-lambda-powertools and pydantic reach the deployed Lambda through the Powertools
+# layer; the shared-utilities source (and its requests dependency) through its layer.
+aws-lambda-powertools==3.31.0
+pydantic==2.13.4
+requests==2.34.2
+moto[dynamodb]==5.2.2
+pyyaml==6.0.3
+# test_contract.py validates the hooks-queue messages against the contract's schema,
+# with the date-time format checked as in the contracts suite.
+jsonschema==4.26.0
+rfc3339-validator==0.1.4

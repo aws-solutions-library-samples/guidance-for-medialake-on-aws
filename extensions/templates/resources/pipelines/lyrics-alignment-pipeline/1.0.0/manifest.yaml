@@ -1,0 +1,64 @@
+# Standalone resource: Lyrics Alignment Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: lyrics-alignment-pipeline
+  name: Lyrics Alignment Pipeline
+  kind: pipeline
+  description: >-
+    Transcribes and times an asset's sung lyrics, line by line and word by word
+    (AudioShake by default), and writes each line to the asset's Lyrics lane.
+  category: audio
+  tags: [audio, music, lyrics, alignment, transcription, audioshake, models, async,
+         task-token, timeline, on-demand]
+spec:
+  # NOT auto-hydrated, and the reason is the rule the marker gates: hydration
+  # instantiates content with nobody present, and this pipeline's default alignment
+  # model is AudioShake's, which needs the AudioShake provider onboarded with its API
+  # key — something a deploy does not supply. On a deployment without it the submit
+  # fails to resolve its model, so an auto-hydrated copy would be a broken pipeline in
+  # every environment that has not opted in. Same rule, and the same marker, as
+  # speaker-turns-pipeline and music-compliance-pipeline.
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/lyrics-alignment-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Lyrics-Alignment-Pipeline
+      description: Display name for the instantiated pipeline.
+    - name: alignment_model
+      type: string
+      required: false
+      default: audioshake/alignment
+      description: >-
+        The lyric alignment model, as providerId/providerModelId or an alias id. The
+        default, audioshake/alignment, runs on AudioShake: it needs the AudioShake
+        provider onboarded with its API key, and AudioShake bills credits per minute of
+        audio analysed.
+    - name: language
+      type: string
+      required: false
+      default: auto
+      description: >-
+        The language that is sung, as an ISO 639-1 code such as en (a region such as
+        en-US is cut to its language). auto lets AudioShake detect it.
+  dependencies:
+    # The lane this pipeline writes. It is not seeded on a deployment, and a standalone
+    # import of this pipeline does NOT bring it (the planner keeps only dependencies
+    # inside the import): without it the lane write 404s on the namespace. Install the
+    # Lyrics Alignment Suite package, which carries the schema and this pipeline, or
+    # import the schema first.
+    - type: references
+      target: lyric-segment-schema

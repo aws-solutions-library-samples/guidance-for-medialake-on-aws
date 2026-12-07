@@ -1,0 +1,572 @@
+{
+  "node_id": "analyze-video",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Analyze Video",
+  "description": "Analyzes an asset video with TwelveLabs Pegasus 1.5 (on Amazon Bedrock or TwelveLabs) via the Models Service and a Prompt Service prompt, returning time-coded segments.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 600
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "proxy/viewing",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "data",
+          "job"
+        ],
+        "shape": "async_job_result",
+        "label": "Input",
+        "description": "Upstream result carrying the asset id (trigger or previous node) — or, in asynchronous mode, the completion payload from wait-for-async-job, which makes this instance read the finished job instead of submitting a new one."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Analysis",
+        "description": "Collect/inline result: asset_id, text, segments[] (definition, startSeconds, endSeconds, start_ms, end_ms, fields), segment_items[] ({timeRange, payload} rows ready for Update Asset Metadata at grain=segments), segment_items_by_definition ({definitionName: rows} - one lane per definition; every configured definition is present, empty when it returned nothing), segment_count, provider, usage, prompt_id, prompt_diagnostics, job_id, async, skipped_reason.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset analyzed. Pass to Update Asset Metadata and any node that takes an asset id."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "The representation Pegasus analyzed (usually the viewing proxy); null when mediaUri was set."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "completed, or skipped when failOnMissing is off and the video could not be resolved.",
+            "example": "completed"
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Why the run was skipped; null on a completed run."
+          },
+          {
+            "path": "text",
+            "type": "string",
+            "description": "General analysis: the answer. Segmentation: empty, the answer is in segments."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Every time-coded segment, across all definitions, in the order Pegasus returned them."
+          },
+          {
+            "path": "segments[].definition",
+            "type": "string",
+            "description": "The segment definition the segment belongs to.",
+            "example": "news_story"
+          },
+          {
+            "path": "segments[].startSeconds",
+            "type": "number",
+            "description": "Segment start, in seconds of the asset timeline."
+          },
+          {
+            "path": "segments[].endSeconds",
+            "type": "number",
+            "description": "Segment end, in seconds of the asset timeline."
+          },
+          {
+            "path": "segments[].start_ms",
+            "type": "number",
+            "description": "Segment start in integer milliseconds."
+          },
+          {
+            "path": "segments[].end_ms",
+            "type": "number",
+            "description": "Segment end in integer milliseconds."
+          },
+          {
+            "path": "segments[].fields",
+            "type": "object",
+            "description": "The fields the prompt declared for this definition, as Pegasus filled them."
+          },
+          {
+            "path": "segment_items",
+            "type": "array",
+            "description": "Every segment as a {timeRange, payload} row for Update Asset Metadata (grain: segments), mapped by payloadMapping. Mixes definitions; use segment_items_by_definition to give each its own lane."
+          },
+          {
+            "path": "segment_items[].timeRange",
+            "type": "object",
+            "description": "The row's time range (start_time and duration, rate 1)."
+          },
+          {
+            "path": "segment_items[].payload",
+            "type": "object",
+            "description": "The lane row's fields, after payloadMapping."
+          },
+          {
+            "path": "segment_items_by_definition",
+            "type": "object",
+            "description": "{definitionName: rows} - one lane's {timeRange, payload} rows per definition, mapped by payloadMappingByDefinition. Every configured definition is present, as an empty list when it returned nothing, so a writer's itemsSourcePath always resolves."
+          },
+          {
+            "path": "segment_items_by_definition.*",
+            "type": "array",
+            "description": "The rows for one definition; address as segment_items_by_definition.<definitionName>."
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "Number of segments returned, across all definitions."
+          },
+          {
+            "path": "provider",
+            "type": "object",
+            "description": "The provider and model that ran the analysis."
+          },
+          {
+            "path": "usage",
+            "type": "object",
+            "description": "Token usage reported by the provider (input and output tokens)."
+          },
+          {
+            "path": "prompt_id",
+            "type": "string",
+            "description": "The Prompt Service prompt the analysis ran."
+          },
+          {
+            "path": "prompt_diagnostics",
+            "type": "object",
+            "description": "How the prompt was run: passCount, mode, finishReason, providerTaskId and enforcement details."
+          },
+          {
+            "path": "prompt_diagnostics.finishReason",
+            "type": "string",
+            "description": "Why Pegasus stopped: stop, or length when it hit maxTokens (a cut-off segment answer fails the node).",
+            "example": "stop"
+          },
+          {
+            "path": "prompt_diagnostics.passCount",
+            "type": "number",
+            "description": "Billed passes over the video - one per segment definition."
+          },
+          {
+            "path": "prompt_diagnostics.promptVersion",
+            "type": "number",
+            "description": "The published version of the prompt that ran."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job that produced this result; null for an inline run."
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "True when the result was read back from a queued job."
+          }
+        ]
+      },
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Asynchronous mode only: the {event_source, job_id, metadata} handle wait-for-async-job consumes to park the execution until the TwelveLabs task finishes.",
+        "output_schema": [
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always media-lake.models; Wait For Async Job resumes on its completion event.",
+            "example": "media-lake.models"
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The queued Models Service job."
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "Carried through the wait so the collect step can read the job back."
+          },
+          {
+            "path": "metadata.job_id",
+            "type": "string",
+            "description": "The queued Models Service job."
+          },
+          {
+            "path": "metadata.prompt_id",
+            "type": "string",
+            "description": "The prompt the job runs."
+          },
+          {
+            "path": "metadata.alias",
+            "type": "string",
+            "description": "The prompt alias that was resolved."
+          },
+          {
+            "path": "metadata.asset_id",
+            "type": "string",
+            "description": "The asset being analyzed."
+          },
+          {
+            "path": "metadata.representation_id",
+            "type": "string",
+            "description": "The representation being analyzed."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset being analyzed."
+          },
+          {
+            "path": "prompt_id",
+            "type": "string",
+            "description": "The prompt the job runs."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The job status at submission, usually queued.",
+            "example": "queued"
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "Always true on this handle."
+          },
+          {
+            "path": "estimated_completion_seconds",
+            "type": "number",
+            "description": "The Models Service estimate of how long the job takes."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the video cannot be resolved, the prompt or model is misconfigured, or the analysis fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Video Model",
+      "description": "Video-understanding model: TwelveLabs Pegasus 1.5 on Amazon Bedrock (bedrock / twelvelabs.pegasus-1-5-v1:0, no API key) or on TwelveLabs (twelvelabs / pegasus1.5, onboard the TwelveLabs provider first), or an alias routing to either. The Models Service resolves the reference and applies policy and cost tracking.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "twelvelabs.pegasus-1-5-v1:0"
+      },
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "Video-analysis prompt. A prompt whose output contract is segment_definition_array (for example News Segment Metadata) returns time-coded segments; a plain prompt returns one text answer over the video. Referenced by id or slug.",
+      "required": true,
+      "default": {
+        "promptId": "news-segment-metadata",
+        "alias": "latest"
+      },
+      "face": true,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "slots",
+      "type": "prompt_slots",
+      "label": "Prompt Slots",
+      "description": "Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset whose video is analyzed. Supports {{nodes.*}} expressions. If blank, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "purpose",
+      "type": "select",
+      "label": "Representation",
+      "description": "Which representation of the asset to analyze, resolved through the Asset Service. The viewing proxy is almost always right: it is small and in a codec Pegasus accepts, and Amazon Bedrock reads only videos under 2 GiB. Ignored when mediaUri is set.",
+      "default": "proxy/viewing",
+      "face": false,
+      "options": [
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing proxy"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing proxy"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "source/original",
+          "label": "Original"
+        }
+      ],
+      "min_length": 1,
+      "options_strict": false
+    },
+    {
+      "name": "mediaUri",
+      "type": "text",
+      "label": "Video S3 URI (override)",
+      "description": "Explicit s3:// URI to analyze, bypassing representation resolution. Pass the object, not a presigned URL: Amazon Bedrock reads it from S3 in its own Region, and for TwelveLabs the Models Service presigns it with a TTL that survives the provider task queue. Ignored when parts is set.",
+      "default": "",
+      "placeholder": "s3://bucket/path/news.mp4",
+      "face": false
+    },
+    {
+      "name": "async",
+      "type": "boolean",
+      "label": "Asynchronous",
+      "description": "Submit as a queued job (default). Required for segmentation, which runs for minutes on both TwelveLabs and Amazon Bedrock. Wire Job Handle into wait-for-async-job, then place this node again after it to read the result.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Maximum response length. Leave 0 to use the provider default for the mode (98,304 for segmentation, 4,096 for general analysis). A segmentation task that runs out of tokens fails with no partial output. Amazon Bedrock raises values under 512 to 512.",
+      "default": 0,
+      "integer": true,
+      "min": 0,
+      "max": 98304,
+      "face": false
+    },
+    {
+      "name": "temperature",
+      "type": "number",
+      "label": "Temperature",
+      "description": "Sampling temperature from 0 to 1. Use 0 for repeatable analysis and segmentation; leave empty for the provider default (0.2).",
+      "face": false,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "analysisStartSec",
+      "type": "number",
+      "label": "Window Start (s)",
+      "description": "Analyze only from this point, in seconds of the video timeline. Leave blank for the start.",
+      "face": false,
+      "min": 0
+    },
+    {
+      "name": "analysisEndSec",
+      "type": "number",
+      "label": "Window End (s)",
+      "description": "Analyze only up to this point, in seconds. Leave blank for the end. The window must be at most two hours.",
+      "face": false,
+      "min": 0
+    },
+    {
+      "name": "parts",
+      "type": "text",
+      "label": "Parts",
+      "description": "Split Video's output.parts, as {{nodes.<split>.output.parts}}: analyse each part as its own file and merge the segments onto the source timeline (each kept once, by the part whose kept span holds its start). Needed for a video over two hours, which Amazon Bedrock refuses as one file. Blank: one file, as before.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Window (seconds)",
+      "description": "Analyse in windows of at most this many seconds (Pegasus start and end times on the same file), each submitted at once and merged. For a long, dense video Bedrock cannot process in one pass. At least 600. Blank: one pass per file.",
+      "default": null,
+      "face": false
+    },
+    {
+      "name": "windowOverlapSeconds",
+      "type": "number",
+      "label": "Window Overlap (seconds)",
+      "description": "How much earlier than its kept span each window after the first starts, so a segment across a boundary is seen whole. Also used when a pass Bedrock could not process is re-run as two halves.",
+      "default": 30,
+      "face": false
+    },
+    {
+      "name": "collectPollSeconds",
+      "type": "number",
+      "label": "Collect Poll (seconds)",
+      "description": "With several passes, how long one collect run waits for passes still running before handing back to Step Functions, which calls it again after a backoff.",
+      "default": 420,
+      "face": false
+    },
+    {
+      "name": "minSegmentDurationSec",
+      "type": "number",
+      "label": "Min Segment Length (s)",
+      "description": "Segmentation only: the shortest segment Pegasus may return (minimum 2).",
+      "face": false,
+      "min": 2
+    },
+    {
+      "name": "maxSegmentDurationSec",
+      "type": "number",
+      "label": "Max Segment Length (s)",
+      "description": "Segmentation only: long continuous sections are split into segments no longer than this (minimum 2).",
+      "face": false,
+      "min": 2
+    },
+    {
+      "name": "payloadMapping",
+      "type": "json",
+      "label": "Lane Payload Mapping",
+      "description": "How each segment becomes a lane row for Update Asset Metadata. Keys are the lane schema field names; a value naming a segment field copies it raw (arrays and numbers keep their type), a value containing {field} placeholders (single braces) is a text template over the segment fields. Empty copies every field verbatim.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "payloadMappingByDefinition",
+      "type": "json",
+      "label": "Payload Mapping per Definition",
+      "description": "Segmentation with several definitions: {definitionName: payloadMapping}. Emits segment_items_by_definition.<definitionName> so each definition can be written to its own lane. A definition without an entry uses payloadMapping.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "labelFieldByDefinition",
+      "type": "json",
+      "label": "Label Field per Definition",
+      "description": "{definitionName: fieldName} for the row label of each definition (defaults to labelField).",
+      "face": false
+    },
+    {
+      "name": "labelField",
+      "type": "text",
+      "label": "Label Field",
+      "description": "Segment field used as the marker label when the mapping does not set one.",
+      "default": "headline",
+      "face": false
+    },
+    {
+      "name": "failOnMissing",
+      "type": "boolean",
+      "label": "Fail On Missing Video",
+      "description": "When on (default), an unresolvable video fails the node. When off, the node reports status skipped with a reason and emits no segments.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "video",
+    "analysis",
+    "pegasus",
+    "twelvelabs",
+    "bedrock",
+    "segmentation",
+    "timecode",
+    "metadata",
+    "async"
+  ]
+}

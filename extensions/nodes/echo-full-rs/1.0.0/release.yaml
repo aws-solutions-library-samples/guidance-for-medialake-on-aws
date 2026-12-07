@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Reference Rust node using the FULL middleware decorator: reads input.json
+  from the execution prefix, emits NodeRunStarted, runs the handler, writes output.json (node-IO
+  envelope) + metadata.json,…

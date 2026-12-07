@@ -1,0 +1,15 @@
+[project]
+name = "domain-audit"
+version = "1.0.0"
+description = "Audit domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/audit/domain", dst = "python/domain" },
+    { src = "backend/src/audit/infra", dst = "python/infra" },
+]

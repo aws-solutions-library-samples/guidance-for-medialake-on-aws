@@ -1,0 +1,20 @@
+[project]
+name = "domain-templates"
+version = "1.0.0"
+description = "Templates domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    # `domain.manifests.decode_resource_body` parses `application/yaml` resource
+    # bodies (shipped prompts are authored as YAML). Every Lambda that carries this
+    # layer publishes or imports bodies — the templates API, the import task, the
+    # update planner and the deploy-time platform seeder — so the dependency
+    # belongs on the layer, not on one function. Found live: the first test deployment
+    # hydration failed its seeder with `No module named 'yaml'`.
+    "PyYAML>=6.0,<7",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/templates/domain", dst = "python/domain" },
+    { src = "backend/src/templates/infra", dst = "python/infra" },
+]

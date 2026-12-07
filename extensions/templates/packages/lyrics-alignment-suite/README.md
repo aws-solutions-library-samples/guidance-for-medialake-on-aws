@@ -1,0 +1,5 @@
+# Lyrics Alignment Suite
+
+Times an asset's sung lyrics, line by line and word by word. Installs three things together: the Lyrics Alignment Pipeline, the Analysis Audio Pipeline that makes the WAV it reads, and the timeline lane it writes, Lyrics (`audio.lyrics`, one span per sung line, each carrying its timed words). Install this rather than the pipeline on its own: the lane is not seeded on a deployment, and the pipeline imported alone arrives without it or its WAV. The alignment reads the asset's analysis WAV (`analysis/audio`) and makes none; the Analysis Audio Pipeline makes it once per asset, by itself when the asset's audio proxy is registered or by hand for assets ingested earlier, so installing the suite stores a WAV for every new audio or video asset (about 0.69 GB per hour of media).
+
+The alignment defaults to AudioShake (`audioshake/alignment`), which transcribes the audio before it aligns it, so no lyrics need to be supplied. Onboard AudioShake as an inference provider with its API key before the first run; AudioShake bills the alignment in credits per minute of audio.

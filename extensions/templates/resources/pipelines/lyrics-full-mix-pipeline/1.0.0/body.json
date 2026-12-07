@@ -1,0 +1,563 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "presign-url",
+      "alias": "resolve_audio",
+      "label": "Resolve Analysis Audio",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "purpose": "analysis/audio",
+        "fallbackPurposes": [],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "separate-stems-submit",
+      "alias": "separate_submit",
+      "label": "Submit Source Separation",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 220
+      },
+      "configuration": {
+        "model": "internal/demucs-htdemucs",
+        "audioUri": "{{nodes.resolve_audio.output.uri}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "stems": "four",
+        "requireMusic": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_separation",
+      "label": "Await Separation",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1800,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_collect",
+      "nodeType": "separation-collect",
+      "alias": "separation_collect",
+      "label": "Collect Stems",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "derivedFromRepresentationId": "{{nodes.resolve_audio.output.representation_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_meta_separation",
+      "nodeType": "update-asset-metadata",
+      "alias": "separation_meta",
+      "label": "Write Separation Summary",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2400,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "audio.separation",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "metadata": "{{nodes.separation_collect.output.separation}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_stem_map",
+      "nodeType": "map-items",
+      "alias": "stem_fanout",
+      "label": "Fan Out Over Stems",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "stem_items",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 4,
+        "max_iterations": 1000,
+        "processor": {
+          "node_instance_id": "n_stem_register"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_stem_register",
+      "nodeType": "stem-register",
+      "alias": "stem_register",
+      "label": "Copy + Register Stem",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2100,
+        "y": 420
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_structure_submit",
+      "nodeType": "structure-analyze-submit",
+      "alias": "structure_submit",
+      "label": "Submit Song Structure",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2700,
+        "y": 220
+      },
+      "configuration": {
+        "model": "internal/allin1-structure",
+        "audioUri": "{{nodes.resolve_audio.output.uri}}",
+        "stemsManifestUri": "{{nodes.separation_collect.output.stems_manifest_uri}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "requireMusic": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait_structure",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_structure",
+      "label": "Await Structure",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 3000,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_structure_collect",
+      "nodeType": "structure-collect",
+      "alias": "structure_collect",
+      "label": "Collect Structure",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3300,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_structure_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "structure_lane",
+      "label": "Write Song Structure Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3600,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.song-structure",
+        "itemsSourcePath": "section_items",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_meta_structure",
+      "nodeType": "update-asset-metadata",
+      "alias": "structure_meta",
+      "label": "Write Structure Summary",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3900,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "audio.structure",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "metadata": "{{nodes.structure_collect.output.structure}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_lyrics_submit",
+      "nodeType": "lyrics-transcribe-submit",
+      "alias": "lyrics_submit",
+      "label": "Submit Lyrics (turbo, full mix)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 4200,
+        "y": 220
+      },
+      "configuration": {
+        "model": "internal/whisper-large-v3-turbo-onnx",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "language": "en",
+        "translate": false,
+        "audioS3Uri": "{{nodes.mix_asr.output.asr_derivative.uri}}",
+        "durationSeconds": "{{nodes.mix_asr.output.asr_derivative.technical.duration_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait_lyrics",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_lyrics",
+      "label": "Await Lyrics",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 4500,
+        "y": 220
+      },
+      "configuration": {
+        "timeout_seconds": 7200,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_lyrics_collect",
+      "nodeType": "lyrics-collect",
+      "alias": "lyrics_collect",
+      "label": "Collect Lyrics",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 4800,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "regionStartMs": "{{nodes.separation_collect.output.primary_vocal_region_start_ms}}",
+        "durationSeconds": "{{nodes.mix_asr.output.asr_derivative.technical.duration_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_lyrics_lane",
+      "nodeType": "update-asset-metadata",
+      "alias": "lyrics_lane",
+      "label": "Write Lyrics Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 5100,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.lyrics",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_lyrics_meta",
+      "nodeType": "update-asset-metadata",
+      "alias": "lyrics_meta",
+      "label": "Write Lyrics Summary",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 5400,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "audio.lyrics_summary",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "metadata": "{{nodes.lyrics_collect.output.transcript_summary}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_mix_asr",
+      "nodeType": "audio-normalize",
+      "alias": "mix_asr",
+      "label": "16 kHz Copy of the Analysis WAV (reuse or produce)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3900,
+        "y": 360
+      },
+      "configuration": {
+        "asset_id": "{{nodes.manual_trigger.output.asset_id}}",
+        "source_uri": "{{nodes.resolve_audio.output.uri}}",
+        "source_representation_id": "{{nodes.resolve_audio.output.representation_id}}",
+        "sample_rate": 48000,
+        "channels": 2,
+        "emit_analysis_master": false,
+        "emit_asr_derivative": true,
+        "reuse_existing_asr": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_media_info",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_collect",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_collect",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_collect_stem_map",
+      "source": "n_collect",
+      "sourceHandle": "stems",
+      "target": "n_stem_map",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_stem_map_meta_separation",
+      "source": "n_stem_map",
+      "sourceHandle": "output",
+      "target": "n_meta_separation",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_meta_separation_structure_submit",
+      "source": "n_meta_separation",
+      "sourceHandle": "metadata_updated",
+      "target": "n_structure_submit",
+      "targetHandle": "audio",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_structure_submit_wait",
+      "source": "n_structure_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait_structure",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_structure_collect",
+      "source": "n_wait_structure",
+      "sourceHandle": "completion_result",
+      "target": "n_structure_collect",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_structure_collect_lane",
+      "source": "n_structure_collect",
+      "sourceHandle": "structure",
+      "target": "n_structure_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_structure_lane_meta",
+      "source": "n_structure_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_meta_structure",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_lyrics_submit_wait",
+      "source": "n_lyrics_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait_lyrics",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_lyrics_collect",
+      "source": "n_wait_lyrics",
+      "sourceHandle": "completion_result",
+      "target": "n_lyrics_collect",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_lyrics_collect_lane",
+      "source": "n_lyrics_collect",
+      "sourceHandle": "transcript",
+      "target": "n_lyrics_lane",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_lyrics_lane_meta",
+      "source": "n_lyrics_lane",
+      "sourceHandle": "metadata_updated",
+      "target": "n_lyrics_meta",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_structure_meta_mix_asr",
+      "source": "n_meta_structure",
+      "sourceHandle": "metadata_updated",
+      "target": "n_mix_asr",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_mix_asr_lyrics_submit",
+      "source": "n_mix_asr",
+      "sourceHandle": "normalized",
+      "target": "n_lyrics_submit",
+      "targetHandle": "audio",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_separate_submit",
+      "source": "n_media_info",
+      "sourceHandle": "presigned",
+      "target": "n_submit",
+      "targetHandle": "audio",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

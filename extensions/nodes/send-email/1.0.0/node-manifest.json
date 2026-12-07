@@ -1,0 +1,164 @@
+{
+  "node_id": "send-email",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Send Email",
+  "description": "Sends structured transactional email. Replaces free-text recipient lists with a structured array, adds HTML/plain-text switching, and supports attachments.",
+  "icon": "mail",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 3,
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Incoming trigger to send the email"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "success",
+        "kinds": [
+          "data"
+        ],
+        "shape": "email_result",
+        "label": "Success",
+        "description": "Emitted when the email is sent successfully"
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the email fails to send"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "to_recipients",
+      "type": "textarea",
+      "label": "To",
+      "description": "One email address per line",
+      "required": true,
+      "default": "",
+      "placeholder": "user@example.com\nother@example.com",
+      "min_length": 1,
+      "face": false
+    },
+    {
+      "name": "cc",
+      "type": "text",
+      "label": "CC",
+      "description": "Optional comma-separated CC recipients",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "bcc",
+      "type": "text",
+      "label": "BCC",
+      "description": "Optional comma-separated BCC recipients",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "reply_to",
+      "type": "text",
+      "label": "Reply-To",
+      "description": "Optional reply-to address",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "subject",
+      "type": "text",
+      "label": "Subject",
+      "description": "Email subject line",
+      "required": true,
+      "default": "",
+      "min_length": 1,
+      "max_length": 255,
+      "face": false
+    },
+    {
+      "name": "content_type",
+      "type": "select",
+      "label": "Content Type",
+      "description": "Whether the body is HTML or plain text",
+      "required": true,
+      "default": "html",
+      "options": [
+        {
+          "value": "html",
+          "label": "HTML"
+        },
+        {
+          "value": "text",
+          "label": "Plain Text"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "body",
+      "type": "textarea",
+      "label": "Body",
+      "description": "Email body. Supports template variables.",
+      "required": true,
+      "default": "",
+      "placeholder": "Hello {{nodes.trigger.output.name}}, ...",
+      "min_length": 1,
+      "face": false
+    },
+    {
+      "name": "attachments",
+      "type": "keyvalue",
+      "label": "Attachments",
+      "description": "Map of filename to S3 URI for attachments",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "priority",
+      "type": "select",
+      "label": "Priority",
+      "description": "Delivery priority header",
+      "default": "normal",
+      "options": [
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    }
+  ],
+  "tags": [
+    "email",
+    "notification",
+    "communication",
+    "transactional"
+  ]
+}

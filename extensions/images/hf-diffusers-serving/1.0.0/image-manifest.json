@@ -1,0 +1,14 @@
+{
+  "image_id": "hf-diffusers-serving",
+  "version": "1.0.0",
+  "name": "Hugging Face Diffusers Serving",
+  "description": "Serves allowlisted diffusers pipelines imported from the Hugging Face Hub (diffusers-async profile): text-to-image and image-to-image on a SageMaker async GPU endpoint.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

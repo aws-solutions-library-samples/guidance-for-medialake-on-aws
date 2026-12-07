@@ -1,0 +1,233 @@
+# News Persona Segment Metadata 2.0.0 — prompt body (application/yaml).
+#
+# SCHEMA-BOUND. Each segment definition names the Schema Service block it writes
+# (`schemaBinding.namespace`) and carries only `fieldGuidance`: the model-facing
+# instruction per field and the meaning of each vocabulary value. Publish builds the
+# fields Pegasus receives from the block — its payload names, types, array item types and
+# vocabularies (closed by the block's member tightenings) — so a segment IS a lane row and
+# the pipeline needs no payload mapping. The instructions are 1.0.0's, word for word; only
+# the field names changed, to the lanes' own.
+#
+# Three definitions = three independent timelines (stories tile the programme, interviews
+# sit inside stories, speaker turns inside interviews) = three billed passes (whitepaper
+#). Guidance follows the whitepaper: instructions name the evidence (chyron,
+# LIVE bug, lower third), every vocabulary value is defined, confidence has a rubric.
+slug: news-persona-segment-metadata
+description: Segments a news programme with TwelveLabs Pegasus into stories, the interviews inside them
+  and per-speaker turns, with people, roles, titles, locations (reported from vs mentioned), organizations,
+  topic, sentiment, quotes and on-screen text for each.
+tags:
+- video
+- pegasus
+- segmentation
+- news
+- persona
+- interviews
+- speakers
+- timecode
+draft:
+  category: video_analysis
+  modalityIo:
+    input:
+    - video
+    output:
+    - timecoded_segments
+    - json
+  segments:
+  - segmentId: task
+    role: none
+    contentType: text
+    order: 0
+    templateBody: Segment this broadcast news programme into stories, the interviews inside them and the
+      turns of each named speaker. Under segment_definition_array this text is not sent; the segment definitions
+      below are the request.
+  outputContract:
+    enforcementMode: segment_definition_array
+    onUnsupported: reject_destination
+    passCount: 3
+    segmentDefinitions:
+    - name: news_story
+      prompt: 'You are a broadcast news editor logging a news programme for an archive. Split the whole
+        programme into consecutive segments, one per news item, and classify each with storyType. A new
+        segment starts when the programme moves to a different news item: the anchor introduces a new
+        topic, a new chyron appears for a different subject, or coverage hands off to a package, correspondent
+        or guest about a different matter. All coverage of one item stays in one segment: the anchor introduction,
+        the package, live shots, B-roll and interviews about it. Programme furniture is its own segment,
+        classified as programme_frame (opening titles, headlines billboard, coming-up teasers, bumpers,
+        sign-off), advertising or weather. Base every value on what is seen, heard, spoken or shown in
+        on-screen text in this video.'
+      schemaBinding:
+        namespace: editorial.stories
+      fieldGuidance:
+        headline: A news-ticker headline for the story in at most 12 words, based on the chyron when one
+          is shown, otherwise on what the anchor says the story is about.
+        summary: Two or three factual sentences stating what the story reports - who did what, where,
+          and why it matters - drawn from the narration, interview answers and on-screen text.
+        storyType:
+          description: The format that fills most of this segment's running time; when several formats
+            appear, choose the one on screen the longest.
+          values:
+            headline_story: the anchor reads the item in the studio over B-roll, with no correspondent
+              or guest.
+            report: 'a pre-produced package: a correspondent narrates over edited footage with sound bites.'
+            interview: a host questions a studio or remote guest who answers.
+            live_shot: a correspondent speaks live from a location, marked by a LIVE bug or location caption.
+            analysis: studio discussion, explainer or commentary among presenters rather than new reporting.
+            weather: forecast or weather map.
+            markets: financial markets, prices or tickers as the main subject.
+            sports: sports news or results.
+            programme_frame: the programme's own titles, headlines billboard, coming-up teasers, bumpers
+              or sign-off.
+            advertising: commercial breaks and sponsor messages.
+            other: anything that fits none of these.
+        sentiment:
+          description: The tone of the coverage, judged from the words used, the events shown and the
+            delivery.
+          values:
+            positive: good news, success or relief.
+            negative: conflict, loss, danger, criticism or decline.
+            mixed: positive and negative elements carry similar weight.
+            neutral: factual reporting with no clear positive or negative framing.
+        topicCategory:
+          description: The main subject area of the story.
+          values: &id001
+            politics: government, elections, parties, policy.
+            economy_business_finance: companies, markets, trade, the economy.
+            conflict_war_peace: wars, military action, ceasefires, diplomacy about conflict.
+            crime_law_justice: crime, courts, police, legal cases.
+            disaster_accident: natural disasters, accidents, emergencies.
+            environment_climate: climate, weather events as a subject, nature.
+            health: medicine, disease, health policy.
+            science_technology: science, technology, AI, space.
+            society: social issues, education, migration, religion, human interest.
+            labour: unions, jobs, workers, strikes.
+            sport: sport.
+            arts_culture_entertainment: arts, media, celebrities.
+            other: anything that fits none of these.
+        people: Full names of people who appear or are named in this story, spelled as shown in lower
+          thirds or captions, or as spoken. Return an empty list when no person is named.
+        organizations: Companies, parties, government bodies, unions and other organizations the story
+          is about or that a speaker represents, as named on screen or in speech. Return an empty list
+          when none is named.
+        locationsReportedFrom: Places this story's coverage was filmed or reported from - a dateline,
+          a LIVE or location caption, a correspondent saying "here in ...", or a recognisable venue on
+          screen. Return an empty list when the story is only presented from the studio.
+        locationsMentioned: Places the story talks about without its coverage being there - named in narration,
+          interviews or graphics. List each place once, in either this field or locationsReportedFrom,
+          never both. Return an empty list when none is named.
+        keywords: Three to eight short topic keywords for the story, taken from the chyrons, graphics
+          and spoken narration.
+        onScreenText: The main chyron or headline text shown on screen during the story, verbatim. Return
+          "" when no story chyron is shown.
+        keyQuote: The single most newsworthy sentence spoken in the story, verbatim, from a guest or newsmaker
+          rather than the anchor when one speaks. Return "" when no one is quoted.
+        confidence: How certain the story boundaries and fields are, from 0 to 1. Use 0.9 or above when
+          a chyron or explicit anchor hand-off marks both boundaries and names the subject; 0.6 to 0.8
+          when a boundary is inferred from a change of topic in speech alone; below 0.5 when the topic
+          or the boundaries are unclear.
+    - name: interview
+      prompt: 'You are a broadcast news editor logging every interview in a news programme. Segment only
+        the spans where a host, anchor or correspondent questions one or more guests who answer - in the
+        studio, from a remote location, by phone, or as a panel. An interview starts when the guest is
+        introduced or first addressed and ends when the host thanks them, hands off or the programme moves
+        to other material. A new segment starts when the guest or panel changes. Leave everything that
+        is not an interview out of this definition: anchor reads, packages, analysis among presenters,
+        teasers and bumpers.'
+      schemaBinding:
+        namespace: editorial.interviews
+      fieldGuidance:
+        headline: A short title for the interview in at most 12 words that names the guest and the subject,
+          for example "Leon Garrity on union support for Okoye".
+        summary: Two or three sentences on what the guest was asked and what they said, drawn from the
+          questions and answers.
+        interviewer: Full name of the person asking the questions, as shown on screen or spoken. Return
+          "" when the interviewer is not named.
+        interviewees: Full names of the guests who answer, spelled as shown in their lower third or as
+          introduced. Return an empty list when no guest is named.
+        intervieweeTitles: One entry per guest, in the same order as interviewees, formatted "Name - title,
+          organization" using the lower-third text or the introduction, for example "Leon Garrity - President,
+          NORTHWIND MUNICIPAL WORKERS UNION". Use "Name - " when no title is given.
+        interviewFormat:
+          description: How the interview is conducted.
+          values:
+            studio: guest and host in the same studio.
+            remote: guest on a video link from elsewhere, often in a split screen or box.
+            live_location: host or correspondent and guest together on location, such as a convention
+              floor.
+            phone: audio-only call with a still image or graphic.
+            panel: two or more guests answering together.
+            press_conference: questions from several reporters to a newsmaker at a podium.
+        sentiment:
+          description: The tone of what the guest says.
+          values:
+            positive: supportive, optimistic or celebratory.
+            negative: critical, alarmed or hostile.
+            mixed: both carry similar weight.
+            neutral: factual or balanced.
+        topicCategory:
+          description: The main subject area discussed.
+          values: *id001
+        keywords: Three to six short keywords for what the interview covers.
+        locationsReportedFrom: Where the guest is speaking from, as shown in a location caption or said
+          aloud. Return an empty list when it is not shown or said.
+        keyQuote: The single most newsworthy sentence the guest says, verbatim.
+        confidence: How certain the interview boundaries and fields are, from 0 to 1. Use 0.9 or above
+          when the guest is introduced by name and thanked or handed off; 0.6 to 0.8 when a boundary is
+          inferred; below 0.5 when it is unclear whether this is an interview.
+    - name: speaker_turn
+      prompt: You are logging who speaks in a news programme. Segment every continuous span in which one
+        identifiable person is the active speaker - on camera or as a voice-over - and start a new segment
+        each time the active speaker changes. Short interjections under two seconds stay inside the surrounding
+        turn. Leave out spans where nobody speaks (music, natural sound, silence) and advertising.
+      schemaBinding:
+        namespace: editorial.speakers
+      fieldGuidance:
+        speaker: Full name of the active speaker, spelled as shown in their lower third or as introduced.
+          When the speaker is never named, give a consistent visual descriptor such as "Unnamed reporter
+          in red jacket" and reuse it for every turn by that person.
+        speakerRole:
+          description: The speaker's role in this turn.
+          values:
+            anchor: the programme's presenter in the studio.
+            correspondent: a reporter filing from a location or narrating a package.
+            interviewer: anyone questioning a guest in an interview.
+            interviewee: a guest answering questions.
+            analyst: a studio commentator, strategist or expert giving analysis.
+            panellist: one of several guests in a panel.
+            newsmaker: a person featured in a clip or speech, such as a politician at a rally.
+            voice_over: an unseen narrator.
+            other: anything else.
+        affiliation: The speaker's title and organization exactly as shown on their lower third or as
+          introduced, for example "President, NORTHWIND MUNICIPAL WORKERS UNION". Return "" when none is given.
+        presence:
+          description: How the speaker appears.
+          values:
+            on_camera: visible and speaking in the programme's own studio or location shot.
+            remote_feed: visible in a split screen, box or video link.
+            voice_over: heard but not seen.
+            archive_clip: inside previously recorded footage, such as a speech clip.
+        nameEvidence:
+          description: How the speaker's name is established.
+          values:
+            lower_third: a name caption is shown.
+            spoken_introduction: someone says their name.
+            both: caption and spoken.
+            not_named: the name is never given.
+        othersOnScreen: Names of other identifiable people visible during this turn, such as a co-anchor
+          or a guest in a split screen. Return an empty list when none is identifiable.
+        sentiment:
+          description: The tone of what this speaker says in this turn.
+          values:
+            positive: supportive, optimistic or celebratory
+            negative: critical, alarmed or hostile
+            mixed: both carry similar weight
+            neutral: factual or balanced
+        keyQuote: The most substantive sentence the speaker says in this turn, verbatim. Return "" for
+          a turn under five seconds.
+        confidence: How certain the speaker identity and turn boundaries are, from 0 to 1. Use 0.9 or
+          above when a lower third or introduction names the speaker; 0.6 to 0.8 when the identity is
+          carried over from an earlier turn by the same person; below 0.5 when it is a guess.
+  invocationContext:
+    invocationMode: workflow_node
+    historyPolicy:
+      kind: none

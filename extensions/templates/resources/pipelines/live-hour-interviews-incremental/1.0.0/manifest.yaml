@@ -1,0 +1,317 @@
+# Standalone resource: Live Hour Interviews Incremental (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: live-hour-interviews-incremental
+  name: Live Hour Interviews Incremental
+  kind: pipeline
+  description: >-
+    Analyses a live hour's interviews window by window as it is transcribed, groups the source's interviews and monologues into stories across hours, and writes their entities and lanes.
+  category: live
+  tags:
+    [live, live-source, derived-asset, news, interview, story, monologue, lower-third, name-card, incremental, state, speaker, voiceprint, face, appearances, knowledge-graph, entities, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/live-hour-interviews-incremental/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+  - name: live_incremental_pipeline_name
+    substitute_into: display_name
+    type: string
+    required: false
+    default: Live-Hour-Interviews-Incremental
+    description: Display name for the instantiated pipeline. Sent verbatim as the pipeline's name,
+      so it must stay hyphenated (^[a-zA-Z0-9][a-zA-Z0-9_-]*$).
+  - name: lower_third_model_id
+    type: string
+    required: false
+    default: anthropic.claude-sonnet-5-5
+    description: Bedrock provider model id, as the Models Service catalog holds it, for the transcript
+      partition and both lower-third readers. The model must accept image input. Claude Sonnet 5.5
+      thinks by default, so the partition nodes set a low reasoning effort, send no temperature
+      and allow 40000 output tokens for thinking plus the answer. A model that rejects a reasoning
+      setting needs those settings changed on n_analyze_text, n_analyze_collect and n_partition_guard
+      too.
+  - name: live_hour_max_wait_seconds
+    type: number
+    required: false
+    default: 600
+    validation:
+      minimum: 0
+      maximum: 840
+    description: Longest wait, after the hour completes, for its audio.transcript lane to cover
+      the hour's end. The run goes on the moment the lane is ready; at the limit it goes on with
+      the lane as it is. 840 is the readiness step's 900 s Lambda ceiling less margin.
+  - name: live_lower_third_frame_selection
+    type: string
+    required: false
+    default: nearest_turn
+    enum:
+    - nearest_turn
+    - every
+    - every_nth
+    - every_seconds
+    description: Which captured frames are read for name cards. nearest_turn takes, for each speaker
+      turn, the frames nearest 3, 7 and 12 s into it (the VoD offsets); every reads every captured
+      frame; every_nth every Nth; every_seconds the first frame at or after every T seconds.
+  - name: live_lower_third_every_n
+    type: number
+    required: false
+    default: 5
+    validation:
+      minimum: 1
+      maximum: 100
+    description: N for live_lower_third_frame_selection every_nth.
+  - name: live_lower_third_every_seconds
+    type: number
+    required: false
+    default: 10
+    validation:
+      minimum: 1
+      maximum: 600
+    description: T, in seconds, for live_lower_third_frame_selection every_seconds.
+  - name: live_partition_retry_enabled
+    type: boolean
+    required: false
+    default: true
+    description: Re-run the transcript partition when the model's answer is a placeholder (no usable
+      segments, a time that does not parse, an end not after its start, or less than half the transcript
+      covered). Off, or once live_partition_max_retries is used up, such an answer fails the run
+      instead of writing no interviews.
+  - name: live_partition_max_retries
+    type: number
+    required: false
+    default: 2
+    validation:
+      minimum: 0
+      maximum: 3
+    description: How many times partition_guard re-runs a placeholder partition before the run fails.
+      Each retry is one more model call, polled inside the step's 900 s limit.
+  - name: live_partition_retry_reasoning_effort
+    type: string
+    required: false
+    default: medium,high
+    enum:
+    - same
+    - none
+    - low
+    - medium
+    - high
+    - medium,high
+    description: The reasoning effort of partition_guard's retries; the first call keeps the partition
+      steps' low. A placeholder is the model choosing not to plan at low, and an identical retry
+      has the same odds; at high it plans (about 15k more output tokens, about $0.17 and 2 minutes,
+      paid only when the first answer was a placeholder). same retries at low, as 1.1.0 did.
+      medium,high (1.8.3, the default) sends both at once and keeps the first usable answer, so a
+      retry on the window run's critical path waits no longer than the high one and usually less.
+      validate-hour, which accepts one effort, retries its whole-hour reference at high (1.8.4).
+  - name: live_partition_max_tail_seconds
+    type: number
+    required: false
+    default: 300
+    validation:
+      minimum: 0
+      maximum: 3600
+    description: The longest transcript tail one window's partition reads (1.8.4). The tail starts at
+      the oldest open segment, so one long open interview made every window re-partition all of it
+      and the partition wait grew with it. A longer tail whose oldest open segment is long is cut
+      this far back from the newest cue; the cut-off part is given to the prompt as context, the
+      partition's first part is joined back to the segment, and the interview keeps its opening for
+      its summary. 0 reads the whole tail, as 1.8.3 did. 1.8.5 defaults to 300 because the
+      partition wait grew with the tail (about 9 s under 40 cues, 12.5 s at 60 to 80 cues).
+  - name: lower_third_interview_lane
+    type: string
+    required: false
+    default: editorial.interviews
+    description: >-
+      Lane the interviews are written to. editorial.interviews writes the shared lane
+      (compare producers there as versions); editorial.interviews.lowerthirds writes this
+      method's own lane (compare lanes side by side). Any lane of the same shape works.
+  - name: live_hour_incremental_max_concurrent_executions
+    type: number
+    required: false
+    default: 50
+    validation:
+      minimum: 1
+      maximum: 1000
+    description: Runs in flight at once. Single flight keeps one run per hour, so this is about
+      the number of live sources analysed at the same time; past it, starts queue.
+  - name: live_lower_third_frames_per_window
+    type: number
+    required: false
+    default: 5
+    validation:
+      minimum: 1
+      maximum: 60
+    description: Most frames read for name cards per 60 s window, spread evenly over the window.
+      5 matches the whole-hour pipeline's 300 frames an hour.
+  - name: live_lower_third_max_frames_per_run
+    type: number
+    required: false
+    default: 100
+    validation:
+      minimum: 1
+      maximum: 400
+    description: Most frames one run reads, however many windows it covers. 400 is the frame fan-out's
+      iteration limit.
+  - name: live_hour_speaker_mode
+    type: string
+    required: false
+    default: auto
+    enum:
+    - auto
+    - voiceprint
+    - model_hint
+    - window
+    description: How the hour's speakers get one id per voice across its windows. auto follows the
+      tenant's voiceprint switch (Entities settings, identity.voiceprints) - off runs model_hint,
+      hour_only and persistent run voiceprint. voiceprint compares voiceprints of each new stretch
+      with the hour's speakers; model_hint asks the live prompt which known speaker a new window's
+      speaker is; window keeps the transcript's window ids (1.0.0's behaviour). A pinned mode never
+      exceeds the switch - voiceprint under off runs model_hint.
+  - name: live_hour_shadow
+    type: boolean
+    required: false
+    default: false
+    description: Shadow install. True analyses every hour into the pipeline state but writes no
+      interview, link or lane and creates no person, organization, topic or place (only voice
+      evidence binds to people who already exist). False writes them live.
+  - name: live_hour_stall_close_seconds
+    type: number
+    required: false
+    default: 7200
+    validation:
+      minimum: 600
+      maximum: 518400
+    description: A live hour whose source stopped sending media is closed with what was analysed
+      once its state has been quiet this long; its interviews read final, closed early. Shorter
+      outages leave the hour open, so an interview that continues is not cut.
+  - name: live_hour_fault_injection
+    type: json
+    required: false
+    default: []
+    description: >-
+      Validation only; leave empty in production. A list of {point, hourAssetId, times}
+      entries, each disturbing the one derived hour asset it names (sourceAssetId instead
+      of hourAssetId disturbs every hour of that live source, except for fail_action). Points -
+      drop_hour_complete (the hour's completion event is dropped; the hourly sweep
+      finalizes it), kill_after_index, kill_after_readings and kill_after_decide (the run
+      fails at that point times times for the hour, default 1, and the next run recovers),
+      fail_finalize (every finalize of the hour fails until the third attempt force-closes
+      it with closedReason finalize_failed) and fail_action (the hour's actions of kinds,
+      or with ids in actionIds, are refused with a 400 and dead-lettered after three
+      attempts). An unknown point fails the run.
+  - name: live_interview_summaries
+    type: boolean
+    required: false
+    default: true
+    description: Write each final interview's description with one summary call (two to four
+      sentences on who was interviewed, what they argued and what was news) and give each named
+      participant one sentence on their person page, never over a person's own edit. One model
+      call per interview, when it ends, never while it runs. False keeps the one-line description
+      and records summaryStatus skipped. An hour closed without a model records summaryStatus
+      not_run.
+  - name: live_stories
+    type: boolean
+    required: false
+    default: true
+    description: Group the source's interviews, and its monologues of 20 s or more, into stories
+      that carry across hours. Each part joins the story the live partition claims for it only
+      when it shares a key person, organization or place with the story and starts within
+      live_story_max_gap_seconds of one of its parts; otherwise it starts a story of its own
+      with a possibly-same-story proposal for review, never a silent merge. A story is an entity
+      with its parts (part-of-story), key entities (has-key-entity), its hours
+      (contains-story) and a band on each hour's editorial.stories lane. False assigns nothing
+      new; open stories still close.
+  - name: live_story_max_gap_seconds
+    type: number
+    required: false
+    default: 1200
+    validation:
+      minimum: 300
+      maximum: 7200
+    description: Longest gap, in seconds of the source's media time, between a new part and the
+      nearest part of the story it joins. A claim beyond it starts a separate story and a
+      proposal. Must not exceed live_story_idle_seconds.
+  - name: live_story_idle_seconds
+    type: number
+    required: false
+    default: 1800
+    validation:
+      minimum: 600
+      maximum: 14400
+    description: A story goes final this long, in the source's settled media time, after its
+      last part (or this long in wall time once no hour of the source is open), and its final
+      summary is written. At least live_story_max_gap_seconds.
+  - name: live_story_summaries
+    type: boolean
+    required: false
+    default: true
+    description: Write each story's summary of two to five sentences with one call to Story
+      Summary (Live) when the story gains parts and when it goes final, no prompt caching, and
+      propose possibly-same-story links to matching stories of other sources. False keeps the
+      story's title only and records summaryStatus skipped.
+  - name: face_celebrity_evidence
+    type: boolean
+    required: false
+    default: true
+    description: 1.7.0 (person-faces). Run Rekognition celebrity recognition on hour faces with no
+      name-card pair and no confident identify match, as evidence only. A celebrity name never
+      names anyone; it marks the face's review item corroborated when it matches a name card or a
+      spoken name of the hour. Also needs the deployment's celebrity-naming flag. At most 15 faces
+      per run, once per face and again only when its best crop changes.
+  - name: face_pipeline_policy_ref
+    type: string
+    required: false
+    default: live-hour-interviews
+    description: 1.7.0 (person-faces). The authorizing policy recorded on the hour's unattended face
+      writes (the face-cluster registry, face proposals and conflicts), as faces/{value}@v1.
+  - name: face_min_box_height_px
+    type: number
+    required: false
+    default: 120
+    validation:
+      minimum: 80
+      maximum: 1080
+    description: 1.7.3 (person-faces). The face box height, in pixels of the 1920x1080 source
+      frame, a detection needs before face-window-detect cuts, indexes and searches a crop of it.
+      Smaller faces are still tracked and shown on the appearances lane, at no Rekognition cost.
+      Raise it for a multi-panel layout with many small faces; 80 is the face registry's floor.
+  - name: face_crops_per_track
+    type: number
+    required: false
+    default: 2
+    validation:
+      minimum: 1
+      maximum: 3
+    description: 1.7.3 (person-faces). Crops cut, indexed and searched per face track, the tallest
+      box first. A face needs 3 usable crops before it is identified against the tenant index or
+      resolved into a face cluster, so at 2 it needs two tracks (on screen in two windows).
+  - name: lower_third_producer_label
+    type: string
+    required: false
+    default: Lower thirds + Claude
+    description: How this pipeline is named on the lane versions it writes.
+  dependencies:
+    - type: references
+      target: dialogue-interview-extraction-live-prompt
+      ref: prompt.dialogue.extraction_live
+    - type: references
+      target: dialogue-interview-extraction-prompt
+      ref: prompt.dialogue.extraction
+    - type: references
+      target: lower-third-extraction-live-prompt
+      ref: prompt.lower_third.extraction_live
+    - type: references
+      target: interview-summary-titled-live-prompt
+      ref: prompt.interview.summary_titled_live
+    - type: references
+      target: story-summary-live-prompt
+      ref: prompt.story.summary_live
+    - type: depends_on
+      target: live-source-filmstrip-pipeline

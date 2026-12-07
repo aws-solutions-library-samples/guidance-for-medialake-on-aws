@@ -1,0 +1,20 @@
+{
+  "detail-type": "StorageTierBulkCompleted",
+  "source": "media-lake.assets",
+  "detail": {
+    "tenant_id": "t-acme",
+    "bulk_id": "tb-5c0d",
+    "target_storage_class": "DEEP_ARCHIVE",
+    "total": 100,
+    "completed": 98,
+    "already_in_class": 0,
+    "refused": 1,
+    "failed": 0,
+    "stalled": 1,
+    "requested_by": "usr-7d2",
+    "event_id": "evt-01J8Z4K2R1",
+    "correlation_id": "corr-7f3a",
+    "at": "2026-11-26T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

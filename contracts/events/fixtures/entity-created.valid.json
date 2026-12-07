@@ -1,0 +1,72 @@
+{
+  "detail-type": "EntityCreated",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "event_id": "9f3a1b2c-4d5e-4f60-8a71-b2c3d4e5f607",
+    "entity_id": "entity-02cff130-5427-4e5b-97e3-271937c68496",
+    "name": "Rt Kessler",
+    "entity_type": "person",
+    "aliases": [
+      "RT Kessler"
+    ],
+    "external_ids": [
+      "medialake:voice:01a0df59eef2_bb44a9ac10f0:spk_3"
+    ],
+    "created_by": "86746624-8369-4b42-875d-51a94fea01ed",
+    "provenance": {
+      "contractVersion": 1,
+      "origin": "pipeline",
+      "actor": {
+        "kind": "pipeline",
+        "id": "006e1922-9a17-441e-92ea-4426d3da2496"
+      },
+      "writerRun": {
+        "executionId": "006e1922-9a17-441e-92ea-4426d3da2496-manual-98fc7baf900fd316",
+        "nodeRunId": "86746624-8369-4b42-875d-51a94fea01ed",
+        "pipeline": {
+          "kind": "pipeline",
+          "id": "006e1922-9a17-441e-92ea-4426d3da2496",
+          "nameAtWrite": "News-Interview-Lower-Third",
+          "version": 6
+        },
+        "node": {
+          "kind": "node",
+          "id": "collect-entities",
+          "version": "1.1.0",
+          "coordinate": "collect-entities@1.1.0",
+          "nameAtWrite": "collect-entities"
+        },
+        "nodeInstanceId": "n_collect_entities",
+        "manifestDigest": "sha256:31657f2423db4fdd0b8ac534702c0f969d8b78be00fbc0bb2e680042c55f161d",
+        "isTest": false,
+        "isDraft": false
+      },
+      "contributions": [
+        {
+          "role": "analyze-text",
+          "invocationId": "3550897caab1c82c74977a955fc73d0e",
+          "assurance": "asserted",
+          "hops": 3,
+          "sourceStep": "analyze_collect",
+          "model": {
+            "kind": "model",
+            "id": "bedrock/anthropic.claude-sonnet-4-6",
+            "coordinate": "bedrock/anthropic.claude-sonnet-4-6",
+            "nameAtWrite": "Claude Sonnet 4.6"
+          },
+          "prompt": {
+            "kind": "prompt",
+            "id": "01M3PPVAXFVHQ7FSFF63G1QP4R",
+            "version": 1,
+            "coordinate": "dialogue-interview-extraction",
+            "nameAtWrite": "Dialogue Interview Extraction"
+          }
+        }
+      ],
+      "derivedFrom": [],
+      "writtenAt": "2026-10-03T03:35:11.977076Z"
+    },
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

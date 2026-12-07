@@ -1,0 +1,18 @@
+{
+  "package": "openwiki",
+  "version": "0.7.1",
+  "target": "kiro",
+  "mcpServerCommand": {
+    "command": "openwiki",
+    "args": [
+      "mcp",
+      "--host",
+      "kiro"
+    ]
+  },
+  "files": {
+    "agents/bob.yaml": "b23e4ad3c8a4a2ccd807b5166baeeda2d99c98fd1392e62715b5c380a7a76aca",
+    "agents/openai.yaml": "b23e4ad3c8a4a2ccd807b5166baeeda2d99c98fd1392e62715b5c380a7a76aca",
+    "SKILL.md": "116a2d59523b898271c783b61025e15a8d57a72eb0fcbbc3dac99345ead0d768"
+  }
+}

@@ -1,0 +1,73 @@
+# Standalone resource: TwelveLabs News Segment Metadata (Pegasus) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: twelvelabs-news-segment-metadata-pipeline
+  name: TwelveLabs News Segment Metadata (Pegasus)
+  kind: pipeline
+  description: >-
+    Segments a news video into stories with TwelveLabs Pegasus 1.5 (Amazon Bedrock or
+    TwelveLabs) and writes time-coded story metadata to the asset's Story lane.
+  category: news
+  tags: [news, video, pegasus, twelvelabs, bedrock, segmentation, timecode, metadata, stories,
+         prompt, async, on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/twelvelabs-news-segment-metadata-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: TwelveLabs-News-Segment-Metadata
+      description: Display name for the instantiated pipeline.
+    - name: news_story_lane
+      type: string
+      required: false
+      default: editorial.stories
+      description: >-
+        Lane the stories are written to. editorial.stories writes the shared lane (compare
+        producers there as versions); editorial.stories.pegasus writes this
+        method's own lane (compare lanes side by side). Any lane of the same shape works.
+    - name: news_publish_mode
+      type: string
+      required: false
+      default: publish
+      enum:
+        - publish
+        - propose
+      description: >-
+        publish lets each lane's write mode decide; propose holds every version for review
+        beside other producers' proposals, to compare and promote.
+    - name: pegasus_model
+      type: string
+      required: false
+      default: bedrock/twelvelabs.pegasus-1-5-v1:0
+      description: >-
+        The Pegasus destination, as providerId/providerModelId or an alias id. The default is
+        TwelveLabs Pegasus 1.5 on Amazon Bedrock, which needs no API key; twelvelabs/pegasus1.5
+        uses the TwelveLabs platform and needs the TwelveLabs provider onboarded with its key.
+    - name: news_producer_label
+      type: string
+      required: false
+      default: Pegasus news (Amazon Bedrock)
+      description: >-
+        How this pipeline is named on the lane versions it writes. Names the Pegasus
+        destination, so lane comparison can tell a Bedrock run from a TwelveLabs one:
+        change it together with pegasus_model.
+  dependencies:
+    # This method's own lanes, so pointing a lane variable at one needs no extra import.
+    - type: references
+      target: story-segment-schema-pegasus
+    - type: references
+      target: news-segment-metadata
+    - type: references
+      target: story-segment-schema

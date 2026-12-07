@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Serves text-embedding models imported from the Hugging Face Hub (tei-async
+  profile) with the TEI CPU DLC behind a timing proxy, after verifying the staged bundle.

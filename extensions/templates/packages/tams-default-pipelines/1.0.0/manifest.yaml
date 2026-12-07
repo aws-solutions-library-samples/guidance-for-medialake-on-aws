@@ -1,0 +1,46 @@
+# Template package: TAMS Default Pipelines (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# What a TAMS connector's events do. The connector receives the store's webhooks (or polls),
+# translates them and publishes one event per watched source on the event bus; these two
+# pipelines trigger on those events. Opt-in: neither the package nor its resources is
+# hydrated, so an administrator installs it from the templates catalog.
+#
+#   default-tams-pipeline   the media path: timeline, derived assets, their own store Sources,
+#                           and the purge of those Sources.
+#   tams-webhook-pipeline   the catalogue path: renditions snapshots and where media starts.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: tams-default-pipelines
+  name: TAMS Default Pipelines
+  description: >-
+    Turns a TAMS connector's store events into source timelines, derived assets, renditions
+    and, when the connector writes back, the derived assets' own store Sources.
+  category: live
+  tags: [tams, live, live-source, timeline, derived-asset, rendition, write-back, ordered,
+         event-driven]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/tams-default-pipelines/1.0.0
+  availability:
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # No resource declares an integration binding: the nodes reach each connector's
+    # integrations at run time with the platform's own identity.
+    activation: none
+  resources:
+    - logical_id: pipeline.default
+      kind: pipeline
+      resource_ref: default-tams-pipeline
+      version_range: ^1.0.0
+    - logical_id: pipeline.webhook
+      kind: pipeline
+      resource_ref: tams-webhook-pipeline
+      version_range: ^1.0.0
+  node_requirements: []

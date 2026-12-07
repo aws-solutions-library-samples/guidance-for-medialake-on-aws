@@ -1,0 +1,144 @@
+{
+  "node_id": "state-once",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "State Once",
+  "description": "Continues on First the first time a run of a state group reaches it and on Duplicate every later time, so a pipeline does something once per group.",
+  "icon": "list-filter",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 256,
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "once",
+        "access": "read_write"
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Any upstream step. Its data is not read: the group comes from the run's state group or the Group setting.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "first",
+        "kinds": [
+          "data"
+        ],
+        "label": "First",
+        "description": "The first run of this group (or the first after the marker expired): this run wrote the marker.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "first."
+          },
+          {
+            "path": "group",
+            "type": "string",
+            "description": "The Group setting, or empty when the run's own state group was used."
+          },
+          {
+            "path": "first_execution_id",
+            "type": "string",
+            "description": "This execution."
+          },
+          {
+            "path": "first_at",
+            "type": "string",
+            "description": "When the marker was written (ISO 8601, UTC)."
+          },
+          {
+            "path": "revision",
+            "type": "number",
+            "description": "The marker document's revision (1)."
+          }
+        ]
+      },
+      {
+        "name": "duplicate",
+        "kinds": [
+          "data"
+        ],
+        "label": "Duplicate",
+        "description": "An earlier run of this group already wrote the marker; it names that run.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "duplicate."
+          },
+          {
+            "path": "group",
+            "type": "string",
+            "description": "The Group setting, or empty when the run's own state group was used."
+          },
+          {
+            "path": "first_execution_id",
+            "type": "string",
+            "description": "The execution that wrote the marker."
+          },
+          {
+            "path": "first_at",
+            "type": "string",
+            "description": "When the marker was written (ISO 8601, UTC)."
+          },
+          {
+            "path": "revision",
+            "type": "number",
+            "description": "The marker document's revision."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the pipeline keeps no state, the run has no group and no Group is set, or the state store cannot be reached after retries.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "group",
+      "type": "text",
+      "label": "Group",
+      "description": "The state group to dedupe on, for example {{nodes.window.output.params.source_asset_id}}. Empty uses the run's own state group (settings.state.groupKey).",
+      "default": "",
+      "placeholder": "{{nodes.window.output.params.source_asset_id}}",
+      "face": true
+    }
+  ],
+  "tags": [
+    "state",
+    "dedupe",
+    "once",
+    "flow"
+  ]
+}

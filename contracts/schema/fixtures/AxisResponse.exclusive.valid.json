@@ -1,0 +1,13 @@
+{
+  "data": {
+    "axisId": "mediaType",
+    "displayName": "Media type",
+    "exclusive": true,
+    "origin": "system",
+    "assignment": "derived"
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

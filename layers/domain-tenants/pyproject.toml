@@ -1,0 +1,13 @@
+[project]
+name = "domain-tenants"
+version = "1.0.0"
+description = "Tenants domain layer"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/tenants/domain", dst = "python/domain" },
+    { src = "backend/src/tenants/infra", dst = "python/infra" },
+]

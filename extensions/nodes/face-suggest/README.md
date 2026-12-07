@@ -1,0 +1,10 @@
+# Face Suggest
+
+The ONLY pipeline node that reads a tenant's persistent face collection. Resolves the collection through GET /entities/face-collection — a route call, never a registry query, because a node cannot read another service's table and because a node re-deriving the collection id would diverge silently the moment the derivation changed. Then one SearchFacesByImage per cluster best-crop, cut as a single-face crop with fixed padding because SearchFacesByImage searches with only the largest face in the image. It writes NO rows and has no datastore to write them to; it produces two artifacts instead. The 'candidate' artifact holds one record per cluster with best-frame crops, the celebrity vote and the ranked collection matches — each recording the face_model_version and the specific matched_face_id it hit, because a similarity score is meaningless without the model that produced it. This is the one artifact read by something outside the run: review creation builds its payload from it, and copies rather than references it. The 'identity-overlay' artifact holds the sparse personId assignments for matches the policy allows to resolve. Matches are routed by band: below the review floor a match is evidence only, retained rather than discarded because it is still information; between the floor and the accept threshold it becomes a review; at or above the accept threshold it is eligible for unattended acceptance, and only where the deployment and pipeline both allow it. Match exclusions (keep-distinct decisions) are consulted before ANY reuse — a human's keep-these-distinct decision is never overridden by automation, and a failed constraint lookup stops the step rather than being read as 'no constraints'. A collection that does not exist yet is an empty tenant, not an error.
+
+## Match exclusions
+
+A match exclusion is a keep-distinct decision: two identities that must never be merged or reused
+for each other. This node reads them before it proposes any reuse and never writes them. Only
+reviewers and administrators can add or lift a match exclusion, so a pipeline cannot override
+one.

@@ -1,0 +1,33 @@
+{
+  "namespace": "editorial.highlights",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Highlight",
+  "description": "Editorially notable moments, scored — the clips someone would actually cut.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-dcaccba6-7175-432f-9324-1db50e8fb070",
+      "name": "reason"
+    },
+    {
+      "fieldId": "fld-622f8607-d3a2-4a78-8e06-b12066bf8956",
+      "name": "score"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

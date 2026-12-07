@@ -1,0 +1,182 @@
+{
+  "node_id": "audio-analysis-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Audio Analysis (collect)",
+  "description": "Reads a finished diarization, music detection, music identification or lyric job and writes its timeline rows as a run artifact for Update Asset Metadata.",
+  "icon": "layers",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completion Result",
+        "description": "Output of Wait For Async Job for an Audio Analysis (submit) job (carries the job handle whose metadata holds the asset id and the analysis)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "output.items_uri (the timeline rows, for Update Asset Metadata's Items Source URI), the counts, for music the has_music flag and music_segments regions Separate Stems reads, and for lyrics the lyrics_text and language.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the analysis belongs to."
+          },
+          {
+            "path": "analysis",
+            "type": "string",
+            "description": "diarize, detect-music, identify-music, transcribe-lyrics or align-lyrics \u2014 read from the result document."
+          },
+          {
+            "path": "model",
+            "type": "string",
+            "description": "The model that produced the result, as providerId/providerModelId."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job the result came from."
+          },
+          {
+            "path": "result_uri",
+            "type": "string",
+            "description": "s3:// URI of the Models Service result document (the full, provider-neutral result)."
+          },
+          {
+            "path": "items_uri",
+            "type": "string",
+            "description": "s3:// URI of the run artifact manifest holding consecutive same-speaker product turns (provider segments merge across gaps up to one second), music windows, music events or aligned lyric lines. A lyric transcription has no timing, so its artifact is always empty. Always written, even with zero rows \u2014 wire it to Update Asset Metadata's Items Source URI with Skip If Empty on."
+          },
+          {
+            "path": "item_count",
+            "type": "number",
+            "description": "How many timeline rows the artifact holds."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "Seconds of audio the provider analysed; null when it did not report it. Rows are clamped to it."
+          },
+          {
+            "path": "num_speakers",
+            "type": "number",
+            "description": "Diarization: how many speakers were found. Null for the music analyses."
+          },
+          {
+            "path": "has_music",
+            "type": "boolean",
+            "description": "Music detection and identification: whether any music was found. Null for diarization."
+          },
+          {
+            "path": "music_segments",
+            "type": "array",
+            "description": "Where the music is, as [{startMs, endMs}] in asset milliseconds: merged where windows touch, at most 200. The region hints Separate Stems reads. Empty for diarization."
+          },
+          {
+            "path": "identified_count",
+            "type": "number",
+            "description": "Music identification: how many music events were written as matches to a recording (those at or above Minimum Match Confidence). Null for the other analyses."
+          },
+          {
+            "path": "dropped_match_count",
+            "type": "number",
+            "description": "Music identification: how many matches scored below Minimum Match Confidence and were written as unidentified music instead, with their scores kept. 0 when no threshold is set. Null for the other analyses."
+          },
+          {
+            "path": "lyrics_text",
+            "type": "string",
+            "description": "Lyric transcription and alignment: the lyrics, one line per line; empty when nothing was sung. Null for the other analyses."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Lyric analyses: the language AudioShake reported, else the one the submit step asked for; null when neither is known, and for the other analyses."
+          },
+          {
+            "path": "line_count",
+            "type": "number",
+            "description": "Lyric analyses: how many sung lines \u2014 for an alignment, the timeline rows written. Null for the other analyses."
+          },
+          {
+            "path": "word_count",
+            "type": "number",
+            "description": "Lyric alignment: how many timed words the rows carry. Null for the other analyses (a transcription has no timing)."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job failed or its result document is unreadable."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the analysis belongs to. Defaults to the asset id carried on the job handle.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "minConfidence",
+      "type": "number",
+      "label": "Minimum Music Confidence",
+      "description": "Music detection only: drop windows the provider scored below this (0 to 1). 0 keeps every window the provider reported as music, which is what a rights check wants; raise it to trade missed music for fewer false positives. A window without a score is kept.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "face": false
+    },
+    {
+      "name": "minIdentificationConfidence",
+      "type": "number",
+      "label": "Minimum Match Confidence",
+      "description": "Music identification only: a match the provider scored below this (0 to 1) is written as unidentified music instead of as the recording, keeping both scores and marked matchDropped. 0 (the default) keeps every match, which is what a rights review wants: a weak match is a lead. A match without a score is kept.",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "face": false
+    }
+  ],
+  "tags": [
+    "audio",
+    "speech",
+    "music",
+    "diarization",
+    "speaker-turns",
+    "music-detection",
+    "music-identification",
+    "compliance",
+    "lyrics",
+    "transcription",
+    "alignment",
+    "collect",
+    "async",
+    "audioshake"
+  ]
+}

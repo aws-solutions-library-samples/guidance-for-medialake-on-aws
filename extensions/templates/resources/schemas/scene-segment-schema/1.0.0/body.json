@@ -1,0 +1,33 @@
+{
+  "namespace": "structure.scenes",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Scene",
+  "description": "Scene boundaries — contiguous action in one place, coarser than a shot.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary"
+    },
+    {
+      "fieldId": "fld-ef22252f-aaeb-4ec0-a476-cad89473bb5a",
+      "name": "mood"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

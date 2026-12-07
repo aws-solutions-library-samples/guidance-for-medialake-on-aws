@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Echo stub for the audio.model-request.v1 contract on a CPU SageMaker async
+  endpoint; proves wiring, quotas and the result path without a model.

@@ -1,0 +1,35 @@
+{
+  "runId": "run-01",
+  "kind": "chat",
+  "sessionId": "sess-1",
+  "actor": { "type": "user", "id": "user-aria", "onBehalfOf": null },
+  "cap": null,
+  "agentVersion": {
+    "agentId": "ag-01",
+    "version": "1.0.0",
+    "digest": "sha256:aaaa",
+    "instructions": "You are a helpful media assistant.",
+    "skills": [
+      { "skillId": "sk-01", "name": "asset-triage", "description": "Triage newly ingested assets. Use when the user asks what arrived recently.", "version": "1", "instructions": "Search recent assets, then group them by type.", "digest": "sha256:bbbb", "references": [{ "path": "references/types.md", "content": "Video, audio, image." }], "requestedToolIds": ["medialake-api___search"], "source": "version" }
+    ],
+    "retrievalPolicy": null
+  },
+  "model": {
+    "modelProfileId": "mp-01",
+    "providerModelId": "anthropic.claude-sonnet",
+    "fallbackProviderModelIds": ["anthropic.claude-haiku"]
+  },
+  "tools": {
+    "gatewayUrl": "https://gw.example.com/mcp",
+    "allowedGatewayToolNames": ["medialake-api___search"]
+  },
+  "history": {
+    "fromSequence": 0,
+    "messages": [
+      { "role": "user", "parts": [ { "id": "p1", "type": "text", "version": "1.0.0", "payload": { "text": "Find my clips." } } ] }
+    ]
+  },
+  "limits": { "deadline": "2026-08-25T11:15:00Z", "maxInvocations": 20 },
+  "ingest": { "nextBatchSequence": 0, "nextEventSequence": 0 },
+  "x_extension_field": "ignored"
+}

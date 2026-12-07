@@ -1,0 +1,61 @@
+# Template package: Content Routing Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: content-routing-suite
+  name: Content Routing Suite
+  description: >-
+    Routing labels for every video — content type, programme form, production stage — from Nova
+    2 Lite on sampled frames, escalating unsure assets to contact sheets plus audio.
+  category: video
+  tags: [video, routing, content-type, nova, bedrock, governed, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/content-routing-suite/1.0.0
+  availability:
+    required_capabilities: [pipelines, schema]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # The models are Models Service references resolved at execution time, not
+    # import-time bindings, so there is nothing for an activation gate to wait on.
+    activation: none
+  model_requirements:
+    - model_id: whisper-large-v3-turbo-ct2
+      version_range: ">=1.0.0 <2.0.0"
+  resources:
+    # Schema first so its minted id exists to rebind into both metadata nodes.
+    - logical_id: schema.content.routing
+      kind: schema
+      resource_ref: content-routing-schema
+      version_range: "^1.0.0"
+    - logical_id: prompt.content_routing.first_pass
+      kind: prompt
+      resource_ref: content-routing-first-pass-prompt
+      version_range: "^1.0.0"
+    - logical_id: prompt.content_routing.second_tier
+      kind: prompt
+      resource_ref: content-routing-second-tier-prompt
+      version_range: "^1.0.0"
+    # The producer of the `analysis/audio` WAV routing starts on and transcribes from.
+    # Shared: a tenant that already has it from another package adopts that copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.content.routing
+      kind: pipeline
+      resource_ref: content-routing-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+        - type: references
+          target: schema.content.routing
+        - type: references
+          target: prompt.content_routing.first_pass
+        - type: references
+          target: prompt.content_routing.second_tier

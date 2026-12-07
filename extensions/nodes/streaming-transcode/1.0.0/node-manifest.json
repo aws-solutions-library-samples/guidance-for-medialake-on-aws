@@ -1,0 +1,395 @@
+{
+  "node_id": "streaming-transcode",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Streaming Transcode",
+  "description": "Encodes a video while its multipart upload is still arriving: MP4 analysis clips announced as each closes, then a full MP4 viewing proxy once the upload completes.",
+  "icon": "film",
+  "execution_pattern": "ecs_fargate",
+  "compute": {
+    "type": "fargate",
+    "vcpu": 8,
+    "memory_mb": 16384,
+    "ephemeral_gb": 200,
+    "timeout_seconds": 28800
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary",
+    "constraints": {
+      "allowReceiving": true
+    }
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Video",
+        "description": "The run's subject asset: a video whose multipart upload is in progress (started by Object Ingest Started, decodable from start), or one already complete."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "proxy",
+        "kinds": [
+          "video"
+        ],
+        "label": "Viewing Proxy",
+        "description": "H.264/AAC MP4 viewing proxy (managed origin) as a ready-to-register component, plus the analysis clips with their source time ranges.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "S3 URI of the source object."
+          },
+          {
+            "path": "proxy",
+            "type": "object",
+            "description": "The full-length MP4 viewing proxy, as a registerable component."
+          },
+          {
+            "path": "proxy.uri",
+            "type": "string",
+            "description": "S3 URI of the proxy."
+          },
+          {
+            "path": "proxy.bucket",
+            "type": "string",
+            "description": "Bucket holding the proxy."
+          },
+          {
+            "path": "proxy.key",
+            "type": "string",
+            "description": "Key of the proxy."
+          },
+          {
+            "path": "proxy.components",
+            "type": "array",
+            "description": "Registerable components for the proxy; hand to Representation Register."
+          },
+          {
+            "path": "proxy.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the proxy."
+          },
+          {
+            "path": "proxy.technical.duration_seconds",
+            "type": "number",
+            "description": "Duration of the proxy in seconds."
+          },
+          {
+            "path": "proxy.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the proxy in bytes."
+          },
+          {
+            "path": "proxy.technical.width",
+            "type": "number",
+            "description": "Frame width of the proxy."
+          },
+          {
+            "path": "proxy.technical.height",
+            "type": "number",
+            "description": "Frame height of the proxy."
+          },
+          {
+            "path": "clips",
+            "type": "array",
+            "description": "The MP4 analysis clips, in order: index, start_seconds, end_seconds, start_ms, end_ms (source time), segment_seconds, uri, attempt, and announced (whether its fan-out item was accepted)."
+          },
+          {
+            "path": "clips[].uri",
+            "type": "string",
+            "description": "S3 URI of one clip (a self-contained MP4)."
+          },
+          {
+            "path": "clips[].start_seconds",
+            "type": "number",
+            "description": "Where the clip starts in the source, in seconds."
+          },
+          {
+            "path": "clips[].end_seconds",
+            "type": "number",
+            "description": "Where the clip ends in the source, in seconds."
+          },
+          {
+            "path": "clip_seconds",
+            "type": "number",
+            "description": "The clip length used, after rounding to a whole number of embedding segments."
+          },
+          {
+            "path": "segment_seconds",
+            "type": "number",
+            "description": "The embedding segment length the clips are aligned to."
+          },
+          {
+            "path": "clip_topic",
+            "type": "string",
+            "description": "The fan-out topic the clips were announced on."
+          },
+          {
+            "path": "transcript_stems",
+            "type": "array",
+            "description": "The transcript chunks announced: index, audio_uri, offset_ms, slice_start_ms, slice_end_ms, final, attempt, announced."
+          },
+          {
+            "path": "transcript_topic",
+            "type": "string",
+            "description": "The fan-out topic the transcript chunks were announced on."
+          },
+          {
+            "path": "clips[].start_ms",
+            "type": "number",
+            "description": "Where the clip starts in the source, in milliseconds: the time offset for vectors made from it."
+          },
+          {
+            "path": "streaming",
+            "type": "object",
+            "description": "How the encode ran: mode (upload or object), verified, attempts, reencode_reason, remux_seconds, pad_seconds (black video added at the end), elapsed_seconds."
+          },
+          {
+            "path": "streaming.verified",
+            "type": "boolean",
+            "description": "True when the encoded bytes were proven to be the completed object's."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the upload is aborted, the source cannot be decoded, or the encode fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "clip_seconds",
+      "type": "number",
+      "label": "Clip Length (seconds)",
+      "description": "Length of each MP4 analysis clip, rounded to a whole number of embedding segments (Segment Length) so every clip's segments sit on one grid across the asset. Each clip is announced as a fan-out item as it closes.",
+      "default": 30,
+      "integer": true,
+      "min": 1.0,
+      "max": 600.0,
+      "face": true
+    },
+    {
+      "name": "segment_seconds",
+      "type": "number",
+      "label": "Embedding Segment Length (seconds)",
+      "description": "The fixed segment length the clips are embedded at (Marengo fixed segmentation takes 1-10 s; 6 is its default). Clips are a whole number of segments and a keyframe opens every segment, so clip N's first segment starts where clip N-1's last one ended. Set the embedding pipeline's segment length to the same value.",
+      "default": 6,
+      "integer": true,
+      "min": 1.0,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "clip_topic",
+      "type": "text",
+      "label": "Clip Topic",
+      "description": "Fan-out topic each clip is announced on (media-lake.fanout / FanOutItem). A pipeline that processes one clip subscribes with a Service Event Trigger on Fan-out Items and Detail Filter {\"topic\": [\"<this topic>\"]}, and reads the clip as params.item.",
+      "default": "streaming-clips",
+      "face": false
+    },
+    {
+      "name": "transcript_stems",
+      "type": "boolean",
+      "label": "Transcript Chunks",
+      "description": "Also write the arriving audio as padded chunks for a transcript made during the upload, announced on Transcript Topic. A source with no audio writes none.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "transcript_chunk_seconds",
+      "type": "number",
+      "label": "Transcript Chunk (seconds)",
+      "description": "How much of the timeline each transcript chunk owns. Shorter chunks put words on the lane sooner; Amazon Transcribe bills per second with no minimum.",
+      "default": 15,
+      "integer": true,
+      "min": 5.0,
+      "max": 120.0,
+      "face": false
+    },
+    {
+      "name": "transcript_padding_seconds",
+      "type": "number",
+      "label": "Transcript Padding (seconds)",
+      "description": "Audio from the neighbouring chunks added either side of each chunk, so a line spoken across a boundary is heard whole by the chunk it starts in. A chunk is announced this long after its audio arrives.",
+      "default": 2,
+      "min": 0.0,
+      "max": 5.0,
+      "face": false
+    },
+    {
+      "name": "transcript_topic",
+      "type": "text",
+      "label": "Transcript Topic",
+      "description": "Fan-out topic each transcript chunk is announced on; Streaming Transcript subscribes to it. The item carries audio_uri, offset_ms (where the chunk's audio starts on the asset timeline), slice_start_ms / slice_end_ms (the part of the timeline it owns) and final.",
+      "default": "streaming-transcript-chunks",
+      "face": false
+    },
+    {
+      "name": "max_height",
+      "type": "number",
+      "label": "Max Height",
+      "description": "Frame height of the proxy and clips; the width follows the aspect ratio. As with the MediaConvert proxy, a smaller source is scaled up to this height.",
+      "default": 1080,
+      "integer": true,
+      "min": 144.0,
+      "max": 2160.0,
+      "face": false
+    },
+    {
+      "name": "crf",
+      "type": "number",
+      "label": "Quality (CRF)",
+      "description": "H.264 constant rate factor: lower is better and larger. 20 matches the Default Video Pipeline's MediaConvert proxy (QVBR 7) in size and quality on 1080p material.",
+      "default": 20,
+      "integer": true,
+      "min": 16.0,
+      "max": 35.0,
+      "face": false
+    },
+    {
+      "name": "preset",
+      "type": "select",
+      "label": "Encoder Preset",
+      "description": "x264 speed preset. Faster presets keep up with faster uploads at some cost in size.",
+      "default": "veryfast",
+      "face": false,
+      "options": [
+        {
+          "value": "ultrafast",
+          "label": "Ultrafast"
+        },
+        {
+          "value": "superfast",
+          "label": "Superfast"
+        },
+        {
+          "value": "veryfast",
+          "label": "Very fast"
+        },
+        {
+          "value": "faster",
+          "label": "Faster"
+        },
+        {
+          "value": "fast",
+          "label": "Fast"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        }
+      ]
+    },
+    {
+      "name": "max_bitrate_kbps",
+      "type": "number",
+      "label": "Max Bitrate (kbps)",
+      "description": "Video bitrate cap, enforced with a buffer of twice this size, like the MediaConvert proxy's QVBR maximum.",
+      "default": 8000,
+      "integer": true,
+      "min": 500.0,
+      "max": 100000.0,
+      "face": false
+    },
+    {
+      "name": "audio_bitrate_kbps",
+      "type": "number",
+      "label": "Audio Bitrate (kbps)",
+      "description": "AAC stereo bitrate of the proxy and clips.",
+      "default": 128,
+      "integer": true,
+      "min": 32.0,
+      "max": 320.0,
+      "face": false
+    },
+    {
+      "name": "audio_sample_rate",
+      "type": "number",
+      "label": "Audio Sample Rate (Hz)",
+      "description": "AAC sample rate of the proxy and clips. A rate AAC does not support falls back to 48000.",
+      "default": 48000,
+      "integer": true,
+      "min": 8000.0,
+      "max": 96000.0,
+      "face": false
+    },
+    {
+      "name": "pad_video",
+      "type": "boolean",
+      "label": "Pad Short Video",
+      "description": "When the audio runs longer than the video, add black frames so the proxy is as long as the source, like the MediaConvert proxy's PadVideo. Read from the source's index before the encode starts.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "spool_limit_gb",
+      "type": "number",
+      "label": "Spool Limit (GB)",
+      "description": "Largest source the task stages on its local disk (200 GiB). A larger upload fails the step rather than filling the disk.",
+      "default": 150,
+      "min": 1.0,
+      "max": 180.0,
+      "face": false
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Wall-clock budget for the whole step, upload included: the Step Functions state timeout. Size it to the slowest upload plus the encode.",
+      "default": 28800,
+      "integer": true,
+      "min": 300.0,
+      "max": 86400.0,
+      "face": false
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat Window (seconds)",
+      "description": "How long the state waits between container heartbeats before failing. The container heartbeats every 60 s, so this only fires when the task never started or died without reporting.",
+      "default": 600,
+      "integer": true,
+      "min": 120.0,
+      "max": 3600.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "video",
+    "proxy",
+    "transcode",
+    "streaming",
+    "getpart",
+    "multipart",
+    "clips",
+    "ffmpeg",
+    "fargate"
+  ]
+}

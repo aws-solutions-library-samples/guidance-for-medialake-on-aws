@@ -1,0 +1,127 @@
+{
+  "TITLE": "Notifications",
+  "SUBTITLE": "Stay updated on your activity",
+  "EMPTY_MESSAGE": "No notifications",
+  "LOADING": "Loading notifications...",
+  "PANEL": {
+    "OPEN": "Open Notifications",
+    "CLOSE": "Close Notifications",
+    "TITLE": "Notifications"
+  },
+  "GROUP": {
+    "LAST_FIRST": "Last: {{last}} • First: {{first}}",
+    "VIEW_ALL": "View all {{count}} notifications",
+    "EXPAND": "Expand group",
+    "COLLAPSE": "Collapse group",
+    "DISMISS_ALL": "Dismiss all {{count}} notifications"
+  },
+  "ACTIONS": {
+    "MARK_READ": "Mark as Read",
+    "MARK_UNREAD": "Mark as Unread",
+    "MARK_ALL_READ": "Mark All as Read",
+    "CLEAR_ALL": "Clear All",
+    "DELETE": "Delete",
+    "DELETE_ALL": "Delete All",
+    "VIEW": "View",
+    "RETRY": "Retry",
+    "DISMISS": "Dismiss",
+    "UNDO": "Undo"
+  },
+  "FILTERS": {
+    "ALL": "All",
+    "UNREAD": "Unread",
+    "READ": "Read",
+    "SYSTEM": "System",
+    "ACTIVITY": "Activity",
+    "ALERTS": "Alerts"
+  },
+  "TYPES": {
+    "UPLOAD_COMPLETE": "Upload Complete",
+    "UPLOAD_FAILED": "Upload Failed",
+    "PIPELINE_COMPLETE": "Pipeline Complete",
+    "PIPELINE_FAILED": "Pipeline Failed",
+    "REVIEW_REQUESTED": "Review Requested",
+    "REVIEW_APPROVED": "Review Approved",
+    "REVIEW_REJECTED": "Review Rejected",
+    "SHARE_RECEIVED": "Shared with You",
+    "COMMENT_ADDED": "New Comment",
+    "MENTION": "You Were Mentioned",
+    "SYSTEM": "System Notification",
+    "ANNOUNCEMENT": "Announcement"
+  },
+  "MESSAGES": {
+    "UPLOAD_COMPLETE": "{{fileName}} uploaded successfully",
+    "UPLOAD_FAILED": "Failed to upload {{fileName}}",
+    "PIPELINE_COMPLETE": "Pipeline \"{{pipelineName}}\" completed successfully",
+    "PIPELINE_FAILED": "Pipeline \"{{pipelineName}}\" failed",
+    "REVIEW_REQUESTED": "{{userName}} requested your review on {{assetName}}",
+    "REVIEW_APPROVED": "Your submission was approved",
+    "REVIEW_REJECTED": "Your submission was rejected",
+    "SHARE_RECEIVED": "{{userName}} shared {{itemName}} with you",
+    "COMMENT_ADDED": "{{userName}} commented on {{assetName}}",
+    "MENTION": "{{userName}} mentioned you in {{context}}",
+    "CLEARED_one": "Cleared {{count}} notification",
+    "CLEARED_other": "Cleared {{count}} notifications"
+  },
+  "SETTINGS": {
+    "TITLE": "Notification Settings",
+    "EMAIL": "Email Notifications",
+    "PUSH": "Push Notifications",
+    "IN_APP": "In-App Notifications",
+    "SOUND": "Sound",
+    "DESKTOP": "Desktop Notifications"
+  },
+  "PREFERENCES": {
+    "UPLOADS": "Upload Notifications",
+    "PIPELINES": "Pipeline Notifications",
+    "REVIEWS": "Review Notifications",
+    "SHARES": "Share Notifications",
+    "COMMENTS": "Comment Notifications",
+    "MENTIONS": "Mention Notifications",
+    "SYSTEM": "System Notifications",
+    "CARD": {
+      "TITLE": "Notifications",
+      "LOADING": "Loading preferences…",
+      "REALTIME": "Real-time delivery (live updates while you are online)",
+      "TOAST_MASTER": "Show toast popups",
+      "PER_TYPE_HELP": "Turn a type off entirely, or keep it in your notification center but silence its toast.",
+      "COL_TYPE": "Type",
+      "COL_ENABLED": "Enabled",
+      "COL_TOAST": "Toast",
+      "ENABLE_ARIA": "Enable {{label}}",
+      "TOAST_ARIA": "Toast for {{label}}",
+      "TYPE_JOB_COMPLETED": "Job completed",
+      "TYPE_JOB_FAILED": "Job failed",
+      "TYPE_COMMENT_ADDED": "New comment",
+      "TYPE_COMMENT_MENTION": "You were mentioned",
+      "TYPE_APPROVAL_REQUESTED": "Approval requested",
+      "TYPE_APPROVAL_GRANTED": "Approval granted",
+      "TYPE_APPROVAL_REJECTED": "Approval rejected",
+      "TYPE_ASSET_SHARED": "Asset shared with you",
+      "TYPE_ENTITY_VIEW_SUPERSEDED": "Your published view was superseded",
+      "TYPE_SYSTEM_ANNOUNCEMENT": "System announcements",
+      "TYPE_DOWNLOAD_RESTORE_STARTED": "Archived files being restored for a download"
+    }
+  },
+  "COUNTS": {
+    "UNREAD_one": "{{count}} unread notification",
+    "UNREAD_other": "{{count}} unread notifications",
+    "NEW_one": "{{count}} new notification",
+    "NEW_other": "{{count}} new notifications"
+  },
+  "EMPTY": {
+    "TITLE": "No notifications",
+    "DESCRIPTION": "You're all caught up! New notifications will appear here."
+  },
+  "ACCESSIBILITY": {
+    "NOTIFICATION_LIST": "Notifications"
+  },
+  "TOAST": {
+    "BURST_TITLE_one": "{{count}} new notification",
+    "BURST_TITLE_other": "{{count}} new notifications",
+    "BURST_DESCRIPTION": "Open the notification center to see them all.",
+    "BURST_FAILED_one": "{{count}} failed. Open the notification center for details.",
+    "BURST_FAILED_other": "{{count}} failed. Open the notification center for details.",
+    "VIEW_ALL": "View all"
+  }
+}

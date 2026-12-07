@@ -1,0 +1,33 @@
+{
+  "namespace": "structure.shots",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Shot",
+  "description": "Camera-shot boundaries detected in the video — the finest structural cut.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-43bddac0-ea64-49f2-a5cb-c785974aa542",
+      "name": "shotType"
+    },
+    {
+      "fieldId": "fld-3ba35c64-6749-497e-aa8f-f3e74e0758c3",
+      "name": "cameraMotion"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

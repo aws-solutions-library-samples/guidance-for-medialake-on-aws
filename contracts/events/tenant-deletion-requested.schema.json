@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tenant-deletion-requested.schema.json",
+  "title": "TenantDeletionRequested",
+  "description": "The cascade-erasure contract event: every domain holding tenant-scoped data erases its own TENANT# partition on this. THIS \u2014 not TenantDeleted \u2014 is the hook for search-index deprovisioning: it is published first, it is what users/ and audit/ already subscribe to with retry + DLQ, and it carries erasure-verification semantics. TenantDeleted is published afterwards and signals completion, not intent. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TenantDeletionRequested"
+    },
+    "source": {
+      "const": "media-lake.tenants"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "tenant_generation"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "tenant_generation": {
+          "$ref": "common.defs.schema.json#/$defs/tenantGeneration"
+        },
+        "requested_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

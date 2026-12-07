@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/block-presentation-updated.schema.json",
+  "title": "BlockPresentationUpdated",
+  "description": "A block's mutable presentation changed (`PATCH /v1/schemas/blocks/{blockId}`). Recorded in the schema outbox in the same transaction as the block write. Carries the new AND the previous presentation so a consumer can diff the display roles from the event alone, without reading a projection another worker may already have updated. `updated_at` is the ordering fact: a consumer upserting from it must ignore an event older than what it holds. `status` lets a consumer refuse to resurrect a deprecated or archived block from a late event. `tenant_id` is the partition the write landed in (`SYSTEM` for a platform admin editing a seeded block). Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BlockPresentationUpdated"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "block_id",
+        "namespace",
+        "scope",
+        "display_name",
+        "status",
+        "presentation",
+        "previous_presentation",
+        "updated_at"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "$ref": "common.defs.schema.json#/$defs/blockNamespace"
+        },
+        "scope": {
+          "enum": [
+            "asset",
+            "entity",
+            "collection",
+            "relationship",
+            "representation"
+          ]
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "archived"
+          ]
+        },
+        "presentation": {
+          "type": "object",
+          "description": "The block's presentation after the PATCH (snake_case, `Presentation.model_dump(mode=\"json\")`)."
+        },
+        "previous_presentation": {
+          "type": "object",
+          "description": "The presentation before the PATCH."
+        },
+        "updated_at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

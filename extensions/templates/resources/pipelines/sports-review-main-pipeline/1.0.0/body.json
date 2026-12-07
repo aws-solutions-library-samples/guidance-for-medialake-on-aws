@@ -1,0 +1,103 @@
+{
+  "description": "Runs the sports review prompt over a chosen asset and writes the structured review back onto it, into the governed namespace the package's schema owns.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Review This Asset",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "video",
+          "image"
+        ],
+        "trigger_form": [],
+        "payload": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_review",
+      "nodeType": "analyze-image",
+      "alias": "run_review",
+      "label": "Run Review Prompt",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 220
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${model_id}"
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.review.system}}",
+          "alias": "latest"
+        },
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "slots": {},
+        "imageSlot": "image_url"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_review",
+      "label": "Write Review Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "{{ref:schema.review.output}}",
+        "sourcePath": "analysis",
+        "metadata": {},
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_review",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_review",
+      "targetHandle": "image",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_review_write",
+      "source": "n_review",
+      "sourceHandle": "analysis",
+      "target": "n_write",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

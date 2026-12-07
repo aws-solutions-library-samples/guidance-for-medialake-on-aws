@@ -1,0 +1,19 @@
+# text-to-image test set, version 1.
+# Synthetic prompts written for this set; no third-party content.
+# At least 10 prompts covering people, objects, scenes, text in images and aspect ratios.
+api_version: medialake.test-set/v1
+task: text-to-image
+version: 1
+description: Ten prompts that cover people, objects, scenes, legible text and four aspect ratios.
+provenance: {kind: synthetic, notes: Prompts written by Media Lake for this test set.}
+items:
+  - {id: person-portrait, category: people, aspect_ratio: "1:1", prompt: "A studio portrait of an elderly woman with silver hair, soft window light, neutral grey background"}
+  - {id: people-street, category: people, aspect_ratio: "16:9", prompt: "Three friends laughing at a café table on a busy city street in the evening"}
+  - {id: object-teapot, category: objects, aspect_ratio: "1:1", prompt: "A blue ceramic teapot on a wooden table, product photo, white background"}
+  - {id: object-bicycle, category: objects, aspect_ratio: "4:3", prompt: "A red vintage bicycle leaning against a brick wall"}
+  - {id: scene-mountains, category: scenes, aspect_ratio: "16:9", prompt: "A mountain lake at sunrise with mist over the water and pine trees on the shore"}
+  - {id: scene-interior, category: scenes, aspect_ratio: "3:4", prompt: "A sunlit library interior with tall wooden shelves and a reading chair"}
+  - {id: scene-night-city, category: scenes, aspect_ratio: "9:16", prompt: "A rainy city street at night with neon reflections on the pavement"}
+  - {id: text-sign, category: text, aspect_ratio: "4:3", prompt: "A wooden shop sign that reads \"OPEN DAILY\" in white painted letters"}
+  - {id: text-poster, category: text, aspect_ratio: "3:4", prompt: "A minimalist concert poster with the words \"MEDIA LAKE\" in bold sans-serif type"}
+  - {id: animal-dog, category: objects, aspect_ratio: "1:1", prompt: "A golden retriever puppy sitting on green grass, shallow depth of field"}

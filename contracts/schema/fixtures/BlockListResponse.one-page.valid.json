@@ -1,0 +1,32 @@
+{
+  "data": {
+    "items": [
+      {
+        "blockId": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+        "namespace": "technical.audio",
+        "displayName": "Audio (technical)",
+        "plane": "asset",
+        "origin": "system",
+        "status": "active",
+        "isOutputContract": false,
+        "extensionSlot": "ext",
+        "latestMajor": 3,
+        "presentation": {
+          "group": "Technical",
+          "groupOrder": 20,
+          "order": 2,
+          "icon": "waveform"
+        }
+      }
+    ],
+    "pagination": {
+      "nextCursor": null,
+      "hasMore": false,
+      "pageSize": 20
+    }
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

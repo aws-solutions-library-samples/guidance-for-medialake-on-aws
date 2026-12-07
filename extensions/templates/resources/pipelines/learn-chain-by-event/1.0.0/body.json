@@ -1,0 +1,57 @@
+{
+  "name": "Learn: Chain by Event",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "pipeline-event-trigger",
+      "version": "1.0.0",
+      "alias": "pipeline_event",
+      "label": "When the source pipeline completes",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "source_pipeline_id": "${source_pipeline_id}",
+        "event_type": "ExecutionCompleted",
+        "include_output": true
+      }
+    },
+    {
+      "instanceId": "n_settle",
+      "nodeType": "delay",
+      "version": "1.0.0",
+      "alias": "settle",
+      "label": "Settle",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 220
+      },
+      "configuration": {
+        "flow_type": "wait",
+        "seconds": 1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_echo",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_settle",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 300,
+    "maxConcurrentExecutions": 5
+  }
+}

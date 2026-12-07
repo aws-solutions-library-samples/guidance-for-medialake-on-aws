@@ -1,0 +1,37 @@
+# Standalone resource: "Learn: Chain by Event" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-chain-by-event
+  name: "Learn: Chain by Event"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: starts when another pipeline finishes. The source pipeline's id is a template variable you supply at import — the first lesson in connecting pipelines by id.
+  category: learning
+  tags: [learn, tutorial, chaining, pipeline-event-trigger]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-chain-by-event/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: chain_by_event_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-Chain-By-Event"
+    - name: source_pipeline_id
+      type: string
+      required: true
+      description: >-
+        The id of the pipeline whose completion starts this one (open it in the canvas; the id is in the URL). Required: there is no sensible default for another deployment's id.
+  dependencies: []

@@ -1,0 +1,131 @@
+# Template package: News Persona Diarization Async Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: news-persona-diarization-async-suite
+  name: News Persona Diarization Async Suite
+  description: >-
+    Imports the interview knowledge graph — the interview, topic and organization entity
+    types and the five relationship types that connect them to people (seeded),
+    mentioned people, topics,…
+  category: news-persona
+  tags:
+    [news, persona, interview, diarization, knowledge-graph, entities, suite, external, async]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/news-persona-diarization-async-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: require-bindings
+  resources:
+    # Level 0 — the entity types. The relationship types name them as endpoints and
+    # the pipeline links against their slugs, so they go first. `person` and `location`
+    # are seeded system types and are deliberately NOT declared here.
+    - logical_id: schema.interview.entity
+      kind: schema
+      resource_ref: interview-entity-type
+      version_range: "^1.0.0"
+    # The timeline lane. A SECOND projection of the interview, not a replacement for
+    # `schema.interview.entity`: the entity carries the graph, this carries the span the
+    # asset's player renders as a selectable marker. Declared here rather than left as a
+    # standalone import because the pipeline WRITES to this namespace — an unimported lane
+    # makes the write fail its own validation, so the dependency is real.
+    - logical_id: schema.interview.segment
+      kind: schema
+      resource_ref: interview-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.topic.entity
+      kind: schema
+      resource_ref: topic-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.organization.entity
+      kind: schema
+      resource_ref: organization-entity-type
+      version_range: "^1.0.0"
+
+    # Level 1 — the five typed edges. Endpoint contracts are enforced by the Entity
+    # service at LINK time, so these depend on the entity types for ordering. `person`
+    # and `location` endpoints resolve against the seed, so they need no dependency.
+    - logical_id: schema.rel.containsInterview
+      kind: schema
+      resource_ref: contains-interview-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.aboutTopic
+      kind: schema
+      resource_ref: about-topic-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+    - logical_id: schema.rel.affiliatedWith
+      kind: schema
+      resource_ref: affiliated-with-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.organization.entity
+    - logical_id: schema.rel.mentions
+      kind: schema
+      resource_ref: mentions-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+
+    # Level 2 — the prompt. Its logical_id is the key the pipeline body references as
+    # `{{ref:prompt.dialogue.extraction}}`, rebound to the imported prompt's id.
+    - logical_id: prompt.dialogue.extraction
+      kind: prompt
+      resource_ref: dialogue-interview-extraction-prompt
+      version_range: "^1.0.0"
+
+    # Level 3 — the pipeline. Four variables, all optional: its display name plus the
+    # external state machine's name and its two JSON payloads.
+    - logical_id: pipeline.news.persona.diarization.async
+      kind: pipeline
+      resource_ref: news-persona-diarization-async-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: prompt.dialogue.extraction
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+        - type: references
+          target: schema.rel.containsInterview
+        - type: references
+          target: schema.rel.hasParticipant
+        - type: references
+          target: schema.rel.aboutTopic
+        - type: references
+          target: schema.rel.affiliatedWith
+        - type: references
+          target: schema.rel.mentions
+  node_requirements: []

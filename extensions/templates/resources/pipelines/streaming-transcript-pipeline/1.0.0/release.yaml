@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Transcribes a video in 15-second chunks while it is still uploading and adds
+  each chunk to the asset's transcript lane as it is ready.

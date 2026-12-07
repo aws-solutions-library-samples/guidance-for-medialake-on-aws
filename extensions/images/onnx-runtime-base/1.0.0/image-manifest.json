@@ -1,0 +1,11 @@
+{
+  "image_id": "onnx-runtime-base",
+  "version": "1.0.0",
+  "name": "ONNX Runtime Base",
+  "description": "ONNX Runtime + numpy + Pillow on the Lambda Python 3.13 base, with deterministic thread sizing and the shared node middleware on the task-root import path. Pillow is the JPEG decoder and the…",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "deployment": {
+    "prefix": "mldev"
+  },
+  "infrastructure": {
+    "opensearch": {
+      "data_node_count": 1,
+      "volume_size_gb": 50,
+      "availability_zone_count": 1
+    },
+    "lambda": {
+      "memory_mb": 512
+    }
+  },
+  "audit": {
+    "cloudtrail_retention_days": 30,
+    "cloudwatch_logs_retention_days": 14,
+    "s3_access_logs_retention_days": 30
+  }
+}

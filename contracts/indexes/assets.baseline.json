@@ -1,0 +1,877 @@
+{
+  "description": "Baseline document mappings of the assets content index, lifted from the shared search projections.",
+  "family": "assets",
+  "kinds": {
+    "asset": {
+      "mappings": {
+        "dynamic": false,
+        "dynamic_templates": [
+          {
+            "strings_as_keyword": {
+              "mapping": {
+                "type": "keyword"
+              },
+              "match_mapping_type": "string"
+            }
+          }
+        ],
+        "properties": {
+          "access": {
+            "properties": {
+              "classification": {
+                "type": "keyword"
+              },
+              "collection_ids": {
+                "type": "keyword"
+              },
+              "policy_version": {
+                "type": "integer"
+              },
+              "project_ids": {
+                "type": "keyword"
+              },
+              "space_ids": {
+                "type": "keyword"
+              }
+            },
+            "type": "object"
+          },
+          "asset_id": {
+            "type": "keyword"
+          },
+          "asset_type": {
+            "type": "keyword"
+          },
+          "audio_dialogue": {
+            "type": "boolean"
+          },
+          "collections": {
+            "type": "keyword"
+          },
+          "compliance_status": {
+            "type": "keyword"
+          },
+          "connector_id": {
+            "type": "keyword"
+          },
+          "created_at": {
+            "type": "date"
+          },
+          "created_by": {
+            "type": "keyword"
+          },
+          "description": {
+            "copy_to": "search_text",
+            "type": "text"
+          },
+          "doc_id": {
+            "type": "keyword"
+          },
+          "doc_seq": {
+            "type": "long"
+          },
+          "document_kind": {
+            "type": "keyword"
+          },
+          "editorial_content_type": {
+            "type": "keyword"
+          },
+          "effective_storage_class": {
+            "type": "keyword"
+          },
+          "effective_storage_status": {
+            "type": "keyword"
+          },
+          "entity_ids": {
+            "type": "keyword"
+          },
+          "entity_ids_direct": {
+            "type": "keyword"
+          },
+          "entity_names": {
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "entity_names_related": {
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "entity_types": {
+            "type": "keyword"
+          },
+          "entity_types_direct": {
+            "type": "keyword"
+          },
+          "extension_text": {
+            "type": "text"
+          },
+          "format": {
+            "type": "keyword"
+          },
+          "group_key": {
+            "type": "keyword"
+          },
+          "hold_count": {
+            "type": "integer"
+          },
+          "indexed_at": {
+            "type": "date"
+          },
+          "lifecycle_at": {
+            "type": "date"
+          },
+          "live_state": {
+            "type": "keyword"
+          },
+          "media_format": {
+            "type": "keyword"
+          },
+          "media_type": {
+            "type": "keyword"
+          },
+          "metadata": {
+            "dynamic": false,
+            "properties": {
+              "technical": {
+                "dynamic": false,
+                "properties": {
+                  "audio": {
+                    "dynamic": false,
+                    "properties": {
+                      "bit_rate": {
+                        "type": "long"
+                      },
+                      "bit_rate_mode": {
+                        "type": "keyword"
+                      },
+                      "channels": {
+                        "type": "long"
+                      },
+                      "codec_id": {
+                        "type": "keyword"
+                      },
+                      "duration_seconds": {
+                        "type": "float"
+                      },
+                      "format": {
+                        "type": "keyword"
+                      },
+                      "format_profile": {
+                        "type": "keyword"
+                      },
+                      "sampling_rate": {
+                        "type": "long"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "general": {
+                    "dynamic": false,
+                    "properties": {
+                      "audio_track_count": {
+                        "type": "integer"
+                      },
+                      "duration_seconds": {
+                        "type": "float"
+                      },
+                      "file_size_bytes": {
+                        "type": "long"
+                      },
+                      "format": {
+                        "type": "keyword"
+                      },
+                      "overall_bit_rate": {
+                        "type": "long"
+                      },
+                      "overall_bit_rate_mode": {
+                        "type": "keyword"
+                      },
+                      "text_track_count": {
+                        "type": "integer"
+                      },
+                      "video_track_count": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "video": {
+                    "dynamic": false,
+                    "properties": {
+                      "bit_rate": {
+                        "type": "long"
+                      },
+                      "codec_id": {
+                        "type": "keyword"
+                      },
+                      "display_aspect_ratio": {
+                        "type": "keyword"
+                      },
+                      "duration_seconds": {
+                        "type": "float"
+                      },
+                      "format": {
+                        "type": "keyword"
+                      },
+                      "format_profile": {
+                        "type": "keyword"
+                      },
+                      "frame_rate": {
+                        "type": "float"
+                      },
+                      "frame_rate_mode": {
+                        "type": "keyword"
+                      },
+                      "hdr_format": {
+                        "type": "keyword"
+                      },
+                      "height": {
+                        "type": "long"
+                      },
+                      "scan_type": {
+                        "type": "keyword"
+                      },
+                      "width": {
+                        "type": "long"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "projects": {
+            "type": "keyword"
+          },
+          "provenance": {
+            "properties": {
+              "actor": {
+                "type": "keyword"
+              },
+              "agent_id": {
+                "type": "keyword"
+              },
+              "agent_invocation_id": {
+                "type": "keyword"
+              },
+              "agent_name": {
+                "type": "keyword"
+              },
+              "created_at": {
+                "type": "date"
+              },
+              "created_by": {
+                "type": "keyword"
+              },
+              "created_by_type": {
+                "type": "keyword"
+              },
+              "execution_id": {
+                "type": "keyword"
+              },
+              "inline_prompt_ids": {
+                "type": "keyword"
+              },
+              "invocation_ids": {
+                "type": "keyword"
+              },
+              "model_ids": {
+                "type": "keyword"
+              },
+              "model_names": {
+                "type": "keyword"
+              },
+              "node": {
+                "type": "keyword"
+              },
+              "origin": {
+                "type": "keyword"
+              },
+              "pipeline_id": {
+                "type": "keyword"
+              },
+              "pipeline_name": {
+                "type": "keyword"
+              },
+              "produced_by": {
+                "enabled": false,
+                "type": "object"
+              },
+              "producer_label": {
+                "type": "keyword"
+              },
+              "prompt_ids": {
+                "type": "keyword"
+              },
+              "prompt_names": {
+                "type": "keyword"
+              },
+              "provider_ids": {
+                "type": "keyword"
+              },
+              "run_id": {
+                "type": "keyword"
+              },
+              "written_at": {
+                "type": "date"
+              }
+            },
+            "type": "object"
+          },
+          "proxy_path": {
+            "index": false,
+            "type": "keyword"
+          },
+          "purposes": {
+            "type": "keyword"
+          },
+          "relationships": {
+            "enabled": false,
+            "type": "object"
+          },
+          "rendition_bit_rates": {
+            "type": "long"
+          },
+          "rendition_channels": {
+            "type": "integer"
+          },
+          "rendition_codecs": {
+            "type": "keyword"
+          },
+          "rendition_count": {
+            "type": "integer"
+          },
+          "rendition_formats": {
+            "type": "keyword"
+          },
+          "rendition_frame_rates": {
+            "type": "keyword"
+          },
+          "rendition_resolutions": {
+            "type": "keyword"
+          },
+          "representations": {
+            "properties": {
+              "audio": {
+                "properties": {
+                  "bit_depth": {
+                    "type": "integer"
+                  },
+                  "bit_rate": {
+                    "type": "long"
+                  },
+                  "channel_contents": {
+                    "type": "keyword"
+                  },
+                  "channel_layout": {
+                    "type": "keyword"
+                  },
+                  "channel_positions": {
+                    "type": "keyword"
+                  },
+                  "channels": {
+                    "type": "integer"
+                  },
+                  "codec": {
+                    "type": "keyword"
+                  },
+                  "component_id": {
+                    "type": "keyword"
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "dialogue": {
+                    "type": "boolean"
+                  },
+                  "format": {
+                    "type": "keyword"
+                  },
+                  "language": {
+                    "type": "keyword"
+                  },
+                  "sampling_rate": {
+                    "type": "integer"
+                  }
+                },
+                "type": "nested"
+              },
+              "avg_bit_rate": {
+                "type": "long"
+              },
+              "container": {
+                "type": "keyword"
+              },
+              "duration_seconds": {
+                "type": "float"
+              },
+              "format": {
+                "type": "keyword"
+              },
+              "max_bit_rate": {
+                "type": "long"
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "purposes": {
+                "type": "keyword"
+              },
+              "rendition": {
+                "type": "boolean"
+              },
+              "rendition_state": {
+                "type": "keyword"
+              },
+              "representation_id": {
+                "type": "keyword"
+              },
+              "segment_duration_seconds": {
+                "type": "float"
+              },
+              "size_bytes": {
+                "type": "long"
+              },
+              "technical": {
+                "enabled": false,
+                "type": "object"
+              },
+              "text": {
+                "properties": {
+                  "codec": {
+                    "type": "keyword"
+                  },
+                  "component_id": {
+                    "type": "keyword"
+                  },
+                  "format": {
+                    "type": "keyword"
+                  },
+                  "language": {
+                    "type": "keyword"
+                  }
+                },
+                "type": "nested"
+              },
+              "video": {
+                "properties": {
+                  "bit_depth": {
+                    "type": "integer"
+                  },
+                  "bit_rate": {
+                    "type": "long"
+                  },
+                  "codec": {
+                    "type": "keyword"
+                  },
+                  "color_space": {
+                    "type": "keyword"
+                  },
+                  "component_id": {
+                    "type": "keyword"
+                  },
+                  "format": {
+                    "type": "keyword"
+                  },
+                  "frame_rate": {
+                    "type": "float"
+                  },
+                  "hdr_format": {
+                    "type": "keyword"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "language": {
+                    "type": "keyword"
+                  },
+                  "scan_type": {
+                    "type": "keyword"
+                  },
+                  "width": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "nested"
+          },
+          "rev": {
+            "type": "long"
+          },
+          "schema_profiles": {
+            "type": "keyword"
+          },
+          "search_text": {
+            "type": "text"
+          },
+          "status": {
+            "type": "keyword"
+          },
+          "storage_tier": {
+            "type": "keyword"
+          },
+          "tags": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "tenant_id": {
+            "type": "keyword"
+          },
+          "thumbnail_path": {
+            "index": false,
+            "type": "keyword"
+          },
+          "title": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "updated_at": {
+            "type": "date"
+          }
+        }
+      },
+      "settings": {
+        "analysis": {
+          "analyzer": {
+            "default": {
+              "char_filter": [
+                "initials"
+              ],
+              "filter": [
+                "lowercase"
+              ],
+              "tokenizer": "standard",
+              "type": "custom"
+            }
+          },
+          "char_filter": {
+            "initials": {
+              "pattern": "(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){0,8}\\p{L})\\.(?=\\p{L}\\.)|(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){1,8}\\p{L})\\.",
+              "replacement": "",
+              "type": "pattern_replace"
+            }
+          }
+        },
+        "index.mapping.total_fields.limit": 2000,
+        "index.refresh_interval": "1s",
+        "number_of_replicas": 1,
+        "number_of_shards": 1
+      }
+    },
+    "segment": {
+      "mappings": {
+        "dynamic": false,
+        "dynamic_templates": [
+          {
+            "strings_as_keyword": {
+              "mapping": {
+                "type": "keyword"
+              },
+              "match_mapping_type": "string"
+            }
+          }
+        ],
+        "properties": {
+          "access": {
+            "properties": {
+              "classification": {
+                "type": "keyword"
+              },
+              "collection_ids": {
+                "type": "keyword"
+              },
+              "policy_version": {
+                "type": "integer"
+              },
+              "project_ids": {
+                "type": "keyword"
+              },
+              "space_ids": {
+                "type": "keyword"
+              }
+            },
+            "type": "object"
+          },
+          "asset_doc_seq": {
+            "type": "long"
+          },
+          "asset_id": {
+            "type": "keyword"
+          },
+          "asset_title": {
+            "copy_to": "search_text",
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "asset_type": {
+            "type": "keyword"
+          },
+          "chunk_rev": {
+            "type": "integer"
+          },
+          "chunk_start_ms": {
+            "type": "long"
+          },
+          "confidence": {
+            "type": "float"
+          },
+          "doc_id": {
+            "type": "keyword"
+          },
+          "document_kind": {
+            "type": "keyword"
+          },
+          "end_ms": {
+            "type": "long"
+          },
+          "entity_ids": {
+            "type": "keyword"
+          },
+          "entity_ids_direct": {
+            "type": "keyword"
+          },
+          "entity_names": {
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "entity_names_related": {
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "entity_types": {
+            "type": "keyword"
+          },
+          "entity_types_direct": {
+            "type": "keyword"
+          },
+          "extension_text": {
+            "type": "text"
+          },
+          "granularity": {
+            "enabled": false,
+            "type": "object"
+          },
+          "indexed_at": {
+            "type": "date"
+          },
+          "label": {
+            "fields": {
+              "keyword": {
+                "ignore_above": 256,
+                "type": "keyword"
+              }
+            },
+            "type": "text"
+          },
+          "members": {
+            "enabled": false,
+            "type": "object"
+          },
+          "metadata": {
+            "dynamic": false,
+            "properties": {},
+            "type": "object"
+          },
+          "mount_path": {
+            "type": "keyword"
+          },
+          "namespace": {
+            "type": "keyword"
+          },
+          "namespace_version": {
+            "type": "integer"
+          },
+          "notes": {
+            "type": "text"
+          },
+          "phrase_text": {
+            "copy_to": "search_text",
+            "type": "text"
+          },
+          "provenance": {
+            "properties": {
+              "actor": {
+                "type": "keyword"
+              },
+              "agent_id": {
+                "type": "keyword"
+              },
+              "agent_invocation_id": {
+                "type": "keyword"
+              },
+              "agent_name": {
+                "type": "keyword"
+              },
+              "created_at": {
+                "type": "date"
+              },
+              "created_by": {
+                "type": "keyword"
+              },
+              "created_by_type": {
+                "type": "keyword"
+              },
+              "execution_id": {
+                "type": "keyword"
+              },
+              "inline_prompt_ids": {
+                "type": "keyword"
+              },
+              "invocation_ids": {
+                "type": "keyword"
+              },
+              "model_ids": {
+                "type": "keyword"
+              },
+              "model_names": {
+                "type": "keyword"
+              },
+              "node": {
+                "type": "keyword"
+              },
+              "origin": {
+                "type": "keyword"
+              },
+              "pipeline_id": {
+                "type": "keyword"
+              },
+              "pipeline_name": {
+                "type": "keyword"
+              },
+              "produced_by": {
+                "enabled": false,
+                "type": "object"
+              },
+              "producer_label": {
+                "type": "keyword"
+              },
+              "prompt_ids": {
+                "type": "keyword"
+              },
+              "prompt_names": {
+                "type": "keyword"
+              },
+              "provider_ids": {
+                "type": "keyword"
+              },
+              "run_id": {
+                "type": "keyword"
+              },
+              "written_at": {
+                "type": "date"
+              }
+            },
+            "type": "object"
+          },
+          "relationship_id": {
+            "type": "keyword"
+          },
+          "search_text": {
+            "type": "text"
+          },
+          "segment_entity_evidence": {
+            "type": "keyword"
+          },
+          "segment_entity_evidence_detail": {
+            "enabled": false,
+            "type": "object"
+          },
+          "segment_entity_ids": {
+            "type": "keyword"
+          },
+          "segment_id": {
+            "type": "keyword"
+          },
+          "source_segment_ids": {
+            "type": "keyword"
+          },
+          "speaker": {
+            "type": "keyword"
+          },
+          "start_ms": {
+            "type": "long"
+          },
+          "status": {
+            "type": "keyword"
+          },
+          "tenant_id": {
+            "type": "keyword"
+          },
+          "time_range": {
+            "enabled": false,
+            "type": "object"
+          }
+        }
+      },
+      "settings": {
+        "analysis": {
+          "analyzer": {
+            "default": {
+              "char_filter": [
+                "initials"
+              ],
+              "filter": [
+                "lowercase"
+              ],
+              "tokenizer": "standard",
+              "type": "custom"
+            }
+          },
+          "char_filter": {
+            "initials": {
+              "pattern": "(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){0,8}\\p{L})\\.(?=\\p{L}\\.)|(?<=(?:^|[^\\p{L}\\p{N}.])(?:\\p{L}\\.){1,8}\\p{L})\\.",
+              "replacement": "",
+              "type": "pattern_replace"
+            }
+          }
+        },
+        "index.mapping.total_fields.limit": 2000,
+        "index.refresh_interval": "1s",
+        "number_of_replicas": 1,
+        "number_of_shards": 1
+      }
+    }
+  }
+}

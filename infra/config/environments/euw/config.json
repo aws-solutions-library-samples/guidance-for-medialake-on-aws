@@ -1,0 +1,39 @@
+{
+  "infrastructure": {
+    "opensearch": {
+      "data_node_count": 1,
+      "data_node_type": "r7g.large.search",
+      "volume_size_gb": 100,
+      "availability_zone_count": 1
+    },
+    "lambda": {
+      "default_memory_mb": 256,
+      "background_memory_mb": 512
+    }
+  },
+  "agents": {
+    "run_retention_days": 30,
+    "session_retention_days": 90,
+    "record_run_content": true,
+    "runtime_tracing_enabled": true
+  },
+  "faces": {
+    "suggestion_enabled": true,
+    "enrollment_enabled": true,
+    "unattended_identities": false
+  },
+  "onnx": {
+    "enabled": true
+  },
+  "intent_router": {
+    "consult_on_query": true
+  },
+  "audit": {
+    "cloudtrail_retention_days": 30,
+    "cloudwatch_logs_retention_days": 14,
+    "s3_access_logs_retention_days": 30
+  },
+  "pipelines": {
+    "step_log_retention_days": 14
+  }
+}

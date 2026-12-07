@@ -1,0 +1,36 @@
+# Standalone resource: News Segment Metadata (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The prompt the `twelvelabs-news-persona-segment-metadata-pipeline` binds. It binds it by SLUG
+# (`"promptId": "news-persona-segment-metadata"`), which the Prompts Service resolves alongside
+# ids, so the pipeline imports standalone without a package-level `{{ref:...}}`.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-persona-segment-metadata
+  name: News Persona Segment Metadata
+  kind: prompt
+  description: >-
+    Pegasus 1.5 prompt logging a news programme as stories, interviews and speaker
+    turns, with people, roles, locations, topic, sentiment and quotes.
+  category: video-analysis
+  tags: [video, pegasus, twelvelabs, segmentation, timecode, news, prompt, metadata]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/news-persona-segment-metadata/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies:
+    # Publish resolves each definition's block to build its fields, and fails closed if
+    # one is missing — so the three lane schemas must be imported (and published) first.
+    - type: references
+      target: story-segment-schema
+    - type: references
+      target: interview-segment-schema
+    - type: references
+      target: news-speaker-segment-schema

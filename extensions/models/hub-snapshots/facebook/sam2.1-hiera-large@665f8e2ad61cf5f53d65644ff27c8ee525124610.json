@@ -1,0 +1,105 @@
+{
+  "api": {
+    "cardData": {
+      "library_name": "transformers",
+      "license": "apache-2.0",
+      "pipeline_tag": "mask-generation"
+    },
+    "config": {
+      "architectures": [
+        "Sam2VideoModel"
+      ],
+      "model_type": "sam2_video"
+    },
+    "gated": false,
+    "id": "facebook/sam2.1-hiera-large",
+    "library_name": "transformers",
+    "pipeline_tag": "mask-generation",
+    "private": false,
+    "securityRepoStatus": {
+      "filesWithIssues": [],
+      "scansDone": false
+    },
+    "sha": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
+    "siblings": [
+      {
+        "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+        "rfilename": ".gitattributes",
+        "size": 1519
+      },
+      {
+        "blobId": "be863d6696ff1dd6ea8c88ab46ae04e5f7fe68e6",
+        "rfilename": "README.md",
+        "size": 19979
+      },
+      {
+        "blobId": "62a1dd93657b383ec1e9bad75699747951d307c7",
+        "rfilename": "config.json",
+        "size": 5705
+      },
+      {
+        "blobId": "22a436a3f5e17bb540c9c5230f28e34f45705ed3",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230",
+          "size": 897897416
+        },
+        "rfilename": "model.safetensors",
+        "size": 897897416
+      },
+      {
+        "blobId": "8499e53cb79bf1786a890021550e6994b9808f39",
+        "rfilename": "preprocessor_config.json",
+        "size": 683
+      },
+      {
+        "blobId": "7556f607c3581a19f545de09d8b3fc98502b9f36",
+        "rfilename": "processor_config.json",
+        "size": 95
+      },
+      {
+        "blobId": "33c9097f34ea90beae52776eb88ad8eb1632ab66",
+        "rfilename": "sam2.1_hiera_l.yaml",
+        "size": 3798
+      },
+      {
+        "blobId": "a4229617ddc0bd034440718c11588c0bbcf85a70",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318",
+          "size": 898083611
+        },
+        "rfilename": "sam2.1_hiera_large.pt",
+        "size": 898083611
+      },
+      {
+        "blobId": "aceb9b5b612e726cea11ae4db21c0964629aac3a",
+        "rfilename": "video_preprocessor_config.json",
+        "size": 705
+      }
+    ]
+  },
+  "api_version": "medialake.hub-snapshot/v1",
+  "files": {
+    "config.json": {
+      "content": "{\n  \"architectures\": [\n    \"Sam2VideoModel\"\n  ],\n  \"enable_occlusion_spatial_embedding\": true,\n  \"enable_temporal_pos_encoding_for_object_pointers\": true,\n  \"image_size\": 1024,\n  \"initializer_range\": 0.02,\n  \"mask_decoder_config\": {\n    \"attention_downsample_rate\": 2,\n    \"dynamic_multimask_stability_delta\": 0.05,\n    \"dynamic_multimask_stability_thresh\": 0.98,\n    \"dynamic_multimask_via_stability\": true,\n    \"hidden_act\": \"gelu\",\n    \"hidden_size\": 256,\n    \"iou_head_depth\": 3,\n    \"iou_head_hidden_dim\": 256,\n    \"mlp_dim\": 2048,\n    \"model_type\": \"\",\n    \"num_attention_heads\": 8,\n    \"num_hidden_layers\": 2,\n    \"num_multimask_outputs\": 3\n  },\n  \"mask_downsampler_embed_dim\": 256,\n  \"mask_downsampler_hidden_act\": \"gelu\",\n  \"mask_downsampler_kernel_size\": 3,\n  \"mask_downsampler_padding\": 1,\n  \"mask_downsampler_stride\": 2,\n  \"mask_downsampler_total_stride\": 16,\n  \"max_object_pointers_in_encoder\": 16,\n  \"memory_attention_downsample_rate\": 1,\n  \"memory_attention_dropout\": 0.1,\n  \"memory_attention_feed_forward_hidden_act\": \"relu\",\n  \"memory_attention_feed_forward_hidden_size\": 2048,\n  \"memory_attention_hidden_size\": 256,\n  \"memory_attention_num_attention_heads\": 1,\n  \"memory_attention_num_layers\": 4,\n  \"memory_attention_rope_dropout\": 0.1,\n  \"memory_attention_rope_feat_sizes\": [\n    64,\n    64\n  ],\n  \"memory_attention_rope_theta\": 10000,\n  \"memory_encoder_hidden_size\": 256,\n  \"memory_encoder_output_channels\": 64,\n  \"memory_fuser_embed_dim\": 256,\n  \"memory_fuser_hidden_act\": \"gelu\",\n  \"memory_fuser_intermediate_dim\": 1024,\n  \"memory_fuser_kernel_size\": 7,\n  \"memory_fuser_layer_scale_init_value\": 1e-06,\n  \"memory_fuser_num_layers\": 2,\n  \"memory_fuser_padding\": 3,\n  \"model_type\": \"sam2_video\",\n  \"multimask_max_pt_num\": 1,\n  \"multimask_min_pt_num\": 0,\n  \"multimask_output_for_tracking\": true,\n  \"multimask_output_in_sam\": true,\n  \"num_maskmem\": 7,\n  \"prompt_encoder_config\": {\n    \"hidden_act\": \"gelu\",\n    \"hidden_size\": 256,\n    \"image_size\": 1024,\n    \"layer_norm_eps\": 1e-06,\n    \"mask_input_channels\": 16,\n    \"model_type\": \"\",\n    \"num_point_embeddings\": 4,\n    \"patch_size\": 16,\n    \"scale\": 1\n  },\n  \"sigmoid_bias_for_mem_enc\": -10.0,\n  \"sigmoid_scale_for_mem_enc\": 20.0,\n  \"torch_dtype\": \"float32\",\n  \"transformers_version\": \"4.56.0.dev0\",\n  \"vision_config\": {\n    \"backbone_channel_list\": [\n      1152,\n      576,\n      288,\n      144\n    ],\n    \"backbone_config\": {\n      \"_name_or_path\": \"\",\n      \"add_cross_attention\": false,\n      \"architectures\": null,\n      \"bad_words_ids\": null,\n      \"begin_suppress_tokens\": null,\n      \"blocks_per_stage\": [\n        2,\n        6,\n        36,\n        4\n      ],\n      \"bos_token_id\": null,\n      \"chunk_size_feed_forward\": 0,\n      \"cross_attention_hidden_size\": null,\n      \"decoder_start_token_id\": null,\n      \"diversity_penalty\": 0.0,\n      \"do_sample\": false,\n      \"early_stopping\": false,\n      \"embed_dim_per_stage\": [\n        144,\n        288,\n        576,\n        1152\n      ],\n      \"encoder_no_repeat_ngram_size\": 0,\n      \"eos_token_id\": null,\n      \"exponential_decay_length_penalty\": null,\n      \"finetuning_task\": null,\n      \"forced_bos_token_id\": null,\n      \"forced_eos_token_id\": null,\n      \"global_attention_blocks\": [\n        23,\n        33,\n        43\n      ],\n      \"hidden_act\": \"gelu\",\n      \"hidden_size\": 144,\n      \"id2label\": {\n        \"0\": \"LABEL_0\",\n        \"1\": \"LABEL_1\"\n      },\n      \"image_size\": [\n        1024,\n        1024\n      ],\n      \"initializer_range\": 0.02,\n      \"is_decoder\": false,\n      \"is_encoder_decoder\": false,\n      \"label2id\": {\n        \"LABEL_0\": 0,\n        \"LABEL_1\": 1\n      },\n      \"layer_norm_eps\": 1e-06,\n      \"length_penalty\": 1.0,\n      \"max_length\": 20,\n      \"min_length\": 0,\n      \"mlp_ratio\": 4.0,\n      \"model_type\": \"sam2_hiera_det_model\",\n      \"no_repeat_ngram_size\": 0,\n      \"num_attention_heads\": 1,\n      \"num_attention_heads_per_stage\": [\n        2,\n        4,\n        8,\n        16\n      ],\n      \"num_beam_groups\": 1,\n      \"num_beams\": 1,\n      \"num_channels\": 3,\n      \"num_query_pool_stages\": 3,\n      \"num_return_sequences\": 1,\n      \"output_attentions\": false,\n      \"output_hidden_states\": false,\n      \"output_scores\": false,\n      \"pad_token_id\": null,\n      \"patch_kernel_size\": [\n        7,\n        7\n      ],\n      \"patch_padding\": [\n        3,\n        3\n      ],\n      \"patch_stride\": [\n        4,\n        4\n      ],\n      \"prefix\": null,\n      \"problem_type\": null,\n      \"pruned_heads\": {},\n      \"query_stride\": [\n        2,\n        2\n      ],\n      \"remove_invalid_values\": false,\n      \"repetition_penalty\": 1.0,\n      \"return_dict\": true,\n      \"return_dict_in_generate\": false,\n      \"sep_token_id\": null,\n      \"suppress_tokens\": null,\n      \"task_specific_params\": null,\n      \"temperature\": 1.0,\n      \"tf_legacy_loss\": false,\n      \"tie_encoder_decoder\": false,\n      \"tie_word_embeddings\": true,\n      \"tokenizer_class\": null,\n      \"top_k\": 50,\n      \"top_p\": 1.0,\n      \"torch_dtype\": null,\n      \"torchscript\": false,\n      \"typical_p\": 1.0,\n      \"use_bfloat16\": false,\n      \"window_positional_embedding_background_size\": [\n        7,\n        7\n      ],\n      \"window_size_per_stage\": [\n        8,\n        4,\n        16,\n        8\n      ]\n    },\n    \"backbone_feature_sizes\": [\n      [\n        256,\n        256\n      ],\n      [\n        128,\n        128\n      ],\n      [\n        64,\n        64\n      ]\n    ],\n    \"fpn_hidden_size\": 256,\n    \"fpn_kernel_size\": 1,\n    \"fpn_padding\": 0,\n    \"fpn_stride\": 1,\n    \"fpn_top_down_levels\": [\n      2,\n      3\n    ],\n    \"hidden_act\": \"gelu\",\n    \"initializer_range\": 0.02,\n    \"layer_norm_eps\": 1e-06,\n    \"model_type\": \"sam2_vision_model\",\n    \"num_feature_levels\": 3\n  }\n}\n",
+      "git_sha1": "62a1dd93657b383ec1e9bad75699747951d307c7",
+      "sha256": "00446988cf4d617118d2d347eabe2c46aebed744628facdd540508be30b69ec3"
+    },
+    "preprocessor_config.json": {
+      "content": "{\n  \"crop_size\": null,\n  \"data_format\": \"channels_first\",\n  \"default_to_square\": true,\n  \"device\": null,\n  \"disable_grouping\": null,\n  \"do_center_crop\": null,\n  \"do_convert_rgb\": true,\n  \"do_normalize\": true,\n  \"do_rescale\": true,\n  \"do_resize\": true,\n  \"image_mean\": [\n    0.485,\n    0.456,\n    0.406\n  ],\n  \"image_processor_type\": \"Sam2ImageProcessorFast\",\n  \"image_std\": [\n    0.229,\n    0.224,\n    0.225\n  ],\n  \"input_data_format\": null,\n  \"mask_size\": {\n    \"height\": 256,\n    \"width\": 256\n  },\n  \"processor_class\": \"Sam2VideoProcessor\",\n  \"resample\": 2,\n  \"rescale_factor\": 0.00392156862745098,\n  \"return_tensors\": null,\n  \"size\": {\n    \"height\": 1024,\n    \"width\": 1024\n  }\n}\n",
+      "git_sha1": "8499e53cb79bf1786a890021550e6994b9808f39",
+      "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d"
+    },
+    "processor_config.json": {
+      "content": "{\n  \"point_pad_value\": -10,\n  \"processor_class\": \"Sam2VideoProcessor\",\n  \"target_size\": 1024\n}\n",
+      "git_sha1": "7556f607c3581a19f545de09d8b3fc98502b9f36",
+      "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d"
+    }
+  },
+  "recorded_at": "2026-11-20",
+  "request": {
+    "repo": "facebook/sam2.1-hiera-large",
+    "revision": "665f8e2ad61cf5f53d65644ff27c8ee525124610"
+  }
+}

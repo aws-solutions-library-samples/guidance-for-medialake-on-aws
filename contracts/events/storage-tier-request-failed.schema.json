@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/storage-tier-request-failed.schema.json",
+  "title": "StorageTierRequestFailed",
+  "description": "A placement or retrieval request failed: the connector Worker reported an S3 error (AccessDenied, NoSuchKey, InvalidObjectState ...) or the sweep found nothing restoring past the estimated wait. The async-job router treats it as the failure of a parked retrieval.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "StorageTierRequestFailed"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "request_id",
+        "kind",
+        "error"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "tier",
+            "retrieve"
+          ]
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The S3 error code, or the sweep's reason."
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "bulk_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

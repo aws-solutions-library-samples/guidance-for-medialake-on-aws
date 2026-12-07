@@ -1,0 +1,21 @@
+{
+ "_fixture_note": "Captured live 2026-09-24; trimmed to the fields the parser reads. Fetched with api.data.gov DEMO_KEY. The images are 175x219 and 180x225 — below the platform's 200px minimum.",
+ "house_member": {
+  "bioguideId": "P000197",
+  "directOrderName": "Nadine Castellan",
+  "birthYear": "1940",
+  "depiction": {
+   "attribution": "Image courtesy of the Member",
+   "imageUrl": "https://www.congress.gov/img/member/p000197_200.jpg"
+  }
+ },
+ "senate_member": {
+  "bioguideId": "S000148",
+  "directOrderName": "Carl E. Brandvold",
+  "birthYear": "1950",
+  "depiction": {
+   "attribution": "<a href=\"http://www.senate.gov/artandhistory/history/common/generic/Photo_Collection_of_the_Senate_Historical_Office.htm\">Courtesy U.S. Senate Historical Office</a>",
+   "imageUrl": "https://www.congress.gov/img/member/s000148_200.jpg"
+  }
+ }
+}

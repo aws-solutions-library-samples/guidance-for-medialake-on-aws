@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-merged.schema.json",
+  "title": "EntityMerged",
+  "description": "Emitted by the Entities service when one entity is merged into another. The merged entity is the loser and keeps resolving through merged_into; the canonical entity is the survivor. Consumers re-read both rows. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EntityMerged"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "canonical_entity_id",
+        "merged_entity_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The committed operation's id; a relayed duplicate carries the same id."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "canonical_entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "merged_entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "performed_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

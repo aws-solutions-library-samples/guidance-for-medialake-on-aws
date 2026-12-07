@@ -1,0 +1,29 @@
+{
+  "name": "interface-agent",
+  "version": "1.0.0",
+  "description": "Media Lake interface agent \u2014 conversational entrypoint (AgentCore Runtime container).",
+  "runtime": "bedrock-agentcore",
+  "architecture": "arm64",
+  "port": 8080,
+  "endpoints": {
+    "health": "GET /ping",
+    "invoke": "POST /invocations"
+  },
+  "entrypoint": "server.py",
+  "environment": [
+    "API_ENDPOINT",
+    "GATEWAY_MCP_URL",
+    "RUN_STORE_BUCKET",
+    "RECORD_RUN_CONTENT",
+    "BEDROCK_MODEL_ID",
+    "ENVIRONMENT",
+    "INTERFACE_AGENT_MEMORY_ID",
+    "AGENT_RESULTS_BUCKET",
+    "RUNTIME_CLASS",
+    "AGENTS_RUNTIME_CLIENT_ID",
+    "AGENTS_RUNTIME_CLIENT_SECRET_ARN",
+    "AGENTS_TOKEN_URL",
+    "AGENTS_RUNTIME_TOKEN_SCOPE",
+    "POWERTOOLS_METRICS_NAMESPACE"
+  ]
+}

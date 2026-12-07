@@ -1,0 +1,207 @@
+{
+  "node_id": "s3-copy",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "S3 Copy",
+  "description": "Copies an upstream S3 object \u2014 or, in prefix mode, every object under an S3 prefix (e.g. a frame sequence plus its WebVTT scrub index) \u2014 into the managed Derived bucket and emits ready-to-register\u2026",
+  "icon": "copy",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output carrying the source S3 location (uri or bucket/key) + assetId."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "copied",
+        "kinds": [
+          "media",
+          "reference"
+        ],
+        "shape": "component",
+        "label": "Copied Location",
+        "description": "The destination managed location + ready-to-register components (origin=managed).",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the copy belongs to."
+          },
+          {
+            "path": "copied",
+            "type": "object",
+            "description": "The destination managed location, ready to register."
+          },
+          {
+            "path": "copied.uri",
+            "type": "string",
+            "description": "S3 URI of the copy.",
+            "example": "s3://derived-bucket/assets/\u2026"
+          },
+          {
+            "path": "copied.bucket",
+            "type": "string",
+            "description": "Destination bucket."
+          },
+          {
+            "path": "copied.key",
+            "type": "string",
+            "description": "Destination key."
+          },
+          {
+            "path": "copied.components",
+            "type": "array",
+            "description": "Registerable components \u2014 hand to Representation Register."
+          },
+          {
+            "path": "technical.file_size_bytes",
+            "type": "number",
+            "description": "Size of the copied object in bytes."
+          },
+          {
+            "path": "technical",
+            "type": "object",
+            "description": "Technical metadata carried through from the upstream node, if any."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the copied object belongs to (for the derived key).",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "s3://bucket/key of the object to copy \u2014 or s3://bucket/prefix/ of the object set in prefix mode.",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "copyMode",
+      "type": "select",
+      "label": "Copy Mode",
+      "description": "'object' copies the single source object; 'prefix' copies every object under the source prefix, preserving relative keys.",
+      "default": "object",
+      "face": true,
+      "options": [
+        {
+          "value": "object",
+          "label": "Single object"
+        },
+        {
+          "value": "prefix",
+          "label": "Whole prefix"
+        }
+      ]
+    },
+    {
+      "name": "destinationPlane",
+      "type": "select",
+      "label": "Destination",
+      "default": "managed",
+      "options": [
+        {
+          "value": "managed",
+          "label": "Managed (Derived bucket)"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "representationId",
+      "type": "text",
+      "label": "Representation ID",
+      "description": "Optional rep id for the derived key; generated if absent.",
+      "face": false
+    },
+    {
+      "name": "contentType",
+      "type": "text",
+      "label": "Content-Type",
+      "description": "Content-Type for object mode. Prefix mode infers per-object Content-Types from extensions.",
+      "default": "video/mp4",
+      "face": false
+    },
+    {
+      "name": "destFilename",
+      "type": "text",
+      "label": "Destination Filename",
+      "description": "Filename for the copied object inside the representation prefix. Leave blank for proxy.<ext>, where the extension follows Content-Type (image/jpeg -> proxy.jpg). Name it for what it is \u2014 'poster.jpg' beats 'proxy.jpg'. Consumers key on this extension, so it must match the bytes.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "face": false
+    },
+    {
+      "name": "componentKind",
+      "type": "select",
+      "label": "Component Kind",
+      "description": "Media kind of the registered component. Leave blank to infer it from Content-Type \u2014 that is the accurate default. Set it only to be explicit; a value that contradicts Content-Type or the filename extension is rejected.",
+      "options": [
+        {
+          "value": "video",
+          "label": "Video"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "image",
+          "label": "Image"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "componentFormat",
+      "type": "text",
+      "label": "Component Format",
+      "description": "Format of the registered component (defaults to mp4).",
+      "default": "mp4",
+      "face": false
+    },
+    {
+      "name": "technicalRef",
+      "type": "text",
+      "label": "Technical Reference",
+      "description": "Optional {{nodes.<alias>.output.<path>}} reference selecting which upstream field to forward as technical metadata.",
+      "default": "",
+      "face": false
+    }
+  ],
+  "tags": [
+    "s3",
+    "copy",
+    "prefix",
+    "asset",
+    "managed",
+    "derived",
+    "webvtt",
+    "frames"
+  ]
+}

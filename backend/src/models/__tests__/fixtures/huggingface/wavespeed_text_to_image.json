@@ -1,0 +1,205 @@
+{
+ "probe": "wavespeed_text_to_image",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"prompt\": \"a paper boat on a puddle, macro\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "input": {
+      "num_images": 1,
+      "output_format": "jpeg",
+      "prompt": "a paper boat on a puddle, macro",
+      "size": "1024*1024",
+      "strength": 0.8
+     },
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "created",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "460",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/wavespeed-ai/flux-schnell"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "processing",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "345",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "processing",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "345",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "processing",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "345",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "processing",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "345",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "code": 200,
+    "data": {
+     "code": 0,
+     "error": "",
+     "id": "1e4bfc7fb0bf446fa2334b64cbd42e81",
+     "model": "wavespeed-ai/flux-schnell",
+     "outputs": [],
+     "status": "processing",
+     "urls": {
+      "get": "https://api.wavespeed.ai/api/v3/predictions/prediction-id/result"
+     }
+    },
+    "message": "success"
+   },
+   "response_headers": {
+    "content-length": "345",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "wavespeed"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 171513,
+    "content_type": "image/jpeg",
+    "host": "d2h7xmz5gqybh9.cloudfront.net",
+    "status": 200
+   }
+  ],
+  "data_keys": [
+   "code",
+   "created_at",
+   "error",
+   "id",
+   "input",
+   "model"
+  ],
+  "final_state": "completed",
+  "outputs": [
+   "https://d2h7xmz5gqybh9.cloudfront.net/generated/output"
+  ],
+  "routed_get": "https://router.huggingface.co/wavespeed/api/v3/predictions/prediction-id/result",
+  "submit_keys": [
+   "code",
+   "data",
+   "message"
+  ],
+  "urls_get_host": "api.wavespeed.ai"
+ }
+}

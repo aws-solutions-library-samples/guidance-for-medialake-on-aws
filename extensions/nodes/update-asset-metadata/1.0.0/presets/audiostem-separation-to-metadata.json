@@ -1,0 +1,31 @@
+{
+    "preset_id": "audiostem-separation-to-metadata",
+    "name": "Audio Stem Separation → Asset Metadata",
+    "description": "Writes the external audio-stem-separation result into the asset's 'audiostem_separation' metadata namespace. Pairs with the external-sfn-step 'ibc26-audiostem-separation' preset: it reads {{nodes.external_state_machine.output.external_result.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'. Field mapping confirmed against a real ibc26demo-audiostem-separation run.",
+    "icon": "database-edit",
+    "tags": [
+        "audio",
+        "stem-separation",
+        "metadata",
+        "ibc26"
+    ],
+    "version": "1.0.0",
+    "node_version_range": ">=1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "asset",
+        "namespace": "audiostem_separation",
+        "metadata": {
+            "audiostem_status": "completed",
+            "audiostem_output_uri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
+            "audiostem_model": "{{nodes.external_state_machine.output.external_result.data.model_id}}",
+            "audiostem_output_bucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
+            "audiostem_speech_key": "{{nodes.external_state_machine.output.external_result.data.audiostem_sep_output.speech_key}}",
+            "audiostem_music_key": "{{nodes.external_state_machine.output.external_result.data.audiostem_sep_output.music_key}}",
+            "audiostem_sfx_key": "{{nodes.external_state_machine.output.external_result.data.audiostem_sep_output.sfx_key}}",
+            "audiostem_metrics_key": "{{nodes.external_state_machine.output.external_result.data.audiostem_sep_output.metrics_key}}"
+        },
+        "fail_on_invalid": false
+    }
+}

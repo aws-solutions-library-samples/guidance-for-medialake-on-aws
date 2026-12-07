@@ -1,0 +1,53 @@
+# Template package: Sports Review Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: sports-review-suite
+  name: Sports Review Suite
+  description: >-
+    Imports a schema, a prompt that conforms to it, a review agent, and a pipeline
+    that runs the prompt over an asset and writes the structured review back onto it.
+  category: review-suite
+  tags: [review, sports, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/sports-review-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines, agents]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: require-bindings
+  resources:
+    - logical_id: schema.review.output
+      kind: schema
+      resource_ref: review-output-schema
+      version_range: "^1.0.0"
+    - logical_id: prompt.review.system
+      kind: prompt
+      resource_ref: review-system-prompt
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.review.output
+    - logical_id: agent.review.assistant
+      kind: agent
+      resource_ref: sports-review-agent
+      version_range: "^1.0.0"
+    - logical_id: pipeline.review.main
+      kind: pipeline
+      resource_ref: sports-review-main-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: prompt.review.system
+        - type: references
+          target: schema.review.output
+  # No integration bindings: nothing in this package needs a third-party credential
+  # now that the Slack notification node is gone.
+  node_requirements: []

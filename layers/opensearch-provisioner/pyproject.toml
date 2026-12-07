@@ -1,0 +1,35 @@
+[project]
+name = "opensearch-provisioner-layer"
+version = "1.0.0"
+description = "Provisioner Lambda layer — crhelper + OpenSearch + SigV4"
+requires-python = ">=3.13"
+
+dependencies = [
+    "crhelper>=2.0.0",
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/opensearch_provisioner"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RUF"]

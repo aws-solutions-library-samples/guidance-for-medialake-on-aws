@@ -1,0 +1,2384 @@
+{
+  "node_id": "reconcile-live-partition",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Reconcile Live Partition",
+  "description": "Folds a live hour's tail partition into interview, link, voice and lane actions, assigns parts to stories, and decides who each hour speaker is by one precedence.",
+  "icon": "git-merge",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 512,
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read_write"
+      },
+      {
+        "slot": "readings",
+        "access": "read_write"
+      },
+      {
+        "slot": "open_hours",
+        "access": "read_write"
+      },
+      {
+        "slot": "faults",
+        "access": "read_write"
+      },
+      {
+        "slot": "stories",
+        "access": "read_write"
+      },
+      {
+        "slot": "open_story_sources",
+        "access": "read_write"
+      },
+      {
+        "slot": "faces",
+        "access": "read"
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "partition",
+        "kinds": [
+          "any"
+        ],
+        "label": "Partition",
+        "description": "The tail partition as normalize-partition items, normally the names step's (merge-onscreen-names) output, at itemsPath.",
+        "required": false
+      },
+      {
+        "name": "frames",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frame Readings",
+        "description": "This run's frame readings (read-lower-thirds' frames), stored for later runs. Optional; the frames setting may name them instead.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "shadow",
+        "kinds": [
+          "data"
+        ],
+        "label": "Shadow",
+        "description": "Rollout phases 1 and 2: the state is committed, no entity action was decided. Wire the acknowledgement here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "live",
+        "kinds": [
+          "data"
+        ],
+        "label": "Live",
+        "description": "The state and its entity actions are committed; wire the apply steps here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "skip",
+        "kinds": [
+          "data"
+        ],
+        "label": "No-op",
+        "description": "Nothing to commit: another run already reached this head, or the hour is finalizing or final. Leave it unconnected to end the run.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "stories",
+        "kinds": [
+          "data"
+        ],
+        "label": "Stories",
+        "description": "decide with storiesClose (a stories-only run the sweep re-drove for a source with no open hour): no hour was read; stories idle in wall time were closed and pending_actions holds the stories outbox's actions. Wire it to the stories-only summarize, materialize and ack steps.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "finalized",
+        "kinds": [
+          "data"
+        ],
+        "label": "Finalized",
+        "description": "ack: a normal finalize was acknowledged and the hour is final now. Wire it to validate-hour and the seal. post_close (1.7.0): the post-close entry was a normal finalize; wire validate-hour here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "closed",
+        "kinds": [
+          "data"
+        ],
+        "label": "Closed",
+        "description": "ack: the hour was closed without a model for a reason other than a stall (a finalize that kept failing, a silent hour) and is final now. Wire it to the seal step; validate-hour is skipped.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "done",
+        "kinds": [
+          "data"
+        ],
+        "label": "Done",
+        "description": "ack: acknowledged; the hour stays open. A stalled close is final but routes here: its timeline is still open, so it is not sealed. 1.5.0: a stories-only ack (storiesClose) always routes here; leave it unconnected. post_close (1.7.0): no validation is due.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "apply",
+        "kinds": [
+          "data"
+        ],
+        "label": "Apply Before Final",
+        "description": "ack with deferFinal (1.7.0): the hour is finalizing and actions are still unapplied; pending_actions lists them. Wire the story summarize, materialize and ack steps here; that ack commits final and routes finalized or closed.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "shadow, decide or ack."
+          },
+          {
+            "path": "route",
+            "type": "string",
+            "description": "shadow, live or skip after a reconcile or close; stories after a stories-only decide; finalized, closed or done after an acknowledgement."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "advance, finalize, acknowledged or finalized; for skip, covered (another run reached this head) or hour_finalizing / hour_final."
+          },
+          {
+            "path": "hour_asset_id",
+            "type": "string",
+            "description": "The derived hour asset (the run's state group)."
+          },
+          {
+            "path": "hour_revision",
+            "type": "number",
+            "description": "The hour document's revision after this step."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The hour's status: open, finalizing or final."
+          },
+          {
+            "path": "finalize",
+            "type": "boolean",
+            "description": "Whether this run settled the whole hour."
+          },
+          {
+            "path": "processed_until_ms",
+            "type": "number",
+            "description": "How far the hour is analysed, in ms from its start."
+          },
+          {
+            "path": "settled_until_ms",
+            "type": "number",
+            "description": "Where the hour's settled segments end."
+          },
+          {
+            "path": "segments_open",
+            "type": "number",
+            "description": "Segments that may still change."
+          },
+          {
+            "path": "segments_settled",
+            "type": "number",
+            "description": "Segments fixed for the rest of the hour."
+          },
+          {
+            "path": "interviews",
+            "type": "number",
+            "description": "Segments of kind interview, open and settled."
+          },
+          {
+            "path": "settled_now",
+            "type": "array",
+            "description": "The seq of every segment this run settled."
+          },
+          {
+            "path": "merged",
+            "type": "array",
+            "description": "{seq, into}: open segments this run merged into another."
+          },
+          {
+            "path": "retracted",
+            "type": "array",
+            "description": "The seq of every open segment no segment of this partition overlaps."
+          },
+          {
+            "path": "split",
+            "type": "array",
+            "description": "The seq of every new segment cut from an open one."
+          },
+          {
+            "path": "actions",
+            "type": "array",
+            "description": "decide: the outbox actions this run added (interview actions, then 1.5.0 story actions: upsert_entity, update_entity_metadata, set_links, delete_links, summarize_story)."
+          },
+          {
+            "path": "action_count",
+            "type": "number",
+            "description": "How many actions this run added."
+          },
+          {
+            "path": "readings_written",
+            "type": "number",
+            "description": "Frame readings this run merged into the readings document."
+          },
+          {
+            "path": "conflicts",
+            "type": "number",
+            "description": "Revision conflicts re-applied before the commit."
+          },
+          {
+            "path": "partition_attempts",
+            "type": "number",
+            "description": "The partition guard's attempts for this run's partition (1 when the first answer was usable)."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "Actions left in outbox.pending."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Actions in outbox.failed (dead-lettered)."
+          },
+          {
+            "path": "dead_lettered",
+            "type": "array",
+            "description": "ack: {id, kind, attempts, last_error} of each action this step moved to outbox.failed."
+          },
+          {
+            "path": "finalized",
+            "type": "boolean",
+            "description": "ack: true when this step committed the hour final."
+          },
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The hour's outbox actions still to apply after this run, followed (1.5.0, liveStories) by the stories outbox's (ids s…): the apply step's batch, materialize-entity-graph's actions. summarize_interview and summarize_story go through summarize-live-interview first."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset, for store-embeddings."
+          },
+          {
+            "path": "modality",
+            "type": "string",
+            "description": "audio, for store-embeddings."
+          },
+          {
+            "path": "model",
+            "type": "object",
+            "description": "The voiceprint model {modelId, modelVersion}, for store-embeddings' provenance."
+          },
+          {
+            "path": "vectors",
+            "type": "array",
+            "description": "decide / shadow: the voiceprints selected for storage this run, as {vector, metadata} service entries store-embeddings keys itself ({hour}#seg:{start}-{end}#opt:speaker); empty when nothing was selected."
+          },
+          {
+            "path": "voice",
+            "type": "object",
+            "description": "decide / shadow: {speaker_merges, hint_accepted, hint_refused, bound, unresolved, tagged, proposed, conflicts, stored}: what this run did with the hour speakers and voiceprints."
+          },
+          {
+            "path": "discarded",
+            "type": "number",
+            "description": "ack: stored voiceprints never bound to a person that were deleted from the speaker index this run."
+          },
+          {
+            "path": "lane_items",
+            "type": "array",
+            "description": "decide: the interview lane's rows of [lane_from_seconds, lane_to_seconds), each {timeRange, label, headline, status (live or final), interviewEntityId once minted}. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "lane_from_seconds",
+            "type": "number",
+            "description": "decide: start of the lane range the run rewrites (the hour's tail start before the run), in seconds; null when the run writes no lane (shadow)."
+          },
+          {
+            "path": "lane_to_seconds",
+            "type": "number",
+            "description": "decide: end of the lane range (the head, or the hour's end at a finalize), in seconds; null when the run writes no lane."
+          },
+          {
+            "path": "closed_reason",
+            "type": "string",
+            "description": "The hour's closed_reason once it is finalizing or final: complete, stalled or finalize_failed."
+          },
+          {
+            "path": "forced_close",
+            "type": "boolean",
+            "description": "ack: true when this run committed a forced close (stalled or finalize_failed) and emitted LiveHourFinalizeForceClosed."
+          },
+          {
+            "path": "story_lane_items",
+            "type": "array",
+            "description": "decide (liveStories): the hour's editorial.stories lane rows, one band {timeRange, label, headline, kind story, storyEntityId} per story with parts in the hour, then one {timeRange, label, kind part, partKind, storyEntityId, partEntityId} per part; set when the run added a part, at a finalize, a close and the finalizing re-run. Wire it to update-asset-metadata's itemsSourcePath."
+          },
+          {
+            "path": "story_lane_from_seconds",
+            "type": "number",
+            "description": "decide: 0 when story_lane_items is set (the whole hour is rewritten); null when the run writes no story lane."
+          },
+          {
+            "path": "story_lane_to_seconds",
+            "type": "number",
+            "description": "decide: max(processed_until_ms, hour_end_ms) in seconds when story_lane_items is set; null otherwise."
+          },
+          {
+            "path": "stories_closed",
+            "type": "array",
+            "description": "The story keys (S…) this step closed: idle, part_limit, or entity_unavailable in ack when the story's entity was merged or removed."
+          },
+          {
+            "path": "retitled",
+            "type": "array",
+            "description": "ack (1.7.4): the seqs whose title this step recorded from summarize-live-interview 1.3.0's summaries (summarizedActions); the interview lane's rows carry it from the next range write that reaches them."
+          },
+          {
+            "path": "fusion",
+            "type": "object",
+            "description": "1.6.0: {status (done, skipped or degraded), reason, decided {H: {person_id, name, name_source, row}}, conflicts_raised, agreements_sent, auto_merged}."
+          }
+        ]
+      },
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Claimed (pass-through)",
+        "description": "pending (1.7.0): the step's input (the prepare step's output) passed through unchanged, plus pending_actions. No routing; wire the run's parallel steps here.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "pending: the hour's pending actions and the source's stories batch, claimed for this run's summarize and materialize steps."
+          },
+          {
+            "path": "pending_count",
+            "type": "number",
+            "description": "pending: how many actions were claimed."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a missing hour document, or a state store that cannot be reached; a revision conflict that keeps recurring is retried.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "shadow: reconcile into state only (rollout phases 1-2). decide: reconcile and emit the interview, link and lane writes. ack: acknowledge the applied actions. close_only: settle and close the hour without a partition (also chosen automatically when classify recorded a close). pending (1.7.0): claim the hour's pending actions for this run's summarize and materialize steps and pass the input through. post_close (1.7.0): the sweep's post-close run removes the hour's post_close entry and routes finalized when validate-hour is due.",
+      "default": "shadow",
+      "options": [
+        {
+          "value": "shadow",
+          "label": "Shadow"
+        },
+        {
+          "value": "decide",
+          "label": "Decide"
+        },
+        {
+          "value": "ack",
+          "label": "Acknowledge"
+        },
+        {
+          "value": "close_only",
+          "label": "Close Only"
+        },
+        {
+          "value": "pending",
+          "label": "Claim Pending Actions"
+        },
+        {
+          "value": "post_close",
+          "label": "Post-Close"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "shadow",
+      "type": "boolean",
+      "label": "Shadow",
+      "description": "decide: true runs this step as shadow (no interview, link or lane write). Bind it to the package's shadow variable, which also drives collect-entities' resolveOnly.",
+      "default": false
+    },
+    {
+      "name": "summarizeInterviews",
+      "type": "boolean",
+      "label": "Summarize Interviews",
+      "description": "decide: true (the default) emits one summarize_interview action for each interview that becomes final, which summarize-live-interview turns into a multi-sentence description and person sentences. false emits none and records summaryStatus skipped with summaryReason disabled. A close never emits one (summaryStatus not_run, summaryReason closed_without_model).",
+      "default": true
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Transcript",
+      "description": "decide: the cues the partition prompt saw (the speaker step's transcript, a JSON list of {start_time, end_time, speaker_id, text}), from which each interview's guest start is computed. Blank computes none; unparsable computes none and counts LiveGuestStartUnavailable.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.transcript ?? null}}"
+    },
+    {
+      "name": "liveStories",
+      "type": "boolean",
+      "label": "Live Stories",
+      "description": "decide: true assigns the interviews and monologues each run settles to the source's stories (never in shadow). Blank or false assigns none.",
+      "default": false
+    },
+    {
+      "name": "storyMaxGapSeconds",
+      "type": "number",
+      "label": "Story Gap (seconds)",
+      "description": "decide: a segment continues a story only within this time of the story's nearest part (300-7200).",
+      "default": 1200,
+      "integer": true,
+      "min": 300,
+      "max": 7200
+    },
+    {
+      "name": "storyIdleSeconds",
+      "type": "number",
+      "label": "Story Idle Timeout (seconds)",
+      "description": "decide: a story goes final when the source's settled media time (or, with no hour of the source open, the wall clock) passes its last part by this much (600-14400, never below Story Gap).",
+      "default": 1800,
+      "integer": true,
+      "min": 600,
+      "max": 14400
+    },
+    {
+      "name": "storiesClose",
+      "type": "text",
+      "label": "Stories-Only Run",
+      "description": "decide and ack: true for the stories-only run of a source with no open hour (classify's stories_close): decide reads no hour and routes stories; ack acknowledges only the stories document and routes done.",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.stories_close ?? false}}"
+    },
+    {
+      "name": "closedReason",
+      "type": "select",
+      "label": "Close Reason",
+      "description": "close_only: the reason recorded when the hour has no close request of its own.",
+      "default": "complete",
+      "options": [
+        {
+          "value": "complete",
+          "label": "Complete"
+        },
+        {
+          "value": "stalled",
+          "label": "Stalled"
+        },
+        {
+          "value": "finalize_failed",
+          "label": "Finalize Failed"
+        }
+      ]
+    },
+    {
+      "name": "itemsPath",
+      "type": "text",
+      "label": "Partition Path",
+      "description": "Where the partition segments are in this step's input.",
+      "default": "items"
+    },
+    {
+      "name": "partition",
+      "type": "text",
+      "label": "Partition",
+      "description": "The partition segments as a value, instead of the input at Partition Path. Blank reads the input.",
+      "default": "",
+      "placeholder": "{{nodes.names.output.items}}"
+    },
+    {
+      "name": "headMs",
+      "type": "text",
+      "label": "Head (ms)",
+      "description": "How far this run's transcript reaches, from the prepare step.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.head_ms}}",
+      "face": true
+    },
+    {
+      "name": "finalize",
+      "type": "text",
+      "label": "Finalize",
+      "description": "Whether this run settles the whole hour, from the prepare step.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.finalize}}"
+    },
+    {
+      "name": "frames",
+      "type": "text",
+      "label": "Frame Readings",
+      "description": "This run's frame readings, from read-lower-thirds. Blank reads frames from the inputs.",
+      "default": "",
+      "placeholder": "{{nodes.read_lower_thirds.output.frames}}"
+    },
+    {
+      "name": "framesPath",
+      "type": "text",
+      "label": "Frames Path",
+      "description": "Where the frame readings are in the inputs when Frame Readings is blank.",
+      "default": "frames"
+    },
+    {
+      "name": "partitionAttempts",
+      "type": "text",
+      "label": "Partition Attempts",
+      "description": "The partition guard's attempt count, reported and counted as LiveHourPartitionRetries.",
+      "default": "",
+      "placeholder": "{{nodes.partition_guard.output.attempts}}"
+    },
+    {
+      "name": "tailCutMs",
+      "type": "text",
+      "label": "Bounded Tail Start (ms)",
+      "description": "decide (1.7.3): where live-hour-advance-prepare 1.6.0's bounded tail starts inside the oldest open segment (its tail_cut_ms). The partition's first part is joined back to that segment. Blank or null: the tail was read whole.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.tail_cut_ms ?? null}}"
+    },
+    {
+      "name": "settleK",
+      "type": "number",
+      "label": "Settle After (runs)",
+      "description": "A segment settles when the next one has held this many consecutive runs (one fewer when the model marked it ended). Blank keeps the hour's policy (2).",
+      "default": 2,
+      "integer": true,
+      "min": 1,
+      "max": 10
+    },
+    {
+      "name": "provisional",
+      "type": "select",
+      "label": "Create Interviews",
+      "description": "on_close: an interview entity is created when its segment settles, as final. on_open: it is created at its start, live, and turned final at its close.",
+      "default": "on_close",
+      "options": [
+        {
+          "value": "on_close",
+          "label": "When It Ends"
+        },
+        {
+          "value": "on_open",
+          "label": "When It Starts"
+        }
+      ]
+    },
+    {
+      "name": "minInterviewSpeakers",
+      "type": "number",
+      "label": "Minimum Speakers",
+      "description": "decide: an interview needs this many distinct speakers to become an entity.",
+      "default": 2,
+      "integer": true,
+      "min": 1,
+      "max": 20
+    },
+    {
+      "name": "minInterviewSeconds",
+      "type": "number",
+      "label": "Minimum Length (seconds)",
+      "description": "decide: an interview needs to be this long to become an entity.",
+      "default": 60,
+      "integer": true,
+      "min": 0,
+      "max": 3600
+    },
+    {
+      "name": "speakers",
+      "type": "text",
+      "label": "Speaker Mode",
+      "description": "decide / shadow: the speaker step's mode (voiceprint, model_hint or window). Blank keeps the hour's policy (window).",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.mode}}"
+    },
+    {
+      "name": "voicePersistence",
+      "type": "text",
+      "label": "Voiceprint Switch",
+      "description": "decide / shadow: the tenant's effective voiceprint switch from the speaker step (off, hour_only or persistent). Only persistent tags by voice and stores voiceprints.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.voice_persistence}}"
+    },
+    {
+      "name": "speakerMap",
+      "type": "text",
+      "label": "Speaker Map",
+      "description": "decide / shadow (voiceprint): local speaker id -> hour speaker, recorded on the hour's speakers as their locals.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.speaker_map}}"
+    },
+    {
+      "name": "speakerMerges",
+      "type": "text",
+      "label": "Speaker Merges",
+      "description": "decide / shadow (voiceprint): hour speakers the speaker step merged, folded through the hour.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.merges}}"
+    },
+    {
+      "name": "voiceCandidates",
+      "type": "text",
+      "label": "Voiceprint Candidates",
+      "description": "decide / shadow (persistent): each hour speaker's best voiceprints, from which those of a newly card-bound speaker are stored.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.voice_candidates}}"
+    },
+    {
+      "name": "voiceMatches",
+      "type": "text",
+      "label": "Cross-Hour Matches",
+      "description": "decide / shadow (persistent): the match step's candidates per speaker; null when it did not run.",
+      "default": "",
+      "placeholder": "{{nodes.voice_match.output.matches ?? null}}"
+    },
+    {
+      "name": "partitionSpeakerMap",
+      "type": "text",
+      "label": "Prompt Speaker Map",
+      "description": "decide / shadow (model_hint): the live prompt's answer (partition_guard's analysis) or its speaker_map list; the map is applied where it is one-to-one in a window.",
+      "default": "",
+      "placeholder": "{{nodes.partition_guard.output.analysis ?? null}}"
+    },
+    {
+      "name": "people",
+      "type": "text",
+      "label": "Resolved People",
+      "description": "decide / shadow (persistent): case-folded name -> {entity_id} for this run's participants (collect-entities' lookup.person), so card-named speakers bind to their person.",
+      "default": "",
+      "placeholder": "{{nodes.entities.output.lookup.person ?? null}}"
+    },
+    {
+      "name": "lookup",
+      "type": "text",
+      "label": "Resolved Entities",
+      "description": "decide: collect-entities' lookup ({key: {name: {entity_id}}}; keys person, mentionedPerson, onScreenSpeaker, topic, organization, location and, 1.5.0, storyPerson, storyOrganization, storyLocation), the endpoints of the interview links and the story checks' key entities. Blank people reads its person bucket.",
+      "default": "",
+      "placeholder": "{{nodes.entities.output.lookup ?? null}}"
+    },
+    {
+      "name": "speakerFaces",
+      "type": "text",
+      "label": "Speaker Faces",
+      "description": "decide (1.6.0): assign-hour-faces' speaker_faces ({H: {faceId, globalFaceId, personId, basis, ratio, turns}}), the face the co-occurrence rule names for each hour speaker; null when the faces step did not run (the hour-faces document is read instead).",
+      "default": "",
+      "placeholder": "{{nodes.faces.output.faces_assign.speaker_faces ?? null}}"
+    },
+    {
+      "name": "facePeople",
+      "type": "text",
+      "label": "Face People",
+      "description": "decide (1.6.0): assign-hour-faces' face_people ({F: {globalFaceId, personId, nameSource, label, basis}}), who each hour face is on screen; null when the faces step did not run (the hour-faces document is read instead).",
+      "default": "",
+      "placeholder": "{{nodes.faces.output.faces_assign.face_people ?? null}}"
+    },
+    {
+      "name": "speakerAssignmentId",
+      "type": "text",
+      "label": "Speaker Assignment ID",
+      "description": "decide (1.6.0): the speaker step's assignment id, under which the voice registry's labels and the reviewers' speaker decisions are read; blank uses the id the hour recorded last.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.assignment_id ?? null}}"
+    },
+    {
+      "name": "policyRef",
+      "type": "text",
+      "label": "Policy Reference",
+      "description": "decide (1.6.0): the authorizing policy on the evidence.conflict and evidence-agreement calls, recorded as faces/{value}@v1 (the faces steps' form).",
+      "default": "live-hour-interviews"
+    },
+    {
+      "name": "tagMinScore",
+      "type": "number",
+      "label": "Voice Tag Floor",
+      "description": "decide / shadow: mean similarity an unattended voice tag needs (safeguard 1). Stricter than the 0.8 proposal floor because a tag names someone without review.",
+      "default": 0.85,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "tagLead",
+      "type": "number",
+      "label": "Lead Over Runner-Up",
+      "description": "decide / shadow: how far the best person's mean similarity must lead the runner-up's (safeguard 2).",
+      "default": 0.05,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "proposalMinScore",
+      "type": "number",
+      "label": "Proposal Floor",
+      "description": "decide / shadow: mean similarity (with 2 votes) below which a candidate is not even proposed.",
+      "default": 0.8,
+      "min": 0,
+      "max": 1
+    },
+    {
+      "name": "storeMinSeconds",
+      "type": "number",
+      "label": "Clean Audio To Store (s)",
+      "description": "decide / shadow: clean audio a stored voiceprint needs; up to three per speaker, longest first.",
+      "default": 2.0,
+      "min": 0,
+      "max": 30
+    },
+    {
+      "name": "vectorIndexId",
+      "type": "text",
+      "label": "Voiceprint Index Id",
+      "description": "The index id voice evidence pointers name (vector_index_id).",
+      "default": "vidx-audio-speaker-segment"
+    },
+    {
+      "name": "voiceRouteAlias",
+      "type": "text",
+      "label": "Voiceprint Route",
+      "description": "ack: the route alias unbound voiceprints are deleted through.",
+      "default": "audio-speaker-segment"
+    },
+    {
+      "name": "applied",
+      "type": "text",
+      "label": "Applied Actions",
+      "description": "ack: the ids (or {id} objects) of the actions the apply steps applied. Blank (1.1.0) reads it from the apply step's output, the step's input.",
+      "default": "",
+      "placeholder": "{{nodes.materialize.output.applied}}"
+    },
+    {
+      "name": "summarizedActions",
+      "type": "text",
+      "label": "Summarized Actions",
+      "description": "ack (1.7.4): the summarize step's actions (its pending_actions). Each applied summarize_interview whose result carries a title records it on that seq's segment, so the interview lane and later entity writes use the title made from the whole interview. Blank records none.",
+      "default": "",
+      "placeholder": "{{nodes.summarize.output.pending_actions ?? null}}"
+    },
+    {
+      "name": "failed",
+      "type": "text",
+      "label": "Failed Actions",
+      "description": "ack: {id, status, code} of each action an apply step could not apply. Blank (1.1.0) reads it from the apply step's output, the step's input.",
+      "default": "",
+      "placeholder": "{{nodes.materialize.output.failed}}"
+    },
+    {
+      "name": "deadLetterAfter",
+      "type": "number",
+      "label": "Dead-Letter After",
+      "description": "ack: attempts after which a failing action moves to outbox.failed and is never applied again.",
+      "default": 3,
+      "integer": true,
+      "min": 1,
+      "max": 10
+    },
+    {
+      "name": "deferFinal",
+      "type": "boolean",
+      "label": "Defer Final While Actions Are Pending",
+      "description": "ack (1.7.0): a finalizing hour with unapplied actions stays finalizing and routes apply (wire the story summarize, materialize and ack steps there); that ack commits final. Off: 1.6.1's ack.",
+      "default": false
+    },
+    {
+      "name": "claim",
+      "type": "boolean",
+      "label": "Claim The Pending Actions",
+      "description": "pending (1.7.2): off passes the step's input through with no claim and no state read (the window run's fork when a separate apply run claims and applies the actions). On (the default) claims them as 1.7.0 does.",
+      "default": true
+    },
+    {
+      "name": "hourAssetId",
+      "type": "text",
+      "label": "Hour Asset",
+      "description": "post_close: the hour whose post-close entry to remove; blank reads the hour document. pending and ack (1.7.2): the hour whose document to claim from or acknowledge, in its own state group; blank uses the run's group (a window run). Set it in a run grouped apart from the hour.",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.hour_asset_id ?? null}}"
+    },
+    {
+      "name": "sourceAssetId",
+      "type": "text",
+      "label": "Source Asset",
+      "description": "post_close: the hour's source; blank reads the hour document.",
+      "default": "",
+      "placeholder": "{{nodes.classify.output.source_asset_id ?? null}}"
+    },
+    {
+      "name": "faultInjection",
+      "type": "json",
+      "label": "Failure Injection",
+      "description": "Validation only, off when empty. A list of {point, hourAssetId or sourceAssetId, times} entries, each naming one hour asset or every hour of one live source. In shadow and decide this step hosts kill_after_readings (the run fails after the readings write and before the hour commit) and kill_after_decide (the run fails after the hour commit, before its actions are applied and acknowledged), each times times per hour (default 1). Points other steps host are checked and ignored; an unknown point fails the run.",
+      "default": [],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  ],
+  "tags": [
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "interview",
+    "partition",
+    "outbox",
+    "finalize",
+    "lane",
+    "summary",
+    "story"
+  ]
+}

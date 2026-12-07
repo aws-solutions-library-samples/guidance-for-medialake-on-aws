@@ -1,0 +1,18 @@
+{
+  "entityId": "ent-1",
+  "currentVersion": 3,
+  "items": [
+    {
+      "version": 3,
+      "snapshotAt": "2026-11-16T22:01:02.000003Z",
+      "updatedBy": "u-1",
+      "status": "active",
+      "name": "Finance Minister"
+    },
+    {
+      "version": 2,
+      "snapshotAt": "2026-11-15T10:00:00.000000Z"
+    }
+  ],
+  "nextCursor": null
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fake-local driver config (major 1) — TEST ONLY",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timeout_seconds"],
+  "properties": {
+    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 900},
+    "replicas": {"type": "integer", "minimum": 1, "maximum": 4, "placementOverridable": true},
+    "accelerator": {"type": "string", "minLength": 1}
+  }
+}

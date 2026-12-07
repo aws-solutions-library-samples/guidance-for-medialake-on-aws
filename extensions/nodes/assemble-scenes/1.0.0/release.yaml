@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Folds the shot-window fan-out into a structure.scenes lane: groups shots on
+  the model's flags, absorbs a few spurious boundaries, votes scene attributes and joins people
+  by time.

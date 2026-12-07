@@ -1,0 +1,221 @@
+{
+  "node_id": "asset-conditions-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Asset Conditions Trigger",
+  "description": "Starts the pipeline for an asset once EVERY declared condition on that asset is true — a representation registered (e.g. proxy/viewing) AND a metadata namespace at production (e.g.…",
+  "icon": "git-merge",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Asset ready",
+        "description": "Emitted once per asset generation when every condition is satisfied. Carries assetId plus conditions.<id>.{representationId,version,contentHash,derivedFrom} for representation conditions and conditions.<id>.{namespace,metaVersion} for metadata conditions, and the generation digest.",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset — the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order — one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'service-event' (the asset event that completed the join)."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The event that completed the join, as '<source>/<detail-type>'."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Always empty: a domain event carries no trigger-form values."
+          },
+          {
+            "path": "conditions",
+            "type": "object",
+            "description": "The pinned generation, one entry per condition id declared on this trigger. Read these instead of re-resolving 'current', which may have moved on since the join fired."
+          },
+          {
+            "path": "conditions.*.representationId",
+            "type": "string",
+            "description": "Representation conditions: the representation observed. Replace * with the condition's id."
+          },
+          {
+            "path": "conditions.*.versionId",
+            "type": "string",
+            "description": "Representation conditions: the id of the representation version observed (asset versions). Hand it to a node's representationVersionId / derivedFromRepresentationVersionId pin."
+          },
+          {
+            "path": "conditions.*.contentHash",
+            "type": "string",
+            "description": "Representation conditions: its content hash."
+          },
+          {
+            "path": "conditions.*.namespace",
+            "type": "string",
+            "description": "Metadata conditions: the namespace observed."
+          },
+          {
+            "path": "conditions.*.metaVersion",
+            "type": "number",
+            "description": "Metadata conditions: the namespace version observed — hand it to Load Output's metaVersion to read exactly that version."
+          },
+          {
+            "path": "conditions.*.derivedFrom",
+            "type": "string",
+            "description": "The source representation the observed item records it was derived from; empty when not reported."
+          },
+          {
+            "path": "generation",
+            "type": "string",
+            "description": "Digest of the observed facts. A new generation means a new run."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "conditions",
+      "type": "json",
+      "label": "Conditions",
+      "description": "Two or more conditions, ALL of which must hold. Each has a stable 'id' (referenced from downstream nodes as conditions.<id>) and a 'kind': 'representation' with 'purposes' (and optional 'componentKinds'), or 'metadata' with 'namespace' (and optional 'grain', 'alias'; defaults whole/production).",
+      "required": true,
+      "default": [
+        {
+          "id": "proxy",
+          "kind": "representation",
+          "purposes": [
+            "proxy/viewing"
+          ],
+          "componentKinds": [
+            "video"
+          ]
+        },
+        {
+          "id": "diarization",
+          "kind": "metadata",
+          "namespace": "speech.diarization",
+          "grain": "whole",
+          "alias": "production"
+        }
+      ],
+      "face": true,
+      "min_items": 2,
+      "value_schema": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "kind"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "representation",
+                "metadata"
+              ]
+            },
+            "purposes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "componentKinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "grain": {
+              "type": "string",
+              "enum": [
+                "whole",
+                "segment"
+              ]
+            },
+            "alias": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "pairing",
+      "type": "json",
+      "label": "Pairing",
+      "description": "{\"requireSharedSource\": true} refuses to start when the observed conditions record different source representations (a proxy derived from one source version and a diarization derived from another).",
+      "default": {
+        "requireSharedSource": true
+      },
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "requireSharedSource": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ],
+  "tags": [
+    "trigger",
+    "asset",
+    "compound",
+    "join"
+  ]
+}

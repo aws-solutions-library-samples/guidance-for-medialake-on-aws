@@ -1,0 +1,16 @@
+# Node versions that no longer work on this platform.
+#
+# A retired version calls an API the platform no longer serves. The directories stay
+# (released versions are never edited or deleted); the catalog seeder marks each listed
+# version deprecated with its replacement, so:
+#
+# - range resolution never picks one for a new or imported pipeline (a `~` range
+#   resolves to the replacement patch, and deployed pipelines adopt it on the next seed);
+# - pipeline validation refuses a pin to one with PIPE_036, naming the replacement;
+# - G19 (`make lint-extensions`) fails when the newest version of a shipped template
+#   still pins one, or when an entry names a version or replacement that does not exist.
+#
+# `replacement` must be a later, unretired version with the same major. To revive a
+# version, remove it here; the next seed clears its flag.
+
+nodes: {}

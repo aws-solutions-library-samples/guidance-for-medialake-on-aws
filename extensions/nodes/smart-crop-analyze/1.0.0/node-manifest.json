@@ -1,0 +1,216 @@
+{
+  "node_id": "smart-crop-analyze",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Smart Crop Analyze",
+  "description": "Runs Elemental Inference smart crop on a video through one small MediaConvert job and returns draft crop plans per ratio for update-asset-metadata to propose to reframe.crop.<ratio>.",
+  "icon": "scan-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "video"
+        ],
+        "label": "Source Video",
+        "description": "source-media-info output for the video: source_uri plus the width, height, frame rate and duration this node needs.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "drafts",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Crop Plan Drafts",
+        "description": "Draft crop plans: write-ready items per ratio under lanes.<key>, for update-asset-metadata.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the drafts were saved on."
+          },
+          {
+            "path": "drafts",
+            "type": "array",
+            "description": "One entry per ratio, in request order."
+          },
+          {
+            "path": "drafts[].aspect_ratio",
+            "type": "string",
+            "description": "The ratio key, for example 9x16 or 5x7."
+          },
+          {
+            "path": "drafts[].namespace",
+            "type": "string",
+            "description": "The crop lane, for example reframe.crop.9x16."
+          },
+          {
+            "path": "drafts[].span_count",
+            "type": "integer",
+            "description": "How many spans the draft has."
+          },
+          {
+            "path": "lanes",
+            "type": "object",
+            "description": "Write-ready segment items per preset ratio; empty for a ratio not requested."
+          },
+          {
+            "path": "lanes.9x16",
+            "type": "array",
+            "description": "Items for reframe.crop.9x16: one span per row, cropSource inference."
+          },
+          {
+            "path": "lanes.4x5",
+            "type": "array",
+            "description": "Items for reframe.crop.4x5: one span per row, cropSource inference."
+          },
+          {
+            "path": "lanes.3x4",
+            "type": "array",
+            "description": "Items for reframe.crop.3x4: one span per row, cropSource inference."
+          },
+          {
+            "path": "lanes.1x1",
+            "type": "array",
+            "description": "Items for reframe.crop.1x1: one span per row, cropSource inference."
+          },
+          {
+            "path": "lanes.2x3",
+            "type": "array",
+            "description": "Items for reframe.crop.2x3: one span per row, cropSource inference."
+          },
+          {
+            "path": "span_source",
+            "type": "string",
+            "description": "shots when spans follow the video.shots lane, windows otherwise."
+          },
+          {
+            "path": "centre_count",
+            "type": "integer",
+            "description": "How many region-of-interest centres Elemental Inference reported."
+          },
+          {
+            "path": "feed_arn",
+            "type": "string",
+            "description": "The MediaConvert-managed Elemental Inference feed that was read."
+          },
+          {
+            "path": "preview_prefix",
+            "type": "string",
+            "description": "Where the small smart-crop preview video was written."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "aspect_ratios",
+      "type": "multiselect",
+      "label": "Aspect Ratios",
+      "description": "Preset ratios to draft crop plans for. Smart crop supports vertical and square ratios; draft custom ratios in Reframe mode.",
+      "required": false,
+      "default": [
+        "9x16"
+      ],
+      "face": true,
+      "options": [
+        {
+          "value": "9x16",
+          "label": "9:16 vertical"
+        },
+        {
+          "value": "4x5",
+          "label": "4:5 portrait"
+        },
+        {
+          "value": "3x4",
+          "label": "3:4 portrait"
+        },
+        {
+          "value": "1x1",
+          "label": "1:1 square"
+        },
+        {
+          "value": "2x3",
+          "label": "2:3 portrait"
+        }
+      ],
+      "unique_items": true,
+      "allow_expression": true
+    },
+    {
+      "name": "use_shots",
+      "type": "boolean",
+      "label": "Follow Shots",
+      "description": "Make one span per shot when the asset has a video.shots lane; otherwise group runs of similar framing.",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "window_seconds",
+      "type": "number",
+      "label": "Window (seconds)",
+      "description": "Without shots: the window length that similar windows are merged from.",
+      "required": false,
+      "default": 2,
+      "min": 0.5,
+      "max": 30
+    },
+    {
+      "name": "clip_to_subject_segment",
+      "type": "boolean",
+      "label": "Analyse Only the Moment",
+      "description": "When the run's subject is a moment of the video, analyse only that range.",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "max_duration_seconds",
+      "type": "number",
+      "label": "Longest Range (seconds)",
+      "description": "The track is read within one run, so longer ranges are refused. Analyse a moment of a long video instead.",
+      "required": false,
+      "default": 600,
+      "min": 10,
+      "max": 720
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to save the drafts on. Defaults to the upstream asset_id or the run's subject.",
+      "required": false,
+      "allow_expression": true
+    }
+  ],
+  "tags": [
+    "video",
+    "reframe",
+    "smart-crop",
+    "elemental-inference",
+    "social"
+  ],
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  }
+}

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. The content-routed News Interview Lower-Third chain, started on news, with
+  every name checked by AgentCore Web Search before entities are created. Install through News
+  Persona Package.

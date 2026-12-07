@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Finds where music plays in an asset and which recording it is (AudioShake by
+  default): the music compliance pipeline plus the two timeline lanes it writes.

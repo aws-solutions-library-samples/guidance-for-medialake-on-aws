@@ -1,0 +1,458 @@
+{
+  "node_id": "presign-url",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "asset_operations",
+  "title": "Presign URL",
+  "description": "Mints a short-lived, anonymously fetchable HTTPS URL for one of an asset's representations, so a downstream step can hand real bytes to a consumer that has no Media Lake credentials — an external…",
+  "icon": "link",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "proxy/viewing",
+      "proxy/web",
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node or the trigger. Supplies asset_id when 'assetId' is not configured (inputs.data.detail.asset_id, then inputs.data.asset_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "presigned",
+        "kinds": [
+          "data",
+          "media"
+        ],
+        "label": "Presigned URL",
+        "description": "Carries output.url (the fetchable HTTPS URL), output.expires_at / output.expires_in, output.uri / output.bucket / output.key for the signed object, plus output.asset_id, output.representation_id, output.version_id, output.content_hash and output.derived_from ({representation_id, asset_id?}) for the copy that was signed, output.purpose (the purpose that actually resolved, which may be a fallback), output.media_kind ('audio' | 'video' | 'image' | 'caption' | 'document' | 'other'), output.content_type and output.content_length. Downstream steps reference {{nodes.<alias>.output.url}}; a representation-register step references {{nodes.<alias>.output.representation_id}} as its derivedFromRepresentationId.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "url",
+            "type": "string",
+            "description": "The anonymously fetchable HTTPS URL — a bearer credential until it expires. null when the run is skipped."
+          },
+          {
+            "path": "expires_in",
+            "type": "number",
+            "description": "Seconds the URL stays valid (the configured expiry, clamped)."
+          },
+          {
+            "path": "expires_at",
+            "type": "string",
+            "description": "ISO-8601 instant the URL stops working."
+          },
+          {
+            "path": "uri",
+            "type": "string",
+            "description": "s3:// URI of the object that was signed.",
+            "example": "s3://derived-bucket/tenants/t-1/derived/a-1/proxy.mp4"
+          },
+          {
+            "path": "bucket",
+            "type": "string",
+            "description": "Bucket of the signed object."
+          },
+          {
+            "path": "key",
+            "type": "string",
+            "description": "Key of the signed object."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset a representation was resolved for; empty when signing an explicit Source URI with no asset."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "The representation that was signed — hand it to Representation Register as derivedFromRepresentationId. null for an explicit Source URI."
+          },
+          {
+            "path": "version_id",
+            "type": "string",
+            "description": "Id of the signed representation version; null for an explicit Source URI."
+          },
+          {
+            "path": "content_hash",
+            "type": "string",
+            "description": "Content hash of the signed representation; null when not reported."
+          },
+          {
+            "path": "derived_from",
+            "type": "object",
+            "description": "What the signed representation was derived from, as {representation_id, asset_id?, segment_id?}; null for an original or an explicit Source URI."
+          },
+          {
+            "path": "derived_from.representation_id",
+            "type": "string",
+            "description": "The representation the signed copy was derived from."
+          },
+          {
+            "path": "purpose",
+            "type": "string",
+            "description": "The purpose that actually resolved — may be a fallback further down the chain than the one requested."
+          },
+          {
+            "path": "requested_purpose",
+            "type": "string",
+            "description": "The purpose that was asked for."
+          },
+          {
+            "path": "source",
+            "type": "string",
+            "description": "'resolver' when the Asset Service chose the object, 'sourceUri' when the Source URI named it."
+          },
+          {
+            "path": "resolver_delivery",
+            "type": "string",
+            "description": "How the resolver said the primary component is delivered (e.g. 'cloudfront'); null for an explicit Source URI."
+          },
+          {
+            "path": "media_kind",
+            "type": "string",
+            "description": "What the object is, from its Content-Type (and extension for generic types).",
+            "example": "video"
+          },
+          {
+            "path": "content_type",
+            "type": "string",
+            "description": "The Response Content-Type override when set, else the object's Content-Type."
+          },
+          {
+            "path": "content_length",
+            "type": "number",
+            "description": "Object size in bytes; null when the existence check is off."
+          },
+          {
+            "path": "skipped",
+            "type": "boolean",
+            "description": "true when Fail On Missing is off and nothing could be signed."
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Why nothing was signed. Present only on a skipped run."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset id cannot be resolved, no representation serves the requested purpose, the object is missing or still in Glacier, or signing fails.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to sign a representation of. Supports {{nodes.*}} / {{assets.*}} expressions. If blank, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "representationId",
+      "type": "text",
+      "label": "Pinned representation id",
+      "description": "Optional exact representation from an asset-conditions trigger, for example {{nodes.asset_ready.output.conditions.transcript.representationId}}. Supply together with representationVersionId; the resolver will not substitute current content.",
+      "default": "",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "representationVersionId",
+      "type": "text",
+      "label": "Pinned representation version",
+      "description": "Optional exact version id from the same trigger condition, for example {{nodes.asset_ready.output.conditions.transcript.versionId}}. Supply together with representationId.",
+      "default": "",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "purpose",
+      "type": "select",
+      "label": "Representation",
+      "description": "Which representation of the asset to sign, chosen by purpose. The Asset Service resolver picks the highest-version active representation serving this purpose. The default 'proxy/viewing' is what both the default audio pipeline and the default video pipeline register their proxy under, so it resolves an MP3 listening proxy on an audio asset and an MP4 viewing proxy (audio track included) on a video asset. Ignored when 'sourceUri' is set. 'source/original' is only eligible when explicitly requested.",
+      "default": "proxy/viewing",
+      "face": true,
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/preservation",
+          "label": "Master"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "master/audio",
+          "label": "Audio master"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing proxy"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web preview"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Audio proxy"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Audio stem"
+        },
+        {
+          "value": "still/poster",
+          "label": "Poster frame"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Thumbnail"
+        },
+        {
+          "value": "still/filmstrip",
+          "label": "Scrub filmstrip"
+        },
+        {
+          "value": "text/caption",
+          "label": "Caption"
+        },
+        {
+          "value": "text/transcript",
+          "label": "Transcript"
+        },
+        {
+          "value": "analysis/speech",
+          "label": "Speech analysis audio"
+        },
+        {
+          "value": "analysis/audio",
+          "label": "Analysis audio"
+        }
+      ],
+      "min_length": 1,
+      "options_strict": false
+    },
+    {
+      "name": "fallbackPurposes",
+      "type": "multiselect",
+      "label": "Acceptable Fallbacks",
+      "description": "Further purposes that are acceptable when the primary purpose has no available representation — e.g. an asset ingested before its proxy pipeline ran can still fall back to its mezzanine or original. Tried IN THE ORDER LISTED, after the primary purpose: put the copy you would rather have first. Leave empty to require the primary purpose exactly. For a speech pipeline that needs full fidelity on both audio and video assets, source/original + [master/mezzanine, proxy/viewing] prefers the master and degrades to the proxy. Beware that reaching 'source/original' can mean signing a very large mastering file.",
+      "default": [],
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/preservation",
+          "label": "Master"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "master/audio",
+          "label": "Audio master"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing proxy"
+        },
+        {
+          "value": "proxy/editing",
+          "label": "Editing proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web preview"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Audio proxy"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Audio stem"
+        },
+        {
+          "value": "still/poster",
+          "label": "Poster frame"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Thumbnail"
+        },
+        {
+          "value": "still/filmstrip",
+          "label": "Scrub filmstrip"
+        },
+        {
+          "value": "text/caption",
+          "label": "Caption"
+        },
+        {
+          "value": "text/transcript",
+          "label": "Transcript"
+        },
+        {
+          "value": "analysis/speech",
+          "label": "Speech analysis audio"
+        },
+        {
+          "value": "analysis/audio",
+          "label": "Analysis audio"
+        }
+      ],
+      "max_items": 8,
+      "unique_items": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maxItems": 8,
+        "uniqueItems": true
+      },
+      "options_strict": false,
+      "face": false
+    },
+    {
+      "name": "requireMediaKind",
+      "type": "select",
+      "label": "Require Media Kind",
+      "description": "Reject the resolved object unless its Content-Type matches, so a misconfigured pipeline fails here instead of sending a thumbnail to a transcriber. 'Audio or video' is the setting for audio analysis — it accepts an audio proxy AND a video proxy whose container carries the audio track. This classifies the CONTAINER from Content-Type; it cannot prove a video actually has an audio stream, so probe upstream when that must be guaranteed. Any value other than 'any' forces the existence check on, since the Content-Type comes from it.",
+      "default": "any",
+      "face": true,
+      "options": [
+        {
+          "value": "any",
+          "label": "Any"
+        },
+        {
+          "value": "audio_or_video",
+          "label": "Audio or video"
+        },
+        {
+          "value": "audio",
+          "label": "Audio only"
+        },
+        {
+          "value": "video",
+          "label": "Video only"
+        },
+        {
+          "value": "image",
+          "label": "Image only"
+        }
+      ]
+    },
+    {
+      "name": "sourceUri",
+      "type": "text",
+      "label": "Source URI (override)",
+      "description": "Explicit s3:// URI to sign, bypassing representation resolution entirely. Use for bytes an upstream node just produced that are not yet registered as a representation, e.g. {{nodes.audio_proxy.output.proxy.uri}}. Takes precedence over 'purpose'.",
+      "default": "",
+      "placeholder": "s3://bucket/tenants/t-1/derived/asset/proxy.mp3",
+      "face": false
+    },
+    {
+      "name": "expiresIn",
+      "type": "number",
+      "label": "Expires In (seconds)",
+      "description": "How long the URL stays valid. Keep it to the shortest window the consumer needs — the URL is a bearer credential. The effective lifetime is the shorter of this value and the remaining lifetime of the pipeline role's session credentials, so windows beyond a few hours are not dependable.",
+      "default": 3600,
+      "face": true,
+      "integer": true,
+      "min": 60.0,
+      "max": 43200.0
+    },
+    {
+      "name": "responseContentType",
+      "type": "text",
+      "label": "Response Content-Type",
+      "description": "Overrides the Content-Type S3 returns when the URL is fetched. Set this when a consumer sniffs the header and the stored object's type is wrong or missing (e.g. force 'audio/mpeg' for an MP3 proxy stored as application/octet-stream).",
+      "default": "",
+      "placeholder": "audio/mpeg",
+      "face": false
+    },
+    {
+      "name": "verifyExists",
+      "type": "boolean",
+      "label": "Verify Object Exists",
+      "description": "HEAD the object before signing so a missing or archived object fails here with a clear error, instead of handing out a URL that 403s inside a third party. Also populates output.content_type and output.content_length. Turn off only to save a round trip when the caller has already verified the object.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "failOnMissing",
+      "type": "boolean",
+      "label": "Fail On Missing",
+      "description": "When on (default), an unresolvable representation or a missing object fails the node. When off, the node reports status 'skipped' with a reason and no URL, so an optional enrichment branch does not break the run.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "tags": [
+    "presign",
+    "url",
+    "signed-url",
+    "s3",
+    "representation",
+    "proxy",
+    "audio",
+    "video",
+    "delivery",
+    "external",
+    "integration"
+  ]
+}

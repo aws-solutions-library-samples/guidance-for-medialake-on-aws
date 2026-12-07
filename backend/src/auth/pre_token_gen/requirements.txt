@@ -1,0 +1,3 @@
+# Pre-token generation Lambda dependencies
+# This Lambda uses only standard library modules, no external dependencies required.
+# Add dependencies here if needed in the future.

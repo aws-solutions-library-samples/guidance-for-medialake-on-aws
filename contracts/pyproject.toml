@@ -1,0 +1,23 @@
+[project]
+name = "medialake-contracts"
+version = "0.1.0"
+description = "Media Lake event and error contracts (JSON Schema draft 2020-12) with golden fixtures and cross-runtime conformance suites."
+requires-python = ">=3.12"
+dependencies = [
+    # Contract rule: Python consumers validate with
+    # jsonschema major version 4 against draft 2020-12.
+    "jsonschema[format-nongpl]>=4,<5",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

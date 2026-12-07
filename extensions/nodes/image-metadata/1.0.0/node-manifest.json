@@ -1,0 +1,184 @@
+{
+  "node_id": "image-metadata",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Extract Image Metadata (libvips + OpenEXR + Pillow)",
+  "description": "Reads technical and descriptive metadata from image sources without decoding full pixel data.",
+  "icon": "image-info",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 180
+  },
+  "max_retries": 2,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Image",
+        "description": "The original/source image to inspect. Resolved from the upstream ingest payload (detail.uri / location.uri / s3_uri / bucket+key) or an explicit Source URI."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "metadata",
+        "kinds": [
+          "data"
+        ],
+        "label": "Metadata",
+        "description": "Structured metadata: output.technical (including metadata_backend, and metadata_available=false when degraded), output.descriptive (exif/iptc/xmp/exr_attributes/dpx_header/radiance_variables/photoshop), and output.asset_id.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset read."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The image file that was read."
+          },
+          {
+            "path": "technical",
+            "type": "object",
+            "description": "Measured image facts \u2014 pass to update-asset-metadata."
+          },
+          {
+            "path": "technical.width",
+            "type": "number",
+            "description": "Width in pixels."
+          },
+          {
+            "path": "technical.height",
+            "type": "number",
+            "description": "Height in pixels."
+          },
+          {
+            "path": "technical.bands",
+            "type": "number",
+            "description": "Colour channels.",
+            "example": "3"
+          },
+          {
+            "path": "technical.has_alpha",
+            "type": "boolean",
+            "description": "True when the image has transparency."
+          },
+          {
+            "path": "technical.interpretation",
+            "type": "string",
+            "description": "Colour interpretation.",
+            "example": "srgb"
+          },
+          {
+            "path": "technical.n_pages",
+            "type": "number",
+            "description": "Pages or frames in the file."
+          },
+          {
+            "path": "technical.xdpi",
+            "type": "number",
+            "description": "Horizontal resolution, dots per inch."
+          },
+          {
+            "path": "technical.ydpi",
+            "type": "number",
+            "description": "Vertical resolution, dots per inch."
+          },
+          {
+            "path": "descriptive",
+            "type": "object",
+            "description": "Embedded descriptive metadata (EXIF, IPTC, XMP)."
+          },
+          {
+            "path": "descriptive.exif",
+            "type": "object",
+            "description": "EXIF tags, when present."
+          },
+          {
+            "path": "descriptive.iptc_present",
+            "type": "boolean",
+            "description": "True when the file carries IPTC."
+          },
+          {
+            "path": "descriptive.xmp_present",
+            "type": "boolean",
+            "description": "True when the file carries XMP."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when metadata extraction fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source image. Leave blank to auto-resolve from the upstream payload.",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.tif",
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the metadata belongs to. Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "include_gps",
+      "type": "boolean",
+      "label": "Include GPS",
+      "description": "Include embedded GPS EXIF tags in the descriptive metadata output.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "image",
+    "metadata",
+    "exif",
+    "iptc",
+    "xmp",
+    "libvips",
+    "pyvips",
+    "exr",
+    "openexr",
+    "aov",
+    "multipart",
+    "deep",
+    "hdr",
+    "dpx",
+    "radiance",
+    "jpeg2000",
+    "jpegxl",
+    "pillow"
+  ]
+}

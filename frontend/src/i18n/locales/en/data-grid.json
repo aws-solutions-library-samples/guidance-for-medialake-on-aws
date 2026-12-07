@@ -1,0 +1,54 @@
+{
+  "STATE": {
+    "EMPTY": "No results",
+    "LOADING": "Loading…",
+    "LOAD_ERROR": "Couldn’t load results"
+  },
+  "ACTIONS": {
+    "MENU_LABEL": "Row actions"
+  },
+  "SORT": {
+    "ASCENDING": "Sorted ascending",
+    "DESCENDING": "Sorted descending",
+    "NONE": "Not sorted"
+  },
+  "SELECTION": {
+    "SELECT_ROW": "Select row",
+    "SELECT_ALL": "Select all rows",
+    "N_SELECTED_one": "{{count}} selected",
+    "N_SELECTED_other": "{{count}} selected",
+    "CLEAR": "Clear selection",
+    "CAP_EXCEEDED": "Select at most {{max}} rows for bulk actions",
+    "COLUMN": "Selection"
+  },
+  "SEARCH": {
+    "PLACEHOLDER": "Search…"
+  },
+  "FILTER": {
+    "LABEL": "Filter",
+    "CLEAR": "Clear filters",
+    "N_ACTIVE": "{{count}} active",
+    "APPLY": "Apply"
+  },
+  "COLUMN": {
+    "MANAGE": "Columns",
+    "RESET": "Reset columns",
+    "REORDER": "Reorder {{column}}",
+    "TOGGLE": "Toggle {{column}}"
+  },
+  "EXPANSION": {
+    "EXPAND_ROW": "Expand row",
+    "COLLAPSE_ROW": "Collapse row",
+    "DETAILS": "Row details"
+  },
+  "DENSITY": {
+    "LABEL": "Row density",
+    "COMFORTABLE": "Comfortable",
+    "COMPACT": "Compact"
+  },
+  "EDIT": {
+    "TITLE": "Edit",
+    "DISCARD_MESSAGE": "Discard your unsaved changes?",
+    "DISCARD_CONFIRM": "Discard"
+  }
+}

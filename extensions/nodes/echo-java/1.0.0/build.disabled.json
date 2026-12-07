@@ -1,0 +1,8 @@
+{
+  "build": {
+    "strategy": "java",
+    "architecture": "x86_64",
+    "handler": "com.medialake.node.echo.Handler::handleRequest",
+    "source_path": "."
+  }
+}

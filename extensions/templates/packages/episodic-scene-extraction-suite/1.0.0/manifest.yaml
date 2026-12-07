@@ -1,0 +1,229 @@
+# Template package: Episodic Scene Extraction Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# WHY THIS PACKAGE EXISTS AT ALL
+#
+# The pipeline body carries `{{ref:prompt.shot.window.enrichment}}`, and a cross-resource
+# reference resolves against the LOGICAL IDS of its own package. A standalone pipeline has
+# no siblings, so the reference can never resolve and the import records TEMPLATE-017 on
+# that resource. The package is therefore the only importable form of this pipeline, not a
+# convenience wrapper.
+#
+# A RANGE IS RESOLVED AT PUBLISH, NOT AT IMPORT
+#
+# This is the one thing to understand before editing any version range in this file.
+# `infra/publisher.py::_resolve` calls `resolve_range()` when the PACKAGE is published and
+# writes the winning version into the release's `resolved_resources`. The import never
+# re-resolves: `infra/plan_loader.py` reads `resolved.resource_version` straight off the
+# release. So a package release is a SNAPSHOT of its dependencies, frozen at its own
+# publish time, and a published release is immutable (TEMPLATE-010): a later resource
+# version reaches tenants only through a new package release.
+#
+# WHAT IT INSTALLS, AND WHY EACH PIECE IS REQUIRED
+#
+# The prompt is what carries the frames: its forty label/image_ref segment pairs are the
+# only route a window's images reach the model, because the Models Service ignores
+# `input.messages` when a prompt is compiled.
+#
+# The three schemas are what make the entity half writable. `scene-entity-type` is the
+# thing an edge can point at — a lane row is not an endpoint. `contains-scene` is the
+# asset -> scene edge. `has-participant` must admit `scene` as a source, or an endpoint
+# naming it is refused at link time.
+#
+# `has-participant` is installed even though the person edge does not fire yet (a node
+# cannot read the `appearances.people` lane). It is here because the edge is already
+# DECLARED on the pipeline's materialise step, so the type has to exist for the body to be
+# coherent, and because once an appearances artifact is wired nothing else needs importing.
+#
+# The entity VIEW is what a scene is read on. Without a page a scene resolves to the
+# Generic Fallback View: a name and a metadata dump.
+#
+# WHOLE-PACKAGE-ONLY
+#
+# Matching every other suite: a partial install leaves the pipeline referencing a prompt
+# that was not created. `activation: none` because nothing here needs a third-party
+# credential — the vision model is resolved through the Models Service, not a tenant
+# binding, so the import must not park pretending to wait for one.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: episodic-scene-extraction-suite
+  name: Episodic Scene Extraction Suite
+  description: >-
+    Native scene extraction: the window-enrichment prompt, the Scene ontology and lane
+    schema, the pipeline that reads whole windows of shots with a vision model, and the
+    page a scene is read on.
+  category: content-analysis
+  tags: [scenes, shots, boundaries, episodic, vision, multi-image, structure, entities, entity-view]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/episodic-scene-extraction-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    # The two domains this package writes into. Derived from the deployed domain layers
+    # (`LambdaLayers.DOMAIN_LAYER_NAMES`): a manifest requiring a capability the deployment
+    # does not declare is permanently ineligible for every tenant, and the only symptom is
+    # an eligibility banner nobody expected.
+    required_capabilities: [pipelines, entities]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  model_requirements:
+    - model_id: dinov2-vits14-reg-cls
+      version_range: ">=1.0.0 <2.0.0"
+  resources:
+    # ── The ontology the entity half writes into ─────────────────────────────
+    - logical_id: schema.scene.entity
+      kind: schema
+      resource_ref: scene-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.rel.containsScene
+      kind: schema
+      resource_ref: contains-scene-relationship-type
+      version_range: "^1.0.0"
+    # Admits `scene` in sourceTypes; the pipeline declares a scene -> person edge.
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.0.0"
+    # ── What makes the scenes LANE writable at all ───────────────────────────
+    #
+    # Without it the run fails on its last state. The pipeline reaches `write_scenes`, which POSTs to
+    # `/assets/{id}/segments` with `namespace: structure.scenes`, and the segment plane
+    # REQUIRES a namespace record: `manage_segments._resolve_namespace_or_respond` raises
+    # an authoritative 404 — "Namespace 'structure.scenes' has no record; the segment
+    # plane requires one" — when the resolver finds none.
+    #
+    # `structure.scenes` is NOT one of the seeded lanes. The namespace seeder governs
+    # four (`audio.transcript`, `audio.speaker-turns`, `appearances.people`,
+    # `video.shots`), which is why `write_shots` succeeds without an import and
+    # `write_scenes` does not.
+    #
+    # Importing THIS resource is what fixes it, by the mechanism the schema seeder
+    # documents for `structure.chapters`: the import POSTs `/schemas/blocks`, which
+    # CLAIMS the namespace, then seeds and publishes version 1 — "so governance and
+    # writability arrive together, with no seeded namespace record needed". The schema
+    # (`plane: segment`, `scope: asset`, `namespace: structure.scenes`) is also what
+    # governs the lane's payload fields.
+    #
+    # Note it is the lane's schema, not the Scene ENTITY type above: a lane row and a
+    # graph endpoint are different things, and this pipeline writes both.
+    # It declares a `granularityPolicy`: a segment-plane major without one is refused
+    # SCHEMA-046 by the SECOND of the three calls an import makes — after the block exists
+    # and has taken the namespace — leaving an orphaned block holding `structure.scenes`.
+    - logical_id: schema.scene.segment
+      kind: schema
+      resource_ref: scene-segment-schema
+      version_range: "^1.0.0"
+    # ── What carries the frames to the model ─────────────────────────────────
+    # The prompt makes a sentence that spans a cut the default answer (no boundary) and
+    # gives the exception a checkable condition: a true value over one must report a
+    # `setting` that differs from the previous shot.
+    - logical_id: prompt.shot.window.enrichment
+      kind: prompt
+      resource_ref: shot-window-enrichment-prompt
+      version_range: "^1.0.0"
+    # ── The pipeline ─────────────────────────────────────────────────────────
+    # A body has to import, run AND produce a record the platform can render. Things this
+    # one relies on: the prompt is named by its plan logical id (`{{ref:}}` admits no
+    # hyphens, so a resource id never resolves; TEMPLATE-017); it binds the `latest` prompt
+    # alias, the only one an import moves (PROMPTS-003 otherwise); its nodes declare the
+    # prompt `slots` map (PIPE_020); the model reference is an object, not a serialised
+    # string; the scene in-point is written where read paths look for it, not to
+    # `occursAt`; and the description binds a field the scene record carries.
+    - logical_id: pipeline.episodic.scene.extraction
+      kind: pipeline
+      resource_ref: episodic-scene-extraction-pipeline
+      version_range: "^1.0.0"
+      # THE ORDERING. Declared HERE, on the package's resource entry, and targeting the
+      # LOGICAL ids above — not in the pipeline's own manifest and not by resource id.
+      # `import_plan._collect_edges` builds an edge only when the target is a logical id
+      # IN THE PLAN; anything else is dropped with a warning. Without this block the
+      # planner has no reason to create the prompt first and the import fails with
+      # TEMPLATE-004.
+      dependencies:
+        # The substituted one: the body carries `{{ref:prompt.shot.window.enrichment}}`.
+        - type: references
+          target: prompt.shot.window.enrichment
+        # The ontology the materialise step writes into. Not substituted — the body names
+        # these as plain strings (`entityTypeId: "scene"`) — but an edge whose
+        # relationship type does not exist is refused at link time, so they have to be
+        # created first regardless.
+        - type: references
+          target: schema.scene.entity
+        - type: references
+          target: schema.rel.containsScene
+        - type: references
+          target: schema.rel.hasParticipant
+        # The lane's governing schema must be installed before the pipeline runs, for
+        # the same reason as the ontology above: the namespace it claims is what makes
+        # `write_scenes` possible at all.
+        - type: references
+          target: schema.scene.segment
+    # ── The same graph, started by the Content Routing labels ────────────────
+    #
+    # Two pipelines rather than two triggers, because `deploy_pipeline` refuses a graph
+    # in which a `metadata-trigger` is not the ONLY trigger node (PIPE_008). So the
+    # manual entry point and the unattended one cannot live in one body, and a suite
+    # that shipped only one of them would force the installer to choose between running
+    # scene extraction by hand forever and losing the ability to re-run it at all.
+    #
+    # Its body is GENERATED from the pipeline above — same 28 nodes, same 21 edges, only
+    # the trigger and the references it feeds differ — which is what stops the two
+    # graphs from drifting apart without anyone noticing.
+    #
+    # Same dependency set, and for the same reasons: the prompt is substituted into the
+    # body, the three ontology types and the lane schema must exist before a run can
+    # link or write anything. It needs no resource this package does not already
+    # install; the one thing it needs from OUTSIDE is the Content Routing schema's block
+    # id, which is an import variable and deliberately not a `{{ref:}}` — see the
+    # pipeline's own manifest for why a reference cannot reach another package's
+    # resource without importing it a second time.
+    - logical_id: pipeline.scene.extraction.routed
+      kind: pipeline
+      resource_ref: scene-extraction-router-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: prompt.shot.window.enrichment
+        - type: references
+          target: schema.scene.entity
+        - type: references
+          target: schema.rel.containsScene
+        - type: references
+          target: schema.rel.hasParticipant
+        - type: references
+          target: schema.scene.segment
+    # ── The page a scene is READ on ──────────────────────────────────────────
+    #
+    # Without this page a scene has no view: `resolve_view` walks
+    # tenant -> platform -> fallback and returns `rung: "fallback"` with a NULL body for
+    # a type nothing configures, and `EntityViewRoute` renders `LegacyEntityDetail` on
+    # exactly that sentinel, so a scene would render the generic metadata screen — no
+    # video, no cast, no graph.
+    #
+    # A schema's `presentation` block is not a substitute. It drives list columns and
+    # chips; it cannot compose a detail page.
+    #
+    # It depends on BOTH the type it renders and the relationship it binds. The type
+    # because `POST /entity-views` answers ENTITYVIEW-002 for an entity type the catalog
+    # projection does not hold — which is also why the view declares no
+    # `hydration.auto`: on a fresh deployment the type is an importable template, not a
+    # seeded one, so pinning it would fail the deploy. The relationship because the
+    # semantic gate refuses a binding to a type nothing defines (ENTITYVIEW-019) and an
+    # endpoint set that excludes the bound type (ENTITYVIEW-020) — `has-participant`
+    # before 1.4.0 does not admit `scene`, which is the same reason the pipeline needs
+    # it.
+    - logical_id: view.scene
+      kind: entity-view
+      resource_ref: scene-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.scene.entity
+        - type: references
+          target: schema.rel.hasParticipant

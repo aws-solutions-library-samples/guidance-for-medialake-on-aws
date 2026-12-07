@@ -1,0 +1,46 @@
+# Standalone resource: Content Routing Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: content-routing-pipeline
+  name: Content Routing Pipeline
+  kind: pipeline
+  description: >-
+    Labels every video's content type, programme form and production stage with Claude Sonnet 5.5 once
+    its filmstrip and analysis WAV exist, escalating unsure ones to contact sheets plus audio.
+  category: video
+  tags: [video, routing, content-type, claude, bedrock, frames, transcript, governed, schema]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/content-routing-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: content_routing_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline. Defaults to "Content-Routing-Pipeline".
+      default: Content-Routing-Pipeline
+  dependencies:
+    - type: references
+      target: content-routing-schema
+      ref: schema.content.routing
+      version_range: "^1.0.0"
+    - type: references
+      target: content-routing-first-pass-prompt
+      ref: prompt.content_routing.first_pass
+      version_range: "^1.0.0"
+    - type: references
+      target: content-routing-second-tier-prompt
+      ref: prompt.content_routing.second_tier
+      version_range: "^1.0.0"
+    # The producer of the `analysis/audio` WAV this pipeline starts on and transcribes from.
+    # Without it the trigger never sees a WAV and the pipeline never starts.
+    - type: depends_on
+      target: analysis-audio-pipeline

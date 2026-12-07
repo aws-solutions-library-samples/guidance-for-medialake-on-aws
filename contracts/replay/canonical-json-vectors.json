@@ -1,0 +1,151 @@
+{
+  "$comment": "Cross-runtime canonical-JSON conformance vectors. Both the Python (medialake_node_core.canonical_json) and TypeScript (node_middleware/canonical_json.ts) serializers MUST reproduce `canonical` byte-for-byte and `sha256` exactly for every vector. A divergence breaks every replay key. Regenerate via contracts/scripts/generate_canonical_json_vectors.py.",
+  "version": 1,
+  "vectors": [
+    {
+      "name": "empty_object",
+      "input": {},
+      "canonical": "{}",
+      "sha256": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "key_ordering_depth",
+      "input": {
+        "b": {
+          "z": 1,
+          "a": {
+            "m": 2,
+            "c": 3
+          }
+        },
+        "a": 1,
+        "Z": true
+      },
+      "canonical": "{\"Z\":true,\"a\":1,\"b\":{\"a\":{\"c\":3,\"m\":2},\"z\":1}}",
+      "sha256": "sha256:116837aa11cb2744b512ab37a922e946142b846fa180b7eb2e2461b0f14b0cb0"
+    },
+    {
+      "name": "null_dropped_in_objects_kept_in_arrays",
+      "input": {
+        "keep": [
+          1,
+          null,
+          "x"
+        ],
+        "drop": null,
+        "nested": {
+          "also_dropped": null,
+          "v": 0
+        }
+      },
+      "canonical": "{\"keep\":[1,null,\"x\"],\"nested\":{\"v\":0}}",
+      "sha256": "sha256:1db0fda9488dfda5f4bdffcecb9fea1fafe24f8db9b09b3a199c63daa2fcc135"
+    },
+    {
+      "name": "unicode_keys_and_values",
+      "input": {
+        "é": "café",
+        "emoji": "🎬 clip",
+        "中文": "值",
+        "mixed": "aZ_0-9"
+      },
+      "canonical": "{\"emoji\":\"🎬 clip\",\"mixed\":\"aZ_0-9\",\"é\":\"café\",\"中文\":\"值\"}",
+      "sha256": "sha256:bfa6c5ad894f7a7e7c225a93703bd93e43500154970324d78a3733de6617f85a"
+    },
+    {
+      "name": "string_escapes",
+      "input": {
+        "s": "tab\there \"quoted\" back\\slash / solidus",
+        "nl": "line1\nline2",
+        "ctl": "\u0001bell\u0007"
+      },
+      "canonical": "{\"ctl\":\"\\u0001bell\\u0007\",\"nl\":\"line1\\nline2\",\"s\":\"tab\\there \\\"quoted\\\" back\\\\slash / solidus\"}",
+      "sha256": "sha256:c074d6838d2348ebc2e55bcbb1143d1aa4a3cab1b3e2a63bb4232415d99d859f"
+    },
+    {
+      "name": "number_forms",
+      "input": {
+        "int": 42,
+        "neg": -7,
+        "zero": 0,
+        "float": 0.1,
+        "big_integral": 1.5e+16,
+        "exp_pos": 1e+21,
+        "exp_neg": 1e-07,
+        "boundary": 1e-06,
+        "pi": 3.141592653589793,
+        "large": 2.5e+20
+      },
+      "canonical": "{\"big_integral\":15000000000000000,\"boundary\":0.000001,\"exp_neg\":1e-7,\"exp_pos\":1e+21,\"float\":0.1,\"int\":42,\"large\":250000000000000000000,\"neg\":-7,\"pi\":3.141592653589793,\"zero\":0}",
+      "sha256": "sha256:3d10cf4aad4cd5abe1fdcee314598884da2a13f50eaed066f1b030e961c180fd"
+    },
+    {
+      "name": "booleans",
+      "input": {
+        "t": true,
+        "f": false
+      },
+      "canonical": "{\"f\":false,\"t\":true}",
+      "sha256": "sha256:c22848c47426fcf4d27e55573c22f1d23546315c251e8e4bc384820ba5fae568"
+    },
+    {
+      "name": "representative_step_config",
+      "input": {
+        "output_format": "mp4",
+        "resolution": {
+          "width": 1280,
+          "height": 720
+        },
+        "bitrate_kbps": 2500,
+        "two_pass": false,
+        "filters": [
+          "deinterlace",
+          "denoise"
+        ],
+        "quality": 0.85,
+        "labels": {
+          "env": "prod",
+          "team": "média"
+        }
+      },
+      "canonical": "{\"bitrate_kbps\":2500,\"filters\":[\"deinterlace\",\"denoise\"],\"labels\":{\"env\":\"prod\",\"team\":\"média\"},\"output_format\":\"mp4\",\"quality\":0.85,\"resolution\":{\"height\":720,\"width\":1280},\"two_pass\":false}",
+      "sha256": "sha256:44abcf0b87b79de54152e3190dbba00ce7c9dab2ee0ecf641f8adbed986e53d5"
+    },
+    {
+      "name": "normalized_input_set",
+      "input": [
+        {
+          "role": "source_video",
+          "s3Uri": "s3://bucket/tenant/asset/source.mov",
+          "checksum": {
+            "algorithm": "CRC64NVME",
+            "value": "AbC123=="
+          },
+          "contentType": "video/quicktime"
+        },
+        {
+          "role": "overlay",
+          "kind": "inline",
+          "valueDigest": "sha256:deadbeef"
+        }
+      ],
+      "canonical": "[{\"checksum\":{\"algorithm\":\"CRC64NVME\",\"value\":\"AbC123==\"},\"contentType\":\"video/quicktime\",\"role\":\"source_video\",\"s3Uri\":\"s3://bucket/tenant/asset/source.mov\"},{\"kind\":\"inline\",\"role\":\"overlay\",\"valueDigest\":\"sha256:deadbeef\"}]",
+      "sha256": "sha256:10b4c60f76dc6e4b3bdc5c05bfc8ab5903f6ea37c8585001afe636e8874a9b9f"
+    },
+    {
+      "name": "step_digest_source",
+      "input": {
+        "stepName": "proxy-transcode",
+        "nodeId": "proxy-transcode",
+        "nodeVersion": "v4.0.0",
+        "runtime": "python3.13",
+        "handlerIdentity": "handler.execute",
+        "codePackageDigest": "sha256:0123456789abcdef",
+        "replaySchemaVersion": "1",
+        "outputContractVersion": "1"
+      },
+      "canonical": "{\"codePackageDigest\":\"sha256:0123456789abcdef\",\"handlerIdentity\":\"handler.execute\",\"nodeId\":\"proxy-transcode\",\"nodeVersion\":\"v4.0.0\",\"outputContractVersion\":\"1\",\"replaySchemaVersion\":\"1\",\"runtime\":\"python3.13\",\"stepName\":\"proxy-transcode\"}",
+      "sha256": "sha256:6d35e33b9987029ced2b2ad80cce23eb36b34cd7a557a2788084037a987a164e"
+    }
+  ]
+}

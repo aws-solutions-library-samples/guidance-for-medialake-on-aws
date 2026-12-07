@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-created.schema.json",
+  "title": "EntityCreated",
+  "description": "Emitted by the Entities service when a canonical entity is created. The GraphSyncWorker merges the Entity vertex from it; the lineage projector hangs the ONE provenance stamp off that vertex (writer snapshots as properties, CONTRIBUTED_BY the model calls whose output named the entity). Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "EntityCreated" },
+    "source": { "const": "media-lake.entities" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "entity_id", "name", "entity_type"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "minLength": 1 },
+        "entity_id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "entity_type": { "type": "string", "minLength": 1 },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "external_ids": { "type": "array", "items": { "type": "string" } },
+        "created_by": { "type": "string" },
+        "provenance": {
+          "oneOf": [
+            { "$ref": "provenance.defs.schema.json#/$defs/provenance" },
+            { "type": "null" }
+          ],
+          "description": "The ONE provenance stamp recorded on the entity at creation: actor, verified writer run, and every generation contribution (prompt and model as they were named when written). Null for a hand-made entity."
+        }
+      }
+    }
+  }
+}

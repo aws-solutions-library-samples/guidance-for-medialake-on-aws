@@ -1,0 +1,83 @@
+{
+  "entityId": "ent-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+  "entityType": "location",
+  "view": {
+    "entityType": "location",
+    "scope": "tenant",
+    "version": 4,
+    "rung": "tenant"
+  },
+  "counts": {
+    "relationships": [
+      { "relationshipType": "partOf", "direction": "outgoing", "count": 1 },
+      { "relationshipType": "partOf", "direction": "incoming", "count": 12 },
+      { "relationshipType": "memberOf", "direction": "incoming", "count": 3 }
+    ],
+    "assets": {
+      "total": 42,
+      "byType": [
+        { "assetType": "video", "count": 30 },
+        { "assetType": "image", "count": 12 }
+      ]
+    }
+  },
+  "ancestry": [
+    {
+      "relationshipType": "partOf",
+      "truncated": false,
+      "chain": [
+        {
+          "entityId": "ent-parent-1",
+          "title": "Building 7",
+          "entityTypeId": "location",
+          "tombstone": false
+        },
+        {
+          "entityId": "ent-parent-2",
+          "title": null,
+          "entityTypeId": null,
+          "tombstone": true
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "update": true,
+    "link": true,
+    "delete": false,
+    "manageViews": false,
+    "runWorkflow": true
+  },
+  "actionSlots": [
+    {
+      "slotId": "header:0",
+      "placement": "header",
+      "actionType": "workflow-trigger",
+      "workflowId": "pipe-7c1e4d8a",
+      "label": "Re-transcode masters"
+    },
+    {
+      "slotId": "section:1",
+      "placement": "section",
+      "actionType": "workflow-trigger",
+      "workflowId": "pipe-9b3f1a2b",
+      "label": "Refresh proxies",
+      "sectionId": "linked-assets"
+    },
+    {
+      "slotId": "row:2",
+      "placement": "row",
+      "actionType": "workflow-trigger",
+      "workflowId": "pipe-9b3f1a2b",
+      "sectionId": "linked-assets"
+    },
+    {
+      "slotId": "selection:3",
+      "placement": "selection",
+      "actionType": "workflow-trigger",
+      "workflowId": "pipe-4d5e6f00",
+      "label": "Archive selected",
+      "sectionId": "linked-assets"
+    }
+  ]
+}

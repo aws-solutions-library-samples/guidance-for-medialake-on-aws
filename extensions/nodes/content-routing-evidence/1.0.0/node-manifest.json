@@ -1,0 +1,140 @@
+{
+  "node_id": "content-routing-evidence",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Content Routing Evidence",
+  "description": "Chooses up to 16 frames across a video's filmstrip with quality gates (black, flat, blur, duplicate) and emits them with technical facts and audio regions for content routing.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 600
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "still/filmstrip"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Any upstream that carries the asset id (asset_id) — normally a representation-registered trigger on still/filmstrip.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "evidence",
+        "kinds": [
+          "data"
+        ],
+        "label": "Evidence",
+        "description": "frames [{uri, timestampSeconds, target, batch}], technical_facts, duration_seconds, has_audio, audio_regions [{start, end}] (seconds), sheet_frames [{uri, timestampSeconds, target}], filmstrip, evidence_uri.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The routed asset."
+          },
+          {
+            "path": "frames",
+            "type": "array",
+            "description": "Selected frames [{uri, timestampSeconds, target, batch}] in time order."
+          },
+          {
+            "path": "technical_facts",
+            "type": "string",
+            "description": "Duration, frame size, fps and audio tracks, one line."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "Asset duration from the filmstrip, in seconds.",
+            "example": "2685.4"
+          },
+          {
+            "path": "has_audio",
+            "type": "boolean",
+            "description": "Whether the asset has an audio stem or audio tracks."
+          },
+          {
+            "path": "audio_regions",
+            "type": "array",
+            "description": "Three transcription regions [{start, end}] in seconds (15/50/85 %); empty without audio."
+          },
+          {
+            "path": "sheet_frames",
+            "type": "array",
+            "description": "The second tier's 32 frames [{uri, timestampSeconds, target}] in time order (±2 s, same gates)."
+          },
+          {
+            "path": "filmstrip",
+            "type": "object",
+            "description": "Filmstrip prefix, naming, frame count and interval."
+          },
+          {
+            "path": "evidence_uri",
+            "type": "string",
+            "description": "s3:// URI of the evidence manifest."
+          },
+          {
+            "path": "sampling_policy",
+            "type": "string",
+            "description": "Sampling policy version.",
+            "example": "visual-16-regional/1.0.0"
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset has no usable filmstrip (missing, empty, or no frame passes the quality gates)."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to route. Leave empty to take asset_id from the upstream payload.",
+      "default": "",
+      "placeholder": "{{nodes.representation_registered.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "windowSeconds",
+      "type": "number",
+      "label": "Search Window (s)",
+      "description": "How far either side of each target position to look for a better frame. The 1 fps filmstrip makes 3 s = 7 candidates.",
+      "default": 3,
+      "face": false
+    }
+  ],
+  "tags": [
+    "video",
+    "routing",
+    "frames",
+    "evidence",
+    "content-type"
+  ]
+}

@@ -1,0 +1,3 @@
+# Runtime dependencies for send-webhook (1.0.0).
+# None: node-middleware provides ctx.credentials / ctx.external_http and the
+# shared-utilities layer provides shared_utilities.webhooks.signing.

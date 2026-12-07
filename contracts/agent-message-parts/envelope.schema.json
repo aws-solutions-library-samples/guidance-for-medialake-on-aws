@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-message-parts/envelope.schema.json",
+  "title": "MessagePartEnvelope",
+  "description": "Canonical message part envelope: the shape used in canonical history, start-run input and the AG-UI CUSTOM event ml.part value. The payload shape per type is defined by the per-part schemas in this directory. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["id", "type", "version", "payload"],
+  "properties": {
+    "id": { "type": "string", "description": "Stable within the run." },
+    "type": { "type": "string", "description": "The part type, e.g. text, tool.call, media.asset, a2ui.surface." },
+    "version": { "type": "string", "description": "Semver of the part schema; first versions are 1.0.0." },
+    "payload": { "type": "object", "description": "Fields per the part type (see part schemas)." }
+  }
+}

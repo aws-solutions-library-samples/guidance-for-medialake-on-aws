@@ -1,0 +1,157 @@
+# Standalone resource: News Interview Lower-Third Pipeline (Content Routed) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+#
+# Resolve Entities opens an identity_merge review per flagged pair with no configuration,
+# waiting in the Identity queue (person_merge_review_queue_id picks another queue).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-interview-lower-third-routed-pipeline
+  name: News Interview Lower-Third Pipeline (Content Routed)
+  kind: pipeline
+  description: The content-routed News Interview Lower-Third chain, started on news, with every name checked
+    by AgentCore Web Search before entities are created. Install through News Persona Package.
+  category: news-persona
+  tags:
+  - agentcore
+  - async
+  - consumer
+  - content-routing
+  - entities
+  - interview
+  - knowledge-graph
+  - lower-third
+  - name-card
+  - native
+  - news
+  - persona
+  - web-search
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-interview-lower-third-routed-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+  - name: lower_third_routed_pipeline_name
+    substitute_into: display_name
+    type: string
+    required: false
+    default: News-Interview-Lower-Third-Routed
+    description: Display name for the instantiated pipeline.
+  - name: lower_third_routed_producer_label
+    type: string
+    required: false
+    default: Lower thirds + Claude (routed)
+    description: How this pipeline is named on the lane versions it writes.
+  - name: lower_third_routed_editorial_domains
+    type: json
+    required: false
+    default:
+    - news
+    description: Content Routing editorialDomain values that start this consumer; widen it, e.g. [news,
+      factual], to cover more content.
+  - name: lower_third_interview_lane
+    type: string
+    required: false
+    default: editorial.interviews
+    description: Lane the interviews are written to. editorial.interviews writes the shared lane (compare
+      producers there as versions); editorial.interviews.lowerthirds writes this method's own lane (compare
+      lanes side by side). Any lane of the same shape works.
+  - name: lower_third_publish_mode
+    type: string
+    required: false
+    default: publish
+    enum:
+    - publish
+    - propose
+    description: publish lets the lane's write mode decide; propose holds every version for review beside
+      other producers' proposals, to compare and promote.
+  - name: lower_third_model_id
+    type: string
+    required: false
+    default: anthropic.claude-sonnet-5-5
+    description: Bedrock provider model id, as the Models Service catalog holds it, for the transcript
+      partition and both lower-third readers. The model must accept image input. Claude Sonnet 5.5 thinks
+      by default, so the partition nodes set a low reasoning effort, send no temperature and allow 40000
+      output tokens for thinking plus the answer. A model that rejects a reasoning setting needs those
+      settings changed on n_analyze_text and n_analyze_collect too.
+  - name: lower_third_segment_lane
+    type: string
+    required: false
+    default: editorial.segments
+    description: Lane the parts of the programme that are not interviews (headlines, market recaps, summaries,
+      breaks, promos, clips) are written to, one marker each. editorial.segments is the Programme segments
+      lane of programme-segment-schema; any lane of the same shape works.
+  - name: lower_third_classifier_model_id
+    type: string
+    required: false
+    default: anthropic.claude-haiku-5-5
+    description: Bedrock provider model id, as the Models Service catalog holds it (not an inference-profile
+      id), for the classifier that reads the web search results on n_classify_web. Claude Haiku 5.5
+      thinks by default, so the node sends a low reasoning effort, no temperature and allows 8000
+      output tokens. A model that rejects a reasoning setting needs reasoningEffort changed on n_classify_web.
+  - name: person_merge_review_queue_id
+    type: string
+    required: false
+    default: ''
+    description: Queue for the identity_merge reviews opened per pair of people the Entity Service
+      could not tell apart (the same name, a disagreeing affiliation and no other evidence). Empty
+      uses the Identity queue. The reviews wait there unassigned until a member of the queue
+      claims one; an admin staffs the queue under Review settings. A reviewer's merge or
+      keep-distinct decision is applied by the Review Service.
+  - name: lower_third_partition_reasoning_effort
+    type: string
+    required: false
+    default: medium
+    enum:
+    - none
+    - low
+    - medium
+    - high
+    description: 'Reasoning effort of the transcript partition (n_analyze_text and n_analyze_collect);
+      it overrides the low effort lower_third_model_id''s description names. Measured on a 47-minute
+      programme with Claude Sonnet 5.5 and the dialogue extraction prompt: low returned no participant names; medium
+      returned them in 46 to 65 s for about $0.18 to $0.22 (7 to 11 k output tokens); high used all
+      40000 output tokens in 238 s and returned no answer. none suits a model without thinking.'
+  - name: lower_third_interview_summaries
+    type: boolean
+    required: false
+    default: true
+    description: Write each interview's description with one summary call (two to four sentences on who
+      was interviewed, what they argued and what was news) and give each named participant one sentence
+      as their person description. One model call per interview. False keeps the partition's one-line
+      description and gives each participant their stated role and affiliation.
+  dependencies:
+  - type: references
+    target: interview-segment-schema-lowerthirds
+  - type: references
+    target: dialogue-interview-extraction-prompt
+    ref: prompt.dialogue.extraction
+  - type: references
+    target: lower-third-extraction-prompt
+    ref: prompt.lower_third.extraction
+  - type: references
+    target: interview-entity-type
+  - type: references
+    target: topic-entity-type
+  - type: references
+    target: organization-entity-type
+  - type: references
+    target: features-organization-relationship-type
+  - type: depends_on
+    target: native-diarization-pipeline
+  - type: references
+    target: content-routing-schema
+    ref: schema.content.routing
+    version_range: ^1.0.0
+  - type: references
+    target: entity-web-classification-prompt
+    ref: prompt.entity.web_classification
+  - type: references
+    target: programme-segment-schema
+  - type: references
+    target: interview-summary-live-prompt
+    ref: prompt.interview.summary_live

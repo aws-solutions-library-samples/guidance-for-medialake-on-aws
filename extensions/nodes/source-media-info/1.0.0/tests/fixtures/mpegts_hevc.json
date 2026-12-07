@@ -1,0 +1,53 @@
+{
+ "creatingLibrary": {
+  "name": "MediaInfoLib",
+  "version": "24.06",
+  "url": "https://mediaarea.net/MediaInfo"
+ },
+ "media": {
+  "@ref": "",
+  "track": [
+   {
+    "@type": "General",
+    "Format": "MPEG-TS",
+    "FileSize": "7340032",
+    "Duration": "6.006",
+    "OverallBitRate": "9777000",
+    "OverallBitRate_Maximum": "12000000"
+   },
+   {
+    "@type": "Video",
+    "StreamOrder": "0-0",
+    "ID": "256",
+    "Format": "HEVC",
+    "Width": "3840",
+    "Height": "2160",
+    "FrameRate": "59.940",
+    "FrameRate_Num": "60000",
+    "FrameRate_Den": "1001",
+    "BitRate": "9000000",
+    "BitDepth": "10",
+    "transfer_characteristics": "PQ"
+   },
+   {
+    "@type": "Audio",
+    "StreamOrder": "0-1",
+    "ID": "257",
+    "Format": "MPEG Audio",
+    "Channels": "2",
+    "SamplingRate": "48000",
+    "BitRate": "256000",
+    "Language": "English"
+   },
+   {
+    "@type": "Audio",
+    "StreamOrder": "0-2",
+    "ID": "258",
+    "Format": "Dolby E",
+    "Channels": "8",
+    "SamplingRate": "48000",
+    "Title": "dialogue stem"
+   }
+  ]
+ }
+}

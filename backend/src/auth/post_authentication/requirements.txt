@@ -1,0 +1,3 @@
+# JIT-provisioning Lambda dependencies
+# This Lambda uses only standard library modules plus boto3 (provided by the
+# Lambda runtime) and Powertools (shared-utilities layer). No extra deps.

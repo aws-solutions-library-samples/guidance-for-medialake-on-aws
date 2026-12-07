@@ -1,0 +1,848 @@
+{
+  "node_id": "merge-onscreen-names",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Merge On-Screen Names",
+  "description": "Joins the lower-third lane's per-frame name-card readings (analyze-image + the lower-third prompt) into the transcript analysis: aggregates one on-screen name per speaker turn and writes it…",
+  "icon": "user-round-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "The transcript analysis to enrich (segments with participants keyed by speaker id). Typically normalize-partition's output."
+      },
+      {
+        "name": "frames",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frame Readings",
+        "description": "The lower-third lane's per-frame results, each carrying a speaker id and the analyze-image analysis (nameCard/name). Typically the map-items reduce over analyze-image.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "data"
+        ],
+        "label": "Enriched Analysis",
+        "description": "The analysis with name_on_screen written onto matched participants and an on_screen_speakers entry on each item that contains a captioned non-participant, plus on_screen_names (speaker -> record), on_screen_unmatched (captioned non-participants), on_screen_placed (how many were placed), presenters (the anchors found and the title-card name paired with each), speaker_handles (the one name each speaker id carries, or ambiguous), merge_counts, affiliations (each card organisation promoted over the spoken affiliation, filled into an empty one, or kept), phonetic_bindings (each speaker id whose own-turn card was bound because it sounds like the spoken name: speaker_id, spoken, card, similarity, items) and silent_participants (each participant moved to mentioned_people because its voice has no cue in the item: item, speaker_id, name). A name written from a card carries no leading title; the title is kept as name_title. With refineBoundaries, the interview boundaries are first refined from the cues (lead-in, tail, turn snap, guest change, closing thanks), each change listed in refined (rule, from, to) and counted in merge_counts.boundaries_refined; with segmentItems, segment_items and segment_item_count are rebuilt from the final items in normalize-partition's shape. Keys, each off when absent: minParticipantSeconds moves a non-presenter with too little own speech in an item out of it (listed in backchannel_participants); rejectPartyLines keeps a party/state card line as party, never an affiliation; unifySpokenVariants gives a mention the card name of the one card-verified person it is a spoken variant of (listed in unified_variants; the variant kept as name_as_spoken and name_heard_as); placeEachCardPerson places each person a clip voice's cards name with their own time; extraSegmentItems writes more lane rows to each spec's outputField. Readings_joined counts the readings bound over (prior and new), participants_collapsed the entries oneParticipantPerSpeaker moved to mentioned_people, cards_withheld the nameless participants exclusiveCardNames left unnamed. Unattested_names lists each participant name withdrawn by withdrawUnattestedNames (item, speaker_id, name), counted in merge_counts.unattested_names_withdrawn. Clip_voices lists each clip voice clipVoiceMaxTurns took out of an interview's participants (item, speaker_id, name, turns), counted in merge_counts.clip_voices_withdrawn. Presenter_voices lists each minority entry on a presenter's speaker id that settlePresenterVoices gave the presenter's name (item, speaker_id, name, presenter), counted in merge_counts.presenter_voices_settled. Feed to collect-entities."
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when no analysis object is found on the input."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "framesPath",
+      "type": "text",
+      "label": "Frames Path",
+      "description": "Dot-path into the input to the list of per-frame results.",
+      "default": "frames",
+      "face": true
+    },
+    {
+      "name": "analysisPath",
+      "type": "text",
+      "label": "Analysis Path",
+      "description": "Dot-path into the input to the analysis object to enrich.",
+      "default": "analysis",
+      "face": true
+    },
+    {
+      "name": "frameSpeakerField",
+      "type": "text",
+      "label": "Frame Speaker Field",
+      "description": "Path within each frame result to the speaker id it was grabbed for.",
+      "default": "speaker_id",
+      "face": false
+    },
+    {
+      "name": "frameAnalysisField",
+      "type": "text",
+      "label": "Frame Analysis Field",
+      "description": "Path within each frame result to the analyze-image analysis object.",
+      "default": "analysis",
+      "face": false
+    },
+    {
+      "name": "nameCardField",
+      "type": "text",
+      "label": "Name Card Field",
+      "description": "Boolean field on the frame analysis that is true when a legible name card was read.",
+      "default": "nameCard",
+      "face": false
+    },
+    {
+      "name": "nameField",
+      "type": "text",
+      "label": "Name Field",
+      "description": "Field on the frame analysis carrying the printed name.",
+      "default": "name",
+      "face": false
+    },
+    {
+      "name": "roleField",
+      "type": "text",
+      "label": "Role Field",
+      "description": "Field on the frame analysis carrying the printed role/title.",
+      "default": "role",
+      "face": false
+    },
+    {
+      "name": "orgField",
+      "type": "text",
+      "label": "Organization Field",
+      "description": "Field on the frame analysis carrying the printed organisation.",
+      "default": "organization",
+      "face": false
+    },
+    {
+      "name": "segmentsPath",
+      "type": "text",
+      "label": "Segments Path",
+      "description": "Path within the analysis to the list of segments.",
+      "default": "segments",
+      "face": false
+    },
+    {
+      "name": "participantsPath",
+      "type": "text",
+      "label": "Participants Path",
+      "description": "Path within each segment to the list of participants.",
+      "default": "participants",
+      "face": false
+    },
+    {
+      "name": "participantSpeakerField",
+      "type": "text",
+      "label": "Participant Speaker Field",
+      "description": "Field on each participant carrying its speaker id (the join key).",
+      "default": "speaker_id",
+      "face": false
+    },
+    {
+      "name": "writeNameField",
+      "type": "text",
+      "label": "Write Name Field",
+      "description": "Field written onto a matched participant with the on-screen name (additive; never overwrites the participant's own name).",
+      "default": "name_on_screen",
+      "face": false
+    },
+    {
+      "name": "participantNameField",
+      "type": "text",
+      "label": "Participant Name Field",
+      "description": "The participant's own (spoken) name field. Left untouched when present; filled from the on-screen name only when empty, so a voice never named aloud still yields a persona.",
+      "default": "name",
+      "face": false
+    },
+    {
+      "name": "nameAsSpokenField",
+      "type": "text",
+      "label": "Name-as-spoken field",
+      "description": "Participant field the ASR rendering is preserved under.",
+      "default": "name_as_spoken",
+      "face": false
+    },
+    {
+      "name": "nameSimilarityThreshold",
+      "type": "number",
+      "label": "Bind threshold",
+      "description": "Minimum similarity for a card from this speaker's turn to be bound to them.",
+      "default": 0.45,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "namePromoteThreshold",
+      "type": "number",
+      "label": "Promote threshold",
+      "description": "Minimum similarity for a bound card's spelling to become canonical.",
+      "default": 0.72,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "verbatimField",
+      "type": "text",
+      "label": "Verbatim field",
+      "description": "Frame-analysis field holding every line read off the card.",
+      "default": "verbatimText",
+      "face": false
+    },
+    {
+      "name": "crossTurnThreshold",
+      "type": "number",
+      "label": "Cross-turn threshold",
+      "description": "Minimum similarity for a card read elsewhere to name a speaker with no card of their own.",
+      "default": 0.72,
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "onScreenSpeakersField",
+      "type": "text",
+      "label": "On-screen speakers field",
+      "description": "Per-item list a captioned non-participant is placed in. Must match the itemsPath of the collect-entities spec that turns these into entities.",
+      "default": "on_screen_speakers",
+      "face": false
+    },
+    {
+      "name": "itemStartField",
+      "type": "text",
+      "label": "Item start field",
+      "description": "Segment field holding its start, used to decide which item a card's frame falls inside.",
+      "default": "start_time",
+      "face": false
+    },
+    {
+      "name": "itemEndField",
+      "type": "text",
+      "label": "Item end field",
+      "description": "Segment field holding its end.",
+      "default": "end_time",
+      "face": false
+    },
+    {
+      "name": "frameTimeField",
+      "type": "text",
+      "label": "Frame time field",
+      "description": "Frame field holding when it was grabbed. Copied verbatim onto the placed entry.",
+      "default": "time",
+      "face": false
+    },
+    {
+      "name": "honorifics",
+      "type": "text",
+      "label": "Honorifics",
+      "description": "Abbreviated titles stripped from a card's name, with or without a dot, and when glued to the name by the dot (\"Rep.Bryce\"), when at least one name token remains. The stripped title is kept as name_title. Empty list keeps them.",
+      "default": [
+        "adm",
+        "amb",
+        "capt",
+        "cmdr",
+        "col",
+        "cpt",
+        "dr",
+        "fr",
+        "gen",
+        "gov",
+        "govs",
+        "hon",
+        "lt",
+        "maj",
+        "mr",
+        "mrs",
+        "ms",
+        "mx",
+        "pres",
+        "prof",
+        "rep",
+        "reps",
+        "rev",
+        "sec",
+        "sen",
+        "sens",
+        "sgt"
+      ],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "placeUnmatchedCards",
+      "type": "boolean",
+      "label": "Place unmatched cards",
+      "description": "False reports unmatched cards without placing them.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "propagateSpeakerNames",
+      "type": "boolean",
+      "label": "Propagate speaker names",
+      "description": "Fill a nameless participant with the one name its speaker id carries elsewhere in the asset (name_origin: speaker_handle). False leaves such a participant for the card passes.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "presenterGuard",
+      "type": "boolean",
+      "label": "Presenter guard",
+      "description": "Find the presenters (speaker ids in most interview items, paired with the opening title card) and keep their speaker ids for them. False finds no presenters.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "guardNamelessBinding",
+      "type": "boolean",
+      "label": "Guard nameless binding",
+      "description": "A still-nameless participant takes a card only when its cards name one person who is not already on another speaker id; the binding is written unverified. False binds its first card.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "itemKindField",
+      "type": "text",
+      "label": "Item kind field",
+      "description": "Segment field holding its kind, used to count interview items for presenter detection.",
+      "default": "kind",
+      "face": false
+    },
+    {
+      "name": "presenterItemKinds",
+      "type": "text",
+      "label": "Presenter item kinds",
+      "description": "Segment kinds counted for presenter detection.",
+      "default": [
+        "interview"
+      ],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "presenterMinItems",
+      "type": "number",
+      "label": "Presenter minimum items",
+      "description": "With fewer counted items than this, nobody is a presenter.",
+      "default": 3,
+      "min": 1,
+      "face": false
+    },
+    {
+      "name": "presenterMinShare",
+      "type": "number",
+      "label": "Presenter minimum share",
+      "description": "Share of the counted items a speaker id must take part in to be a presenter.",
+      "default": 0.6,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "presenterMatchThreshold",
+      "type": "number",
+      "label": "Presenter match threshold",
+      "description": "Minimum similarity for a card to name a presenter.",
+      "default": 0.6,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "promoteAffiliations",
+      "type": "boolean",
+      "label": "Promote card organisations",
+      "description": "A verified card's organisation replaces the spoken affiliation when it is the same organisation spelled differently, and fills an empty one unless it is a role line. The spoken form is kept as the as-spoken field. False keeps the spoken affiliation as it is.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "affiliationField",
+      "type": "text",
+      "label": "Affiliation field",
+      "description": "Participant field holding the spoken affiliation.",
+      "default": "affiliation",
+      "face": false
+    },
+    {
+      "name": "affiliationAsSpokenField",
+      "type": "text",
+      "label": "Affiliation-as-spoken field",
+      "description": "Participant field the spoken affiliation is preserved under when the card's spelling replaces it. Must differ from the affiliation field.",
+      "default": "affiliation_as_spoken",
+      "face": false
+    },
+    {
+      "name": "affiliationPromoteThreshold",
+      "type": "number",
+      "label": "Affiliation promote threshold",
+      "description": "Minimum similarity of the whole names and of every differing word for a card organisation to replace the spoken one. Both must also have the same number of words.",
+      "default": 0.72,
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "fillAffiliations",
+      "type": "boolean",
+      "label": "Fill empty affiliations",
+      "description": "A participant with no spoken affiliation takes a verified card's organisation unless the card line is a role line. False disables the fill only.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "roleLineLeadingWords",
+      "type": "text",
+      "label": "Role line leading words",
+      "description": "First words that make a card line a role or tenure line, never an organisation. An entry ending in '-' is a prefix. Empty list disables this test.",
+      "default": [
+        "in",
+        "at",
+        "for",
+        "from",
+        "former",
+        "formerly",
+        "ex",
+        "of",
+        "as",
+        "under",
+        "during",
+        "then",
+        "previously",
+        "ex-"
+      ],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "roleLineWords",
+      "type": "text",
+      "label": "Role line words",
+      "description": "Office, role or tenure words: a card line holding one as a whole word is a role line. Empty list disables this test.",
+      "default": [
+        "administration",
+        "campaign",
+        "transition",
+        "presidency",
+        "cabinet",
+        "tenure",
+        "term",
+        "era",
+        "retired",
+        "former",
+        "president",
+        "vice",
+        "secretary",
+        "ambassador",
+        "adviser",
+        "advisor",
+        "senator",
+        "congressman",
+        "congresswoman",
+        "representative",
+        "governor",
+        "mayor",
+        "chairman",
+        "chairwoman",
+        "chair",
+        "ceo",
+        "cfo",
+        "coo",
+        "founder",
+        "director",
+        "spokesperson",
+        "spokesman",
+        "spokeswoman",
+        "correspondent",
+        "anchor",
+        "reporter",
+        "analyst",
+        "contributor",
+        "candidate"
+      ],
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "phoneticNameMatch",
+      "type": "boolean",
+      "label": "Match sound-alike own-turn cards",
+      "description": "A card read on a speaker id's own turns that sounds like the spoken name (same Soundex key per token, same token count of at least two, similarity at least nameSimilarityThreshold) matches a presenter and is promoted, unless it names someone on another speaker id. Never applied to cross-turn cards. False matches such cards by spelling only.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "placeOnParticipantIds",
+      "type": "boolean",
+      "label": "Place unmatched cards on participant ids",
+      "description": "False (the default) keeps a card left unmatched on a participant's speaker id out of on_screen_speakers: one speaker id is one person per asset. It stays in on_screen_unmatched and counts in merge_counts.unmatched_not_placed. True places such a card in on_screen_speakers.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "stripCardTitles",
+      "type": "boolean",
+      "label": "Keep titles out of names",
+      "description": "Names written from a card lose leading titles (honorifics and titleWords, at most two, glued forms split at the dot) and keep them as name_title. False keeps titles in the written name.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "confirmNamesFromCards",
+      "type": "boolean",
+      "label": "Record confirming cards",
+      "description": "A verified card equal to the participant's name after titles and letter case records name_source lower_third (and name_title) without changing the name, so the web step keeps the spelling. False disables it.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "titleWords",
+      "type": "text",
+      "label": "Title words",
+      "description": "Full-word titles stripped from a card's name only when at least two name tokens remain (\"Speaker Dale Hendry\" -> \"Dale Hendry\"; \"Judge Reinholt\" is kept). Empty list disables full-word stripping.",
+      "default": [
+        "admiral",
+        "ambassador",
+        "chair",
+        "chairman",
+        "chairwoman",
+        "congressman",
+        "congresswoman",
+        "general",
+        "governor",
+        "judge",
+        "justice",
+        "lieutenant",
+        "mayor",
+        "president",
+        "representative",
+        "secretary",
+        "senator",
+        "speaker",
+        "vice"
+      ],
+      "face": false
+    },
+    {
+      "name": "cues",
+      "type": "text",
+      "label": "Transcript cues",
+      "description": "Optional. The transcript cue list (a list or its JSON string), as normalize-partition takes it, usually {{nodes.load_output.output.transcript}}. With it, a participant whose voice has no cue in its item is moved to mentioned_people, and a captioned clip voice joins an interview only if it speaks there. Unparseable cues turn both checks off and count merge_counts.cues_unusable.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "cueStartField",
+      "type": "text",
+      "label": "Cue start field",
+      "description": "Cue field holding the start time.",
+      "default": "start_time",
+      "face": false
+    },
+    {
+      "name": "cueSpeakerField",
+      "type": "text",
+      "label": "Cue speaker field",
+      "description": "Cue field holding the speaker id.",
+      "default": "speaker_id",
+      "face": false
+    },
+    {
+      "name": "cueEndField",
+      "type": "text",
+      "label": "Cue end field",
+      "description": "Cue field holding the end time (refineBoundaries).",
+      "default": "end_time",
+      "face": false
+    },
+    {
+      "name": "cueTextField",
+      "type": "text",
+      "label": "Cue text field",
+      "description": "Cue field holding the spoken text; refineBoundaries' closing-thanks rule reads it.",
+      "default": "text",
+      "face": false
+    },
+    {
+      "name": "moveSilentParticipants",
+      "type": "boolean",
+      "label": "Move silent participants",
+      "description": "With cues, a participant whose speaker id has no cue starting inside its item is moved to that item's mentioned_people (moved_from: participants) unless already listed: an announced person who never speaks is not a participant. False disables it.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "joinItemKinds",
+      "type": "text",
+      "label": "Join clip voices in item kinds",
+      "description": "Item kinds in which a captioned non-participant becomes a participant instead of an on-screen speaker, when the item's own frames name one clear person on that id (at least two frames), the id speaks in the item (with cues) and that person is not a participant on another id. Empty list disables it.",
+      "default": [
+        "interview"
+      ],
+      "face": false
+    },
+    {
+      "name": "itemLocalCards",
+      "type": "boolean",
+      "label": "Bind the item's own card first",
+      "description": "A nameless participant binds the clear person its own item's frames name on its speaker id (at least two frames) before the asset-wide card grouping. False binds only through the asset-wide grouping.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "refineBoundaries",
+      "type": "json",
+      "label": "Refine interview boundaries",
+      "description": "Optional. With cues, refine the interview boundaries before every name pass, in this order: c, a single-voice untyped or monologue item of at most leadInSeconds whose voice speaks in the following interview joins it (never after a clip), else one of at most tailSeconds straight after an interview joins that one (never the first or last item with speech, a programme_frame or a clip); d, an interview's leading cues of a non-presenter voice of the preceding interview that does not speak again move back to it; g, an interview splits where its guests change completely (each side a guest with at least minGuestTurns turns); f, the presenter's cues within closingWindowSeconds (3 s) after an interview, up to one containing a closingWords word, move into it (never out of a clip or the first or last item with speech; the presenter becomes a participant only of an interview they already speak in). Presenters: the top talker plus every voice in at least presenterShare of the interview items. Boundaries are cue values; mentions move by name_evidence_start_time, participants with their voices. Each change is listed in refined and counted in merge_counts.boundaries_refined. Absent or enabled false: boundaries are left as written. An unknown or malformed key is fatal. Merging adjacent interviews is not implemented.",
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "leadInSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 45
+          },
+          "tailSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 30
+          },
+          "presenterShare": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "default": 0.6
+          },
+          "minGuestTurns": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 2
+          },
+          "closingWords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default": [
+              "thank"
+            ],
+            "description": "Matched case-insensitively at a word start; [] turns the closing-thanks rule off."
+          },
+          "closingWindowSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 3,
+            "description": "Rule f reads presenter cues starting at most this many seconds after the interview's end."
+          }
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "segmentItems",
+      "type": "json",
+      "label": "Segment items",
+      "description": "Optional. When present, segment_items and segment_item_count are rebuilt from the final (refined) items exactly as normalize-partition writes them: {timeRange:{start_time,duration} in seconds with rate 1, payload}. Same keys: onlyWhen {path, equals[]}, labelPath, payloadPaths, payloadPath, skipInserted. Absent, the input's segment_items pass through unchanged. Anything but an object is fatal.",
+      "value_schema": {
+        "type": "object"
+      },
+      "face": false
+    },
+    {
+      "name": "minParticipantSeconds",
+      "type": "number",
+      "label": "Minimum participant speech (s)",
+      "description": "Optional. With cues, a participant whose speaker id has less than this many seconds of its own cues starting inside an item is not a participant of it: a named one moves to mentioned_people (moved_from: participants, reason: backchannel), an unnamed one is dropped. Runs after the presenter pre-pass and before every name pass; presenters (the pre-pass ids, the top talker and every voice in at least refineBoundaries.presenterShare of the interview items) are exempt. Each move is listed in backchannel_participants (item, speaker_id, name, seconds) and counted in merge_counts.backchannel_participants_moved. Absent: off.",
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "rejectPartyLines",
+      "type": "boolean",
+      "label": "Reject party/state lines",
+      "description": "A card organisation line made only of a party and a US state or district (\"(R) ALABAMA\", \"(R-GA)\", \"(D-NY)\", \"R-Ala.\", \"Republican, Alabama\") is never used as an affiliation: it is kept as party and reported in affiliations.kept with reason party_line.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "unifySpokenVariants",
+      "type": "boolean",
+      "label": "Unify spoken variants",
+      "description": "After every name pass, a mentioned person whose name is not already a participant's name or alias, and who sounds like exactly one card-verified person of the asset (a participant with name_source lower_third or an on-screen speaker: same sound key token by token, similarity at least nameSimilarityThreshold), with the identical surname and no gendered given-name pair (Eric/Erica), takes the card name. The spoken form is kept as name_as_spoken (when empty) and name_unified: phonetic_card is set; that person's participant and on-screen entries record it as name_heard_as. Listed in unified_variants and counted in merge_counts.spoken_variants_unified.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "placeEachCardPerson",
+      "type": "boolean",
+      "label": "Place each card person",
+      "description": "With cues, when an unmatched speaker id's card frames inside one item name two or more people, each read on at least two frames, with frame time ranges that do not interleave and a cue of that id within 5 s of each range, each person is placed as its own on-screen speaker with its own first card time (diarization put two speakers on one id). Counted in merge_counts.card_persons_placed.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "extraSegmentItems",
+      "type": "json",
+      "label": "Extra segment items",
+      "description": "Optional. A list of segmentItems-style specs, each with an outputField (a new output key) and the segmentItems keys onlyWhen, labelPath, payloadPaths, payloadPath, skipInserted, plus payloadNames: a payload field mapped to an item list path or a list of them, whose name values are collected without duplicates, in order. Each spec's rows are built from the final items and written to its outputField. An unknown key, a missing or reserved outputField or a malformed payloadNames is fatal.",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "outputField"
+          ],
+          "properties": {
+            "outputField": {
+              "type": "string",
+              "minLength": 1
+            },
+            "onlyWhen": {
+              "type": "object"
+            },
+            "labelPath": {
+              "type": "string"
+            },
+            "payloadPaths": {
+              "type": "object"
+            },
+            "payloadPath": {
+              "type": "string"
+            },
+            "skipInserted": {
+              "type": "boolean"
+            },
+            "payloadNames": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "maxCardSpeakers",
+      "type": "number",
+      "label": "Max speakers per card",
+      "description": "A speaker with no spoken name takes a card only if the card was read during the turns of at most this many speakers; a card on screen across several voices (a schedule listing, a show graphic) names none of them. 0 turns the check off.",
+      "default": 1,
+      "integer": true,
+      "min": 0,
+      "face": false
+    },
+    {
+      "name": "oneParticipantPerSpeaker",
+      "type": "boolean",
+      "label": "One participant per speaker",
+      "default": true,
+      "description": "On by default. After the cards are bound, keep one participant per diarized speaker in each item: the one with the strongest name evidence (a card on the speaker's own turn, then any card, then a spoken name, then the first listed). Another named entry for the same speaker is moved to the item's mentioned_people. Off: the plain behaviour."
+    },
+    {
+      "name": "settlePresenterVoices",
+      "type": "boolean",
+      "label": "Settle a presenter's voice",
+      "default": true,
+      "description": "On by default. When a presenter's speaker id is named one person in at least presenterMinShare of the interview items that name it and another person in fewer, and no title card named the presenter, the majority is the presenter: each minority entry takes the presenter's name (name_origin: presenter), and the person it named moves to the item's mentioned_people (moved_from: participants, reason: presenter_voice). This is a guest whose answers diarization merged into the presenter's voice. Each is listed in presenter_voices and counted in merge_counts.presenter_voices_settled. Off: the plain behaviour."
+    },
+    {
+      "name": "withdrawUnattestedNames",
+      "type": "boolean",
+      "label": "Withdraw unattested names",
+      "default": true,
+      "description": "On by default. With usable cues, a participant name with no name_as_spoken that no cue speaks and no card read in the programme resembles is cleared before the presenter pre-pass, so the voice is named like any other nameless one. Each is listed in unattested_names. Off: the plain behaviour."
+    },
+    {
+      "name": "clipVoiceMaxTurns",
+      "type": "number",
+      "label": "Clip voice turns",
+      "default": 1,
+      "description": "1 by default. With usable cues, a non-presenter voice that takes at most this many turns in an interview item, while another non-presenter takes at least refineBoundaries.minGuestTurns (2) and the turns beside its own (past any shorter than 2 s) are a presenter's or the item's edge, is a clip played into the conversation: it is taken out of the participants before any name pass, a named one moved to mentioned_people (moved_from: participants, reason: clip_voice), an unnamed one dropped, and a captioned clip voice is not joined back. Each is listed in clip_voices (item, speaker_id, name, turns) and counted in merge_counts.clip_voices_withdrawn. With no such conversation, a named voice is still a clip voice when its speaker id is other named people's in other interview items, where they take at least minGuestTurns turns, and never this person's, and the presenters speak at least refineBoundaries.presenterShare (0.6) of the item. 0: no such withdrawal.",
+      "min": 0,
+      "integer": true,
+      "face": false
+    },
+    {
+      "name": "mentionedPeoplePath",
+      "type": "text",
+      "label": "Mentioned people field",
+      "default": "mentioned_people",
+      "description": "The item list a collapsed participant is moved to (oneParticipantPerSpeaker)."
+    },
+    {
+      "name": "exclusiveCardNames",
+      "type": "boolean",
+      "label": "Exclusive card names",
+      "default": true,
+      "description": "On by default. Bind every speaker with a spoken name first, then give a nameless participant only a card no other speaker of the asset owns: one whose name does not resemble a name another speaker is known by (cardOwnerThreshold), and that no other speaker's turns showed at least as often. A nameless participant left with no card stays unnamed; the output's cards_withheld counts them. Off: the plain behaviour."
+    },
+    {
+      "name": "cardOwnerThreshold",
+      "type": "number",
+      "label": "Card owner threshold",
+      "default": 0.72,
+      "min": 0,
+      "max": 1,
+      "description": "With exclusiveCardNames, the similarity at which a card name counts as another speaker's own name.",
+      "face": false
+    },
+    {
+      "name": "priorReadings",
+      "type": "text",
+      "label": "Readings From Earlier Runs",
+      "description": "Frame readings kept from earlier runs, in this node's frame shape ({time, speaker_id, analysis}), joined with the new frames before the names are bound, so a card read minutes ago still names its speaker. A new reading of the same frame and speaker replaces the stored one. Blank: none.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.prior_readings}}"
+    },
+    {
+      "name": "speakerMap",
+      "type": "text",
+      "label": "Speaker Map",
+      "description": "An object mapping a reading's speaker id to the hour speaker it was merged into, applied to prior and new readings alike. Blank: none.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.speaker_map}}"
+    }
+  ],
+  "tags": [
+    "entity",
+    "persona",
+    "lower-third",
+    "merge",
+    "join",
+    "knowledge-graph"
+  ]
+}

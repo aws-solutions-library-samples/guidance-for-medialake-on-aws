@@ -1,0 +1,303 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger_segments",
+      "nodeType": "connector-event-trigger",
+      "alias": "segments",
+      "label": "TAMS Flow Segments Added (head moved)",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 80
+      },
+      "configuration": {
+        "event_types": [
+          "TamsFlowSegmentsAdded"
+        ],
+        "connectors": [],
+        "detail_filter": {
+          "provider": [
+            "tams"
+          ],
+          "head_moved": [
+            true
+          ]
+        },
+        "ordered": true,
+        "supersede_waiting": true
+      },
+      "eventParams": {
+        "connector_id": "connector_id",
+        "connector_type": "connector_type",
+        "source_ref": "source_ref",
+        "asset_id": "asset_id",
+        "tams_event_type": "tams_event_type",
+        "observed_by": "observed_by",
+        "flow_id": "flow_id",
+        "head": "head",
+        "available_from": "available_from",
+        "removed": "removed",
+        "report_interval": "report_interval",
+        "idle_kind": "idle_kind",
+        "reprocess_from": "reprocess_from"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_trigger_idle",
+      "nodeType": "connector-event-trigger",
+      "alias": "idle",
+      "label": "TAMS Source Idle",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "configuration": {
+        "event_types": [
+          "TamsSourceIdle"
+        ],
+        "connectors": [],
+        "detail_filter": {
+          "provider": [
+            "tams"
+          ]
+        },
+        "ordered": true
+      },
+      "eventParams": {
+        "connector_id": "connector_id",
+        "connector_type": "connector_type",
+        "source_ref": "source_ref",
+        "asset_id": "asset_id",
+        "tams_event_type": "tams_event_type",
+        "observed_by": "observed_by",
+        "flow_id": "flow_id",
+        "head": "head",
+        "available_from": "available_from",
+        "removed": "removed",
+        "report_interval": "report_interval",
+        "idle_kind": "idle_kind",
+        "reprocess_from": "reprocess_from"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_trigger_purge",
+      "nodeType": "service-event-trigger",
+      "alias": "purged",
+      "label": "TAMS Derived Asset Purged",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 400
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "AssetPermanentlyDeleted"
+        ],
+        "detail_filter": {
+          "connector_type": [
+            "tams"
+          ],
+          "source_asset_id": [
+            {
+              "anything-but": [
+                ""
+              ]
+            }
+          ]
+        }
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "connector_id": "connector_id",
+        "connector_type": "connector_type",
+        "source_asset_id": "source_asset_id"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_route",
+      "nodeType": "conditional-branch",
+      "alias": "route",
+      "label": "Which event?",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 240
+      },
+      "configuration": {
+        "branches": [
+          {
+            "id": "purge",
+            "label": "Derived asset purged",
+            "field": "origin.triggeredBy",
+            "operator": "eq",
+            "value": "media-lake.assets/AssetPermanentlyDeleted",
+            "value_type": "string"
+          }
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_purge",
+      "nodeType": "derived-source-purge",
+      "alias": "purge",
+      "label": "Purge Its Own Store Source",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 420
+      },
+      "configuration": {},
+      "retryPolicy": {
+        "max_attempts": 5,
+        "interval_seconds": 1440,
+        "backoff_rate": 1.0
+      },
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_timeline",
+      "nodeType": "live-source-timeline",
+      "alias": "timeline",
+      "label": "Source And Derived Timelines",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 160
+      },
+      "configuration": {},
+      "retryPolicy": {
+        "max_attempts": 3,
+        "interval_seconds": 30,
+        "backoff_rate": 2.0
+      },
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write",
+      "nodeType": "derived-source-write",
+      "alias": "write",
+      "label": "Write Derived Store Sources",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 160
+      },
+      "configuration": {
+        "appendBatchSegments": 1
+      },
+      "retryPolicy": {
+        "max_attempts": 5,
+        "interval_seconds": 60,
+        "backoff_rate": 3.0
+      },
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_attach",
+      "nodeType": "derived-source-attach",
+      "alias": "attach",
+      "label": "Attach Derived Store Sources",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 160
+      },
+      "configuration": {},
+      "retryPolicy": {
+        "max_attempts": 3,
+        "interval_seconds": 30,
+        "backoff_rate": 2.0
+      },
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_segments_route",
+      "source": "n_trigger_segments",
+      "sourceHandle": "trigger",
+      "target": "n_route",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_idle_route",
+      "source": "n_trigger_idle",
+      "sourceHandle": "trigger",
+      "target": "n_route",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_purged_route",
+      "source": "n_trigger_purge",
+      "sourceHandle": "trigger",
+      "target": "n_route",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_route_purge",
+      "source": "n_route",
+      "sourceHandle": "branch_purge",
+      "target": "n_purge",
+      "targetHandle": "trigger",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_route_timeline",
+      "source": "n_route",
+      "sourceHandle": "default",
+      "target": "n_timeline",
+      "targetHandle": "trigger",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_timeline_write",
+      "source": "n_timeline",
+      "sourceHandle": "timeline",
+      "target": "n_write",
+      "targetHandle": "timeline",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_write_attach",
+      "source": "n_write",
+      "sourceHandle": "written",
+      "target": "n_attach",
+      "targetHandle": "written",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 900,
+    "maxConcurrentExecutions": 10
+  }
+}

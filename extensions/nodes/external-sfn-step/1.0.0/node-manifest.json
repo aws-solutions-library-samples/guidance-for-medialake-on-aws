@@ -1,0 +1,126 @@
+{
+  "node_id": "external-sfn-step",
+  "version": "1.0.0",
+  "title": "External State Machine",
+  "description": "Invoke a Step Functions state machine in the tenant's own AWS account. Targets must be registered via the Integration Service; free-form ARN entry is prohibited.",
+  "category": "flow",
+  "execution_pattern": "task_token",
+  "icon": "external-workflow",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Result"
+      }
+    ]
+  },
+  "deterministic": false,
+  "tags": [
+    "orchestration",
+    "external",
+    "cross-account",
+    "step-functions"
+  ],
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "parameters": [
+    {
+      "name": "target_registration_id",
+      "type": "select",
+      "label": "State Machine",
+      "description": "The state machine to invoke, chosen by name from those in this AWS account plus any target an administrator registered explicitly. Saving the pipeline registers the selection and grants this platform permission to start that one machine and nothing else; an administrator can revoke it afterwards, which removes it from this list. The list is fetched on your behalf, so choosing never requires integration permissions and never exposes an ARN.",
+      "required": true,
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=sfn_targets"
+    },
+    {
+      "name": "input_template",
+      "type": "json",
+      "label": "Input Template",
+      "description": "JSON sent to the external state machine. {{asset_id}} and {{uri}} are rendered node-locally by this step from the upstream output \u2014 they are NOT the generic {{nodes.*}} variable syntax and must not be rewritten into it.",
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "face": false
+    },
+    {
+      "name": "input_staging",
+      "type": "json",
+      "label": "Input Staging",
+      "description": "Optionally copy the referenced input object into a bucket the target can read, since targets run under their own role and usually cannot read Media Lake's private buckets. Keys: source_pointer (dot-path to the s3:// URI, default input.s3uri), destination_bucket (staging is enabled only when set), destination_prefix. The copy uses this node's role; the target is never modified.",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "source_pointer": {
+            "type": "string",
+            "title": "Source Pointer",
+            "description": "Dot-path within the rendered input to the s3:// URI to stage (e.g. input.s3uri)",
+            "default": "input.s3uri"
+          },
+          "destination_bucket": {
+            "type": "string",
+            "title": "Destination Bucket",
+            "description": "Bucket the external target can read (staging target). Staging is enabled only when this is set."
+          },
+          "destination_prefix": {
+            "type": "string",
+            "title": "Destination Prefix",
+            "description": "Key prefix for staged objects",
+            "default": "media-lake-staging"
+          }
+        },
+        "additionalProperties": false
+      },
+      "face": false
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Maximum time to wait for external completion.",
+      "default": 900,
+      "face": true,
+      "integer": true,
+      "min": 60.0,
+      "max": 86400.0
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat (seconds)",
+      "description": "Task-token heartbeat window. Must exceed the stale-job sweeper cadence (15 min) so long external runs are kept alive.",
+      "default": 1200,
+      "integer": true,
+      "min": 60.0,
+      "max": 86400.0,
+      "face": false
+    },
+    {
+      "name": "validate_output",
+      "type": "boolean",
+      "label": "Validate Output",
+      "description": "Validate the external machine's result as untrusted input.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 300
+  }
+}

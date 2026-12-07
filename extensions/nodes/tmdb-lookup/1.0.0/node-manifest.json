@@ -1,0 +1,273 @@
+{
+  "node_id": "tmdb-lookup",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "third_party_integration",
+  "title": "TMDB Lookup",
+  "description": "Looks up a movie or TV show on The Movie Database (TMDB) by title/year and emits structured metadata (synopsis, genres, cast, artwork URLs) shaped for the update-asset-metadata node.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "asset",
+        "kinds": [
+          "any"
+        ],
+        "label": "Asset",
+        "description": "Upstream payload carrying the title (and optionally year) to look up when the config fields are empty or use {{path}} references."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "match",
+        "kinds": [
+          "data"
+        ],
+        "label": "Match",
+        "description": "Structured TMDB metadata (title, overview, genres, cast, artwork URLs) shaped for the update-asset-metadata node.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'match' on this handle.",
+            "example": "match"
+          },
+          {
+            "path": "tmdb_id",
+            "type": "number",
+            "description": "TMDB id of the top search result.",
+            "example": "603"
+          },
+          {
+            "path": "media_type",
+            "type": "string",
+            "description": "The catalog searched: 'movie' or 'tv'.",
+            "example": "movie"
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "The TMDB details and credits, shaped for update-asset-metadata."
+          },
+          {
+            "path": "metadata.title",
+            "type": "string",
+            "description": "Title (for TV, the show's name).",
+            "example": "The Matrix"
+          },
+          {
+            "path": "metadata.original_title",
+            "type": "string",
+            "description": "Title in the original language (for TV, original_name)."
+          },
+          {
+            "path": "metadata.overview",
+            "type": "string",
+            "description": "Synopsis."
+          },
+          {
+            "path": "metadata.release_date",
+            "type": "string",
+            "description": "Release date (for TV, first air date), YYYY-MM-DD.",
+            "example": "1999-03-31"
+          },
+          {
+            "path": "metadata.genres",
+            "type": "array",
+            "description": "Genre names.",
+            "example": "Action"
+          },
+          {
+            "path": "metadata.cast",
+            "type": "array",
+            "description": "The top ten billed cast members."
+          },
+          {
+            "path": "metadata.cast[].name",
+            "type": "string",
+            "description": "A cast member's name.",
+            "example": "Keanu Reeves"
+          },
+          {
+            "path": "metadata.cast[].character",
+            "type": "string",
+            "description": "The character they play.",
+            "example": "Neo"
+          },
+          {
+            "path": "metadata.poster_path",
+            "type": "string",
+            "description": "TMDB's relative poster path, or null.",
+            "example": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
+          {
+            "path": "metadata.backdrop_path",
+            "type": "string",
+            "description": "TMDB's relative backdrop path, or null."
+          },
+          {
+            "path": "metadata.artwork",
+            "type": "object",
+            "description": "Absolute artwork URLs, one per image TMDB has."
+          },
+          {
+            "path": "metadata.artwork.poster_url",
+            "type": "string",
+            "description": "Absolute poster URL. Absent when TMDB has no poster."
+          },
+          {
+            "path": "metadata.artwork.backdrop_url",
+            "type": "string",
+            "description": "Absolute backdrop URL. Absent when TMDB has no backdrop."
+          },
+          {
+            "path": "metadata.vote_average",
+            "type": "number",
+            "description": "TMDB's average user vote.",
+            "example": "8.2"
+          },
+          {
+            "path": "metadata.popularity",
+            "type": "number",
+            "description": "TMDB's popularity score."
+          },
+          {
+            "path": "metadata.original_language",
+            "type": "string",
+            "description": "ISO 639-1 code of the original language.",
+            "example": "en"
+          }
+        ]
+      },
+      {
+        "name": "no_match",
+        "kinds": [
+          "data"
+        ],
+        "label": "No Match",
+        "description": "Typed outcome emitted when TMDB returns no result for the query; echoes the query so downstream branches can react.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'no_match' on this handle.",
+            "example": "no_match"
+          },
+          {
+            "path": "query",
+            "type": "object",
+            "description": "The query that found nothing."
+          },
+          {
+            "path": "query.title",
+            "type": "string",
+            "description": "The title that was searched."
+          },
+          {
+            "path": "query.year",
+            "type": "string",
+            "description": "The year filter, or null when none was set.",
+            "example": "1999"
+          },
+          {
+            "path": "query.media_type",
+            "type": "string",
+            "description": "The catalog searched: 'movie' or 'tv'.",
+            "example": "movie"
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the lookup fails (credential, throttling, or TMDB API error).",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "integration",
+      "type": "integration_reference",
+      "label": "TMDB API Key or Read Access Token",
+      "description": "The tenant's TMDB integration holding either the v3 API Key or the v4 API Read Access Token (TMDB settings → API). Sent only to api.themoviedb.org — the token as a Bearer header, the key as the api_key parameter TMDB requires for it. Stored as an integration and read at run time; never kept in node configuration.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "source": "integrations-service",
+      "provider": "tmdb",
+      "integration_type": "pipeline_node",
+      "hosts": [
+        "api.themoviedb.org"
+      ],
+      "auth_methods": [
+        "api_key"
+      ],
+      "help_url": "https://www.themoviedb.org/settings/api"
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Title",
+      "description": "Title to search on TMDB. Supports {{path.to.value}} interpolation against upstream data; when empty, falls back to the upstream payload's 'title' (or 'name') field.",
+      "face": true
+    },
+    {
+      "name": "year",
+      "type": "text",
+      "label": "Year",
+      "description": "Optional release year (movie) or first-air-date year (tv) to narrow the search.",
+      "face": false
+    },
+    {
+      "name": "media_type",
+      "type": "select",
+      "label": "Media Type",
+      "description": "Whether to search TMDB's movie or TV catalog.",
+      "default": "movie",
+      "options": [
+        {
+          "value": "movie",
+          "label": "Movie"
+        },
+        {
+          "value": "tv",
+          "label": "TV"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language",
+      "description": "BCP-47 language tag for localized metadata (e.g. en-US, fr-FR).",
+      "default": "en-US",
+      "face": false
+    }
+  ],
+  "tags": [
+    "tmdb",
+    "metadata",
+    "enrichment",
+    "third-party",
+    "film",
+    "tv"
+  ]
+}

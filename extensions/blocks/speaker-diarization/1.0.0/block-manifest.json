@@ -1,0 +1,84 @@
+{
+  "block_id": "speaker-diarization",
+  "version": "1.0.0",
+  "name": "Speaker diarization",
+  "description": "Embed voices, cluster them into speakers, and build the diarization output \u2014 who spoke when, ready for metadata or a lower third.",
+  "icon": "mic",
+  "origin": "system",
+  "category": "content_analysis",
+  "tags": [
+    "diarization",
+    "speakers",
+    "audio"
+  ],
+  "members": [
+    {
+      "member_id": "m1",
+      "node_type": "voice-embed",
+      "version": "1.0.0",
+      "alias": "voice_embed",
+      "label": "Collect Voiceprints",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "configuration": {}
+    },
+    {
+      "member_id": "m2",
+      "node_type": "cluster-speakers",
+      "version": "1.0.0",
+      "alias": "cluster_speakers",
+      "label": "Cluster Speakers",
+      "position": {
+        "x": 360.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "max_k": 50,
+        "min_cluster_size": 2,
+        "min_turns_per_speaker": 3,
+        "sil_weight": 0.6,
+        "ch_weight": 0.4,
+        "outlier_global_percentile": 97.0,
+        "single_speaker_threshold": 0.2,
+        "utterancesArtifact": "{{nodes.voice_embed.output.embeddings_artifact}}"
+      }
+    },
+    {
+      "member_id": "m3",
+      "node_type": "build-diarization-output",
+      "version": "1.0.0",
+      "alias": "diarization_output",
+      "label": "Build Diarization Output",
+      "position": {
+        "x": 720.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "durationSeconds": "{{nodes.segment.output.audio_duration_sec}}",
+        "sentencesRef": "{{nodes.split.output.sentences}}",
+        "labelsPath": "utterances",
+        "durationPath": "audio_duration_sec",
+        "includeWords": true,
+        "wordsArtifact": "{{nodes.align.output.words_artifact}}",
+        "language": "{{nodes.transcribe.output.language}}",
+        "languageConfidence": "{{nodes.transcribe.output.language_confidence}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "m1",
+      "source_handle": "output",
+      "target": "m2",
+      "target_handle": "voiceprints"
+    },
+    {
+      "source": "m2",
+      "source_handle": "output",
+      "target": "m3",
+      "target_handle": "labels"
+    }
+  ]
+}

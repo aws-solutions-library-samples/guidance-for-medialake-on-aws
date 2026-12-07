@@ -1,0 +1,352 @@
+{
+  "node_id": "source-media-info",
+  "version": "1.0.0",
+  "runtime": "nodejs24.x",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Source Media Info",
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "all",
+    "constraints": {
+      "allowReceiving": true
+    }
+  },
+  "description": "Extracts technical media info (container, tracks, codecs, resolution, frame rate, duration, bit rate) from every file of the source representation with MediaInfo (WASM), including a partial upload.",
+  "icon": "file-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "video",
+          "audio"
+        ],
+        "label": "Source Asset",
+        "description": "The original/source asset to analyze. Resolved from the upstream payload (e.g. an ingest trigger) or an explicit Source URI.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "metadata",
+        "kinds": [
+          "data",
+          "video"
+        ],
+        "shape": "media_metadata",
+        "label": "Media Info",
+        "description": "Extracted technical media info object. Also carries the resolved source_uri forward, so downstream media-processing nodes (e.g. mediaconvert-submit) can consume it as the source video/s3_uri.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset probed."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The media file that was probed."
+          },
+          {
+            "path": "technical",
+            "type": "object",
+            "description": "Everything the probe measured \u2014 the value update-asset-metadata writes at grain=representation."
+          },
+          {
+            "path": "general",
+            "type": "object",
+            "description": "Container-level facts."
+          },
+          {
+            "path": "general.duration_seconds",
+            "type": "number",
+            "description": "Duration in seconds.",
+            "example": "1382.047"
+          },
+          {
+            "path": "general.format",
+            "type": "string",
+            "description": "Container format.",
+            "example": "MPEG-4"
+          },
+          {
+            "path": "general.frame_rate",
+            "type": "number",
+            "description": "Frames per second.",
+            "example": "29.97"
+          },
+          {
+            "path": "general.frame_count",
+            "type": "number",
+            "description": "Frames in the video track."
+          },
+          {
+            "path": "general.overall_bit_rate",
+            "type": "number",
+            "description": "Overall bitrate, bits per second."
+          },
+          {
+            "path": "general.file_size_bytes",
+            "type": "number",
+            "description": "Source size in bytes."
+          },
+          {
+            "path": "general.video_track_count",
+            "type": "number",
+            "description": "Video tracks."
+          },
+          {
+            "path": "general.audio_track_count",
+            "type": "number",
+            "description": "Audio tracks."
+          },
+          {
+            "path": "general.text_track_count",
+            "type": "number",
+            "description": "Text/subtitle tracks."
+          },
+          {
+            "path": "general.avg_bit_rate",
+            "type": "number",
+            "description": "The container's overall bit rate in bit/s."
+          },
+          {
+            "path": "video",
+            "type": "object",
+            "description": "The representation's picture: one object (the first video track of the first file that has one), absent for a file without picture. Extra video streams are counted in general.video_track_count."
+          },
+          {
+            "path": "video.format",
+            "type": "string",
+            "description": "MediaInfo's format name, e.g. AVC."
+          },
+          {
+            "path": "video.codec",
+            "type": "string",
+            "description": "The codec as type/subtype, e.g. video/h264."
+          },
+          {
+            "path": "video.width",
+            "type": "number",
+            "description": "Width in pixels."
+          },
+          {
+            "path": "video.height",
+            "type": "number",
+            "description": "Height in pixels."
+          },
+          {
+            "path": "video.frame_rate",
+            "type": "number",
+            "description": "Frames per second."
+          },
+          {
+            "path": "audio",
+            "type": "array",
+            "description": "Every audio track of every file probed, in component order; each names its component_id, and channels_detail holds only declared facts."
+          },
+          {
+            "path": "text",
+            "type": "array",
+            "description": "One entry per text track."
+          },
+          {
+            "path": "file_size_bytes",
+            "type": "number",
+            "description": "Source size in bytes."
+          },
+          {
+            "path": "partial_read",
+            "type": "boolean",
+            "description": "True when only the header ranges were read."
+          },
+          {
+            "path": "mediainfo_version",
+            "type": "string",
+            "description": "MediaInfo version that probed it.",
+            "example": "25.10"
+          },
+          {
+            "path": "analyzed_at",
+            "type": "string",
+            "description": "When the probe ran, ISO 8601."
+          },
+          {
+            "path": "tenant_id",
+            "type": "string",
+            "description": "The tenant the asset belongs to."
+          },
+          {
+            "path": "metadata_namespace",
+            "type": "string",
+            "description": "Namespace the technical block is written under.",
+            "example": "technical"
+          },
+          {
+            "path": "probe",
+            "type": "object",
+            "description": "How much of the file was read to probe it."
+          },
+          {
+            "path": "probe.bytes_read",
+            "type": "number",
+            "description": "Bytes read."
+          },
+          {
+            "path": "probe.partial_read",
+            "type": "boolean",
+            "description": "True when only the header ranges were read."
+          },
+          {
+            "path": "bytes_read",
+            "type": "number",
+            "description": "Bytes read to probe the file."
+          },
+          {
+            "path": "s3_range_requests",
+            "type": "number",
+            "description": "Ranged S3 reads the probe made."
+          },
+          {
+            "path": "components_probed",
+            "type": "number",
+            "description": "How many files of the representation were probed (at most 24)."
+          },
+          {
+            "path": "source_rep_promoted",
+            "type": "boolean",
+            "description": "True when the source representation was reclassified with these technicals."
+          },
+          {
+            "path": "write_back_published",
+            "type": "boolean",
+            "description": "True when a metadata write-back event was published."
+          },
+          {
+            "path": "partial_object",
+            "type": "boolean",
+            "description": "True when the probe read only the first part of an upload still in progress; sizes and duration may be estimates."
+          },
+          {
+            "path": "technical.upload_id",
+            "type": "string",
+            "description": "The multipart upload probed, when partial_object is true."
+          },
+          {
+            "path": "technical.available_bytes",
+            "type": "number",
+            "description": "Bytes readable when probed (the first part's size), when partial_object is true."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when media info extraction fails",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source object. Leave blank to auto-resolve from the upstream payload (detail.uri / s3_uri / bucket+key, or the canonical asset path).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.mxf",
+      "face": true
+    },
+    {
+      "name": "max_head_bytes",
+      "type": "number",
+      "label": "Max Head Bytes",
+      "description": "Maximum number of bytes to read from the start of the file in a single ranged request while MediaInfo parses the container header.",
+      "default": 4194304,
+      "integer": true,
+      "min": 65536.0,
+      "max": 134217728.0,
+      "face": false
+    },
+    {
+      "name": "enable_trailer_fetch",
+      "type": "boolean",
+      "label": "Enable Trailer Fetch",
+      "description": "Allow reading from the end of the file when the container index/metadata lives in the trailer (e.g. non-fast-start MP4 with a trailing moov). Still never downloads the whole file.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "max_total_bytes",
+      "type": "number",
+      "label": "Max Total Bytes",
+      "description": "Hard cap on the total number of bytes read across all ranged requests. Acts as a safety budget so a pathological file can never be fully downloaded.",
+      "default": 16777216,
+      "integer": true,
+      "min": 65536.0,
+      "max": 536870912.0,
+      "face": false
+    },
+    {
+      "name": "write_back",
+      "type": "boolean",
+      "label": "Write Back To Asset",
+      "description": "Publish a SourceMediaInfoExtracted event so the extracted info is persisted onto the asset's metadata under the configured namespace.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "metadata_namespace",
+      "type": "text",
+      "label": "Metadata Namespace",
+      "description": "Asset metadata namespace the extracted info is written to when Write Back is enabled.",
+      "default": "technical",
+      "min_length": 1,
+      "face": false
+    },
+    {
+      "name": "include_raw",
+      "type": "boolean",
+      "label": "Include Raw MediaInfo",
+      "description": "Include the full, unflattened MediaInfo track objects in the output (verbose).",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "promote_source_original",
+      "type": "boolean",
+      "label": "Promote Source Original",
+      "description": "Add the \"original\" purpose to the asset's source_original representation and write the probed technical metadata onto it. Skipped when the Asset Service URL is unset or the asset id cannot be resolved.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "media",
+    "metadata",
+    "mediainfo",
+    "video",
+    "audio",
+    "technical",
+    "probe",
+    "transform"
+  ]
+}

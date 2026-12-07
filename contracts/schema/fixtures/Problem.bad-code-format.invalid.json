@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "SCHEMA-1",
+    "message": "not a three-digit code"
+  }
+}

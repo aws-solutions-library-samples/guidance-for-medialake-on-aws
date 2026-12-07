@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/provenance.defs.schema.json",
+  "title": "Provenance and identity definitions",
+  "description": "The ONE provenance shape stamped on every written artefact version (representation, metadata version, segment version, entity version, relationship revision, evidence binding, vector set) and the identity vocabulary it is built from. Reads stay local: every stamp carries the name of each referenced resource AS IT WAS when the stamp was written (`nameAtWrite`), so a page never calls the Prompt, Pipeline, Node or Models service to label a value. The owning service keeps the current name and its history (`nameRevision`); the lineage graph and search are replayable projections. Open-content: unknown fields must be ignored, never rejected.",
+  "$defs": {
+    "resourceKind": {
+      "type": "string",
+      "description": "The closed set of independently addressable resources. Versions are NOT kinds — a version is identified by its resource plus an immutable version number (`resourceSnapshot.version`).",
+      "enum": [
+        "prompt",
+        "pipeline",
+        "node",
+        "model",
+        "block",
+        "connector",
+        "asset",
+        "entity",
+        "collection",
+        "user",
+        "api_key",
+        "service",
+        "agent",
+        "provider"
+      ]
+    },
+    "resourceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The owner service's stable identifier for the resource. Opaque to every reader: nothing parses a prefix for authorization. Tenant scope is carried by the storage partition or event envelope, never inside the id."
+    },
+    "resourceRef": {
+      "type": "object",
+      "description": "A pointer to a resource by stable identity. Never carries a name — see `resourceSnapshot` for the written-time name.",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/resourceKind" },
+        "id": { "$ref": "#/$defs/resourceId" }
+      }
+    },
+    "resourceSnapshot": {
+      "type": "object",
+      "description": "A resource as it was at write time: its stable identity, the version used (when versioned), the immutable machine coordinate (prompt slug, block namespace, node package `name@version`, provider `providerId/providerModelId`) and the human display name. `nameAtWrite` is a snapshot — the owner may rename later and the snapshot never changes; the owner's `nameRevision` history correlates the two.",
+      "required": ["kind", "id", "nameAtWrite"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/resourceKind" },
+        "id": { "$ref": "#/$defs/resourceId" },
+        "version": {
+          "type": ["integer", "string"],
+          "description": "The immutable version used (prompt version number, node semver, pipeline version). Absent for unversioned kinds."
+        },
+        "coordinate": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The immutable machine coordinate readers may key on when they need something human-stable but not renamable: a prompt slug, a block namespace, a node `package@version`, a model `providerId/providerModelId`."
+        },
+        "nameAtWrite": {
+          "type": "string",
+          "description": "The display name at the moment the stamp was written. May be empty when the owner had no display name."
+        }
+      }
+    },
+    "artifactKind": {
+      "type": "string",
+      "description": "Versioned things a write may derive from or produce.",
+      "enum": [
+        "representation",
+        "meta_version",
+        "segment_version",
+        "entity_version",
+        "relationship_revision",
+        "evidence_binding",
+        "vector_set",
+        "asset",
+        "entity",
+        "external"
+      ]
+    },
+    "artifactRef": {
+      "type": "object",
+      "description": "A pointer to a versioned artefact. `version` is the owner's version number where the artefact is versioned (metadata/segment versions), absent for immutable artefacts (a representation id is already a version).",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/artifactKind" },
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 1 },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For metadata/segment artefacts: the block namespace the version lives under."
+        }
+      }
+    },
+    "provenanceOrigin": {
+      "type": "string",
+      "description": "What class of actor caused the write. `pipeline` writes carry `writerRun`; `user`/`api_key` writes carry `actor` only; `connector` writes carry the connector in `actor`; `model` is reserved for direct model-service writes (generated media registered from an invocation); `system` is platform maintenance (migrations, repairs); `agent` is an agent run (interactive chat turn or task) writing through the API — it carries `agentRun`, and `actor` is the agent.",
+      "enum": ["pipeline", "user", "connector", "model", "system", "agent"]
+    },
+    "writerRun": {
+      "type": "object",
+      "description": "The pipeline run that performed the write. Verified by the owner against the Pipelines service's node-run verification at write time; readers never re-verify. Pipeline and node are snapshots so the page can label the run without a call.",
+      "required": ["executionId", "nodeRunId", "pipeline", "node"],
+      "properties": {
+        "executionId": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "nodeRunId": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "pipeline": { "$ref": "#/$defs/resourceSnapshot" },
+        "node": { "$ref": "#/$defs/resourceSnapshot" },
+        "nodeInstanceId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The node instance (step) inside the pipeline graph that wrote."
+        },
+        "manifestDigest": { "$ref": "common.defs.schema.json#/$defs/manifestDigest" },
+        "isTest": { "type": "boolean" },
+        "isDraft": { "type": "boolean" }
+      }
+    },
+    "assurance": {
+      "type": "string",
+      "description": "How much a contribution's model-invocation claim has been checked. `asserted`: the writing node said so and the owner verified only that the run exists (today's default). `attested`: the contribution carries a Models-service signature over `attestationPayload` and the owner verified it. Closed list — enabling signing later adds data, never a new shape.",
+      "enum": ["asserted", "attested"]
+    },
+    "attestation": {
+      "type": "object",
+      "description": "Optional cryptographic proof from the Models service that the invocation in this contribution happened with exactly this prompt and model for this run. Absent today. Readers MUST accept schemes they do not recognise (treat as `asserted`).",
+      "required": ["scheme", "keyId", "signature", "signedAt"],
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Signature scheme identifier, e.g. `kms-ecdsa-sha256-v1`."
+        },
+        "keyId": { "type": "string", "minLength": 1 },
+        "signature": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Base64url signature over the RFC 8785 canonical JSON of `attestationPayload`."
+        },
+        "signedAt": { "$ref": "common.defs.schema.json#/$defs/timestamp" }
+      }
+    },
+    "attestationPayload": {
+      "type": "object",
+      "description": "EXACTLY the fields a future signer signs and a verifier checks, in RFC 8785 (JSON Canonicalization Scheme) byte order. Frozen now so a stamp written today can be verified by a verifier built later. Fields: tenantId, invocationId, promptId, promptVersion, providerId, providerModelId, executionId, nodeRunId, invokedAt. Absent optional fields are OMITTED from the canonical form, never written as null.",
+      "required": ["tenantId", "invocationId", "providerId", "providerModelId", "invokedAt"],
+      "properties": {
+        "tenantId": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "invocationId": { "type": "string", "minLength": 1 },
+        "promptId": { "$ref": "#/$defs/resourceId" },
+        "promptVersion": { "type": "integer", "minimum": 1 },
+        "providerId": { "type": "string", "minLength": 1 },
+        "providerModelId": { "type": "string", "minLength": 1 },
+        "executionId": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "nodeRunId": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "invokedAt": { "$ref": "common.defs.schema.json#/$defs/timestamp" }
+      }
+    },
+    "inlinePrompt": {
+      "type": "object",
+      "description": "A free-text prompt that no Prompt Service prompt owns (a generation job's `prompt`, an agent's instruction). `id` is content-derived (`sha256:` of the FULL text, UTF-8), so identical prompts converge on one identity across artefacts and the graph needs no owner to mint ids. `text` is the prompt as sent, capped at 4096 characters; `length` is the full length and `truncated` says whether the cap applied. Stored on the owner's stamp, so it is readable exactly where the artefact is; projections carry a preview only.",
+      "required": [
+        "id",
+        "text",
+        "length"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "agentRun": {
+      "type": "object",
+      "description": "The verified agent run that wrote the value: present exactly when origin is `agent`. The owner gets it from the Agents service's invocation verification, never from the request body — a caller cannot claim to be an agent run.",
+      "required": [
+        "invocationId",
+        "agent"
+      ],
+      "properties": {
+        "invocationId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Agents service's invocation id (an interactive chat turn or a task)."
+        },
+        "agent": {
+          "$ref": "#/$defs/resourceSnapshot",
+          "description": "kind `agent`; `version` is the agent revision; `nameAtWrite` its display name when the run started."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "interactive",
+            "task"
+          ]
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The tool/operation the agent called to make this write, when the owner knows it."
+        },
+        "principal": {
+          "$ref": "#/$defs/resourceRef",
+          "description": "Who the agent acted for (the user who launched it). Authorization was the principal's; attribution is the agent's."
+        }
+      }
+    },
+    "generationContribution": {
+      "type": "object",
+      "description": "ONE model invocation that contributed to the written value. A value may have several (an interview record merges a transcript prompt and a vision prompt), so a stamp carries a list and never a single `generatedBy`. `role` says what the invocation contributed; it is the node's declared role string, not an identity. `prompt` is absent for prompt-less invocations (embeddings, transcription, deterministic models). A free-text prompt with no Prompt Service owner is `inlinePrompt` instead of `prompt`.",
+      "required": ["role", "invocationId", "model", "assurance"],
+      "properties": {
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What this invocation contributed, e.g. `segmentation`, `on-screen-text`, `embedding`, `transcription`."
+        },
+        "invocationId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Models service's id for the call — the join to the exact compiled prompt text that was sent and to the cost ledger."
+        },
+        "model": { "$ref": "#/$defs/resourceSnapshot" },
+        "provider": {
+          "$ref": "#/$defs/resourceSnapshot",
+          "description": "The model provider as it was named when the call was made (kind `provider`, id the provider id, e.g. `higgsfield`). Optional: the model coordinate already names the provider id; this adds the display name."
+        },
+        "prompt": { "$ref": "#/$defs/resourceSnapshot" },
+        "inlinePrompt": { "$ref": "#/$defs/inlinePrompt" },
+        "parameters": {
+          "type": "object",
+          "description": "The generation parameters the caller supplied (size, aspect ratio, duration, seed, model options), with secrets, credentials, presigned URLs and inline media removed by the writer. Values are JSON scalars or arrays of scalars; the serialized object is at most 4 KiB.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "enforcementMode": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The prompt output contract enforcement that applied (e.g. `json_schema`, `segment_definition_array`)."
+        },
+        "sourceNodeRunId": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "The node run that made the call when it is not the writer (`hops` > 0)."
+        },
+        "hops": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 = the writing node made the call; n = n steps upstream in the run graph."
+        },
+        "invokedAt": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "assurance": { "$ref": "#/$defs/assurance" },
+        "attestation": { "$ref": "#/$defs/attestation" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "The stamp. One per artefact VERSION; rows, vectors and search documents reference their version and never copy it. `actor` is who caused the write (a user, api key, connector, pipeline or the platform); `writerRun` is present exactly when origin is `pipeline` and `agentRun` exactly when origin is `agent`; `contributions` lists every model invocation whose output is in the value (empty for deterministic writes); `derivedFrom` lists the artefacts the value was computed from; `producerLabel` is a presentation hint for A/B lanes and MUST NOT be used for grouping, promotion, authorization or identity.",
+      "required": ["origin", "actor", "contributions", "derivedFrom", "writtenAt"],
+      "properties": {
+        "origin": { "$ref": "#/$defs/provenanceOrigin" },
+        "actor": { "$ref": "#/$defs/resourceRef" },
+        "writerRun": { "$ref": "#/$defs/writerRun" },
+        "agentRun": { "$ref": "#/$defs/agentRun" },
+        "producerLabel": { "type": "string" },
+        "contributions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/generationContribution" }
+        },
+        "derivedFrom": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/artifactRef" }
+        },
+        "writtenAt": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "contractVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The provenance contract revision the stamp was written under. 1 today."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "origin": { "const": "pipeline" } } },
+          "then": { "required": ["writerRun"] }
+        },
+        {
+          "if": { "properties": { "origin": { "const": "agent" } } },
+          "then": { "required": ["agentRun"] }
+        }
+      ]
+    },
+    "nameRevision": {
+      "type": "object",
+      "description": "One entry of a resource's display-name history, written by the OWNER in the same transaction as the rename (revision 1 is the creation). Monotonic per resource; a projector that holds revision n ignores any revision <= n, so a redelivered or late event can never roll a current name backwards. `changedBy` is kept in the owner's history and audit trail and is NOT copied onto provenance stamps.",
+      "required": ["resource", "revision", "name", "changedAt"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/resourceRef" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "previousName": {
+          "type": ["string", "null"],
+          "description": "The name this revision replaced; null for revision 1."
+        },
+        "coordinate": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The resource's immutable machine coordinate at the time, so a search projection can index it alongside the name."
+        },
+        "changedAt": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "changedBy": { "type": "string", "minLength": 1 },
+        "reason": {
+          "type": "string",
+          "enum": ["created", "renamed", "superseded", "deleted"],
+          "description": "`superseded`: the resource was copied to a new coordinate (block copy-to-namespace) and this revision records the hand-off; `deleted`: the tombstone revision carrying the last name."
+        }
+      }
+    }
+  }
+}

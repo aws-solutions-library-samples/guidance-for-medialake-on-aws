@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Cuts a video longer than a model can read (Pegasus on Bedrock: 2 h) into
+  overlapping parts by stream copy, and passes a shorter one through as one part.

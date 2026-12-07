@@ -1,0 +1,83 @@
+{
+  "data": {
+    "contentHash": "sha256:2b7e1f4c9a0d5386e1c4b7a92f0d6e58b3a1c9f742d0e8b6a5c3f1d9e7b4a2c68",
+    "cacheKeyInputs": {
+      "tenantId": "t-acme",
+      "compilerFormatVersion": "1",
+      "mountTableDigest": "sha256:8c1d0b6f4a29e73518d2c4b9a06e5f37c81b4d692a0f7e3c5b8d1a4f6c9e2b70",
+      "blockVersionContentHashes": [
+        "sha256:5f2c9a1e7b83d4460af1c2e6d9b70e5813a4c6f28d0b9e7a1c3f5d8b2e4a6c90"
+      ]
+    },
+    "artifact": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:medialake:composition:cmp-9f2a1c:major:1",
+      "type": "object",
+      "$defs": {
+        "descriptive.base@1": {
+          "type": "object",
+          "properties": {
+            "_block": {
+              "const": "descriptive.base@1"
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "technical.audio@3": {
+          "type": "object",
+          "properties": {
+            "_block": {
+              "const": "technical.audio@3"
+            },
+            "sampling_rate": {
+              "type": "integer"
+            },
+            "channels": {
+              "type": "integer"
+            },
+            "ext": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/descriptive.base@1"
+        }
+      ],
+      "properties": {
+        "technical": {
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/technical.audio@3",
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false,
+      "x-medialake-capabilities": {
+        "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42:fld-9f2a1c74-3b6e-4d21-9c8a-1f5b7e2d4a60": {
+          "editable": false,
+          "sortable": true,
+          "searchable": false,
+          "filterable": true,
+          "matchStrategies": [
+            "term"
+          ]
+        }
+      }
+    }
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

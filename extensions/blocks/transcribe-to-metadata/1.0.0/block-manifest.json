@@ -1,0 +1,214 @@
+{
+  "block_id": "transcribe-to-metadata",
+  "version": "1.0.0",
+  "name": "Transcribe to metadata",
+  "description": "Presign the source, transcribe it as a queued job, and write the transcript into the asset's metadata.",
+  "icon": "captions",
+  "origin": "system",
+  "category": "content_analysis",
+  "tags": [
+    "transcription",
+    "metadata"
+  ],
+  "members": [
+    {
+      "member_id": "m1",
+      "node_type": "presign-url",
+      "version": "1.0.0",
+      "alias": "presign",
+      "label": "Resolve Audio",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "purpose": "proxy/audio",
+        "fallbackPurposes": [
+          "proxy/viewing"
+        ],
+        "requireMediaKind": "audio_or_video",
+        "expiresIn": 900,
+        "verifyExists": true,
+        "failOnMissing": true
+      }
+    },
+    {
+      "member_id": "m2",
+      "node_type": "transcribe-submit",
+      "version": "1.0.0",
+      "alias": "submit",
+      "label": "Start Transcription",
+      "position": {
+        "x": 360.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "model": "aws-transcribe/batch",
+        "audioS3Uri": "{{nodes.presign.output.uri}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "language": "en-US",
+        "translate": false,
+        "diarize": false
+      }
+    },
+    {
+      "member_id": "m3",
+      "node_type": "wait-for-async-job",
+      "version": "1.0.0",
+      "alias": "wait",
+      "label": "Await Transcription",
+      "position": {
+        "x": 720.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "timeout_seconds": 21600,
+        "dry_run": false
+      }
+    },
+    {
+      "member_id": "m4",
+      "node_type": "transcribe-collect",
+      "version": "1.0.0",
+      "alias": "transcribe",
+      "label": "Read Transcript",
+      "position": {
+        "x": 1080.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "failOnEmpty": false
+      }
+    },
+    {
+      "member_id": "m5",
+      "node_type": "update-asset-metadata",
+      "version": "1.0.0",
+      "alias": "write_transcript",
+      "label": "Write Transcript Segments",
+      "position": {
+        "x": 1440.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "m1",
+      "source_handle": "presigned",
+      "target": "m2",
+      "target_handle": "source"
+    },
+    {
+      "source": "m2",
+      "source_handle": "job_handle",
+      "target": "m3",
+      "target_handle": "job_handle"
+    },
+    {
+      "source": "m3",
+      "source_handle": "completion_result",
+      "target": "m4",
+      "target_handle": "completion"
+    },
+    {
+      "source": "m4",
+      "source_handle": "transcript",
+      "target": "m5",
+      "target_handle": "upstream_result"
+    }
+  ],
+  "presets": [
+    {
+      "preset_id": "speech-aws",
+      "name": "Speech — Amazon Transcribe (en-US)",
+      "description": "The block's own settings: English speech, one timeline lane at audio.transcript.",
+      "members": {
+        "m2": {
+          "configuration": {
+            "model": "aws-transcribe/batch",
+            "language": "en-US",
+            "translate": false,
+            "diarize": false
+          }
+        },
+        "m5": {
+          "configuration": {
+            "segmentsNamespace": "audio.transcript"
+          }
+        }
+      }
+    },
+    {
+      "preset_id": "speech-auto-detect",
+      "name": "Speech — auto-detect language (Wizper)",
+      "description": "Any language, detected per asset by the Wizper model.",
+      "members": {
+        "m2": {
+          "configuration": {
+            "model": "fal/fal-ai/wizper",
+            "language": "",
+            "translate": false,
+            "diarize": false
+          }
+        },
+        "m5": {
+          "configuration": {
+            "segmentsNamespace": "audio.transcript"
+          }
+        }
+      }
+    },
+    {
+      "preset_id": "interview",
+      "name": "Interview — speaker-labelled",
+      "description": "Who said what, sized for a two-to-four person interview in English. Amazon Transcribe batch needs the language named: it never detects one.",
+      "members": {
+        "m2": {
+          "configuration": {
+            "model": "aws-transcribe/batch",
+            "language": "en-US",
+            "translate": false,
+            "diarize": true,
+            "maxSpeakers": "4"
+          }
+        },
+        "m5": {
+          "configuration": {
+            "segmentsNamespace": "audio.transcript"
+          }
+        }
+      }
+    },
+    {
+      "preset_id": "lyrics",
+      "name": "Lyrics",
+      "description": "Sung words, written to their own audio.lyrics lane so they do not mix with a spoken transcript. Feed it a vocal stem for best results.",
+      "members": {
+        "m2": {
+          "configuration": {
+            "model": "aws-transcribe/batch",
+            "language": "en-US",
+            "translate": false,
+            "diarize": false
+          }
+        },
+        "m5": {
+          "configuration": {
+            "segmentsNamespace": "audio.lyrics"
+          }
+        }
+      }
+    }
+  ]
+}

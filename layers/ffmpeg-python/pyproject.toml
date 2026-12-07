@@ -1,0 +1,40 @@
+[project]
+name = "ffmpeg-python"
+version = "1.0.0"
+description = "Node-attachable layer: static ffmpeg/ffprobe binaries via imageio-ffmpeg"
+requires-python = ">=3.13"
+
+# Deps-only layer — see layers/imaging-python/pyproject.toml for why unpackaged.
+#
+# NODE-ATTACHABLE (PersonaIdentity): declarable from a node manifest's
+# `layers` field; the name must also be in `LambdaLayers.NODE_ATTACHABLE_LAYERS`.
+#
+# WHY imageio-ffmpeg RATHER THAN A build.sh THAT DOWNLOADS A TARBALL. The
+# `connector` layer fetches a static ffmpeg release in a native build script; that
+# works but pins the platform to whatever a third-party mirror publishes and makes
+# the build fail when that URL moves. `imageio-ffmpeg` ships the static binary
+# INSIDE its manylinux wheel, so the version is pinned by the lockfile like any
+# other dependency, the download is a PyPI fetch, and this layer can use the
+# standard pyproject build path.
+#
+# NAMING NOTE: the layer is `ffmpeg-python` because that is the capability a node
+# author asks for. It is NOT the PyPI package `ffmpeg-python` (a wrapper that
+# shells out to a system ffmpeg and does not bundle one) — that package is
+# deliberately absent from the dependency list below, and confusing the two would
+# produce a layer with a wrapper and nothing to wrap.
+dependencies = [
+    "imageio-ffmpeg>=0.5.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]

@@ -1,0 +1,299 @@
+{
+  "node_id": "image-generation",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_generation",
+  "title": "Image Generation",
+  "description": "Generate an image from a prompt through the Models Service, or edit a source image (image-to-image) on a model that takes one.",
+  "icon": "image",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "shape": "async_job_result",
+        "label": "Trigger",
+        "description": "Upstream data for prompt variables, or, in asynchronous mode, the completion payload from Wait for Async Job, which makes this instance read the finished job instead of submitting a new one."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "kinds": [
+          "image",
+          "media"
+        ],
+        "label": "Generated Image",
+        "description": "The generated image (inline mode, or the collect step after Wait for Async Job).",
+        "output_schema": [
+          {
+            "path": "artifact_uri",
+            "type": "string",
+            "description": "S3 URI of the saved image."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job that generated it."
+          },
+          {
+            "path": "provider",
+            "type": "string",
+            "description": "Provider that ran the model.",
+            "example": "fal"
+          },
+          {
+            "path": "model",
+            "type": "string",
+            "description": "Provider model id."
+          },
+          {
+            "path": "prompt",
+            "type": "string",
+            "description": "The prompt after variable substitution."
+          },
+          {
+            "path": "width",
+            "type": "number",
+            "description": "Requested width in pixels."
+          },
+          {
+            "path": "height",
+            "type": "number",
+            "description": "Requested height in pixels."
+          },
+          {
+            "path": "content_type",
+            "type": "string",
+            "description": "The image's MIME type.",
+            "example": "image/webp"
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "Whether the image was collected after Wait for Async Job."
+          }
+        ]
+      },
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Asynchronous mode only: wire into Wait for Async Job, then place Image Generation again after the wait to collect the image.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always media-lake.models.",
+            "example": "media-lake.models"
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The queued Models Service job."
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "Carried through the wait so the collect step can read the job back."
+          },
+          {
+            "path": "metadata.job_id",
+            "type": "string",
+            "description": "The queued job."
+          },
+          {
+            "path": "metadata.prompt",
+            "type": "string",
+            "description": "The prompt after variable substitution."
+          },
+          {
+            "path": "metadata.width",
+            "type": "number",
+            "description": "Requested width."
+          },
+          {
+            "path": "metadata.height",
+            "type": "number",
+            "description": "Requested height."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The job's status at submit.",
+            "example": "queued"
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "Always true."
+          },
+          {
+            "path": "estimated_completion_seconds",
+            "type": "number",
+            "description": "The Models Service's estimate, when it gives one."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when image generation fails"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "prompt",
+      "type": "textarea",
+      "label": "Prompt",
+      "description": "Text prompt describing the image to generate",
+      "required": true,
+      "default": "",
+      "placeholder": "A serene mountain landscape at sunset...",
+      "face": true,
+      "min_length": 1
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "Model to use for generation. Pick an alias or an onboarded provider model; the Models Service resolves the reference and applies policy and cost tracking. No default: pick a text-to-image model your catalog lists.",
+      "required": true,
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "image",
+      "allow_direct": true
+    },
+    {
+      "name": "width",
+      "type": "slider",
+      "label": "Width",
+      "description": "Image width in pixels",
+      "default": 1024,
+      "integer": true,
+      "min": 256.0,
+      "max": 2048.0,
+      "step": 64.0,
+      "face": false
+    },
+    {
+      "name": "height",
+      "type": "slider",
+      "label": "Height",
+      "description": "Image height in pixels",
+      "default": 1024,
+      "integer": true,
+      "min": 256.0,
+      "max": 2048.0,
+      "step": 64.0,
+      "face": false
+    },
+    {
+      "name": "source_asset_id",
+      "type": "text",
+      "label": "Source image asset",
+      "description": "Optional. An image asset to edit (image-to-image). Supports {{nodes.*}} expressions, for example the trigger's asset. Leave blank to generate from the prompt alone. The model must accept a source image; the Models Service refuses it otherwise.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "strength",
+      "type": "slider",
+      "label": "Edit strength",
+      "description": "How far the result may move from the source image (0.05 keeps it close, 1 ignores it). Used only with a source image.",
+      "default": 0.6,
+      "min": 0.05,
+      "max": 1.0,
+      "step": 0.05,
+      "face": false
+    },
+    {
+      "name": "async",
+      "type": "boolean",
+      "label": "Asynchronous",
+      "description": "Queue the job and emit Job Handle instead of waiting in this step. Use for models that can take longer than about a minute; wire Job Handle into Wait for Async Job, then place this node again after the wait.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "async",
+    "creative",
+    "generation",
+    "image",
+    "media"
+  ]
+}

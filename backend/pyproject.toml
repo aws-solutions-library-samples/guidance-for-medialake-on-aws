@@ -1,0 +1,136 @@
+[project]
+name = "media-lake-backend"
+version = "0.1.0"
+description = "Media Lake Lambda backend services"
+requires-python = ">=3.13"
+dependencies = [
+    "aws-lambda-powertools[all]>=3.0.0",
+    "boto3>=1.44.0",
+    "pydantic>=2.5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff==0.15.21",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    # addopts uses `-n auto` + `timeout=` — these two are load-bearing for
+    # `uv run pytest` in a fresh checkout, not optional niceties.
+    "pytest-xdist>=3.5.0",
+    "pytest-timeout>=2.3.0",
+    "hypothesis>=6.100.0",
+    "mypy==2.2.0",
+    "moto[all]>=5.0.0",
+    "boto3-stubs[dynamodb,s3,sqs,sns,events,eventbridgev2]>=1.44.0",
+    # The entities test suite imports the neptune-client layer from source
+    # (tests/entities/conftest.py adds layers/neptune-client/python to
+    # sys.path), whose client imports httpx at module load — without it the
+    # suite cannot even collect on a fresh checkout. Floor matches the layer's
+    # own pin (layers/neptune-client/pyproject.toml: httpx[http2]>=0.27.0).
+    "httpx>=0.27.0",
+    # The image-proxy and image-metadata node suites decode DPX / EXR / PSD /
+    # Radiance / Pillow formats and assert byte-exact round trips. Those nodes are
+    # CONTAINER Lambdas, so their runtime deps live in a Dockerfile rather than a
+    # layer, and nothing installed them for a test run — so all 15 of their test
+    # modules failed collection with ModuleNotFoundError and had never executed
+    # anywhere. Declared here because `test:extensions` runs the extension suites
+    # through THIS venv. All three are prebuilt wheels; none compiles.
+    "numpy>=2.0.0",
+    "pillow>=11.0.0",
+    "OpenEXR>=3.2.0",
+    "psd-tools>=1.9.0",
+    # The subtitle-parse node suite (a ZIP Lambda whose runtime dep is installed by
+    # the node build from its own requirements.txt) parses srt/vtt/ass/smi/microdvd
+    # through pysubs2 — same reason as the image nodes above: the suite runs in
+    # THIS venv. Pure Python, no compile.
+    "pysubs2>=1.9.0",
+    # The transform node suite evaluates JSONata through the same package its ZIP
+    # Lambda installs from its own requirements.txt; same reason as pysubs2 above.
+    # Pinned to the node's exact version so the suite tests what ships.
+    "jsonata-python==0.7.1",
+    # The compiled-artifact closure contract
+    # (tests/schema/domain/test_mount_closure_contract.py) asserts properties of
+    # the SAME validator the consumer side runs, so the floor matches the
+    # domain-assets layer's own pin rather than being left transitive. Without
+    # this it happened to resolve through powertools[all]; that is not a
+    # dependency the test should rely on, because the test's whole point is
+    # which validator version it ran against.
+    "jsonschema>=4.26,<5",
+    # The OpenAPI 3.1 guard (tests/schema/test_openapi_contract.py) reads
+    # docs/api/schema.yaml and validates it. Both were resolving transitively;
+    # declared so the guard cannot silently turn into a skip.
+    "PyYAML>=6.0",
+    "openapi-spec-validator>=0.7",
+    # The download cutter: PDF page ranges (domain-assets layer pin), and the same
+    # static ffmpeg the ffmpeg-python layer ships, so its stills and crops are tested
+    # against a real binary.
+    "pypdf>=6.1,<7",
+    "imageio-ffmpeg>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+# UP042 (str,Enum -> StrEnum) is excluded deliberately: StrEnum changes
+# str(member)/f-string output from "Class.MEMBER" to the value, and these
+# enums are serialized into DDB items and events where that difference is
+# load-bearing. Convert per-enum with tests, not mechanically.
+ignore = ["E501", "B008", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/*/tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
+"tests/**/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007", "E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["shared_utilities"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests", "src"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+addopts = "-n auto --no-header -rN --tb=short -v"
+# Per-test hang guard. Heavy integration-style tests (full moto-backed pipeline
+# deploy + test-execution in one test) legitimately run ~40-70s under `-n auto`
+# contention, so 30s was too tight and flaked them. 120s still reliably catches
+# a genuinely hung test while giving those slow paths headroom.
+timeout = 120
+markers = [
+    "e2e: live-environment acceptance tests (tests_e2e/, opt-in via ML_E2E=1)",
+    "lifecycle_fence: assets API tests that exercise the lifecycle fence with their own core reader",
+    "root_gate: assets registration tests that exercise the storage-root intake gate",
+    "real_storage_roots: assets tests that read storage roots from a real (moto) table",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+omit = ["*/tests/*", "*/__pycache__/*"]
+
+[tool.coverage.report]
+fail_under = 50
+show_missing = true
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+strict_optional = true
+check_untyped_defs = true

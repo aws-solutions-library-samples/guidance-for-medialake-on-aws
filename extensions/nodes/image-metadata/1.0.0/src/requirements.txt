@@ -1,0 +1,28 @@
+# libvips Python binding + bundled native libvips. The [binary] extra pulls the
+# pyvips-binary manylinux aarch64 wheel so no system install is needed. NOTE: the
+# [binary] extra only exists in pyvips >= 3.0 — on 2.x pip warns "does not
+# provide the extra 'binary'" and installs the binding WITHOUT libvips, failing at
+# import time in the Lambda image.
+#
+# IMPORTANT: this wheel ships a LEAN libvips (8.18.4). Verified by querying
+# vips_type_find per loader: it HAS jpeg/png/webp/tiff/gif/heif(+avif)/svg and
+# does NOT have openexr, jxl, jp2k, radiance, ppm, magick, pdf or fits. The two
+# packages below cover that gap — without them this node raises on an EXR and
+# stops the pipeline before the proxy node runs.
+pyvips[binary]==3.1.1
+
+# OpenEXR bindings, used with header_only=True so cost is independent of file
+# size. Supplies the multi-part / AOV / deep inventory for renders.
+OpenEXR==3.4.13
+
+# Pillow reads headers for the formats libvips here cannot open at all: JPEG 2000,
+# BMP, TGA, DDS, SGI, PCX, ICO and the Netpbm family. pillow-jxl-plugin adds
+# JPEG XL.
+Pillow==13.0.0
+pillow-jxl-plugin==1.3.8
+
+# Photoshop PSD *and PSB* header + layer inventory. Pillow's PSD reader is
+# version-1 only and cannot open PSB. Installed WITHOUT the [composite] extra
+# (scipy/scikit-image/aggdraw, >100 MB) — only headers are read here, never a
+# rendered composite.
+psd-tools==1.17.4

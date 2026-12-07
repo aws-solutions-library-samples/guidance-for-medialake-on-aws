@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-gateway/delegation.schema.json",
+  "title": "Delegation",
+  "description": "get_delegation_result output for GET /agents/delegations/{delegationId}, and the POST /agents/delegations 202 body. interrupt is present only while the child's interrupt is open; parts and usage once terminal. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["delegationId", "childRunId", "status"],
+  "properties": {
+    "delegationId": { "type": "string" },
+    "childRunId": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": [
+        "started",
+        "running",
+        "awaiting-approval",
+        "awaiting-input",
+        "awaiting-authorization",
+        "completed",
+        "failed",
+        "cancelled",
+        "partial",
+        "outcome-unknown"
+      ]
+    },
+    "interrupt": {
+      "type": ["object", "null"],
+      "description": "RunInterrupt fields plus the fields the parent's media.* part needs. Open while the child's interrupt is open (S5).",
+      "required": ["interruptId", "kind", "message", "url", "expiresAt"],
+      "properties": {
+        "interruptId": { "type": "string" },
+        "kind": { "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/InterruptKind" },
+        "message": { "type": "string" },
+        "responseSchema": { "type": ["object", "null"] },
+        "url": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "actionId": { "type": "string" },
+        "summary": { "type": "string" },
+        "effectClass": { "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/EffectClass" },
+        "resources": { "type": "array", "items": { "type": "string" } },
+        "attemptId": { "type": "string" },
+        "connectionId": { "type": "string" },
+        "provider": { "type": "string" },
+        "scopes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "description": "Once terminal.",
+      "items": { "$ref": "../agent-message-parts/envelope.schema.json" }
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "inputTokens": { "type": "integer" },
+        "outputTokens": { "type": "integer" },
+        "cost": { "type": "number" }
+      }
+    }
+  }
+}

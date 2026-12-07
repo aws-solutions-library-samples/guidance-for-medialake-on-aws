@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medialake.local/model-runtime-drivers/sagemaker-async/1.schema.json",
+  "title": "sagemaker-async driver config (major 1)",
+  "description": "The only definition of the sagemaker-async driver's knobs. A package, profile or catalog entry supplies defaults; a placement member may override only properties marked placementOverridable. Ceilings come from the driver's registry capabilities.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instance_types",
+    "provision_timeout_seconds",
+    "max_capacity",
+    "scale_in_idle_minutes",
+    "invocation_timeout_seconds"
+  ],
+  "properties": {
+    "instance_types": {
+      "description": "SageMaker instance types in priority order; provisioning tries them in turn.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^ml\\.[a-z0-9]+\\.[a-z0-9]+$"},
+      "placementOverridable": true
+    },
+    "provision_timeout_seconds": {
+      "description": "How long endpoint creation may take before the Deployment is waiting_for_capacity.",
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 7200
+    },
+    "max_capacity": {
+      "description": "Async autoscaling ceiling. Minimum capacity is always 0 (scale to zero).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "scale_in_idle_minutes": {
+      "description": "Idle minutes before scaling back to zero instances.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+    },
+    "invocation_timeout_seconds": {
+      "description": "Per-request processing ceiling; at most the driver's maxRuntimeSeconds (3600).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "volume_size_gb": {
+      "description": "ML storage volume per instance, for instance types without local NVMe.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512
+    },
+    "inference_ami_version": {
+      "description": "ProductionVariant.InferenceAmiVersion: the GPU host image, and so the NVIDIA driver and CUDA version, the instance runs. Absent: SageMaker's default for the instance family (ml.g5: driver 470, CUDA 11.4). A serving image built on a newer CUDA needs one that supports it.",
+      "type": "string",
+      "enum": [
+        "al2-ami-sagemaker-inference-gpu-2",
+        "al2-ami-sagemaker-inference-gpu-2-1",
+        "al2-ami-sagemaker-inference-gpu-3-1",
+        "al2023-ami-sagemaker-inference-gpu-4-1"
+      ]
+    }
+  }
+}

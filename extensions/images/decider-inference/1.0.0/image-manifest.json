@@ -1,0 +1,12 @@
+{
+  "image_id": "decider-inference",
+  "version": "1.0.0",
+  "name": "Strands Decider Inference",
+  "description": "Strands Decider 2B on ONNX Runtime: calibrated choice, score and yes/no answers over text and up to four images, for the Models Service decide capability.",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64",
+    "base_image": "onnx-runtime-base@1.0.0"
+  }
+}

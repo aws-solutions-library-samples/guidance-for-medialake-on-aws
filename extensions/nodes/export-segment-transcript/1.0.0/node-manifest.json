@@ -1,0 +1,194 @@
+{
+  "node_id": "export-segment-transcript",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "data_transformation",
+  "title": "Export Segment Transcript",
+  "description": "Writes an asset's transcript segment lane as the rich JSON transcript (sentences with start, end, speaker_id, text and confidence) that Load Output reads, and outputs its s3:// uri.",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node or trigger. Supplies asset_id when 'assetId' is not configured (inputs.data.asset_id, then inputs.data.detail.asset_id)."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "data"
+        ],
+        "label": "Transcript",
+        "description": "The exported document's location and counts. Point Load Output at it with source 's3_uri', sourceUri {{nodes.<alias>.output.uri}} and segmentsPath 'sentences'. Status is 'skipped' when the lane had no usable rows; the document is still written.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "uri",
+            "type": "string",
+            "description": "s3:// URI of the transcript JSON under this node's execution prefix."
+          },
+          {
+            "path": "bucket",
+            "type": "string",
+            "description": "Bucket of uri."
+          },
+          {
+            "path": "key",
+            "type": "string",
+            "description": "Key of uri."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset whose lane was exported."
+          },
+          {
+            "path": "namespace",
+            "type": "string",
+            "description": "The lane read."
+          },
+          {
+            "path": "alias",
+            "type": "string",
+            "description": "The lane version read: production or candidate."
+          },
+          {
+            "path": "sentence_count",
+            "type": "number",
+            "description": "Sentences in the document."
+          },
+          {
+            "path": "speaker_count",
+            "type": "number",
+            "description": "Distinct speaker_id values in the document, after scoping."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Producer runs the rows came from (one per window on a live hour)."
+          },
+          {
+            "path": "dropped_count",
+            "type": "number",
+            "description": "Rows left out: no usable time range, no positive length, or no text."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "The asset's probed duration, or null when it reports none."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "The most common row language, or null."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the asset id cannot be resolved, the lane cannot be read, or the lane has no usable rows while 'failOnEmpty' is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset whose lane is exported. If blank, falls back to inputs.data.asset_id then inputs.data.detail.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.hour_complete.output.asset_id}}",
+      "face": true
+    },
+    {
+      "name": "laneNamespace",
+      "type": "text",
+      "label": "Lane",
+      "description": "Segment lane to export. Each row's time range becomes a sentence.",
+      "default": "audio.transcript",
+      "face": true
+    },
+    {
+      "name": "laneAlias",
+      "type": "select",
+      "label": "Lane Version",
+      "description": "Which version of the lane to read: the published one, or the one held for review.",
+      "default": "production",
+      "options": [
+        {
+          "value": "production",
+          "label": "Production"
+        },
+        {
+          "value": "candidate",
+          "label": "Candidate"
+        }
+      ]
+    },
+    {
+      "name": "laneTextField",
+      "type": "text",
+      "label": "Text Field",
+      "description": "Payload field (dot path) holding each row's text. Transcript lanes store it as 'label'.",
+      "default": "label"
+    },
+    {
+      "name": "laneSpeakerField",
+      "type": "text",
+      "label": "Speaker Field",
+      "description": "Payload field (dot path) holding each row's speaker label. Empty to omit speakers.",
+      "default": "speaker"
+    },
+    {
+      "name": "speakerScope",
+      "type": "select",
+      "label": "Speaker Scope",
+      "description": "'Per window' prefixes each speaker label with the ordinal of the run that wrote the row (w03_spk_0): a live hour is transcribed one Amazon Transcribe job per window, and each job numbers its speakers from spk_0, so the same label in two windows is not the same person. 'Verbatim' keeps the stored label.",
+      "default": "window",
+      "options": [
+        {
+          "value": "window",
+          "label": "Per window"
+        },
+        {
+          "value": "verbatim",
+          "label": "Verbatim"
+        }
+      ]
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty",
+      "description": "Fail when the lane has no usable rows. Off (default): write an empty document and finish as skipped, since an hour with no speech is not an error.",
+      "default": false
+    }
+  ],
+  "build": {
+    "source_path": "src"
+  },
+  "tags": [
+    "transcript",
+    "segments",
+    "live",
+    "export"
+  ]
+}

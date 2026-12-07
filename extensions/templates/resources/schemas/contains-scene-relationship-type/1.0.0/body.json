@@ -1,0 +1,32 @@
+{
+  "namespace": "relationship.contains-scene",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Scenes",
+  "description": "An asset contains a given scene.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-9aac9a43-9c41-406c-943c-5bf773e547e8",
+      "name": "startTimecode"
+    },
+    {
+      "fieldId": "fld-ab138533-584b-4aad-aa81-e0a7a1b28edf",
+      "name": "occursAt"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": ["asset"],
+    "targetTypes": ["scene"],
+    "cardinality": "one_to_many",
+    "reverseLabel": "Contained In",
+    "allowCircular": false
+  }
+}

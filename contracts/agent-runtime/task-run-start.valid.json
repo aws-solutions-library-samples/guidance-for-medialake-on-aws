@@ -1,0 +1,8 @@
+{
+  "runId": "run-01",
+  "status": "starting",
+  "runtimeArn": "arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/example-dev-task",
+  "qualifier": "live",
+  "runtimeSessionId": "sess-1",
+  "x_extension_field": "ignored"
+}

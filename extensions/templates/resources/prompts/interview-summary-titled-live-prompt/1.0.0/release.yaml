@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes the description, a title covering the whole interview, and one
+  sentence per named participant for one finished live interview, from its whole transcript.

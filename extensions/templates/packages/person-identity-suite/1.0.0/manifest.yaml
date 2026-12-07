@@ -1,0 +1,128 @@
+# Template package: Person Identity Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: person-identity-suite
+  name: Person Identity Suite
+  description: >-
+    Find out who is in your library.
+  category: person-identity
+  tags:
+    [face, faces, identity, people, appearances, entities, recognition, rekognition,
+     video, image, segments, timeline, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/person-identity-suite/1.0.0
+  availability:
+    # `pipelines` owns the graphs; `entities` owns the identities, the face profiles and
+    # the negative constraints the identity pipeline resolves through; `assets` owns the
+    # segment lane every pipeline here writes. All three must be deployed for the import
+    # to have anywhere to land.
+    required_capabilities: [pipelines, entities, assets]
+    min_platform_version: "2.0.0"
+  import_policy:
+    # The platform's only mode. It refuses a SUBSET of this package — the three pipelines
+    # are validated together at this version — but it does not make them unavailable
+    # individually: each is also published as a standalone resource with its own import
+    # route, which is the sanctioned path for a tenant that only wants appearances.
+    mode: whole-package-only
+    # `none` rather than `require-bindings`: no resource declares an integration binding.
+    activation: none
+  resources:
+    # Unordered with respect to each other: the three pipelines share no cross-resource
+    # references. Listed appearances-first because that is the capability boundary — a
+    # deployment can run the first two and never the third.
+    - logical_id: pipeline.appearances.video
+      kind: pipeline
+      resource_ref: face-appearances-video-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.appearances.image
+      kind: pipeline
+      resource_ref: face-appearances-image-pipeline
+      version_range: "^1.0.0"
+    - logical_id: pipeline.identity.video
+      kind: pipeline
+      resource_ref: person-identity-pipeline
+      version_range: "^1.0.0"
+    # The review-gated alternative to the one above, not an addition to it. A deployment
+    # picks a policy: this one requires no `faces.unattended_identities` because every
+    # identity it creates is named by a person.
+    - logical_id: pipeline.identity.review
+      kind: pipeline
+      resource_ref: person-identity-review-pipeline
+      version_range: "^1.0.0"
+  node_requirements:
+    # The two identity-review nodes. `identity-review` is `human_approval` and so cannot be
+    # a Map processor — see the review pipeline's manifest header for what that costs and
+    # what would change it.
+    - logical_node_ref: node.identity.review
+      node_type: identity-review
+      version_range: "^1.0.0"
+    - logical_node_ref: node.identity.apply
+      node_type: identity-apply
+      version_range: "^1.0.0"
+    # The join that puts the resolved personId onto the lane rows. Both identity
+    # pipelines need it: without it the lane is published with no personId at all, which
+    # is the one field appearances.people exists to carry.
+    - logical_node_ref: node.appearance.identify
+      node_type: appearance-identify
+      version_range: "^1.0.0"
+    # The seven face nodes. Pinned to ^1.0.0 rather than a looser range because node
+    # versions must be pinned UNIFORMLY across a template: mixing versions of one node
+    # type in a single pipeline is rejected outright at deploy
+    # (`PIPE_MIXED_NODE_VERSIONS`): such a template imports but cannot deploy.
+    # Frame extraction. Both templates now read the asset's EXISTING viewing proxy and cut
+    # frames from it with ffmpeg, rather than running a MediaConvert job of their own to
+    # manufacture a source the extractor could read. `frame-extract-plan` is what resolves
+    # the proxy (it declares consumes.subject) and publishes the one frame rate every
+    # downstream interval consumer reads.
+    - logical_node_ref: node.frames.plan
+      node_type: frame-extract-plan
+      version_range: "^1.0.0"
+    - logical_node_ref: node.frames.extract
+      node_type: extract-frames
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.plan
+      node_type: face-plan
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.detect
+      node_type: face-detect
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.track
+      node_type: face-track
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.cluster
+      node_type: face-cluster
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.name
+      node_type: face-name
+      version_range: "^1.0.0"
+    # Capability 2 only. Named here rather than on the identity pipeline alone because
+    # node_requirements is a package-level declaration and a partial import is refused,
+    # so the package either has all of them or is not importable.
+    - logical_node_ref: node.face.suggest
+      node_type: face-suggest
+      version_range: "^1.0.0"
+    - logical_node_ref: node.face.resolve
+      node_type: face-resolve
+      version_range: "^1.0.0"
+    # The lane write. The appearance rows arrive as a run ARTIFACT REFERENCE
+    # (`itemsSourceUri`) rather than an inline list, because 7,327 face detections from a
+    # two-hour broadcast cannot cross a Step Functions payload at all.
+    - logical_node_ref: node.metadata.write
+      node_type: update-asset-metadata
+      version_range: "^1.0.0"
+    # Reused platform nodes. map-items bounds every fan-out here;
+    # the frame extraction chain is what replaces the external media-processing
+    # dependency entirely.
+    - logical_node_ref: node.flow.map
+      node_type: map-items
+      version_range: "^1.0.0"
+    # Image path only.
+    - logical_node_ref: node.image.proxy
+      node_type: image-proxy
+      version_range: "^1.0.0"

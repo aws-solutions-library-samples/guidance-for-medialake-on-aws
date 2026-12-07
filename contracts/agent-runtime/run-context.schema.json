@@ -1,0 +1,346 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/run-context.schema.json",
+  "title": "RunContext",
+  "description": "Context response. POST /agents/runs/{runId}/context (AWS_IAM) returns the run's pinned snapshot so the runtime rebuilds framework context. Referenced by docs/api/agents.yaml. Open-content. Never carries a token (Token handling).",
+  "type": "object",
+  "required": [
+    "runId",
+    "kind",
+    "actor",
+    "agentVersion",
+    "model",
+    "tools",
+    "history",
+    "limits",
+    "ingest"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/RunKind"
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "actor": {
+      "type": "object",
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "user",
+            "pipeline"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "onBehalfOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "cap": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "RunCap pinned at start; null means no extra narrowing (chat runs)."
+    },
+    "agentVersion": {
+      "type": "object",
+      "required": [
+        "agentId",
+        "version",
+        "digest",
+        "instructions",
+        "skills"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "skills": {
+          "type": "array",
+          "maxItems": 24,
+          "description": "Amendment 2026-11-10: the run's pinned skill catalog (the agent version's skills, assigned skills and, when the version accepts user-supplied tools, the caller's team and personal skills), deduplicated by name. The runtime shows each name and description to the model and loads the instructions when the model activates the skill.",
+          "items": {
+            "type": "object",
+            "required": [
+              "skillId",
+              "name",
+              "description",
+              "version",
+              "digest",
+              "instructions",
+              "references",
+              "requestedToolIds",
+              "source"
+            ],
+            "properties": {
+              "skillId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "maxLength": 64
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "version": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "content"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestedToolIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "source": {
+                "enum": [
+                  "version",
+                  "assignment",
+                  "team",
+                  "user"
+                ]
+              }
+            }
+          }
+        },
+        "retrievalPolicy": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "modelProfileId",
+        "providerModelId",
+        "fallbackProviderModelIds"
+      ],
+      "properties": {
+        "modelProfileId": {
+          "type": "string"
+        },
+        "providerModelId": {
+          "type": "string"
+        },
+        "fallbackProviderModelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "required": [
+        "gatewayUrl",
+        "allowedGatewayToolNames"
+      ],
+      "properties": {
+        "gatewayUrl": {
+          "type": "string"
+        },
+        "allowedGatewayToolNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "description": "task and child runs only.",
+      "required": [
+        "allowedToolIds",
+        "maxDepth",
+        "maxInvocations",
+        "deadline"
+      ],
+      "properties": {
+        "allowedToolIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxDepth": {
+          "type": "integer"
+        },
+        "maxInvocations": {
+          "type": "integer"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "memory": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "null when the tenant switch is off or the version has no retrieval policy.",
+      "required": [
+        "actorId",
+        "memoryId"
+      ],
+      "properties": {
+        "actorId": {
+          "type": "string"
+        },
+        "memoryId": {
+          "type": "string"
+        }
+      }
+    },
+    "resume": {
+      "type": "object",
+      "description": "present when the run was resumed after a pause.",
+      "required": [
+        "interruptId",
+        "kind",
+        "outcome"
+      ],
+      "properties": {
+        "interruptId": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/InterruptKind"
+        },
+        "outcome": {
+          "type": "string",
+          "description": "approved | rejected for approval; answered for input; authorized for authorization."
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "history": {
+      "type": "object",
+      "required": [
+        "fromSequence",
+        "messages"
+      ],
+      "properties": {
+        "fromSequence": {
+          "type": "integer"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "../agent-message-parts/message.schema.json"
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "deadline",
+        "maxInvocations"
+      ],
+      "properties": {
+        "deadline": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "maxInvocations": {
+          "type": "integer"
+        }
+      }
+    },
+    "ingest": {
+      "type": "object",
+      "required": [
+        "nextBatchSequence",
+        "nextEventSequence"
+      ],
+      "properties": {
+        "nextBatchSequence": {
+          "type": "integer"
+        },
+        "nextEventSequence": {
+          "type": "integer"
+        }
+      }
+    },
+    "tenantId": {
+      "type": "string",
+      "description": "The run's tenant, from the run record. The runtime keys run-store writes under runs/{tenantId}/{runId}/. Additive to the context response."
+    },
+    "uiActions": {
+      "type": "array",
+      "description": "The UI actions the agent may propose (the resolved chat capability actions, as GET /agents/{agentId}/chat-capabilities answers them).",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

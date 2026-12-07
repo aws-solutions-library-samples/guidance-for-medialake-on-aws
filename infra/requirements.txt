@@ -1,0 +1,14 @@
+# Python dependencies of the Media Lake CDK app (infra/app.py).
+#
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r infra/requirements.txt
+#
+# Lower bounds only. Keep identical to [project].dependencies in infra/pyproject.toml;
+# infra/tests/test_requirements_parity.py fails when the two differ. Reasons for each
+# floor and cap are recorded in pyproject.toml.
+aws-cdk-lib>=2.278.0
+constructs>=10.5.0
+pydantic>=2.5.0
+pyyaml>=6.0.0
+cdk-nag>=2.35.0,<3.0.0
+boto3>=1.44.0

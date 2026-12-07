@@ -1,0 +1,120 @@
+{
+  "node_id": "align-window-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  },
+  "category": "content_analysis",
+  "title": "Submit Alignment Window",
+  "description": "Submits ONE planned alignment batch as an async wav2vec2 forced-alignment job and parks the Map iteration on a Step Functions task token until the job's completion event resumes it.",
+  "icon": "align-left",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "map_compatible": true,
+  "tags": [
+    "diarization",
+    "alignment",
+    "words",
+    "wav2vec2",
+    "ctc",
+    "async",
+    "map"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "batch",
+        "kinds": [
+          "any"
+        ],
+        "label": "Planned batch (chunk)",
+        "description": "A map-items chunk of exactly ONE planned batch from align-window-plan (chunk_size 1). One iteration holds one task token, so it can wait on exactly one job. The audio is NOT read from here — configure audioUri."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Alignment job handle",
+        "description": "event_source + job_id of the queued alignment job, the batch's index/start/end, and metadata (model, audio_uri, span_count, transcript digest). align-window-collect reads job_id off it and fetches the result.",
+        "output_schema": [
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "Models Service job id for this batch."
+          },
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always 'media-lake.models'.",
+            "example": "media-lake.models"
+          },
+          {
+            "path": "index",
+            "type": "number",
+            "description": "The planned batch's index."
+          },
+          {
+            "path": "start",
+            "type": "number",
+            "description": "Batch start, asset time (s)."
+          },
+          {
+            "path": "end",
+            "type": "number",
+            "description": "Batch end, asset time (s); null on the whole-buffer path when the duration is unknown."
+          },
+          {
+            "path": "submissions",
+            "type": "number",
+            "description": "1, or more when a deduplicated failed job was resubmitted."
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "capability, model, audio_uri, window_index, span_count, transcript_sha256."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio (s3:// URI)",
+      "description": "The 16 kHz mono WAV the transcript was produced from, normally audio-normalize's asr_derivative. Required: a Map iteration's input is its planned batch and carries no audio. It must be the SAME audio the transcript came from, because alignment against different audio returns wrong timings rather than an error.",
+      "required": true,
+      "placeholder": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+      "face": true
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Wait budget (seconds)",
+      "description": "How long this batch's iteration may stay parked on its job before Step Functions fails it. No Lambda runs while the job waits in the Models Service queue, so this is sized for the backlog, not the alignment.",
+      "default": 10800,
+      "placeholder": "10800"
+    },
+    {
+      "name": "transientRetries",
+      "type": "number",
+      "label": "Resubmits on an infrastructure failure",
+      "description": "When Step Functions retries this iteration after its job failed, the Models Service's idempotency key hands back the SAME failed job. If it failed for an INFRASTRUCTURE reason (a signature skew, a throttle, a lost worker) it is resubmitted under a fresh key, up to this many times. Failures about the work itself are never resubmitted.",
+      "default": 1,
+      "placeholder": "1"
+    }
+  ]
+}

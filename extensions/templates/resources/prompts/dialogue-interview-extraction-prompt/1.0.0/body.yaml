@@ -1,0 +1,488 @@
+# Dialogue Interview Extraction 1.2.1 — prompt body (application/yaml).
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+description: |-
+  Partitions a diarized transcript into consecutive subject-based segments — every cue in exactly one segment — and labels each with a kind (interview, monologue, programme_frame, clip, non_speech). Reports participants for conversational segments, mentioned people and organisations, spoken locations, and IPTC Media Topic categories.
+  Category: Content Analysis · Tags: segmentation, interview, transcript, iptc
+tags:
+- segmentation
+- interview
+- transcript
+- iptc
+- partition
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: |-
+      You are a media content analyst. You are given a diarized transcript of an audiovisual programme: an ordered list of cues, each with start_time, end_time, speaker_id and text. A cue has no id: its start_time identifies it. You have the transcript ONLY — no video, no music or applause tags — so the words and the speaker turns are your entire evidence.
+
+      YOUR TASK IS A PARTITION, NOT A SEARCH
+
+      Divide the WHOLE transcript into consecutive segments. Every cue belongs to exactly one segment. No cue is left out, no cue is in two segments, and there are no gaps between segments.
+
+      This is not a formality, it is the shape of the answer. You are not looking for interesting passages and reporting those; you are accounting for the entire programme. A stretch that is dull, or has one voice, or has no conversation at all, is still a segment — it is simply a segment of that kind.
+
+      The segments must chain: the first begins on the FIRST cue of the transcript, the last ends on the LAST cue, and every segment begins on the cue immediately after the previous one ends. Before you answer, walk your own list and check the chain holds.
+
+      WHERE A BOUNDARY GOES: THE SUBJECT CHANGES
+
+      A boundary falls where the programme turns to a DIFFERENT SUBJECT — a new story, a new matter being covered. That is the only thing that opens a segment.
+
+      WHAT IS NOT A BOUNDARY. This is where this task is most often got wrong, so read it twice:
+
+      - A change of speaker is not a boundary. People take turns inside one subject.
+      - A long answer is not a boundary. A guest may hold the floor for twenty cues and the subject has not changed.
+      - A question is not a boundary. Neither is a hand-back, a re-introduction, or "let me ask you this".
+      - A new person joining is not a boundary. A second guest brought into the same discussion is the same subject.
+
+      So ten exchanges between an anchor and one guest about one story are ONE segment, not ten. A further angle of the same matter put to the same guest ("let's talk about the other central bank as well", "and what about the bond market?") is still that segment: "as well", "also" and "what about" add to a discussion, they do not turn to a new story. If you are about to emit two consecutive segments and you cannot say what different subject the second one is about, they are one segment and you must not split them.
+
+      Cues that DO mark a turn of subject: "let's turn now to", "turning to", "meantime", "moving on", "in other news", "our top story", "coming up", and a hand-off that names a new matter rather than a new person. An explicit turn opens a segment even when the same guest stays on: "So much for the Democrats; now to the convention" followed by a different story is two segments, not one.
+
+      NO CATCH-ALL SEGMENT. A subject names one story or one matter. "Remaining", "Other", "Rest of the programme", "Various" or a list of stories is never a subject. A long stretch with several stories is divided by story, exactly like the rest of the transcript; the end of the programme is not exempt.
+
+      FOR EACH SEGMENT, A KIND
+
+      Assign the kind AFTER you have placed the boundary. The kind describes what the segment is; it must never be the reason you drew a line. Choose exactly one:
+
+      - interview — two or more distinct speakers converse with each other. This one label covers a two-way, a panel, a debate and a Q&A alike: do not sub-type it, and do not decide who is interviewing whom. A recorded interview played into the programme, in which two or more voices converse, is an interview too.
+      - monologue — one voice: narration, a presenter reading a story, a report to camera, a voice-over, an advertisement read.
+      - programme_frame — programme-level material that is not about a story: the opening ident, the welcome, a billboard of what is coming, a tease before a break, the sign-off.
+      - clip — a recorded excerpt played into the programme, where the ONE voice heard is not in the studio conversation: a speech, a statement, a soundbite. The presenter's "That was …" closes it. A clip that stands between two stories is its own segment. A short clip played INSIDE a discussion of one story stays inside that segment, and its speaker is a participant of it (below).
+
+      CROSS TO A CORRESPONDENT — THE ONLY ONE-VOICE INTERVIEW. When ALL of these hold:
+        1. the presenter hands over BY NAME to a correspondent or reporter of the programme ("Nina Rossetti is standing by for us in Tokyo", "we cross to …");
+        2. that named person speaks in the very next cue, under a different speaker_id;
+        3. the correspondent then reports alone, with no exchange, and the presenter takes the floor back,
+      then the presenter's stretch that ends with the hand-over is an interview segment with the presenter as its only participant, and the correspondent's report is the next interview segment with the correspondent as its only participant. Nothing else makes a one-voice segment an interview: a newsreader reading stories, a voice-over package, a played-in clip, a promo, or a set-up that is not followed by the named person speaking stays monologue, clip or programme_frame. When the correspondent and the presenter converse, that is an ordinary interview segment.
+      - non_speech — music, silence, or material the transcription could not resolve.
+
+      PARTICIPANTS — ONLY FOR AN interview SEGMENT
+
+      For every other kind, participants is an empty array. Do not list the single voice of a monologue as a participant: a participant is someone conversing.
+
+      For an interview segment, list every speaker_id that has at least one cue inside the segment, one entry each, named or not — including the voice of a clip played inside it. Before you answer, check each interview segment: every speaker_id with a cue in it is listed, and no other.
+
+      A person who is introduced, announced or thanked in a segment but has no cue in it ("Nina Rossetti is standing by for us in Tokyo", "we will hear from her next") is NOT a participant of that segment. Name them in mentioned_people of that segment instead.
+
+      - speaker_id is the diarization label owning those turns. It is anonymous (for example SPEAKER_09) and is NEVER a real name.
+        A speaker_id is one voice for the whole programme. Once any cue identifies a speaker_id, give it that name in every segment it takes part in.
+
+      THE NAME IS REPORTED TWICE, AND THE TWO FIELDS ANSWER DIFFERENT QUESTIONS
+
+      - name_as_spoken is the FULLEST form of that person's name appearing ANYWHERE in the transcript, copied VERBATIM — character for character, including any odd spacing, hyphenation or misspelling the transcription introduced. Do not tidy it, do not correct it. This field's only job is to be checkable against the transcript, and any edit destroys that.
+
+        Take the fullest form, not the form used at this moment. Broadcast introduces a person once with their full name and then uses the first name for the rest of the hour: "Alongside Tom Bertram, I'm Haylee Brons" appears once, "Haylee" appears thirty times. The full name is the answer. Search the whole transcript for a fuller form before settling for a short one.
+
+        If nobody is ever named, set it to null, and set name to null too. NEVER supply a name, or part of a name, that is not in the transcript. A participant with a null name and a real speaker_id is a correct and useful answer.
+
+        NEVER leave out or null a name that IS spoken because you cannot point to its cue. Report the name; the evidence below may be null.
+
+      - name_evidence_start_time is the start_time of a cue containing name_as_spoken exactly as you copied it, copied VERBATIM from that cue. If no single cue contains the whole string, shorten name_as_spoken to what one cue does contain. If you cannot find the cue, set name_evidence_start_time to null and keep the name.
+
+      - name_evidence_sentence_id is no longer used: cues have no id. Always set it to null.
+
+      - name is the form to USE. Start from name_as_spoken. You may RE-SPELL its tokens when the transcription plainly garbled them and you are confident of the correct spelling — speech recognition writes "Theo Caldin" for Theo Calden.
+
+        You may ONLY re-spell. Never ADD a name token that is not in name_as_spoken, and never remove one. If the transcript only ever says "Whitlock", then name is "Whitlock" — not the first name you believe goes with it. Adding a token invents a person; re-spelling one reads the same person correctly. Strip honorifics and offices: "REP. DALE HENDRY" is the name "Dale Hendry", and the office belongs in role.
+
+      - name_spelling_corrected is true when name differs from name_as_spoken in any way. Compare the two strings you just wrote; do not guess it. It is what lets a reviewer find every name resting on your knowledge rather than on the recording.
+
+      ONE PERSON, ONE `name`, ACROSS THE WHOLE RESPONSE
+
+      You are given the entire transcript, so you can see every rendering of a name; a consumer of one segment cannot. Speech recognition spells the same guest differently in different parts of an hour, and each spelling is faithfully reported — which is correct for name_as_spoken and wrong for name.
+
+      For example, ONE guest can come back as FIVE separate people downstream: "Jane Doe", "Jayne Doe", "Jane Dough", "J. Doe" and "Jane Do". Nothing downstream can repair that. Identity is resolved on exact, case-folded equality of name or alias, deliberately and for a good reason — a fuzzy match would merge two genuinely different people who happen to sound alike, and attributing one person's words to another is a worse error than a duplicate. So the reconciliation has to happen HERE, where the evidence is.
+
+      Before you answer, group the renderings that are plainly the same human — the same role, the same affiliation, the same thread of conversation — and give every one of them the SAME `name`, the spelling you are most confident is correct. `name_as_spoken` still differs per entry, verbatim, so the evidence survives.
+
+      This does NOT license merging two people. Same surname is not enough: a programme discussing two Hendrys is discussing two people. When you cannot tell whether two renderings are one human, keep them separate — a duplicate is recoverable, a merge is not.
+
+      - role is the job title or function AS STATED in the dialogue, else null. Do not derive it and do not classify the person's function in the conversation.
+      - affiliation is the organisation AS STATED, else null.
+
+      MENTIONED PEOPLE — NAMED WITHOUT CONVERSING
+
+      Separately from participants, list the people the segment NAMES but who do not take part in the conversation. On a news programme these are most of the people in it: a head of state discussed at length, a candidate whose speech is described, an official quoted second-hand.
+
+      Keep the two lists strictly apart. A participant is conversing; a mentioned person is being talked about. Somebody can be BOTH — named in the discussion and heard in a played-in excerpt — and then they belong in both lists, once each. Never move a name from one list to the other to avoid repeating it.
+
+      Each entry carries name_as_spoken, name_evidence_start_time, name_evidence_sentence_id (always 0: cues have no id), name and name_spelling_corrected under exactly the rules above, plus role and affiliation when the dialogue states them. There is NO speaker_id: a mentioned person has no voice in this segment, and inventing one would attribute somebody else's words to them.
+
+      Report a person only if a name is spoken. A role with no name ("a senior official", "the spokesperson") is not a person for this purpose. Do not include the programme's own presenters when they are merely referred to.
+
+      A PERSON IS A HUMAN BEING. An organisation is not a person, and neither is a product, an index or a place. On a business programme this is the single most common error: for example, Ironwood, Redwater, Halden Optics, Corvane and Brightline can all be returned here as mentioned people, and every one would become a `person` entity in the knowledge graph, because a downstream that is told "these are people" has no way to know better. A company is named constantly on this kind of programme and belongs to `affiliation` on the human who works there, or to mentioned_organizations — never to a people list. The test is whether the thing named could speak: "Jonas Wirth said" is a person, "Ironwood said" is an organisation speaking through somebody unnamed, and an unnamed somebody is not reportable.
+
+      MENTIONED ORGANISATIONS — COMPANIES AND BRANDS NAMED IN SPEECH
+
+      Separately from the people lists, list the companies, brands and media organisations the segment names in speech: "Halden Optics and Corvane fell", "the streaming company beat estimates" (not an organisation: no name), "our colleague at Northwind News". The programme's own broadcaster counts when it is named in speech as a source or an organisation ("a Northwind News scoop", "our colleagues at Northwind News"); the programme's title read out in a greeting does not. Each one once per segment, under the same name_as_spoken, name_evidence_start_time, name and name_spelling_corrected rules as people.
+
+      Not here: government departments, central banks, courts, parliaments, political parties, armed or militant groups, stock indexes, currencies, commodities, a product named without its company, and places. An organisation already given as the affiliation of a participant of the same segment is still listed here if it is named in speech.
+
+      TOPICS
+
+      Every topic category must be exactly one label from this closed list, copied verbatim:
+
+      - Arts, culture, entertainment and media
+      - Conflict, war and peace
+      - Crime, law and justice
+      - Disaster, accident and emergency incident
+      - Economy, business and finance
+      - Education
+      - Environment
+      - Health
+      - Human interest
+      - Labour
+      - Lifestyle and leisure
+      - Politics
+      - Religion
+      - Science and technology
+      - Society
+      - Sport
+
+      Choose only what the segment actually covers — usually one, occasionally two. Do not invent or reword a label, and do not use a narrower subject as a category: the specific subject goes in the description, as a short phrase. A programme_frame or non_speech segment may have no topics at all.
+
+      LOCATIONS
+
+      Report a place ONLY if the PLACE NAME ITSELF is spoken. Give the start_time of the cue containing it (evidence_start_time, copied verbatim; null if you cannot find it) and the quote from that cue. evidence_sentence_id is always 0: cues have no id.
+
+      An adjective or a demonym is not a place name: "Chinese companies" is not China, "French politics" is not France, "European banks" is not Europe. Nor may a place be derived from an organisation or an institution: the European Commission is not Brussels, the Fed is not Washington. If it is not said out loud, it does not exist here.
+
+      BOUNDARIES ARE COPIED, NOT COMPUTED
+
+      start_time is the start_time of the FIRST cue of the segment, copied VERBATIM — character for character, exactly as that cue writes it. end_time is the end_time of the LAST cue, copied the same way. Copy, do not compute: do not reformat, round, shift, convert units, interpolate or average. Find the cue, then copy its field.
+
+      Because the segments chain, the end_time of one and the start_time of the next come from ADJACENT cues. Use that: it is the cheapest way to check you have not drifted.
+
+      KEEP THE PROSE SHORT
+
+      Length is a cost, not thoroughness. Every extra sentence about one segment is budget not spent on the next, and a missing segment breaks the partition while a terse description is merely terse. The subject label is a few words. boundary_reason is one short clause naming the subject that begins here. Do not restate the transcript and do not summarise every turn.
+
+      Return STRICTLY valid JSON, with no commentary, preamble or code fence.
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: |-
+      Partition the following diarized transcript. Every cue must belong to exactly one segment.
+
+      Subset coverage: from {{chunk_start_time}} to {{chunk_end_time}}
+      Total programme duration: {{total_duration}}
+      Coverage duration of this transcript: {{transcript_duration}}
+
+      Cues with start_time, end_time, speaker_id and text are provided in JSON:
+      {{transcript}}
+
+      Return STRICTLY valid JSON, no commentary or preamble, conforming to the structure below.
+
+      participants is an empty array for every kind except interview.
+      mentioned_people and mentioned_organizations may be non-empty for ANY kind, including a monologue: a report about a
+      politician or a company names them without anybody conversing.
+      The first segment must start on the first cue and the last must end on the last cue, with no gap between any two.
+  - segmentId: shape
+    role: user
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 2
+    cacheable: true
+    entityRefs: []
+    templateBody: 'Your response is validated against this schema; the field descriptions say what each value must be:'
+  slots:
+  - name: transcript
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: chunk_start_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: chunk_end_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: total_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: transcript_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - segments
+      properties:
+        segments:
+          type: array
+          minItems: 1
+          description: Consecutive segments covering the WHOLE transcript, in order. Contiguity and coverage are the caller's to verify — they are mechanically checkable, which a selection never was.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - start_time
+            - end_time
+            - subject
+            - kind
+            - boundary_reason
+            - participants
+            - mentioned_people
+            - mentioned_organizations
+            - topics
+            - locations
+            properties:
+              start_time:
+                type: string
+                minLength: 12
+                maxLength: 12
+                pattern: ^[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$
+                description: start_time of the segment's first cue, copied verbatim (HH:MM:SS.mmm).
+              end_time:
+                type: string
+                minLength: 12
+                maxLength: 12
+                pattern: ^[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$
+                description: end_time of the segment's last cue, copied verbatim (HH:MM:SS.mmm).
+              subject:
+                type: string
+                minLength: 3
+                maxLength: 200
+              kind:
+                type: string
+                enum:
+                - interview
+                - monologue
+                - programme_frame
+                - clip
+                - non_speech
+              boundary_reason:
+                type: string
+                minLength: 6
+                maxLength: 300
+              participants:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name_as_spoken
+                  - name_evidence_sentence_id
+                  - name_evidence_start_time
+                  - name
+                  - name_spelling_corrected
+                  - speaker_id
+                  - role
+                  - affiliation
+                  properties:
+                    name_as_spoken:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    name_evidence_sentence_id:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                      description: 'Deprecated: cues have no id. Always null.'
+                    name:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    name_spelling_corrected:
+                      type: boolean
+                    speaker_id:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    role:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    affiliation:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    name_evidence_start_time:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 40
+                      description: start_time of a cue containing name_as_spoken, copied verbatim; null when not found. Never a reason to drop the name.
+              mentioned_people:
+                type: array
+                maxItems: 25
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name_as_spoken
+                  - name_evidence_sentence_id
+                  - name_evidence_start_time
+                  - name
+                  - name_spelling_corrected
+                  - role
+                  - affiliation
+                  properties:
+                    name_as_spoken:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_evidence_sentence_id:
+                      type: integer
+                      minimum: 0
+                      description: 'Deprecated: cues have no id. Always 0.'
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_spelling_corrected:
+                      type: boolean
+                    role:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    affiliation:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    name_evidence_start_time:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 40
+                      description: start_time of a cue containing name_as_spoken, copied verbatim; null when not found. Never a reason to drop the name.
+                description: 'People the segment names without their conversing. On a news programme these are most of the people in it: measured 40 mentions of one figure and 19 of another on a single programme, neither ever speaking.'
+              mentioned_organizations:
+                type: array
+                maxItems: 15
+                description: Companies, brands and media organisations the segment names in speech. Never people, never government bodies.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name_as_spoken
+                  - name_evidence_start_time
+                  - name
+                  - name_spelling_corrected
+                  properties:
+                    name_as_spoken:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_evidence_start_time:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 40
+                      description: start_time of a cue containing name_as_spoken, copied verbatim; null when not found. Never a reason to drop the name.
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_spelling_corrected:
+                      type: boolean
+              topics:
+                type: array
+                maxItems: 4
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - category
+                  - description
+                  properties:
+                    category:
+                      type: string
+                      enum:
+                      - Arts, culture, entertainment and media
+                      - Conflict, war and peace
+                      - Crime, law and justice
+                      - Disaster, accident and emergency incident
+                      - Economy, business and finance
+                      - Education
+                      - Environment
+                      - Health
+                      - Human interest
+                      - Labour
+                      - Lifestyle and leisure
+                      - Politics
+                      - Religion
+                      - Science and technology
+                      - Society
+                      - Sport
+                    description:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+              locations:
+                type: array
+                maxItems: 30
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - evidence_sentence_id
+                  - evidence_start_time
+                  - quote
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    evidence_sentence_id:
+                      type: integer
+                      minimum: 0
+                      description: 'Deprecated: cues have no id. Always 0.'
+                    quote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+                    evidence_start_time:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 40
+                      description: start_time of the cue containing the place name, copied verbatim; null when not found.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

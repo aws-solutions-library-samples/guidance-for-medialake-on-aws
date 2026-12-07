@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/resource-deleted.schema.json",
+  "title": "ResourceDeleted",
+  "description": "Emitted by the OWNER when a resource is deleted or archived-for-good. The owner keeps a tombstone (identity + last name + name history) so provenance written against the resource still resolves to a name; projectors mark the vertex deleted rather than removing it. Published from the owner's DynamoDB stream off the tombstone row, so a delete that committed is always announced. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "ResourceDeleted" },
+    "source": {
+      "type": "string",
+      "enum": [
+        "media-lake.prompts",
+        "media-lake.pipelines",
+        "media-lake.schema",
+        "media-lake.models",
+        "media-lake.nodes",
+        "media-lake.connectors",
+        "media-lake.assets",
+        "media-lake.entities"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "event_id", "resource", "last_name", "deleted_at"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "minLength": 1 },
+        "resource": { "$ref": "provenance.defs.schema.json#/$defs/resourceRef" },
+        "last_name": { "type": "string" },
+        "coordinate": { "type": "string", "minLength": 1 },
+        "deleted_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "deleted_by": { "type": "string", "minLength": 1 },
+        "superseded_by": {
+          "$ref": "provenance.defs.schema.json#/$defs/resourceRef",
+          "description": "When the resource was copied to a new coordinate (block copy-to-namespace), the resource that replaces it."
+        }
+      }
+    }
+  }
+}

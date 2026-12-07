@@ -1,0 +1,51 @@
+{
+  "node_id": "pipeline-usage-tracking",
+  "version": "1.0.0",
+  "title": "Pipeline Usage Tracking",
+  "description": "Prices the current pipeline execution per Step Functions state.",
+  "category": "data_transformation",
+  "icon": "receipt",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 1,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "usage",
+    "cost",
+    "observability",
+    "diarization"
+  ],
+  "parameters": [],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Any upstream",
+        "description": "Position only \u2014 this node reads the EXECUTION, not its input. Wire it last so the history it prices includes every state before it."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "usage",
+        "kinds": [
+          "any"
+        ],
+        "label": "Usage",
+        "description": "The run's cost summary inline (total, wall time, state and invocation counts) plus usage_uri pointing at the full per-state document."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

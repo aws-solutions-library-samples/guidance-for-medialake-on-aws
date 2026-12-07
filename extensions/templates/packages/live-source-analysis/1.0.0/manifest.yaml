@@ -1,0 +1,49 @@
+# Template package: Live Source Analysis (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# What a live source's windows become while the source is still live. Both pipelines are
+# ordinary pipelines started by the assets service's MediaWindowReady, which every connector's
+# live source produces; the package names no connector, store or integration.
+#
+#   live-source-transcript-pipeline  stage the window's audio, Amazon Transcribe, publish the
+#                                    window's slice of audio.transcript on the window's asset.
+#   live-source-vectors-pipeline     media_type video only: stage the clip, Marengo clip
+#                                    embeddings (async), store them as the window's slice of
+#                                    the asset's vectors. Its own pipeline, so a Marengo failure
+#                                    fails and gates only it; an audio-only source never starts it.
+#
+# IMPORT-TIME VARIABLES: transcribe_language defaults to en-US.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: live-source-analysis
+  name: Live Source Analysis
+  description: >-
+    Transcribes a live source and makes its pictures searchable window by window, as the
+    assets service announces each window, on the asset the window belongs to.
+  category: live
+  tags: [live, live-source, transcript, embeddings, semantic-search, derived-asset, analysis,
+         event-driven]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/live-source-analysis/1.0.0
+  availability:
+    # `indexes` owns the video vector index the vectors pipeline writes into.
+    required_capabilities: [pipelines, indexes]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    - logical_id: pipeline.transcript
+      kind: pipeline
+      resource_ref: live-source-transcript-pipeline
+      version_range: ^1.0.0
+    - logical_id: pipeline.vectors
+      kind: pipeline
+      resource_ref: live-source-vectors-pipeline
+      version_range: ^1.0.0
+  node_requirements: []

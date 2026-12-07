@@ -1,0 +1,33 @@
+{
+  "namespace": "structure.chapters",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Chapter",
+  "description": "Named, ordered chapters over the whole timeline — the navigation structure a player exposes.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-b4afbf6f-aad6-4256-a45e-3273c11e0e37",
+      "name": "chapterNumber"
+    },
+    {
+      "fieldId": "fld-e3e70682-c209-4cac-a29f-6fbed82c07cd",
+      "name": "title"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

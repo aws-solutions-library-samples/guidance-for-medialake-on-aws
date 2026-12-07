@@ -1,0 +1,325 @@
+{
+  "description": "Face appearances on a video: extract frames from the asset's existing viewing proxy, detect and track faces window by window, cluster them into people and publish the appearances.people lane. Runs no MediaConvert job of its own — frame-extract-plan resolves the proxy the default video pipeline already registered, which also removes the full-length 240p carrier the old frame-capture job had to transcode and then threw away.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Analyse Appearances",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "video"
+        ],
+        "trigger_form": [],
+        "payload": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_plan",
+      "nodeType": "frame-extract-plan",
+      "alias": "extract_plan",
+      "label": "Plan Frame Extraction",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "fps": "${frame_fps}",
+        "windowSeconds": "${extract_window_seconds}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_windows",
+      "nodeType": "map-items",
+      "alias": "extract_windows",
+      "label": "Extract Frame Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${extract_concurrency}",
+        "max_iterations": 500,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_extract"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract",
+      "nodeType": "extract-frames",
+      "alias": "extract_frames",
+      "label": "Extract Window",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 400
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "jpegQuality": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_plan",
+      "nodeType": "face-plan",
+      "alias": "face_plan",
+      "label": "Plan Probe Windows",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}",
+        "framesPerWindow": 30,
+        "framesPrefix": "{{nodes.extract_plan.output.frames_prefix}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_windows",
+      "nodeType": "map-items",
+      "alias": "face_windows",
+      "label": "Fan Out Over Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${max_concurrency}",
+        "max_iterations": 1000,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_detect"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect",
+      "nodeType": "face-detect",
+      "alias": "face_detect",
+      "label": "Detect Faces In Window",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 400
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_track",
+      "nodeType": "face-track",
+      "alias": "face_track",
+      "label": "Assemble Tracks",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_cluster",
+      "nodeType": "face-cluster",
+      "alias": "face_cluster",
+      "label": "Cluster Tracks Into People",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "framesArtifact": "{{nodes.face_plan.output.frames}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_name",
+      "nodeType": "face-name",
+      "alias": "face_name",
+      "label": "Name Known Faces",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "framesArtifact": "{{nodes.face_plan.output.frames}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}",
+        "celebrityNaming": "${enable_celebrity_naming}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_appearances",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_appearances",
+      "label": "Publish Appearances Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2520,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "appearances.people",
+        "itemsSourceUri": "{{nodes.face_name.output.appearances.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_plan",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_extract_plan",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_windows_extract",
+      "source": "n_extract_plan",
+      "sourceHandle": "plan",
+      "target": "n_extract_windows",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_extract_faceplan",
+      "source": "n_extract_windows",
+      "sourceHandle": "output",
+      "target": "n_plan",
+      "targetHandle": "frames_output",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_windows",
+      "source": "n_plan",
+      "sourceHandle": "probe_plan",
+      "target": "n_windows",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_windows_track",
+      "source": "n_windows",
+      "sourceHandle": "output",
+      "target": "n_track",
+      "targetHandle": "window_results",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_track_cluster",
+      "source": "n_track",
+      "sourceHandle": "tracks",
+      "target": "n_cluster",
+      "targetHandle": "tracks",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_cluster_name",
+      "source": "n_cluster",
+      "sourceHandle": "clusters",
+      "target": "n_name",
+      "targetHandle": "clusters",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_name_write",
+      "source": "n_name",
+      "sourceHandle": "appearances",
+      "target": "n_write_appearances",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 28800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

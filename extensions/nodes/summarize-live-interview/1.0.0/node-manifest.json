@@ -1,0 +1,371 @@
+{
+  "node_id": "summarize-live-interview",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Summarize Live Interview",
+  "description": "Writes the description of each live interview that becomes final and the summary of each live story that gains a part or goes final, and proposes possibly-same-story links.",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 512,
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "lineage": {
+    "outputPolicy": "append"
+  },
+  "state": {
+    "pipeline": [
+      {
+        "slot": "summaries",
+        "access": "read_write"
+      },
+      {
+        "slot": "stories",
+        "access": "read_write"
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The step before it in the live chain (normally the voice store step). Its pending_actions are read only when the actions setting is blank.",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "summarized",
+        "kinds": [
+          "data"
+        ],
+        "label": "Summarized",
+        "description": "The outbox actions with every summarize_interview and summarize_story action's result applied, any possibly-same-story proposals appended, and the counts of this run's summaries.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "pending_actions",
+            "type": "array",
+            "description": "The outbox actions, in order. Each summarize_interview action carries result {status summarized|skipped, reason, description, persons, contribution, attempts, latencyMs, usage {inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd}, cached} and its metadata; the same-seq upsert_interview or close_interview carries the description and summaryStatus/summaryReason. Wire it to materialize-entity-graph's actions. 1.1.0: each summarize_story action carries result {status summarized|skipped, reason, summary, contribution, attempts, latencyMs, usage, cached}; after them come at most three set_links possibly-same-story actions per summarized story (ids p-{8 hex}-{8 hex}, skipIfEitherDirection true, best effort: ack ignores p- ids)."
+          },
+          {
+            "path": "summaries",
+            "type": "object",
+            "description": "This run's counts: requested, summarized, skipped, cached, retried, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens and cost_usd (the Models Service's priced cost of every attempt). 1.1.0 adds stories_requested, stories_summarized, stories_skipped, stories_cached and story_proposals; the token and cost counts include the story calls."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "enabled",
+      "type": "boolean",
+      "label": "Summarize Interviews",
+      "description": "Off: no model call; every summarize_interview action is skipped with reason disabled and the interview keeps its short description.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "storySummaries",
+      "type": "boolean",
+      "label": "Summarize Stories",
+      "description": "1.1.0. Off: no story summary call; every summarize_story action is skipped with reason disabled, the story keeps its summary, and no cross-source proposal is searched for.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "actions",
+      "type": "text",
+      "label": "Actions",
+      "description": "The outbox actions as a value, normally the decide step's pending_actions. Blank reads the input's pending_actions. 1.2.0: may be a list of candidate lists ([ack's, decide's]); the first that is a list is used.",
+      "default": "",
+      "placeholder": "{{nodes.decide.output.pending_actions}}",
+      "face": true,
+      "value_schema": {
+        "type": [
+          "string",
+          "array",
+          "null"
+        ]
+      }
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Transcript",
+      "description": "The tail's cues as JSON ({start_time, end_time, speaker_id, text}, hh:mm:ss.sss from the hour's start), normally the hour speakers step's transcript. An interview with no cue in it is skipped with reason transcript_unavailable.",
+      "default": "",
+      "placeholder": "{{nodes.speakers.output.transcript ?? null}}",
+      "face": true,
+      "nullable": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "The summary prompt, normally Interview Summary (Live) (interview-summary-live-prompt).",
+      "required": true,
+      "default": {
+        "promptId": "",
+        "alias": "latest"
+      },
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ],
+        "filledSlots": [
+          "transcript",
+          "participants",
+          "organizations",
+          "topics",
+          "locations",
+          "subject",
+          "start_time",
+          "end_time"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "storyPrompt",
+      "type": "prompt_reference",
+      "label": "Story Prompt",
+      "description": "1.1.0: the story summary prompt, normally Story Summary (Live) (story-summary-live-prompt), whose segments cache nothing. Required when a batch carries a summarize_story action and Summarize Stories is on.",
+      "default": {
+        "promptId": "",
+        "alias": "latest"
+      },
+      "face": false,
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ],
+        "filledSlots": [
+          "title",
+          "parts",
+          "key_entities"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "The model the summary calls.",
+      "required": true,
+      "default": {
+        "kind": "providerModel",
+        "providerId": "bedrock",
+        "providerModelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"
+      },
+      "face": false,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Output Tokens",
+      "description": "Passed as input.maxTokens. It bounds reasoning and the answer together; 0 lets the provider decide.",
+      "default": 16000,
+      "integer": true,
+      "min": 0,
+      "max": 1000000,
+      "face": false
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "The first attempt's reasoning effort, sent as input.reasoning.effort; None sends no reasoning setting.",
+      "default": "medium",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "retryReasoningEffort",
+      "type": "select",
+      "label": "Retry Reasoning Effort",
+      "description": "The reasoning effort a rejected answer is asked again with. Only a rejected answer pays for it.",
+      "default": "high",
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "maxRetries",
+      "type": "number",
+      "label": "Maximum Retries",
+      "description": "How many times a rejected answer is asked again before the interview is skipped with reason summary_rejected.",
+      "default": 1,
+      "integer": true,
+      "min": 0,
+      "max": 2,
+      "face": false
+    },
+    {
+      "name": "maxTranscriptChars",
+      "type": "number",
+      "label": "Max Transcript Characters",
+      "description": "The most transcript JSON sent per interview. Past it the middle of the interview is cut and a marker cue says how many cues are left out.",
+      "default": 120000,
+      "integer": true,
+      "min": 1000,
+      "max": 1000000,
+      "face": false
+    },
+    {
+      "name": "budgetSeconds",
+      "type": "number",
+      "label": "Time Budget (seconds)",
+      "description": "Wall-clock time for every summary job and retry together. A job still running when it ends is skipped with reason model_error.",
+      "default": 600,
+      "min": 10,
+      "max": 780,
+      "face": false
+    },
+    {
+      "name": "storyMatchMinScore",
+      "type": "number",
+      "label": "Story Match Minimum Score",
+      "description": "1.1.0: the lowest semantic search score a story of another source (or a final story of the same source) needs to be proposed as possibly the same story. Provisional until measured on a deployment; a candidate must also lie within 24 hours and share at least two key entities.",
+      "default": 0.9,
+      "min": 0,
+      "max": 1,
+      "face": false
+    }
+  ],
+  "tags": [
+    "ai",
+    "description",
+    "interview",
+    "live",
+    "outbox",
+    "story",
+    "summary"
+  ]
+}

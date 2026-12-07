@@ -1,0 +1,33 @@
+# Standalone resource: Asset Embeddings — Video (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: asset-embeddings-video-pipeline
+  name: Asset Embeddings — Video
+  kind: pipeline
+  description: >-
+    Generates CLIP-scoped semantic embeddings for a video asset and stores them in the
+    tenant's video vector index, so a natural-language search lands on the shot that
+    matches rather than on the whole…
+  category: search
+  tags: [embeddings, vector, semantic-search, video, clips, timecode, marengo,
+         models, async, index, event-driven, proxy-triggered]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/asset-embeddings-video-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: video_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Asset-Embeddings-Video" when omitted.
+      default: Asset-Embeddings-Video

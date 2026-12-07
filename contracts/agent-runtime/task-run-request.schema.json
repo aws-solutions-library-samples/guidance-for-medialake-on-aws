@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/task-run-request.schema.json",
+  "title": "TaskRunRequest",
+  "description": "Request body for POST /agents/tasks (AWS_IAM as agent-task-node). Keeps the fields today's node sends. taskToken is stored on the run, never logged or returned. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": [
+    "taskToken",
+    "executionArn",
+    "pipelineId",
+    "nodeRunId",
+    "agentRef",
+    "tenantId",
+    "taskInstructions",
+    "taskContent",
+    "toolsAllowed",
+    "timeoutSeconds",
+    "correlationId"
+  ],
+  "properties": {
+    "taskToken": { "type": "string", "description": "Step Functions token; stored on the run, never logged or returned." },
+    "executionArn": { "type": "string" },
+    "pipelineId": { "type": "string" },
+    "nodeRunId": { "type": "string" },
+    "agentRef": {
+      "type": "object",
+      "description": "{ agentId or capability }.",
+      "properties": {
+        "agentId": { "type": "string" },
+        "capability": { "type": "string" }
+      }
+    },
+    "tenantId": { "type": "string", "description": "Asserted by the signed agent-task-node principal; see trust rule." },
+    "triggeredBy": { "type": ["string", "null"], "description": "The user who started the pipeline execution, when it records one." },
+    "taskInstructions": { "type": "string", "description": "Resolved by the node (inline or prompts-service compile)." },
+    "taskContent": { "type": "string", "description": "Upstream input, marked untrusted." },
+    "toolsAllowed": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Becomes the run's narrowed grant, intersected with the agent's effective tools."
+    },
+    "timeoutSeconds": { "type": "integer", "description": "Becomes the run deadline (default 300)." },
+    "correlationId": { "type": "string" },
+    "dataBucket": { "type": ["string", "null"] },
+    "parentRunId": { "type": ["string", "null"], "description": "Set when a chat run launched the pipeline (lineage)." }
+  }
+}

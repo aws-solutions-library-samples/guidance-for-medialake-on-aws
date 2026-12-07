@@ -1,0 +1,19 @@
+{
+  "detail-type": "EntityMetadataUpdated",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "scope": "entity",
+    "grain": "whole",
+    "resource_id": "ent-person-5b8d0a72-4c6e-4f1a-9d3b-7e5f0a2c4d6e",
+    "entity_type": "person",
+    "namespace": "biography",
+    "meta_version": 7,
+    "alias": "production",
+    "compliance_status": "compliant",
+    "created_by": "user-8a1c3e5f-7b9d-4a2c-8e0f-1b3d5f7a9c0e",
+    "at": "2026-07-13T11:02:15.000Z",
+    "correlation_id": "corr-77aa88bb-99cc-4dde-8eff-001122334455",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

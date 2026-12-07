@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tenant-activated.schema.json",
+  "title": "TenantActivated",
+  "description": "A provisioning tenant became active: each of its per-tenant content indexes (assets, entities, vectors) was reconciled at least once, so writes for it land in an index instead of being parked. Published once per tenant by the tenants activate_tenant worker after its conditional status write wins. Open-content.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "TenantActivated" },
+    "source": { "const": "media-lake.tenants" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "provisioning_done"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "provisioning_done": {
+          "type": "array",
+          "items": { "enum": ["assets-index", "entities-index", "vectors-index"] },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

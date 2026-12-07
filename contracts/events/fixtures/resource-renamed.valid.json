@@ -1,0 +1,19 @@
+{
+  "detail-type": "ResourceRenamed",
+  "source": "media-lake.prompts",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "event_id": "namerev:prompt:01M3DPF5QVE85DQ512P6KMSZPW:2",
+    "revision": {
+      "resource": { "kind": "prompt", "id": "01M3DPF5QVE85DQ512P6KMSZPW" },
+      "revision": 2,
+      "name": "News Story Segmentation",
+      "previousName": "Pegasus News Segments",
+      "coordinate": "pegasus-news-segments",
+      "changedAt": "2026-10-02T21:30:00.000Z",
+      "changedBy": "user-01J8Z4K2QW",
+      "reason": "renamed"
+    },
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

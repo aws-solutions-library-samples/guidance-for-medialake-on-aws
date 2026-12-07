@@ -1,0 +1,24 @@
+{
+  "activityId": "op-5d1c#ent-1",
+  "operationId": "op-5d1c",
+  "entityId": "ent-1",
+  "kind": "relationship.added",
+  "role": "primary",
+  "occurredAt": "2026-11-16T22:01:02.000003Z",
+  "actor": {
+    "type": "pipeline",
+    "id": "pipe-news"
+  },
+  "related": [
+    {
+      "kind": "entity",
+      "id": "ent-2",
+      "role": "target"
+    }
+  ],
+  "details": {
+    "relationshipId": "rel-abc",
+    "relationshipType": "interviewee"
+  },
+  "runId": "run-482"
+}

@@ -1,0 +1,61 @@
+# Standalone resource: News Persona Pipeline, Declarative (Native Diarization) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-persona-native-diarization-async-pipeline
+  # The CATALOG label only. The instantiated pipeline is named by `pipeline_name`.
+  name: News Persona Pipeline, Declarative (Native Diarization)
+  kind: pipeline
+  description: >-
+    Diarizes a video from its analysis WAV inside Media Lake, then extracts the interview with a
+    queued model job and materialises its knowledge graph. Needs the Analysis Audio Pipeline.
+  category: news-persona
+  # `external` is gone with the node that earned it; `async` stays, because the extraction is
+  # still a queued job.
+  tags:
+    [
+      news,
+      persona,
+      interview,
+      diarization,
+      pipeline,
+      knowledge-graph,
+      entities,
+      native,
+      async,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-persona-native-diarization-async-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      #
+      # Hyphenated, and it must stay that way: this value is sent verbatim as the pipeline's
+      # name and `POST /pipelines` accepts only `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`. A space is
+      # PIPE_004.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: News-Persona-Native-Diarization-Declarative
+      description: Display name for the instantiated pipeline.
+  dependencies:
+    - type: references
+      target: dialogue-interview-extraction-prompt
+      ref: prompt.dialogue.extraction
+    - type: references
+      target: interview-entity-type
+    - type: references
+      target: topic-entity-type
+    - type: references
+      target: organization-entity-type
+    # The producer of the `analysis/audio` WAV this pipeline starts on and reads. Without
+    # it the trigger never sees a WAV and the pipeline never starts.
+    - type: depends_on
+      target: analysis-audio-pipeline

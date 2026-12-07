@@ -1,0 +1,32 @@
+# Standalone resource: Streaming Clip Embeddings (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: streaming-clip-embeddings-pipeline
+  name: Streaming Clip Embeddings
+  kind: pipeline
+  description: >-
+    Embeds each Streaming Transcode clip with Marengo 3.0 while the video is still
+    uploading and stores the vectors in the video indexes in asset time.
+  category: search
+  tags: [embeddings, vector, semantic-search, video, clips, timecode, marengo,
+         models, async, index, streaming, getpart, fan-out]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/streaming-clip-embeddings-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: clip_embeddings_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Streaming-Clip-Embeddings" when omitted.
+      default: Streaming-Clip-Embeddings

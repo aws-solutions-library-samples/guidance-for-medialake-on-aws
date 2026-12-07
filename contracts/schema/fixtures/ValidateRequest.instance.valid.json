@@ -1,0 +1,18 @@
+{
+  "profileIds": [
+    "audio"
+  ],
+  "instance": {
+    "_block": "descriptive.base@1",
+    "title": "Q3 earnings call",
+    "technical": {
+      "audio": [
+        {
+          "_block": "technical.audio@3",
+          "sampling_rate": 48000,
+          "channels": 2
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Resolves speakers that overlap co-occurrence left unlinked across windows by
+  voiceprint (WeSpeaker via the Models Service), writing a new relinked speech-transcript
+  document.

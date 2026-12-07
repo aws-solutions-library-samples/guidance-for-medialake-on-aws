@@ -1,0 +1,242 @@
+# Standalone resource: Scene Extraction — Routed (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: scene-extraction-router-pipeline
+  name: Scene Extraction — Routed
+  kind: pipeline
+  description: >-
+    Scene extraction that starts itself when Content Routing labels an asset as
+    scripted, then runs the episodic graph: shots, vision-read windows, the
+    structure.scenes lane, and an entity per scene.
+  category: content-analysis
+  tags:
+    [
+      scenes,
+      shots,
+      boundaries,
+      episodic,
+      vision,
+      routing,
+      content-type,
+      metadata-trigger,
+      structure,
+      entities,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/scene-extraction-router-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    # NOT the bare `pipeline_name`, and not `scene_pipeline_name` either: variables are
+    # PACKAGE-scoped at import, so a name shared with the manual pipeline would give both
+    # the same display name and all but the first would fail PIPE_003 duplicate-name.
+    - name: router_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Scene-Extraction-Routed
+      description: Display name for the instantiated pipeline.
+    - name: content_routing_namespace_id
+      type: string
+      required: true
+      description: >-
+        The Content Routing schema's block id in THIS deployment (Schemas → Content
+        Routing; the id is in the URL). Extraction starts for an asset when the Content
+        Routing Pipeline publishes `scripted` on it, so the Content Routing Suite must be
+        imported first. Required: an id minted in another deployment is never valid here,
+        and a wrong one leaves a rule that matches nothing and a pipeline that never runs.
+    # ── Tuning, shared with the manual pipeline ──────────────────────────────
+    #
+    # Declared here because this body references them; package-scoped, so one value
+    # feeds both pipelines and the two stay tuned alike. The measured rationale for every
+    # default lives in `episodic-scene-extraction-pipeline`'s manifest and is deliberately
+    # NOT copied: two prose copies of the same measurement is how one of them goes stale.
+    - name: coarse_fps
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 30
+      description: >-
+        Frames per second extracted. 4 is the rate every shot-detection distance
+        threshold was measured at; lowering it de-calibrates the detector, which then
+        over-cuts without erroring. ONE variable feeds the extractor, the detector and
+        the window planner — two values that disagreed would address the wrong pictures.
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: Content seconds per extraction invocation, sized against the decode budget.
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 11
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many extraction windows run in parallel. Each is a HEAVY (4 GB) function
+        doing sustained decode, so this decides how much of the account's Lambda
+        concurrency one asset consumes.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 12
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many shot-embed batches run in parallel, and the single biggest lever on
+        wall-clock time. NOT 20: `shot-embed` measures p99 21.6 s against a 35 s node
+        timeout and the Map is `fail_fast`, so one batch pushed past the timeout by a
+        cold start ends the run after the embeddings are paid for.
+    - name: shot_centroid_route_alias
+      type: string
+      required: false
+      default: video-visual-segment-shot
+      description: >-
+        Vector route alias the per-shot centroids are written into. PINNED rather than
+        resolved: a shot centroid is 384-dimensional while the default video route is
+        512, so resolving by selector would hand back a route that rejects the width.
+    - name: scene_vision_model_id
+      type: string
+      required: false
+      default: anthropic.claude-sonnet-5
+      description: >-
+        Bedrock provider model id for the vision pass, as the Models Service CATALOG
+        holds it — no cross-region `us.` prefix, which resolves to nothing. The model
+        MUST accept image input. This is the largest cost in the pipeline. Claude Sonnet
+        5, kept in step with `episodic-scene-extraction-pipeline`.
+    - name: scene_vision_max_tokens
+      type: number
+      required: false
+      default: 24000
+      validation:
+        minimum: 4000
+        maximum: 65536
+      description: >-
+        Output-token cap for one window's vision answer. Sized against the ANSWER, which is
+        far larger than it looks: Sonnet 5 returns this node's answer double-encoded, and
+        escaping roughly doubles the payload, so a complete 28-shot answer carrying no
+        `texts_on_screen` already measures 7202 characters. These answers run at about one
+        character per token — escaped JSON is token-expensive, `\"` is its own token — so
+        budget this in characters, not in prose-sized tokens. A cap of 8000 lost two windows
+        of 36: both answers stopped at 8023 characters, cut mid-key inside a
+        `texts_on_screen` array, and a truncated answer is a LOST window rather than a
+        degraded one. It moves with `window_shot_target`: more shots per window means a
+        longer answer, and this is the ceiling that binds first.
+    - name: window_shot_target
+      type: number
+      required: false
+      default: 28
+      validation:
+        minimum: 1
+        maximum: 64
+      description: >-
+        Upper bound on shots per window — the model's whole horizon for a boundary
+        judgement. It sees these shots plus one carried-forward context shot, so a
+        return to a place last seen outside the window reads as a new location. 28,
+        because 16 was measured and did not help; kept in step with
+        episodic-scene-extraction-pipeline, whose description has the numbers.
+    - name: window_image_budget
+      type: number
+      required: false
+      default: 36
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        Upper bound on frames per window, and the real cost knob. The ceiling of 40 is
+        what `shot-window-enrichment-prompt` declares as label/image_ref segment pairs;
+        a larger budget is refused at plan time rather than truncated at the model,
+        because a dropped frame does not error — it produces a plausible judgement made
+        on evidence nobody knows was missing.
+    - name: window_concurrency
+      type: number
+      required: false
+      default: 10
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many windows are read in parallel — concurrent provider throughput, and the
+        first thing to lower on a throttling error.
+    - name: scene_person_min_overlap
+      type: number
+      required: false
+      default: 0.5
+      validation:
+        minimum: 0
+        maximum: 60
+      description: >-
+        How long an appearance must overlap a scene, in seconds, before the person is
+        listed on it. A face visible for three frames as someone crosses the background
+        is not a participant, and 0 would make every scene boundary a membership change.
+    - name: entity_concurrency
+      type: number
+      required: false
+      default: 4
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        How many scenes are materialised in parallel. Safe to parallelise precisely
+        because the person targets are addressed by a KNOWN entity id: a name-resolved
+        target would be find-or-create, and concurrent iterations would all read "not
+        linked" and all create it.
+    - name: face_frame_fps
+      type: number
+      required: false
+      default: 1
+      validation:
+        minimum: 0.1
+        maximum: 30
+      description: >-
+        Deliberately NOT `coarse_fps`. The shot grid and the face grid are different
+        measurements of the same video, and tying them together is what would make
+        better shot detection cost four times as much face recognition.
+    - name: face_concurrency
+      type: number
+      required: false
+      default: 5
+      validation:
+        minimum: 1
+        maximum: 20
+      description: >-
+        Concurrent Rekognition DetectFaces calls — a different service with a different
+        account-level limit, so separate from the embed and vision fan-outs.
+    - name: enable_celebrity_naming
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Off means faces are still clustered and tracked but nobody is named, so no
+        Person is minted and the scenes publish without people. The deployment-level
+        flag still has the final say; this only lets an installer decline it per pipeline.
+  dependencies:
+    - type: references
+      target: shot-window-enrichment-prompt
+      ref: prompt.shot.window.enrichment
+      version_range: "^1.0.0"
+    - type: references
+      target: scene-entity-type
+      version_range: "^1.0.0"
+    - type: references
+      target: contains-scene-relationship-type
+      version_range: "^1.0.0"
+    - type: references
+      target: has-participant-relationship-type
+      version_range: "^1.0.0"
+    - type: references
+      target: scene-segment-schema
+      version_range: "^1.0.0"

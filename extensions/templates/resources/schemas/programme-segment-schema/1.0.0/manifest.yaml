@@ -1,0 +1,29 @@
+# Standalone resource: Programme segments (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The second lane of news-interview-lower-third-routed-pipeline: the items of
+# the programme that are not interviews. interview-segment-schema is not reused: its namespace
+# is editorial.interviews, one marker per interview, and a second producer there would write a
+# competing version of the Interview lane.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: programme-segment-schema
+  name: Programme segments
+  kind: schema
+  description: >-
+    The parts of a programme that are not interviews, one marker each, with the people,
+    organisations and places they name.
+  category: ontology
+  tags: [segment, ontology, timeline, editorial, news]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/programme-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

@@ -1,0 +1,3 @@
+# Build Entity Relationship
+
+Creates a typed entity-to-entity relationship through the Entity Service (POST /v1/entities/{sourceEntityId}/relationships). The relationship type must be a published scope=relationship schema; the service — never this node — enforces the type's endpoint, cardinality, self-link, and circularity contract, persists the dual-item edge, and emits RelationshipCreated (the graph sync worker MERGEs the typed Neptune edge). Source/target entity ids resolve from config or dot-paths into the upstream payload (source falls back to inputs.data.entity_id, so it chains naturally after create-entity / find-match-entity).

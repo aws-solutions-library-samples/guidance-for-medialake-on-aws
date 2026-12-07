@@ -1,0 +1,58 @@
+# Review System Prompt — prompt body (application/yaml).
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+description: System prompt instructing the assistant to produce a structured sports review conforming
+  to the Review Output Schema.
+tags:
+- review
+- prompt
+- sports
+draft:
+  category: vision
+  modalityIo:
+    input:
+    - text
+    - image
+    output:
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    order: 0
+    templateBody: You are a professional sports analyst. Review the supplied footage objectively and concisely.
+      State what you can see and do not infer play outcomes you cannot observe in the frame.
+  - segmentId: frame
+    role: user
+    contentType: image_ref
+    order: 1
+    mediaUrl: '{{image_url}}'
+    templateBody: ''
+  - segmentId: instruction
+    role: user
+    contentType: text
+    order: 2
+    templateBody: Review the supplied footage and produce a concise written review of at most {{max_words}}
+      words. Conform your answer to the output contract.
+  slots:
+  - name: image_url
+    type: string
+    sourceBinding: tool_output
+    required: false
+    default: ''
+    description: Resolved URL of the frame under review. Written by the analyze-image node, whose imageSlot
+      names this slot.
+  - name: max_words
+    type: number
+    sourceBinding: user_input
+    required: false
+    default: 200
+    description: Maximum number of words in the generated review.
+  outputContract:
+    schemaRef:
+      blockId: '{{ref:schema.review.output}}'
+      major: 1
+    enforcementMode: native_structured_output
+    onUnsupported: reject_destination
+  metadata:
+    recommendedMaxTokens: 1024
+    temperature: 0.2

@@ -1,0 +1,53 @@
+# Standalone resource: Dialogue Interview Extraction (Live) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# dialogue-interview-extraction-prompt 1.0.0's rules for the tail of a live hour, read by
+# live-hour-interviews-incremental once per transcript commit. A separate resource rather
+# than a new version of the shared prompt: a tenant keeps one copy of each shared resource,
+# so a new shared version would change the VoD pipelines' partition too.
+#
+# 2.0.0 (user): one interviewer with one guest is one interview, a new guest
+# or interviewer starts another, and an ad break inside an interview is its own ad_break
+# segment that does not end it (resumes_interview marks the part after the break).
+#
+# 3.0.0 (live stories): the source's open stories as a slot in the uncached task segment, a
+# required `story` claim per segment (continues / new / none, with evidence and key entities)
+# and a required `side` (host / guest) per participant.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: dialogue-interview-extraction-live-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name`. `DELETE /prompts/{id}` archives WITHOUT freeing the name, so it is
+  # single-use per tenant and must differ from the shared prompt's
+  # "Dialogue Interview Extraction".
+  name: Dialogue Interview Extraction (Live)
+  kind: prompt
+  description: >-
+    Partitions the unsettled tail of a live hour's transcript into subject-based segments,
+    with settled segments and known speakers as facts and an open flag on the last one.
+  category: interview-extraction
+  tags:
+    [
+      interview,
+      prompt,
+      extraction,
+      transcript,
+      diarization,
+      iptc,
+      topics,
+      locations,
+      participants,
+      live,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/dialogue-interview-extraction-live-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

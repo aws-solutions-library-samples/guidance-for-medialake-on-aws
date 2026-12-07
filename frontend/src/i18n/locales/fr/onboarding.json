@@ -1,0 +1,798 @@
+{
+  "ACTIONS": {
+    "SKIP": "Plus tard",
+    "START_TOUR": "Suivre la visite",
+    "NEXT": "Suivant",
+    "BACK": "Retour",
+    "DONE": "Terminé",
+    "CLOSE": "Fermer",
+    "CANCEL": "Annuler",
+    "OPEN_GUIDE": "Ouvrir le guide"
+  },
+  "ENGINE": {
+    "STEP_OF": "Étape {{current}} sur {{total}}",
+    "PROGRESS": "Progression de la visite",
+    "END_TOUR": "Arrêter la visite",
+    "SKIP_STEP": "Passer cette étape",
+    "YOUR_TURN": "À vous — faites-le sur la page pour continuer.",
+    "NOT_ON_SCREEN": "Cette partie de la page n'est pas affichée pour le moment (elle peut nécessiter une autorisation que vous n'avez pas, ou la page est encore en cours de chargement). Vous pouvez poursuivre la visite.",
+    "PAUSED": "Visite en pause. Reprenez-la quand vous voulez depuis votre menu → Visites."
+  },
+  "WELCOME": {
+    "TITLE": "Bienvenue dans Media Lake",
+    "DESC": "Media Lake réunit vos médias, leurs métadonnées et les automatisations qui les traitent. Choisissez par où commencer — tout reste accessible depuis l'Aide.",
+    "DESC_ADMIN": "Vous pouvez configurer cet espace de travail, découvrir l'application, ou les deux. Choisissez par où commencer — tout reste accessible depuis l'Aide.",
+    "TOUR_TITLE": "Découvrir l'essentiel",
+    "TOUR_DESC": "Une visite interactive de 3 minutes : vous cliquez dans la vraie application pendant qu'elle vous explique ce que vous voyez.",
+    "SETUP_TITLE": "Configurer cet espace de travail",
+    "SETUP_DESC": "Une liste de contrôle, sur la page Configuration, qui se coche d'elle-même à mesure que vous connectez le stockage, ajoutez des personnes et créez un premier pipeline.",
+    "SETUP_ACTION": "Ouvrir la liste",
+    "SAMPLE_TITLE": "Explorer avec des données d'exemple",
+    "SAMPLE_DESC": "Ajoute quelques enregistrements d'exemple et une collection pour avoir de quoi rechercher et organiser. Supprimez-les en un clic quand vous avez terminé.",
+    "GUIDE_TITLE": "Lire le guide d'utilisation",
+    "GUIDE_DESC": "Des chapitres, tâche par tâche, pour tout Media Lake, consultables depuis le ? de la barre supérieure.",
+    "LATER_HINT": "Les visites, la configuration et le guide sont toujours sous le ? de la barre supérieure et dans votre menu."
+  },
+  "CHECKLIST": {
+    "PROGRESS": "{{done}} sur {{total}} terminés",
+    "ALL_DONE": "C'est prêt — tout ce qui est requis est fait. Vous pouvez masquer cette carte.",
+    "RECOMMENDED": "Recommandé",
+    "DO_IT": "Y aller",
+    "REVIEW": "Revoir",
+    "SHOW_ME": "Me montrer",
+    "MARK_DONE": "Marquer comme fait",
+    "UNMARK": "Marquer comme non fait",
+    "STATUS_DONE": "fait",
+    "STATUS_TODO": "pas encore fait"
+  },
+  "CHECKLISTS": {
+    "PLATFORM_SETUP": {
+      "TITLE": "Configurer la plateforme",
+      "DESC": "Configuration unique pour tout le déploiement : où il s'exécute, quels sont ses locataires et comment ils sont gouvernés.",
+      "ITEMS": {
+        "REGIONS": {
+          "TITLE": "Vérifier les régions",
+          "DESC": "Vérifiez quelles régions AWS ce déploiement utilise et ajoutez les régions satellites nécessaires."
+        },
+        "TENANTS": {
+          "TITLE": "Créer un locataire",
+          "DESC": "Les locataires séparent les médias, les utilisateurs et les paramètres de chaque équipe ou client. Se coche dès qu'un deuxième locataire existe."
+        },
+        "TENANT_CONFIG": {
+          "TITLE": "Définir les valeurs par défaut des locataires",
+          "DESC": "Choisissez les fonctionnalités et les limites de départ des nouveaux locataires."
+        },
+        "OBSERVABILITY": {
+          "TITLE": "Parcourir l'observabilité",
+          "DESC": "Sachez où consulter l'état des services, les événements en échec et les coûts avant d'en avoir besoin."
+        },
+        "ONBOARDING_POLICY": {
+          "TITLE": "Décider de l'accueil",
+          "DESC": "Choisissez si les nouveaux utilisateurs voient l'accueil et les propositions de visite (Paramètres → Général)."
+        }
+      }
+    },
+    "TENANT_SETUP": {
+      "TITLE": "Configurer cet espace de travail",
+      "DESC": "Préparez ce locataire pour votre équipe. Les éléments se cochent d'eux-mêmes une fois le travail fait.",
+      "ITEMS": {
+        "STORAGE": {
+          "TITLE": "Connecter le stockage",
+          "DESC": "Ajoutez un connecteur (par exemple un compartiment S3) pour que Media Lake puisse ingérer et gérer vos médias."
+        },
+        "INTEGRATIONS": {
+          "TITLE": "Ajouter des identifiants de services",
+          "DESC": "Connectez les services appelés par vos pipelines et agents — fournisseurs d'IA, Slack et autres."
+        },
+        "TEAM": {
+          "TITLE": "Inviter votre équipe",
+          "DESC": "Ajoutez des personnes et attribuez-leur des rôles. Se coche dès qu'une autre personne a rejoint l'espace."
+        },
+        "PIPELINE": {
+          "TITLE": "Créer votre premier pipeline",
+          "DESC": "Partez d'un modèle — le pack d'apprentissage s'exécute en quelques minutes — ou construisez-en un sur le canevas."
+        },
+        "FIRST_ASSET": {
+          "TITLE": "Importer des médias",
+          "DESC": "Téléversez un fichier ou déposez des médias dans le stockage connecté. Pas encore de médias ? Chargez des données d'exemple pour explorer — elles ne comptent pas pour cette étape."
+        },
+        "BRANDING": {
+          "TITLE": "Personnaliser",
+          "DESC": "Ajoutez votre logo et vos couleurs pour que l'espace de travail soit reconnaissable."
+        },
+        "BASICS_TOUR": {
+          "TITLE": "Suivre la visite de l'essentiel",
+          "DESC": "Trois minutes, en cliquant dans la vraie application."
+        }
+      }
+    }
+  },
+  "OFFER": {
+    "LABEL": "Visite disponible : {{tour}}",
+    "TITLE": "Nouveau ici ? {{tour}}",
+    "START": "Commencer ({{minutes}} min)",
+    "NO_THANKS": "Non merci",
+    "DISMISS": "Fermer"
+  },
+  "HUB": {
+    "TITLE": "Configuration",
+    "DESC": "Toutes les visites guidées et listes de configuration à votre disposition. Vous avez suivi {{done}} visites sur {{total}}.",
+    "SETUP": "Configuration",
+    "CATEGORY": {
+      "BASICS": "Pour commencer",
+      "SETUP": "Configuration",
+      "SERVICE": "Visites par domaine"
+    },
+    "MINUTES_one": "Environ {{count}} minute",
+    "MINUTES_other": "Environ {{count}} minutes",
+    "DONE": "Terminée",
+    "IN_PROGRESS": "En cours",
+    "UPDATED": "Mise à jour depuis votre visite",
+    "START": "Commencer",
+    "RESUME": "Reprendre",
+    "RESTART": "Recommencer",
+    "REPLAY": "Revoir"
+  },
+  "HELP_PANEL": {
+    "LAUNCHER": "Aide",
+    "TITLE": "Aide",
+    "SEARCH_TITLE": "Rechercher dans le guide",
+    "SEARCH_PLACEHOLDER": "ex. connecter le stockage, déployer, revue",
+    "NO_RESULTS": "Aucune page du guide ne correspond. Essayez moins de mots ou d'autres mots.",
+    "TOURS_HERE": "Visites de cette page",
+    "NO_TOURS_HERE": "Il n'y a pas encore de visite pour cette page.",
+    "BASICS_AGAIN": "Suivre la visite de l'essentiel",
+    "GUIDE_HERE": "À propos de cette page",
+    "NEW_TAB": "(s'ouvre dans un nouvel onglet)",
+    "SETUP": "Listes de configuration",
+    "ALL_TOURS": "Toutes les visites",
+    "OPEN_GUIDE": "Ouvrir le guide utilisateur",
+    "LAUNCHER_HINT": "Aide — visites et guide de cette page (?)"
+  },
+  "SAMPLE": {
+    "TITLE": "Données d'exemple",
+    "DESC": "Un petit jeu de départ — une collection, quatre enregistrements de catalogue (image, vidéo, audio, document) et deux entités — pour avoir de quoi rechercher et organiser. Les enregistrements n'ont pas de fichiers médias : les aperçus affichent un espace réservé. Par défaut, les pipelines déployés ne s'exécutent pas sur eux. La suppression retire exactement ce qui a été ajouté ici.",
+    "LOAD": "Charger des données d'exemple",
+    "LOADING": "Chargement des données d'exemple…",
+    "LOADED": "Données d'exemple ajoutées",
+    "LOADED_DESC": "Cherchez la collection « Exemple : Prise en main ». Supprimez-la quand vous voulez depuis Guide utilisateur et configuration → Configuration.",
+    "LOAD_FAILED": "Impossible d'ajouter toutes les données d'exemple. Ce qui a été ajouté peut quand même être supprimé.",
+    "PRESENT": "{{count}} éléments d'exemple chargés",
+    "REMOVE": "Supprimer les données d'exemple",
+    "REMOVE_TITLE": "Supprimer les données d'exemple ?",
+    "REMOVE_BODY": "Cela supprime les {{assets}} enregistrements d'exemple, la {{collections}} collection d'exemple et les {{entities}} entités d'exemple que vous avez ajoutés. Rien d'autre n'est modifié.",
+    "REMOVE_CONFIRM": "Supprimer",
+    "REMOVING": "Suppression…",
+    "REMOVED": "Données d'exemple supprimées",
+    "REMOVE_PARTIAL": "{{count}} éléments d'exemple n'ont pas pu être supprimés. Réessayez dans un instant.",
+    "REMOVE_FAILED": "Impossible de supprimer les données d'exemple. Réessayez dans un instant.",
+    "COLLECTION_NAME": "Exemple : Prise en main",
+    "COLLECTION_DESC": "Enregistrements d'exemple ajoutés depuis l'accueil. Vous pouvez les supprimer sans risque.",
+    "ASSETS": {
+      "HARBOUR_AT_DAWN": "Exemple – Port à l'aube.jpg",
+      "PRODUCT_LAUNCH_TEASER": "Exemple – Teaser de lancement.mp4",
+      "INTERVIEW_TAKE_03": "Exemple – Interview prise 03.wav",
+      "BRAND_GUIDELINES": "Exemple – Charte graphique.pdf"
+    },
+    "LOAD_TITLE": "Charger des données d'exemple ?",
+    "LOAD_BODY": "Cela ajoute une collection « Exemple : Prise en main », quatre enregistrements de catalogue et deux entités à cet espace de travail. Les enregistrements n'ont pas de fichiers médias : les aperçus affichent un espace réservé. Vous pouvez tout supprimer en un clic.",
+    "LOAD_CONFIRM": "Charger les données d'exemple",
+    "RUN_PIPELINES": "Laisser les pipelines traiter les enregistrements d'exemple",
+    "RUN_PIPELINES_OFF": "Aucun pipeline ne démarrera pour ces enregistrements. Recommandé : sans fichier média, un pipeline démarrerait puis échouerait.",
+    "RUN_PIPELINES_ON": "Les pipelines déployés dont le déclencheur correspond démarreront — et échoueront probablement, faute de fichiers médias.",
+    "PIPELINES_WILL_RUN": "Les pipelines déployés dont le déclencheur correspond à ces enregistrements démarreront et échoueront probablement, faute de fichiers médias. Les désactiver nécessite l'autorisation d'enregistrer des ressources sans démarrer de pipelines."
+  },
+  "MENU": {
+    "HELP": "Aide et accueil",
+    "GUIDE_AND_SETUP": "Guide utilisateur et configuration",
+    "TOURS": "Visites"
+  },
+  "ADMIN": {
+    "TITLE": "Accueil",
+    "DESCRIPTION": "Contrôlez les invitations d'accueil et de visite guidée que voient les utilisateurs de cet espace de travail.",
+    "TENANT_ENABLE_LABEL": "Accueillir les nouveaux utilisateurs de cet espace",
+    "TENANT_ENABLE_DESC": "Désactivé, personne dans cet espace de travail ne voit la fenêtre d'accueil ni les propositions de visite à la première visite. Les visites, la configuration et le guide restent accessibles depuis le menu et le bouton ?.",
+    "PLATFORM_OFF_NOTE": "L'accueil est désactivé pour toute la plateforme ; ce paramètre n'a donc aucun effet pour le moment.",
+    "SAVE_FAILED": "Impossible d'enregistrer le paramètre d'accueil. Réessayez.",
+    "ENABLE_LABEL": "Accueillir les nouveaux utilisateurs sur toute la plateforme",
+    "ENABLE_DESC": "Interrupteur global. Désactivé, aucun locataire n'accueille automatiquement ses nouveaux utilisateurs, quel que soit son propre paramètre.",
+    "RESET_LABEL": "Réinitialiser la configuration de la plateforme",
+    "RESET_DESC": "Marque la liste de configuration de la plateforme comme non terminée pour le déploiement.",
+    "RESET_ACTION": "Réinitialiser",
+    "RESET_DONE": "Configuration de la plateforme réinitialisée"
+  },
+  "TOURS": {
+    "BASICS": {
+      "TITLE": "L'essentiel de Media Lake",
+      "DESC": "Repérez-vous : navigation, recherche, téléversements, bibliothèque, collections et automatisation.",
+      "STEPS": {
+        "WELCOME": {
+          "TITLE": "Faisons un petit tour",
+          "BODY": "Cette visite désigne la vraie application. Certaines étapes vous demandent de cliquer — allez-y, la visite vous suit. Appuyez sur Échap ou sur × à tout moment pour arrêter."
+        },
+        "SIDEBAR": {
+          "TITLE": "Tout commence ici",
+          "BODY": "Le rail de gauche mène à chaque domaine : vos ressources, collections, entités et schéma, revues, workflows et paramètres. Les domaines auxquels vous n'avez pas accès ne sont simplement pas affichés."
+        },
+        "SEARCH": {
+          "TITLE": "Tout rechercher",
+          "BODY": "Trouvez ressources, collections et personnes depuis n'importe où. La recherche comprend le sens autant que les mots, et taper @ permet d'ajouter des filtres directement dans la zone."
+        },
+        "UPLOAD": {
+          "TITLE": "Importer des médias",
+          "BODY": "Téléversez des fichiers ici. Media Lake les stocke, puis les pipelines extraient les métadonnées, génèrent les aperçus et les indexent automatiquement pour la recherche."
+        },
+        "GO_ASSETS": {
+          "TITLE": "Ouvrir votre bibliothèque",
+          "BODY": "Cliquez sur Ressources dans le rail."
+        },
+        "ASSETS_PAGE": {
+          "TITLE": "Vos ressources",
+          "BODY": "Chaque fichier géré par Media Lake se trouve ici. Filtrez et triez la liste, sélectionnez-en plusieurs pour agir ensemble, ou ouvrez-en un pour voir son aperçu, ses métadonnées, ses versions et ses commentaires."
+        },
+        "GO_COLLECTIONS": {
+          "TITLE": "Organiser avec les collections",
+          "BODY": "Cliquez sur Collections dans le rail."
+        },
+        "COLLECTIONS_PAGE": {
+          "TITLE": "Collections",
+          "BODY": "Les collections regroupent des ressources pour un projet, une livraison ou une équipe — sans déplacer les fichiers. Elles peuvent s'imbriquer, être partagées et être remplies automatiquement par des pipelines."
+        },
+        "GO_WORKFLOWS": {
+          "TITLE": "Automatiser avec les flux de travail",
+          "BODY": "Cliquez sur Flux de travail dans le rail."
+        },
+        "ASSISTANT": {
+          "TITLE": "Demander à l'assistant",
+          "BODY": "Posez vos questions en langage courant — trouver des séquences, résumer un document ou obtenir de l'aide sur un pipeline. Il travaille avec ce que vous êtes autorisé à voir."
+        },
+        "HELP": {
+          "TITLE": "L'aide est toujours là",
+          "BODY": "Ouvrez l'Aide pour les visites de la page en cours, les chapitres du guide qui l'expliquent et une recherche dans tout le guide d'utilisation."
+        },
+        "DONE": {
+          "TITLE": "Vous êtes prêt",
+          "BODY": "Chaque domaine a sa propre courte visite — elle vous est proposée lors de votre première visite, et toutes s'ouvrent depuis votre menu → Visites."
+        }
+      }
+    },
+    "ASSETS": {
+      "TITLE": "Vos ressources",
+      "DESC": "Parcourez la bibliothèque, changez son affichage, choisissez des ressources pour un traitement groupé et découvrez la page d'une ressource.",
+      "STEPS": {
+        "INTRO": {
+          "TITLE": "Tous vos fichiers, au même endroit",
+          "BODY": "Voici votre bibliothèque : toutes les ressources gérées par Media Lake que vous êtes autorisé à voir. Les nouveaux téléversements et les fichiers trouvés par les connecteurs apparaissent ici une fois enregistrés."
+        },
+        "VIEW_CONTROLS": {
+          "TITLE": "Adaptez la liste à votre façon de travailler",
+          "BODY": "Champs choisit les informations affichées sur chaque carte, Trier ordonne la liste, et Apparence bascule entre Grille, Grille compacte, Liste et Tableau et règle la taille des cartes. Ce sont vos préférences : elles ne changent rien pour les autres."
+        },
+        "CARDS": {
+          "TITLE": "Agir sur une carte",
+          "BODY": "Chaque carte porte ses propres actions : ajouter aux favoris, ajouter à une collection, télécharger, partager un lien, ajouter à la corbeille. Détails ouvre la ressource ; Plus d'actions regroupe ce qui ne tient pas sur la carte."
+        },
+        "SELECT": {
+          "TITLE": "En choisir plusieurs à la fois",
+          "BODY": "Cmd/Ctrl-clic sur une carte la sélectionne, Maj-clic sélectionne une plage. Les ressources sélectionnées rejoignent la corbeille dans la barre du haut, d'où vous pouvez les ajouter à une collection ou lancer un pipeline sur toutes en même temps."
+        },
+        "OPEN_ASSET": {
+          "TITLE": "Ouvrir une ressource",
+          "BODY": "Cliquez sur n'importe quelle carte pour ouvrir sa page. Si votre bibliothèque est vide, passez cette étape."
+        },
+        "DETAIL_HEADER": {
+          "TITLE": "La page d'une ressource",
+          "BODY": "L'en-tête propose Retour, précédent/suivant quand vous venez d'une liste, Télécharger et d'autres actions. Les boutons de disposition (ou les touches 1, 2, 3) basculent entre Équilibrée, Priorité métadonnées et Cinéma ; appuyez sur ? pour voir tous les raccourcis."
+        },
+        "DETAIL_FILES": {
+          "TITLE": "Fichiers et historique",
+          "BODY": "Fichiers liste chaque représentation — l'original, les proxys, les vignettes — avec des versions que vous pouvez consulter ou restaurer. Intégrées montre les métadonnées lues dans le fichier, Pipelines les exécutions qui l'ont traité, Liés les ressources associées."
+        },
+        "DETAIL_METADATA": {
+          "TITLE": "Ce que l'on sait de la ressource",
+          "BODY": "Métadonnées contient le titre, la description, les tags et les champs de schéma modifiables. Entités montre les personnes, lieux et sujets liés ; Segments les données horodatées comme les transcriptions ; Commentaires et revues regroupe la discussion et les cycles de revue."
+        }
+      }
+    },
+    "SEARCH": {
+      "TITLE": "Recherche",
+      "DESC": "Cherchez par mots ou par sens, affinez avec des filtres, triez les résultats et sauvegardez une recherche pour la relancer.",
+      "STEPS": {
+        "BAR": {
+          "TITLE": "Tout commence dans la barre de recherche",
+          "BODY": "Tapez puis appuyez sur Entrée depuis n'importe quelle page — la touche / vous amène ici. Quand votre profil de recherche les propose, @ ajoute un filtre sur un champ, / en début de saisie liste les commandes, et # cherche des entités."
+        },
+        "SCOPE": {
+          "TITLE": "Choisir quoi chercher",
+          "BODY": "Tout affiche d'abord les entités correspondantes, puis les ressources. Médias donne une grille épurée ; Entités trouve des personnes, des lieux et des organisations par leur nom."
+        },
+        "PROFILE": {
+          "TITLE": "Choisir un profil de recherche",
+          "BODY": "Un profil décide comment une requête est traitée — par mots-clés, par sens, ou les deux. Profil par défaut suit le choix de votre espace de travail ; votre sélection est conservée pour la recherche suivante."
+        },
+        "OPEN_FILTERS": {
+          "TITLE": "Affiner les résultats",
+          "BODY": "Cliquez sur le bouton à curseurs, à droite de la barre de recherche, pour ouvrir les Filtres."
+        },
+        "FILTERS": {
+          "TITLE": "Filtrer par ce que vous savez",
+          "BODY": "Choisissez des valeurs, fixez une plage, ou demandez les ressources qui ont — ou n'ont pas — un champ. Chaque choix devient une puce au-dessus des résultats, et le bouton Précédent du navigateur l'annule. Cliquez sur Suivant quand vous avez terminé."
+        },
+        "SORT": {
+          "TITLE": "Ordonner les résultats",
+          "BODY": "Par défaut, les résultats sont classés par Pertinence. Passez à Plus récent ou Plus ancien — ou à un champ que votre profil de recherche rend triable — quand l'ordre compte plus que la correspondance."
+        },
+        "SAVE": {
+          "TITLE": "Garder une recherche",
+          "BODY": "Sauvegarder la recherche enregistre la requête, ses filtres et le profil utilisé : la relancer plus tard donne la même recherche, pas seulement les mêmes mots."
+        }
+      }
+    },
+    "COLLECTIONS": {
+      "TITLE": "Collections",
+      "DESC": "Trouvez et filtrez des collections, créez-en une et découvrez ce que vous pouvez faire à l'intérieur.",
+      "STEPS": {
+        "INTRO": {
+          "TITLE": "Regrouper sans déplacer",
+          "BODY": "Une collection pointe vers des ressources ; les fichiers restent où ils sont. Une même ressource peut figurer dans plusieurs collections, et les collections peuvent s'imbriquer."
+        },
+        "NEW": {
+          "TITLE": "Créer une collection",
+          "BODY": "Créer demande un nom et le mode d'appartenance : Collection manuelle (vous ajoutez les ressources), Collection intelligente (des règles la remplissent) ou Collection hybride (les deux). Ce choix ne peut plus être modifié ensuite."
+        },
+        "SEARCH": {
+          "TITLE": "En trouver une par son nom",
+          "BODY": "Tapez pour rechercher des collections. Le compteur à côté du champ indique combien correspondent."
+        },
+        "OPEN_FILTERS": {
+          "TITLE": "Filtrer la liste",
+          "BODY": "Cliquez sur Filtres."
+        },
+        "FILTERS": {
+          "TITLE": "Affiner par type, origine ou niveau",
+          "BODY": "Filtrez par type de collection, par qui l'a créée — une personne, un pipeline, un agent ou un modèle — ou n'affichez que le niveau supérieur. Le badge sur Filtres compte les filtres actifs. Cliquez sur Suivant quand vous avez terminé."
+        },
+        "BROWSE": {
+          "TITLE": "Parcourir et organiser",
+          "BODY": "Toutes les collections que vous pouvez voir sont ici, avec l'arborescence à gauche pour l'imbrication. Dans l'arborescence, le menu ⋯ d'une ligne permet de la renommer, d'y ajouter une sous-collection ou de la supprimer."
+        },
+        "OPEN_COLLECTION": {
+          "TITLE": "Ouvrir une collection",
+          "BODY": "Cliquez sur n'importe quelle collection pour l'ouvrir. S'il n'y en a pas encore, passez cette étape."
+        },
+        "DETAIL_ACTIONS": {
+          "TITLE": "Travailler dans une collection",
+          "BODY": "Épinglez-la, ajoutez une sous-collection, modifiez ses informations, gérez les règles d'une collection intelligente ou hybride, partagez-la avec des personnes ou des équipes, ou supprimez-la. Les boutons affichés dépendent de vos droits sur cette collection."
+        }
+      }
+    },
+    "ENTITIES": {
+      "TITLE": "Entités et schéma",
+      "DESC": "Parcourez les personnes, organisations et lieux liés à vos médias, et voyez comment le schéma décide des métadonnées que peuvent porter vos ressources.",
+      "STEPS": {
+        "ENTITIES_INTRO": {
+          "TITLE": "Qui et quoi dans vos médias",
+          "BODY": "Les entités sont les personnes, organisations, lieux et autres sujets de vos ressources. Les pipelines en créent automatiquement et chacun peut en ajouter à la main ; chaque entité renvoie aux ressources où elle apparaît."
+        },
+        "ENTITIES_TOOLBAR": {
+          "TITLE": "Affinez, puis ajustez l'affichage",
+          "BODY": "Recherchez par nom, alias ou identifiant externe. À droite, filtrez par type et par origine, puis choisissez les champs affichés sur les cartes, le tri et l'apparence — y compris Grouper par type."
+        },
+        "ENTITIES_TYPE_FILTER": {
+          "TITLE": "Filtrer par type d'entité",
+          "BODY": "Cliquez sur Types d'entités et cochez ceux que vous voulez voir. Votre choix apparaît sous forme de puce, que vous pourrez retirer ensuite."
+        },
+        "ENTITIES_ADD": {
+          "TITLE": "Ajouter une entité vous-même",
+          "BODY": "Choisissez un type, donnez un nom et d'éventuels alias. Pour un type de lieu, vous pouvez enchaîner directement sur l'adresse et le repère sur la carte."
+        },
+        "GO_SCHEMA": {
+          "TITLE": "Place au schéma",
+          "BODY": "Cliquez sur Schéma dans le rail."
+        },
+        "SCHEMA_FIELDS": {
+          "TITLE": "Tout commence par les champs",
+          "BODY": "Un champ est une définition typée et réutilisable. Son plancher de capacités — Modifiable, Recherchable, Filtrable, Triable — fixe le maximum que tout usage ultérieur pourra lui demander : choisissez-le avec soin à la création."
+        },
+        "GO_BLOCKS": {
+          "TITLE": "Les champs se regroupent en blocs",
+          "BODY": "Cliquez sur Blocs dans le volet."
+        },
+        "SCHEMA_BLOCKS": {
+          "TITLE": "Blocs, versions majeures et profils",
+          "BODY": "Un bloc est un groupe de champs sous un espace de noms. Vous en rédigez une version majeure, puis vous la publiez ; les Profils montent ensuite les versions publiées à des chemins. Cet ordre — champ, bloc, version majeure, profil — est celui du volet."
+        }
+      }
+    },
+    "REVIEW": {
+      "TITLE": "Révisions de contenu",
+      "DESC": "Traitez les révisions qui vous sont assignées, voyez d'où elles viennent et prenez vos décisions.",
+      "STEPS": {
+        "REVIEW_INTRO": {
+          "TITLE": "Votre poste de révision",
+          "BODY": "Toute validation formelle d'une ressource arrive ici — demandée par une personne, un workflow ou un agent. Vous approuvez, rejetez ou demandez des modifications, avec des notes épinglées sur le média."
+        },
+        "REVIEW_NEXT": {
+          "TITLE": "Passez simplement à la suivante",
+          "BODY": "Révision suivante prend la révision la plus urgente qui attend dans votre file et vous la réserve un moment : inutile de chercher, et personne d'autre ne la prend en même temps. S'il n'y en a aucune, un message vous le signale. Le raccourci clavier fonctionne partout sur cette page."
+        },
+        "REVIEW_STATS": {
+          "TITLE": "Où en est la pile",
+          "BODY": "Les totaux de la liste affichée : tout, en attente, approuvées et rejetées. Ils portent sur la liste entière, pas seulement sur les lignes déjà chargées."
+        },
+        "REVIEW_QUEUES": {
+          "TITLE": "Files et filtres",
+          "BODY": "Les files sont l'endroit où les révisions attendent : vous voyez celles dont vous êtes membre, avec le nombre de révisions en attente et en retard. En dessous, les filtres sont des vues enregistrées : Mes révisions liste ce qui vous est attribué, Mes demandes suit ce que vous avez demandé."
+        },
+        "REVIEW_VIEW_MODE": {
+          "TITLE": "En attente ou attribuées",
+          "BODY": "Dans une file, passez de toutes les révisions à celles qui attendent quelqu'un, ou à celles déjà en cours."
+        },
+        "REVIEW_FILTERS": {
+          "TITLE": "Retrouver une révision précise",
+          "BODY": "Cherchez par texte dans les révisions d'un filtre, ou affinez vos demandes par type, statut et priorité. Enregistrez vos propres filtres sous Gérer les filtres."
+        },
+        "REVIEW_REQUEST": {
+          "TITLE": "D'où partent les révisions",
+          "BODY": "Ouvrez une ressource, allez dans son onglet Commentaires et revues et choisissez Demander une révision. Choisissez un type de révision et, si vous le souhaitez, une file et les personnes à solliciter ; sans personne nommée, la révision attend dans la file qu'un membre la prenne. Pour la vidéo, l'audio et les documents, vous pouvez ajouter des segments à décider un par un."
+        },
+        "REVIEW_ADMIN": {
+          "TITLE": "Configurer types et files",
+          "BODY": "En tant qu'administrateur, vous définissez les types de révision (liste de contrôle, décisions autorisées, SLA, file par défaut) et les files (membres, durée d'une prise, délai de grâce après l'échéance) sous Paramètres → Révision."
+        }
+      }
+    },
+    "EDITOR": {
+      "TITLE": "Éditeur vidéo",
+      "DESC": "Assemblez des clips sur une timeline, raccourcissez-les, scindez-les et prévisualisez le résultat.",
+      "STEPS": {
+        "EDITOR_INTRO": {
+          "TITLE": "Une session de montage vierge",
+          "BODY": "Cet éditeur démarre vide et n'est lié à aucune ressource. Vous construisez une timeline à partir des vidéos déjà présentes dans Media Lake."
+        },
+        "EDITOR_VIEWPORT": {
+          "TITLE": "Aperçu",
+          "BODY": "Le lecteur montre la timeline telle qu'elle sera lue. Faites glisser le curseur en dessous pour naviguer ; les timecodes indiquent où vous êtes et la durée de la séquence."
+        },
+        "EDITOR_BIN": {
+          "TITLE": "Les clips viennent de la corbeille",
+          "BODY": "Ajoutez des vidéos à la corbeille depuis votre bibliothèque, ouvrez-la depuis la barre du haut, puis faites glisser une vidéo sur la timeline. Seules les ressources vidéo peuvent y être déposées."
+        },
+        "EDITOR_TIMELINE": {
+          "TITLE": "La timeline",
+          "BODY": "Faites glisser un clip pour le déplacer, ses bords pour le raccourcir, et Maj-clic pour en sélectionner plusieurs. Cliquez sur la règle pour déplacer le point de lecture."
+        },
+        "EDITOR_ZOOM": {
+          "TITLE": "Zoomez pour plus de précision",
+          "BODY": "Cliquez sur Zoom avant. Vous pouvez aussi utiliser + et − quand la timeline a le focus."
+        },
+        "EDITOR_TRANSPORT": {
+          "TITLE": "Lire, scinder, annuler",
+          "BODY": "Lecture et pause, aller au début ou à la fin, vitesse de l'aperçu, scinder le clip sous le point de lecture ou supprimer la sélection. Espace, S et Suppr font de même au clavier."
+        },
+        "EDITOR_SESSION": {
+          "TITLE": "Rien n'est enregistré",
+          "BODY": "L'éditeur fonctionne uniquement dans votre navigateur : il n'écrit rien dans Media Lake, et quitter la page abandonne la session. Servez-vous-en pour essayer un montage, pas pour le conserver."
+        }
+      }
+    },
+    "WORKFLOWS": {
+      "TITLE": "Flux de travail : pipelines et exécutions",
+      "DESC": "Retrouvez vos pipelines, suivez leurs exécutions et partez d'un modèle plutôt que d'un canevas vide.",
+      "STEPS": {
+        "PIPELINES": {
+          "TITLE": "Vos pipelines",
+          "BODY": "Un pipeline est l'automatisation qui traite vos médias : un déclencheur, puis les étapes qui copient, transcrivent, analysent ou enregistrent ce que vous avez importé. Tout ce que votre tenant automatise est listé ici."
+        },
+        "PIPELINES_LIST": {
+          "TITLE": "L'état d'un coup d'œil",
+          "BODY": "Recherchez par nom, ou filtrez par Statut et Déclencheurs pour trouver ce qu'il vous faut. Le badge d'état indique si un pipeline est un brouillon, en cours de déploiement, déployé ou en pause. Ouvrez une ligne pour le modifier sur le canevas."
+        },
+        "CREATE": {
+          "TITLE": "Créer un pipeline",
+          "BODY": "Créer ouvre un canevas vide. Si vous débutez, un modèle est généralement le point de départ le plus rapide — la visite vous le montre dans un instant."
+        },
+        "GO_EXECUTIONS": {
+          "TITLE": "Voir ce qui a tourné",
+          "BODY": "Cliquez sur Exécutions dans le volet."
+        },
+        "EXECUTIONS": {
+          "TITLE": "Chaque exécution, étape par étape",
+          "BODY": "Chaque fois que le déclencheur d'un pipeline se déclenche, une exécution est créée. Filtrez par pipeline, statut ou date de démarrage, et ouvrez-en une pour voir les entrées, la sortie, les journaux et l'erreur de chaque étape. Les exécutions de test restent masquées tant que vous n'activez pas Afficher les exécutions de test sous Plus."
+        },
+        "PRESETS": {
+          "TITLE": "Des réglages réutilisables",
+          "BODY": "Les préréglages sont des jeux de paramètres nommés pour les nœuds, comme une taille de proxy. Enregistrez-en un une fois et choisissez-le sur le canevas au lieu de ressaisir les mêmes valeurs."
+        },
+        "GO_TEMPLATES": {
+          "TITLE": "Partir d'un modèle",
+          "BODY": "Cliquez sur Modèles dans le volet."
+        },
+        "DONE": {
+          "TITLE": "Voilà la boucle",
+          "BODY": "Importez ou construisez un pipeline, déployez-le, puis suivez ses exécutions. Le chapitre du guide sur le premier pipeline parcourt toute la boucle avec un petit pack d'apprentissage."
+        }
+      }
+    },
+    "CANVAS": {
+      "TITLE": "Construire sur le canevas",
+      "DESC": "Placez des nœuds depuis la palette, organisez-les, puis enregistrez, testez et déployez votre pipeline.",
+      "STEPS": {
+        "HEADER": {
+          "TITLE": "Le pipeline en cours d'édition",
+          "BODY": "Nommez le pipeline ici et surveillez sa version et son état de déploiement. Modifications en brouillon signifie que ce qui est à l'écran diffère de ce qui tourne."
+        },
+        "OPEN_PALETTE": {
+          "TITLE": "Ouvrir la palette de nœuds",
+          "BODY": "Cliquez sur la flèche au bord droit du canevas pour ouvrir la palette."
+        },
+        "PALETTE": {
+          "TITLE": "Tout ce que vous pouvez placer",
+          "BODY": "Recherchez ou parcourez les nœuds par catégorie, survolez-en un pour voir ce qu'il attend et ce qu'il produit, puis faites-le glisser sur le canevas. Un pipeline a besoin d'exactement un déclencheur et d'au moins un autre nœud."
+        },
+        "CONTROLS": {
+          "TITLE": "Se repérer",
+          "BODY": "Zoomez, ajustez à la vue, annulez et rétablissez, organisez automatiquement la disposition, passez en vue compacte quand le graphe grandit, ou verrouillez la vue pour que rien ne bouge par accident."
+        },
+        "SAVE": {
+          "TITLE": "Enregistrer vérifie le graphe",
+          "BODY": "Enregistrer valide tout le pipeline par rapport au catalogue de nœuds. En cas de problème, le nœud est cerclé de rouge et la notification explique pourquoi — enregistrer ne déploie rien."
+        },
+        "TEST": {
+          "TITLE": "Essayer sans déployer",
+          "BODY": "Exécuter le test enregistre le canevas et lance une copie jetable sur les ressources que vous choisissez. C'est le moyen le plus rapide de vérifier une modification avant toute mise en production."
+        },
+        "DEPLOY": {
+          "TITLE": "Mettre en service",
+          "BODY": "Déployer construit le pipeline et arme son déclencheur. Modifier un pipeline déployé ne change rien à ce qui tourne tant que vous ne redéployez pas."
+        },
+        "ASSISTANT": {
+          "TITLE": "Demander de l'aide pour construire",
+          "BODY": "Ouvrez l'assistant et décrivez la modification souhaitée. Il propose des nœuds et des connexions sous forme de carte ; vous décidez de les appliquer, et c'est toujours vous qui enregistrez et déployez."
+        },
+        "DONE": {
+          "TITLE": "Prêt à construire",
+          "BODY": "Le chapitre du guide sur le canevas couvre les ports, les références entre nœuds, les variables et les erreurs d'enregistrement que vous pourriez rencontrer."
+        }
+      }
+    },
+    "TEMPLATES": {
+      "TITLE": "Modèles",
+      "DESC": "Parcourez des pipelines et des packages prêts à l'emploi, importez-les et suivez chaque importation jusqu'au bout.",
+      "STEPS": {
+        "CATALOG": {
+          "TITLE": "Des pipelines prêts à l'emploi",
+          "BODY": "Les modèles sont des pipelines et des packages publiés que vous pouvez importer dans votre tenant. L'importation crée votre propre copie : vous obtenez quelque chose qui fonctionne sans tout construire."
+        },
+        "FEATURED": {
+          "TITLE": "Packages en vedette",
+          "BODY": "Un package regroupe plusieurs pipelines avec les prompts et les schémas dont ils ont besoin. Ceux mis en vedette sont un bon point de départ."
+        },
+        "CATALOG_GRID": {
+          "TITLE": "Rechercher dans tout le catalogue",
+          "BODY": "Recherchez par nom ou description, ou affinez par Type de contenu, Catégorie et Intégration requise. Cliquez sur une entrée pour lire ses versions, ce qu'elle crée et les valeurs qu'elle vous demandera."
+        },
+        "OPEN_IMPORTS": {
+          "TITLE": "Suivre vos importations",
+          "BODY": "Cliquez sur l'onglet Importations."
+        },
+        "IMPORTS": {
+          "TITLE": "Toutes vos importations",
+          "BODY": "Chaque importation est une tâche avec sa propre page. Le bandeau du haut compte ce qui est en cours, en attente de saisie ou nécessite une reprise ; filtrez par État et ouvrez une tâche pour la terminer ou voir ce qu'elle a créé."
+        },
+        "DONE": {
+          "TITLE": "Importez votre premier modèle",
+          "BODY": "Ouvrez une entrée et appuyez sur Importer. Des valeurs requises laissées vides, ou une intégration manquante, mettent la tâche en attente à l'état awaiting_bindings jusqu'à ce que vous les fournissiez sur la page de la tâche."
+        }
+      }
+    },
+    "AGENTS": {
+      "TITLE": "Agents et assistant",
+      "DESC": "Agents, compétences, prompts et modèles IA — et l'assistant qui s'en sert pour vous.",
+      "STEPS": {
+        "AGENTS": {
+          "TITLE": "Agents",
+          "BODY": "Un agent est un modèle doté d'instructions, de compétences et d'outils. Les agents système sont fournis avec Media Lake ; ceux que vous créez appartiennent à votre tenant et entrent en service quand vous les déployez."
+        },
+        "AGENTS_LIST": {
+          "TITLE": "Trouver et vérifier les agents",
+          "BODY": "Recherchez et filtrez par statut, puis ouvrez un agent pour modifier sa configuration et consulter ses invocations et son coût. L'onglet Utilisation et coût montre quels agents génèrent la dépense."
+        },
+        "SKILLS": {
+          "TITLE": "Compétences",
+          "BODY": "Une compétence est un ensemble réutilisable d'instructions et d'outils que vous attribuez aux agents. Publiez une nouvelle version pour la modifier ; un agent peut suivre la dernière ou rester épinglé."
+        },
+        "PROMPTS": {
+          "TITLE": "Prompts",
+          "BODY": "Les prompts sont des instructions versionnées et réutilisables pour les nœuds IA et les agents. Modifiez le brouillon, puis publiez une version immuable pour que ce qui tourne ne change jamais à votre insu."
+        },
+        "AI_MODELS": {
+          "TITLE": "Modèles IA",
+          "BODY": "Les alias donnent aux appelants un nom de modèle stable et décident quel modèle de fournisseur répond. Fournisseurs, politique et utilisation se trouvent dans les autres onglets."
+        },
+        "OPEN_ASSISTANT": {
+          "TITLE": "Découvrir l'assistant",
+          "BODY": "Cliquez sur le bouton de l'assistant dans la barre supérieure."
+        },
+        "ASSISTANT_PANEL": {
+          "TITLE": "Demandez en langage naturel",
+          "BODY": "Démarrez une nouvelle session ou rouvrez-en une précédente. L'assistant connaît la page où vous êtes et la sélection de votre corbeille. Les actions sensibles attendent votre approbation et les propositions arrivent sous forme de cartes que vous appliquez — il agit en votre nom, avec vos permissions."
+        },
+        "DONE": {
+          "TITLE": "Voilà pour l'IA",
+          "BODY": "Le chapitre du guide sur l'assistant et les agents explique les approbations, les cartes d'action et que faire quand l'assistant n'est pas disponible."
+        }
+      }
+    },
+    "CONNECTORS": {
+      "TITLE": "Connecter votre stockage",
+      "DESC": "Reliez un compartiment S3 à Media Lake, suivez son ingestion et enregistrez les identifiants dont vos pipelines ont besoin.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Connecteurs de stockage",
+          "BODY": "Un connecteur relie un compartiment S3 (et éventuellement un préfixe) à cet espace de travail. Les nouveaux objets y deviennent automatiquement des ressources — rien n'est copié ni modifié dans le compartiment."
+        },
+        "LIST": {
+          "TITLE": "Vos connecteurs",
+          "BODY": "Chaque carte affiche l'état d'un connecteur, sa file d'attente et sa DLQ ; ceux qui demandent votre attention apparaissent en premier. Ouvrez une carte pour Synchroniser, Tester la connectivité, l'Explorateur S3 et la Console de débogage."
+        },
+        "MONITORING": {
+          "TITLE": "Suivre l'ingestion",
+          "BODY": "Surveillance trace l'arriéré des files, la profondeur des DLQ et les erreurs de tous les connecteurs sur une période — le premier endroit à regarder quand des fichiers ne deviennent plus des ressources."
+        },
+        "INTEGRATIONS": {
+          "TITLE": "Les identifiants sont dans Intégrations",
+          "BODY": "Les clés d'API et autres secrets des services externes sont conservés ici, pas dans les pipelines. Créez-en un, puis choisissez-le dans le nœud qui en a besoin ; faites-en la rotation ici sans toucher au pipeline."
+        },
+        "NEW_CONNECTOR": {
+          "TITLE": "Connecter un compartiment",
+          "BODY": "Cliquez sur Nouveau Connecteur pour ouvrir l'assistant. Rien n'est créé tant que vous n'appuyez pas sur Créer à la dernière étape."
+        },
+        "WIZARD": {
+          "TITLE": "Quatre étapes courtes",
+          "BODY": "Choisissez le fournisseur, puis le compartiment et un nom, réglez si besoin la déduplication et les filtres de préfixe, et vérifiez. La création provisionne pour vous la file du connecteur, sa DLQ, sa règle d'événements et son propre rôle restreint."
+        },
+        "DONE": {
+          "TITLE": "Le stockage est prêt",
+          "BODY": "Une fois le connecteur Actif, les nouveaux objets arrivent seuls ; utilisez Synchroniser sur sa page pour récupérer ceux qui étaient déjà dans le compartiment."
+        }
+      }
+    },
+    "ACCESS": {
+      "TITLE": "Qui peut faire quoi",
+      "DESC": "Invitez des personnes, regroupez-les en équipes et décidez de ce que chaque équipe peut faire grâce aux ensembles de permissions.",
+      "STEPS": {
+        "USERS": {
+          "TITLE": "Utilisateurs",
+          "BODY": "Toutes les personnes qui ont un compte dans cet espace de travail. Depuis une ligne, vous pouvez désactiver quelqu'un, renvoyer une invitation ou envoyer une réinitialisation de mot de passe."
+        },
+        "INVITE": {
+          "TITLE": "Ajouter une personne",
+          "BODY": "Cliquez sur Créer un utilisateur. Cela ouvre seulement le formulaire — rien n'est encore envoyé."
+        },
+        "INVITE_FORM": {
+          "TITLE": "Choisir son équipe",
+          "BODY": "L'équipe choisie détermine ses accès — avec Aucune équipe, la personne n'a aucun accès. La validation crée le compte et envoie l'invitation par e-mail."
+        },
+        "TEAMS": {
+          "TITLE": "Équipes",
+          "BODY": "Une équipe regroupe des personnes et les ensembles de permissions qu'elles partagent. Modifiez les ensembles d'une équipe une seule fois plutôt que chaque membre, et nommez des administrateurs d'équipe pour gérer ses membres."
+        },
+        "PERMISSION_SETS": {
+          "TITLE": "Ensembles de permissions",
+          "BODY": "Un ensemble de permissions est une liste d'actions autorisées par ressource. Les ensembles ne font qu'accorder — chacun obtient tout ce qu'autorisent tous ses ensembles, et rien d'autre."
+        },
+        "COMPARE": {
+          "TITLE": "Comparer des ensembles",
+          "BODY": "Cliquez sur Comparer pour voir plusieurs ensembles côte à côte — le moyen le plus rapide de comprendre pourquoi une équipe peut faire ce qu'une autre ne peut pas."
+        },
+        "ACTIVITY": {
+          "TITLE": "Activité",
+          "BODY": "Le journal d'audit enregistre les événements d'administration et de sécurité. Filtrez par gravité, acteur, type d'événement ou date pour savoir qui a changé quoi."
+        },
+        "DONE": {
+          "TITLE": "Les accès se règlent ici",
+          "BODY": "Partez des ensembles intégrés, créez des équipes à l'image de votre organisation, puis invitez. Chacun voit sur son profil les équipes et ensembles dont il hérite."
+        }
+      }
+    },
+    "SETTINGS": {
+      "TITLE": "Paramètres de l'espace de travail",
+      "DESC": "Faites le tour des paramètres de cet espace : configuration, apparence, clés d'API, profils de recherche et votre propre profil.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Les paramètres en un coup d'œil",
+          "BODY": "Chaque carte ouvre un domaine. Vous ne voyez que ceux auxquels vous avez accès : cette page est donc aussi la carte de ce que vous pouvez modifier."
+        },
+        "GO_GENERAL": {
+          "TITLE": "Ouvrir Général",
+          "BODY": "Cliquez sur Général dans la colonne."
+        },
+        "GENERAL": {
+          "TITLE": "Configuration du locataire",
+          "BODY": "L'ID de votre locataire, ses limites (utilisateurs, stockage, ressources, collections) et les fonctionnalités actives. Cette page les affiche ; c'est votre administrateur de plateforme qui les gère."
+        },
+        "APPEARANCE": {
+          "TITLE": "Apparence",
+          "BODY": "Choisissez votre thème et le mode clair ou sombre. Les administrateurs y définissent aussi le thème par défaut de l'organisation, masquent des thèmes et gèrent l'image de marque."
+        },
+        "API_KEYS": {
+          "TITLE": "Clés d'API",
+          "BODY": "Les clés permettent à des scripts et à d'autres systèmes d'appeler l'API Media Lake. Chaque clé ne porte que les actions que vous listez ; le secret n'est affiché qu'une fois, copiez-le à la création."
+        },
+        "SEARCH_PROFILES": {
+          "TITLE": "Profils de recherche",
+          "BODY": "Un profil définit les champs interrogés par le texte libre, ainsi que les facettes et les tris proposés. Modifiez-le, publiez-le et faites de l'un d'eux le défaut de l'organisation."
+        },
+        "PROFILE": {
+          "TITLE": "Votre profil",
+          "BODY": "Vos informations personnelles sont dans le menu utilisateur : nom affiché, mot de passe, langue, thème, notifications, et les équipes et ensembles de permissions que vous avez."
+        },
+        "DONE": {
+          "TITLE": "C'est terminé",
+          "BODY": "Utilisateurs, équipes, connecteurs et permissions ont chacun leur visite — elle vous est proposée la première fois que vous les ouvrez."
+        }
+      }
+    },
+    "PLATFORM": {
+      "TITLE": "Administrer la plateforme",
+      "DESC": "L'administration à l'échelle du déploiement : locataires, leurs valeurs par défaut, ce que les administrateurs de locataire peuvent changer, régions et état de la plateforme.",
+      "STEPS": {
+        "OVERVIEW": {
+          "TITLE": "Administration de la plateforme",
+          "BODY": "Tout ce qui se trouve ici concerne l'ensemble des locataires. Les réglages d'un locataire restent sous Paramètres ; cet espace sert à faire tourner le déploiement lui-même."
+        },
+        "GO_TENANTS": {
+          "TITLE": "Ouvrir les locataires",
+          "BODY": "Cliquez sur Gestion des locataires dans la colonne."
+        },
+        "TENANTS": {
+          "TITLE": "Ajouter un locataire",
+          "BODY": "Ajouter un locataire crée un espace isolé avec ses limites, ses fonctionnalités et un premier administrateur, qui reçoit une invitation par e-mail. Le menu de chaque ligne permet de le modifier, le désactiver, le suspendre ou d'ouvrir ses index de visages."
+        },
+        "TENANT_CONFIG": {
+          "TITLE": "Valeurs par défaut du locataire",
+          "BODY": "Les fonctionnalités dont chaque nouveau locataire hérite. Réglez-les avant d'ajouter des locataires pour ne pas avoir à les modifier un par un ensuite."
+        },
+        "DELEGATION": {
+          "TITLE": "Délégation",
+          "BODY": "Pour chaque capacité, choisissez si l'administrateur du locataire peut la modifier (Déléguée), si vous seul le pouvez (Réservée), ou si elle est fixée à une valeur (Forcée)."
+        },
+        "REGIONS": {
+          "TITLE": "Comptes et régions",
+          "BODY": "Activez des régions satellites ou intégrez un autre compte AWS avec un modèle CloudFormation, pour que les connecteurs atteignent les compartiments qui s'y trouvent."
+        },
+        "OBSERVABILITY": {
+          "TITLE": "État de la plateforme",
+          "BODY": "Une bande d'état par service dans le temps, et une carte par service. Ouvrez-en une pour voir ses fonctions, ses files et ses incidents récents."
+        },
+        "INBOX": {
+          "TITLE": "Messages en échec",
+          "BODY": "Les messages qui ont épuisé leurs tentatives arrivent ici, regroupés par service et par erreur. Corrigez d'abord la cause, puis rejouez — ou abandonnez avec une raison enregistrée."
+        },
+        "DONE": {
+          "TITLE": "La plateforme est à vous",
+          "BODY": "Audit, Coût inter-domaines, Console de service et Index de recherche sont dans la même colonne. La liste de configuration de la plateforme, sous Guide utilisateur et configuration → Configuration, indique ce qu'il reste à faire."
+        }
+      }
+    }
+  },
+  "TOURS_MODAL": {
+    "TITLE": "Visites",
+    "DESC": "De courtes visites interactives de chaque domaine de Media Lake. Vous en avez suivi {{done}} sur {{total}}.",
+    "PROGRESS": "Visites terminées",
+    "PERCENT": "{{pct}} % terminées"
+  },
+  "SETUP_PAGE": {
+    "TITLE": "Configuration",
+    "DESC": "Des données d'exemple pour explorer, et les listes de configuration de cet espace de travail.",
+    "DESC_ADMIN": "Vos listes de configuration, avec leur progression en direct, et des données d'exemple pour explorer.",
+    "OPEN_TOURS": "Visites"
+  },
+  "USER_CARD": {
+    "TITLE": "Visites et accueil",
+    "PROMPTS_LABEL": "Me proposer des visites et des conseils",
+    "PROMPTS_DESC": "Afficher la fenêtre d'accueil et une courte proposition de visite la première fois que vous ouvrez un domaine. Désactivez pour ne plus jamais voir ces invitations — les visites restent accessibles depuis votre menu et le bouton ?.",
+    "OPEN_TOURS": "Parcourir les visites"
+  }
+}

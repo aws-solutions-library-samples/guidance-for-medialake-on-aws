@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Ingests any image asset from any connector, extracts technical + descriptive
+  (EXIF/IPTC/XMP) metadata, and produces a WebP viewing proxy plus a responsive thumbnail LADDER
+  (400 + 800 long-edge WebP…

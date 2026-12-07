@@ -1,0 +1,45 @@
+{
+  "namespace": "analysis.transcript-summary",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Transcript Summary",
+  "description": "Transcript summary namespace — the asset-whole report of a transcription run. The transcript text lives on the audio.transcript segment lane, never here.",
+  "fields": [
+    {
+      "fieldId": "fld-2e54ce0f-7a10-4305-abdc-b53d2c372d99",
+      "name": "transcriptStatus"
+    },
+    {
+      "fieldId": "fld-e2156094-2dfa-4345-b11b-3f0c3165ed94",
+      "name": "transcriptLanguage"
+    },
+    {
+      "fieldId": "fld-2d5269c3-1d03-459e-951c-f457bd65cb14",
+      "name": "transcriptModel"
+    },
+    {
+      "fieldId": "fld-b72b0aba-e448-4166-b39b-53b20a6f8cd2",
+      "name": "transcriptLayer"
+    },
+    {
+      "fieldId": "fld-38a4c599-3b07-4f97-b693-6667f21d31ae",
+      "name": "transcriptCueCount"
+    },
+    {
+      "fieldId": "fld-aba03d2a-4059-42de-b23c-ecc4596fb20b",
+      "name": "transcriptCharacterCount"
+    },
+    {
+      "fieldId": "fld-6e21b867-3f60-4b27-bb2c-e4ad00a0c910",
+      "name": "transcriptDurationSeconds"
+    },
+    {
+      "fieldId": "fld-d0156a47-090d-4001-87fe-af36b4747d65",
+      "name": "transcriptClampedCount"
+    },
+    {
+      "fieldId": "fld-8b46cfb6-edca-47e1-9bdb-e645b6f5762b",
+      "name": "transcriptDroppedCount"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Standalone resource: Marengo Video Embeddings — Visual, Audio and Transcript (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: marengo-video-embeddings-pipeline
+  name: Marengo Video Embeddings — Visual, Audio and Transcript
+  kind: pipeline
+  description: >-
+    Embeds a video ONCE with TwelveLabs Marengo Embed 3.0 and stores the three families
+    it returns — visual, audio and transcript — in three separate vector indexes, each
+    clip carrying its own time range.
+  category: search
+  tags: [embeddings, vector, semantic-search, video, clips, timecode, marengo,
+         transcript, audio, multimodal, models, async, index, on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/marengo-video-embeddings-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: marengo_video_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Marengo-Video-Embeddings" when omitted.
+      default: Marengo-Video-Embeddings

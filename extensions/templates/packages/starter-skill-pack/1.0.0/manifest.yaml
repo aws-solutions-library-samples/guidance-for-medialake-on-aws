@@ -1,0 +1,32 @@
+# Template package: Starter Skill Pack (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: starter-skill-pack
+  name: Starter Skill Pack
+  description: >
+    The skills a new tenant starts with, imported through the ordinary import
+    engine with full lineage and enabled on arrival.
+  category: skills
+  tags: [skill, starter-pack]
+  publisher: medialake
+spec:
+  # Auto-hydrated at provisioning: no bindings, nothing to ask anyone.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/starter-skill-pack/1.0.0
+  resources:
+    - logical_id: skill.asset_triage
+      kind: skill
+      resource_ref: skill-asset-triage
+      version_range: ^1.0.0
+    - logical_id: skill.collection_brief
+      kind: skill
+      resource_ref: skill-collection-brief
+      version_range: ^1.0.0
+  node_requirements: []

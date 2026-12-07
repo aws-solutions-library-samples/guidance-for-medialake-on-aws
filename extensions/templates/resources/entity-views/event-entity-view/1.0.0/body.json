@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "event",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "venue",
+      "startsAt"
+    ],
+    "badgeBindings": [
+      "eventKind"
+    ],
+    "keyArt": true,
+    "aspect": "16:9",
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "coverage",
+      "label": "Coverage",
+      "chipLabel": "Coverage"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "synopsis",
+      "component": "field-group",
+      "label": "Synopsis",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis"
+        ]
+      }
+    },
+    {
+      "id": "when",
+      "component": "timeline",
+      "label": "When",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "startsAt",
+          "endsAt"
+        ]
+      }
+    },
+    {
+      "id": "covered-by",
+      "component": "relationship-list",
+      "label": "Covered by",
+      "placement": {
+        "group": "coverage"
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production",
+        "renderer": "list",
+        "targetFields": [
+          "name",
+          "episodeNumber",
+          "airDate"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "media",
+      "component": "asset-gallery",
+      "label": "Media",
+      "placement": {
+        "group": "assets"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

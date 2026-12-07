@@ -1,0 +1,80 @@
+{
+  "node_id": "align-words-submit",
+  "version": "1.0.0",
+  "title": "Submit Word Alignment",
+  "description": "Submits a transcript and the audio it was transcribed from to wav2vec2 CTC forced alignment, handing a job handle to a Wait For Async Job step. Pair it with Align Words.",
+  "category": "content_analysis",
+  "icon": "align-left",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "alignment",
+    "words",
+    "transcript",
+    "wav2vec2",
+    "ctc",
+    "async"
+  ],
+  "parameters": [
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio (s3:// URI)",
+      "description": "The 16 kHz mono WAV the transcript was produced from \u2014 normally audio-normalize's asr_derivative. It must be the SAME audio the transcript came from: aligning a transcript against different audio returns timings that are confidently wrong rather than an error. Leave blank to take the upstream payload's audio_uri.",
+      "default": "",
+      "placeholder": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+      "face": true
+    },
+    {
+      "name": "transcriptPath",
+      "type": "text",
+      "label": "Transcript path",
+      "description": "Dotted path to the transcript text within the upstream payload. Defaults to 'text', which is what the transcription collect step emits.",
+      "default": "text",
+      "placeholder": "text"
+    },
+    {
+      "name": "spanSeconds",
+      "type": "number",
+      "label": "Alignment span budget (seconds)",
+      "description": "Only used when the transcript covers more than 120 s, which is the longest audio the aligner can encode in one forward pass. Above that the transcript is split into spans of roughly this length, cut at ASR cue boundaries so each crop lands in a pause, and each span is aligned separately with its times offset back into asset time. Assets short enough for a single pass ignore this.",
+      "default": 60,
+      "placeholder": "60"
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Transcript",
+        "description": "The transcription step's output, carrying the text to place in time."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Job handle",
+        "description": "event_source and job_id flat at the top, plus the digest of the submitted transcript and the audio URI it was aligned against."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

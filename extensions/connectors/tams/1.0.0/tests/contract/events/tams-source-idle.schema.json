@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-source-idle.schema.json",
+  "title": "TamsSourceIdle",
+  "description": "The tick saw no new media on the watched source for the quiet window (quiet) or for completeAfterSeconds (complete). head is the cumulative head stored for the source, the same value the media events carry. Shares the envelope of tams-event-envelope.schema.json (asset_id, event_group_id and deduplication_id required). Delivery is at-least-once; consumers are idempotent. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsSourceIdle"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "tams-event-envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "tams_event_type": {
+              "const": null
+            }
+          }
+        }
+      ],
+      "properties": {
+        "idle_kind": {
+          "enum": [
+            "quiet",
+            "complete"
+          ],
+          "description": "quiet: no new media for the quiet window; complete: none for completeAfterSeconds, so the source is treated as ended."
+        },
+        "idle_since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "head": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+        },
+        "report_interval": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/reportInterval"
+        }
+      },
+      "required": [
+        "idle_kind",
+        "idle_since",
+        "head"
+      ]
+    }
+  }
+}

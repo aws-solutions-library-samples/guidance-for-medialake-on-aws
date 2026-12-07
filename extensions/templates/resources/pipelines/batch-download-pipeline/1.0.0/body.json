@@ -1,0 +1,74 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "batch-settled-trigger",
+      "alias": "batch_trigger",
+      "label": "Bin Action Finished",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "batch_kinds": [
+          "run_group"
+        ],
+        "source_pipelines": [],
+        "produced_purposes": [
+          "proxy/reframe"
+        ],
+        "states": [
+          "settled",
+          "settled_with_failures"
+        ],
+        "min_members": 1
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_download",
+      "nodeType": "request-download",
+      "alias": "request_download",
+      "label": "Zip for the User",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "items": "{{nodes.batch_trigger.output.params.batch.produced}}",
+        "purposes": [
+          "proxy/reframe"
+        ],
+        "archive_name": "social-renditions-{batch_id}",
+        "quality": "viewing",
+        "include_metadata": false,
+        "always_job": true,
+        "fail_when_empty": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_download",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_download",
+      "targetHandle": "items",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

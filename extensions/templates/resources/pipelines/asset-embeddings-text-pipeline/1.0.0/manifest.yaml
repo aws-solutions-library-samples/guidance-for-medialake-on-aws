@@ -1,0 +1,33 @@
+# Standalone resource: Asset Embeddings — Text (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: asset-embeddings-text-pipeline
+  name: Asset Embeddings — Text
+  kind: pipeline
+  description: >-
+    Transcribes an asset's speech and embeds the transcript into the tenant's
+    text vector index, so a natural-language search can retrieve assets by what was SAID
+    in them.
+  category: search
+  tags: [embeddings, vector, semantic-search, text, transcript, titan, models,
+         sync, index, on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/asset-embeddings-text-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Asset-Embeddings-Text" when omitted.
+      default: Asset-Embeddings-Text

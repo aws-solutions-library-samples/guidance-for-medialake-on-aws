@@ -1,0 +1,145 @@
+version: 0.2
+
+# Lambda Layer Build Specification
+# This buildspec builds a Lambda layer for a specific architecture
+#
+# Required environment variables:
+# - LAYER_NAME: Name of the layer to build
+# - ARCHITECTURE: Target architecture (x86_64 or arm64)
+# - ARTIFACT_BUCKET: S3 bucket for layer artifacts
+# - LAYER_TABLE: DynamoDB table for layer metadata
+#
+
+phases:
+  install:
+    commands:
+      - echo "=== Installing uv ==="
+      - curl -LsSf https://astral.sh/uv/install.sh | sh
+      - export PATH="/root/.local/bin:$PATH"
+      - uv --version
+      - pip install boto3
+
+  pre_build:
+    commands:
+      - echo "=== Layer Build Starting ==="
+      - echo "Building layer: $LAYER_NAME for $ARCHITECTURE"
+      - export PATH="/root/.local/bin:$PATH"
+
+      # Compute layer hash for versioning
+      - |
+        LAYER_HASH=$(python3 << 'EOF'
+        import hashlib
+        import os
+
+        layer_name = os.environ['LAYER_NAME']
+
+        h = hashlib.sha256()
+
+        # Hash pyproject.toml for this layer
+        pyproject_path = f"{layer_name}/pyproject.toml"
+        with open(pyproject_path, "rb") as f:
+            h.update(f.read())
+
+        # Hash uv.lock (workspace-wide)
+        with open("uv.lock", "rb") as f:
+            h.update(f.read())
+
+        print(h.hexdigest()[:12])
+        EOF
+        )
+      - echo "Layer hash: $LAYER_HASH"
+      - export LAYER_HASH
+
+      # Get version from pyproject.toml
+      - |
+        LAYER_VERSION=$(python3 << 'EOF'
+        import os
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib
+
+        layer_name = os.environ['LAYER_NAME']
+        pyproject_path = f"{layer_name}/pyproject.toml"
+
+        with open(pyproject_path, "rb") as f:
+            data = tomllib.load(f)
+
+        print(data.get("project", {}).get("version", "0.0.0"))
+        EOF
+        )
+      - echo "Layer version: $LAYER_VERSION"
+      - export LAYER_VERSION
+
+  build:
+    commands:
+      - echo "=== Exporting requirements ==="
+      - export PATH="/root/.local/bin:$PATH"
+      - uv export --frozen --no-editable --no-dev --package $LAYER_NAME -o /tmp/requirements.txt
+      - cat /tmp/requirements.txt
+
+      - echo "=== Creating layer directory structure ==="
+      - mkdir -p /tmp/python-layer/python
+
+      - echo "=== Installing dependencies ==="
+      - uv pip install --target /tmp/python-layer/python -r /tmp/requirements.txt
+
+      # Optimize layer size by removing unnecessary files
+      - echo "=== Optimizing layer size ==="
+      - find /tmp/python-layer/python -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer/python -type d -name "*.dist-info" -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer/python -name "*.pyc" -delete 2>/dev/null || true
+      - find /tmp/python-layer/python -name "*.pyo" -delete 2>/dev/null || true
+      - find /tmp/python-layer/python -name "tests" -type d -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer/python -name "test" -type d -exec rm -rf {} + 2>/dev/null || true
+
+      # Create layer ZIP with python/ at root
+      - echo "=== Creating layer ZIP ==="
+      - cd /tmp/python-layer
+      - zip -r /tmp/$LAYER_NAME-$LAYER_HASH.zip . -q
+      - ls -lh /tmp/$LAYER_NAME-$LAYER_HASH.zip
+
+      # Upload to S3 with versioned path
+      - echo "=== Uploading to S3 ==="
+      - S3_KEY="layers/$LAYER_NAME/$LAYER_VERSION/$ARCHITECTURE/layer.zip"
+      - aws s3 cp /tmp/$LAYER_NAME-$LAYER_HASH.zip s3://$ARTIFACT_BUCKET/$S3_KEY
+      - echo "Uploaded to s3://$ARTIFACT_BUCKET/$S3_KEY"
+
+  post_build:
+    commands:
+      - echo "=== Layer build completed ==="
+      - echo "Layer: $LAYER_NAME"
+      - echo "Version: $LAYER_VERSION"
+      - echo "Architecture: $ARCHITECTURE"
+      - echo "Hash: $LAYER_HASH"
+      - echo "ZIP size: $(du -h /tmp/$LAYER_NAME-$LAYER_HASH.zip | cut -f1)"
+
+      # Output build info for next stage
+      - |
+        cat > /tmp/build-info.json << EOF
+        {
+          "layer_name": "$LAYER_NAME",
+          "version": "$LAYER_VERSION",
+          "architecture": "$ARCHITECTURE",
+          "hash": "$LAYER_HASH",
+          "s3_key": "$S3_KEY",
+          "s3_bucket": "$ARTIFACT_BUCKET"
+        }
+        EOF
+      - cat /tmp/build-info.json
+
+artifacts:
+  files:
+    - /tmp/build-info.json
+  name: BuildInfo
+
+cache:
+  paths:
+    - '/root/.cache/uv/**/*'
+
+env:
+  variables:
+    LAYER_NAME: ""
+    ARCHITECTURE: ""
+    ARTIFACT_BUCKET: ""
+    LAYER_TABLE: ""

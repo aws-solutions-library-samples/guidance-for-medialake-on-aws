@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Assigns a VoD asset's faces through the tenant face-cluster registry: who
+  is on screen, and face evidence for naming its speakers. Uncertain results become review
+  items.

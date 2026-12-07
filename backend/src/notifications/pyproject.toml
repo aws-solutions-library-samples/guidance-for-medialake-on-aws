@@ -1,0 +1,56 @@
+[project]
+name = "notifications-api"
+version = "1.0.0"
+description = "Notifications Service API Lambda for Media Lake"
+requires-python = ">=3.13"
+
+# Runtime dependencies
+# Note: aws-lambda-powertools is provided via AWS managed layer
+dependencies = [
+    "pydantic>=2.5.0",
+    "boto3>=1.35.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    # Powertools for local development and testing
+    "aws-lambda-powertools[all]>=3.0.0",
+    # Testing
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.24.0",
+    "hypothesis>=6.100.0",
+    "moto>=5.0.0",
+    # Type checking
+    "mypy>=1.8.0",
+    "boto3-stubs[dynamodb,apigatewaymanagementapi]>=1.35.0",
+]
+
+# No [build-system]: this is a Lambda source tree bundled by CDK via
+# Code.from_asset, not a pip/wheel package. A build backend made `uv run` try to
+# build a wheel (hatchling looks for a ``notifications_api`` dir and fails).
+# Matching backend/src/auth/custom_authorizer, we omit it so `uv run --extra dev`
+# from THIS directory creates an ISOLATED venv (its own uv.lock, no editable
+# backend install), which is what keeps the sibling ``backend/src/config`` /
+# ``backend/src/models`` off sys.path and lets the whole suite collect in one
+# process. See scripts/ci/backend-domain-tests.sh for how CI runs it.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]
+
+# This package carries its own ruff config, so the root backend per-file-ignores
+# do not reach it. Mirror them for tests: a pytest fixture requested purely for
+# its side effects (table setup, hook registration) is an unused *argument* by
+# ruff's reading, which is the intended pytest idiom rather than dead code.
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]

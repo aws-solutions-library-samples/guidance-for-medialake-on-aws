@@ -1,0 +1,26 @@
+{
+  "detail-type": "ContentIndexReconciled",
+  "source": "media-lake.indexes",
+  "detail": {
+    "tenant_id": "tnt_0123456789abcdef",
+    "family": "assets",
+    "state": "active",
+    "revision": 4,
+    "mapped_fields": 212,
+    "paths_added": ["metadata.custom.rights.licensor"],
+    "paths_ready": [],
+    "flagged_paths": {
+      "custom.rights.licensor": {
+        "field_id": "fld-0b9c4a52-6d1e-4f6a-9a8b-2c3d4e5f6a7b",
+        "kind": "asset",
+        "type": "string",
+        "searchable": true,
+        "filterable": true,
+        "sortable": false
+      }
+    },
+    "event_id": "evt-01J8Z4K2QX",
+    "timestamp": "2026-12-03T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

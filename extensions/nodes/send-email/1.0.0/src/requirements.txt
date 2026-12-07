@@ -1,0 +1,3 @@
+# Runtime dependencies for the send-email node handler.
+# The node_middleware layer is provided at runtime via /opt/python/.
+boto3>=1.34.0

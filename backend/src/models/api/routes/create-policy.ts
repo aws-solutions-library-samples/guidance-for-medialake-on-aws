@@ -1,0 +1,65 @@
+/**
+ * POST /models/policies — create a model policy.
+ *
+ * Validates with UpdatePolicySchema, creates with putModelPolicy,
+ * publishes PolicyCreated event.
+ *
+ */
+
+import type { RouteHandler } from '../router.js';
+import { jsonResponse, errorResponse } from '@medialake/utilities';
+import { UpdatePolicySchema } from '../models.js';
+import { getModelPolicy, putModelPolicy } from '../../infra/catalog-repository.js';
+import { publishEvent } from '../../infra/event-publisher.js';
+import type { ModelPolicy } from '../../domain/models.js';
+import { EVENT_SOURCE, SCHEMA_VERSION } from '../../domain/events.js';
+
+export const createPolicy: RouteHandler = async (event, ctx, _params) => {
+    const body = event.body ? JSON.parse(event.body) : {};
+    const parsed = UpdatePolicySchema.safeParse(body);
+
+    if (!parsed.success) {
+        const details = parsed.error.issues.map((i) => ({
+            field: i.path.join('.'),
+            message: i.message,
+        }));
+        return errorResponse(422, 'VALIDATION_ERROR', 'Invalid request body', undefined, details);
+    }
+
+    // Check if policy already exists
+    const existing = await getModelPolicy(ctx.tenantId);
+    if (existing) {
+        return errorResponse(409, 'POLICY_EXISTS', 'Model policy already exists. Use PATCH to update.');
+    }
+
+    const input = parsed.data;
+    const now = new Date().toISOString();
+
+    const policy: ModelPolicy = {
+        tenantId: ctx.tenantId,
+        mode: input.mode,
+        allowedModels: input.allowedModels,
+        blockedModels: input.blockedModels,
+        allowCustomModels: input.allowCustomModels,
+        allowTrainingEligibleModels: input.allowTrainingEligibleModels,
+        allowGlobalCrossRegionInference: input.allowGlobalCrossRegionInference,
+        requireNamedAlias: input.requireNamedAlias,
+        allowedLocations: input.allowedLocations,
+        allowedJurisdictions: input.allowedJurisdictions,
+        updatedBy: ctx.userId,
+        updatedAt: now,
+    };
+
+    await putModelPolicy(policy);
+
+    await publishEvent({
+        source: EVENT_SOURCE,
+        detailType: 'PolicyCreated',
+        schemaVersion: SCHEMA_VERSION,
+        tenantId: ctx.tenantId,
+        timestamp: now,
+        mode: policy.mode,
+    });
+
+    return jsonResponse(policy, 201);
+};

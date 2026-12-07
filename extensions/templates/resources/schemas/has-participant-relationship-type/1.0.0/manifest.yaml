@@ -1,0 +1,25 @@
+# Standalone resource: Participants (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: has-participant-relationship-type
+  # This is the user-visible label. The import injects it
+  # over the body's `displayName`, so THIS is the field to change to rename the type.
+  name: Participants
+  kind: schema
+  description: >-
+    Who takes part in an interview, a scene, a story or an event.
+  category: ontology
+  tags: [relationship, ontology]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/has-participant-relationship-type/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

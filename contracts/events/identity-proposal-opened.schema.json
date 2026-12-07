@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/identity-proposal-opened.schema.json",
+  "title": "IdentityProposalOpened",
+  "description": "Published by the entities proposal outbox (person-faces spec section 4.2) after an identity proposal row is written, and by sweeper pass 8 for open rows not yet published. The Reviews events worker creates one identity.proposal review item per tenant, kind and proposal id; team_id assigns it to the tenant's identity review team. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "IdentityProposalOpened"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "proposal_kind",
+        "proposal_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "proposal_kind": {
+          "type": "string",
+          "enum": [
+            "voice.same_voice",
+            "voice.name_conflict",
+            "voice.merge_refused",
+            "voice.bind_conflict",
+            "voice.voice_tag_conflict",
+            "face.match",
+            "face.same_face",
+            "face.bind_conflict",
+            "face.name_conflict",
+            "face.voice_bind",
+            "name.variant",
+            "evidence.conflict"
+          ]
+        },
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subjects": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "entity_id": {
+                "type": "string"
+              },
+              "cluster_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "hour_asset_id": {
+                "type": "string"
+              },
+              "hour_speaker_id": {
+                "type": "string"
+              },
+              "hour_face_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset_id": {
+                "type": "string"
+              },
+              "time_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "crop_key": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "context": {
+          "type": "object"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "team_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "preset_id": "translate-to-english",
+  "name": "Translate to English",
+  "description": "Produce an English transcript of non-English audio. This is a translation, not a verbatim transcript — use the verbatim preset when the original wording matters.",
+  "version": "1.0.0",
+  "partial": true,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "icon": "languages",
+  "tags": ["transcription", "translation", "english"],
+  "configuration": {
+    "language": "",
+    "translate": true,
+    "diarize": false
+  }
+}

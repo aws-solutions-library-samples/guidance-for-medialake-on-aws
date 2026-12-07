@@ -1,0 +1,35 @@
+# Standalone resource: Monologue Entity View (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The page of a monologue that joined a live story. The
+# stacked header carries the feature video cued to the monologue (its `contains-monologue`
+# edge carries startTime/endTime, so the interview timing row renders as for an
+# interview) and the description; the one section is the story it belongs to.
+# `scope: tenant` and no hydration marker, as the interview page.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: monologue-entity-view
+  name: Monologue Entity View
+  kind: entity-view
+  description: >-
+    Entity Page for Monologue — feature video cued to the monologue, its description, and the story it is a part of.
+  category: entity-view
+  tags: [entity-view, default-entity-page, monologue, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/entity-views/monologue-entity-view/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies:
+    - type: references
+      target: monologue-entity-type
+    - type: references
+      target: part-of-story-relationship-type
+    - type: references
+      target: contains-monologue-relationship-type

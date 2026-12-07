@@ -1,0 +1,8 @@
+# Objective pass thresholds for image-to-image@1. Edit quality has no automatic
+# threshold: a named reviewer signs off the outputs in the catalog MR.
+api_version: medialake.test-set-thresholds/v1
+test_set: image-to-image@1
+required_metrics: [p50_seconds, p95_seconds, cost_per_item_usd, cold_start_seconds]
+max_errors: 0
+metrics: {}
+subjective_review: required

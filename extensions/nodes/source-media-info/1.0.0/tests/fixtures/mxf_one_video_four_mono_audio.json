@@ -1,0 +1,172 @@
+{
+ "video": {
+  "creatingLibrary": {
+   "name": "MediaInfoLib",
+   "version": "24.06",
+   "url": "https://mediaarea.net/MediaInfo"
+  },
+  "media": {
+   "@ref": "",
+   "track": [
+    {
+     "@type": "General",
+     "Format": "MXF",
+     "Format_Profile": "OP-Atom",
+     "FileSize": "200000000",
+     "Duration": "300.000",
+     "OverallBitRate": "5333333"
+    },
+    {
+     "@type": "Video",
+     "StreamOrder": "0",
+     "ID": "2",
+     "Format": "DNxHD",
+     "Format_Profile": "HQX",
+     "Width": "1920",
+     "Height": "1080",
+     "FrameRate": "25.000",
+     "FrameRate_Num": "25",
+     "FrameRate_Den": "1",
+     "ScanType": "Interlaced",
+     "BitRate": "185000000",
+     "BitDepth": "10",
+     "Duration": "300.000"
+    }
+   ]
+  }
+ },
+ "audio": [
+  {
+   "creatingLibrary": {
+    "name": "MediaInfoLib",
+    "version": "24.06",
+    "url": "https://mediaarea.net/MediaInfo"
+   },
+   "media": {
+    "@ref": "",
+    "track": [
+     {
+      "@type": "General",
+      "Format": "MXF",
+      "Format_Profile": "OP-Atom",
+      "FileSize": "50000000",
+      "Duration": "300.000",
+      "OverallBitRate": "5333333"
+     },
+     {
+      "@type": "Audio",
+      "StreamOrder": "0",
+      "ID": "3",
+      "Format": "PCM",
+      "Channels": "1",
+      "ChannelLayout": "M",
+      "SamplingRate": "48000",
+      "BitDepth": "24",
+      "BitRate": "1152000",
+      "MCA_Title": "DX",
+      "Duration": "300.000"
+     }
+    ]
+   }
+  },
+  {
+   "creatingLibrary": {
+    "name": "MediaInfoLib",
+    "version": "24.06",
+    "url": "https://mediaarea.net/MediaInfo"
+   },
+   "media": {
+    "@ref": "",
+    "track": [
+     {
+      "@type": "General",
+      "Format": "MXF",
+      "Format_Profile": "OP-Atom",
+      "FileSize": "50000000",
+      "Duration": "300.000",
+      "OverallBitRate": "5333333"
+     },
+     {
+      "@type": "Audio",
+      "StreamOrder": "0",
+      "ID": "4",
+      "Format": "PCM",
+      "Channels": "1",
+      "ChannelLayout": "M",
+      "SamplingRate": "48000",
+      "BitDepth": "24",
+      "BitRate": "1152000",
+      "MCA_Title": "MX",
+      "Duration": "300.000"
+     }
+    ]
+   }
+  },
+  {
+   "creatingLibrary": {
+    "name": "MediaInfoLib",
+    "version": "24.06",
+    "url": "https://mediaarea.net/MediaInfo"
+   },
+   "media": {
+    "@ref": "",
+    "track": [
+     {
+      "@type": "General",
+      "Format": "MXF",
+      "Format_Profile": "OP-Atom",
+      "FileSize": "50000000",
+      "Duration": "300.000",
+      "OverallBitRate": "5333333"
+     },
+     {
+      "@type": "Audio",
+      "StreamOrder": "0",
+      "ID": "5",
+      "Format": "PCM",
+      "Channels": "1",
+      "ChannelLayout": "M",
+      "SamplingRate": "48000",
+      "BitDepth": "24",
+      "BitRate": "1152000",
+      "MCA_Title": "FX",
+      "Duration": "300.000"
+     }
+    ]
+   }
+  },
+  {
+   "creatingLibrary": {
+    "name": "MediaInfoLib",
+    "version": "24.06",
+    "url": "https://mediaarea.net/MediaInfo"
+   },
+   "media": {
+    "@ref": "",
+    "track": [
+     {
+      "@type": "General",
+      "Format": "MXF",
+      "Format_Profile": "OP-Atom",
+      "FileSize": "50000000",
+      "Duration": "300.000",
+      "OverallBitRate": "5333333"
+     },
+     {
+      "@type": "Audio",
+      "StreamOrder": "0",
+      "ID": "6",
+      "Format": "PCM",
+      "Channels": "1",
+      "ChannelLayout": "M",
+      "SamplingRate": "48000",
+      "BitDepth": "24",
+      "BitRate": "1152000",
+      "MCA_Title": "Commentary",
+      "Duration": "300.000"
+     }
+    ]
+   }
+  }
+ ]
+}

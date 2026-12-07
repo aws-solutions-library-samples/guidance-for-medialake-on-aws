@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/storage-tier-bulk-completed.schema.json",
+  "title": "StorageTierBulkCompleted",
+  "description": "Every item of a bulk placement request reached a terminal outcome (completed, already in class, refused, failed or stalled). Published once per bulk by the storage-tier sweep; the notifications bridge turns it into the requester's bell.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "StorageTierBulkCompleted"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "bulk_id",
+        "total"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "bulk_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_storage_class": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "already_in_class": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "refused": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stalled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+# Standalone resource: Speaker Turns Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: speaker-turns-pipeline
+  name: Speaker Turns Pipeline
+  kind: pipeline
+  description: >-
+    Diarizes an asset's audio — who speaks when (AudioShake by default) — and writes each
+    speaker turn to the asset's Speaker Turns lane.
+  category: audio
+  tags: [audio, speech, diarization, speakers, speaker-turns, audioshake, models, async,
+         task-token, timeline, on-demand]
+spec:
+  # NOT auto-hydrated, and the reason is the rule the marker gates: hydration
+  # instantiates content with nobody present, and this pipeline's default diarization
+  # model is AudioShake's, which needs the AudioShake provider onboarded with its API
+  # key — something a deploy does not supply. On a deployment without it the diarization
+  # submit fails to resolve its model, so an auto-hydrated copy would be a broken
+  # pipeline in every environment that has not opted in. Same rule, and the same marker,
+  # as dialogue-music-effects-pipeline and audio-intelligence-pipeline.
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/speaker-turns-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Speaker-Turns-Pipeline
+      description: Display name for the instantiated pipeline.
+    - name: diarization_model
+      type: string
+      required: false
+      default: audioshake/diarization
+      description: >-
+        The speaker diarization model, as providerId/providerModelId or an alias id. The
+        default, audioshake/diarization, runs on AudioShake: it needs the AudioShake
+        provider onboarded with its API key, and AudioShake bills credits per minute of
+        audio analysed.
+  # No schema dependency: audio.speaker-turns is a system lane, seeded on every
+  # deployment.
+  dependencies: []

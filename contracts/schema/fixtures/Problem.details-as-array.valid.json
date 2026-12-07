@@ -1,0 +1,20 @@
+{
+  "error": {
+    "code": "SCHEMA-057",
+    "message": "Mount declares neither cardinality nor required.",
+    "details": [
+      {
+        "field": "cardinality",
+        "message": "required"
+      },
+      {
+        "field": "required",
+        "message": "required"
+      }
+    ]
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

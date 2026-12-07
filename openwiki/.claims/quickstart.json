@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2995f7f8d4cea6d2a5b5cc02e703bb674bab2501acbfd86f0359a83245cbd38d",
+  "claims": [
+    {
+      "id": "claim_1cac59c5627b48d5ba77b6221af86942",
+      "statement": "validate_okf.py enforces that the bundle root index declares okf_version \"0.2\" and that every verified entry carries by and at.",
+      "evidence": [
+        {
+          "resource": "repo://tools/knowledge/validate_okf.py#L60-L103",
+          "version": "repo-lines-v1:sha256:169c1a0ab4a7d8d2798183f5b7e4c543a62ff92c86e87302d1bf712e75251a69:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjZGFkZDEwNGFjMjMxYmM5NTZkNDM2ZTQwMGY4ZjFlNzhlZjYwYWY5YTU3MGZjYzA2YTUyOGRjMmIyODg2OGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4Njc3MTcxOTk4MDliNGJjOWFlZmYzN2RmODRlMmUxMjAzNjU4NzYzOWQ2Yjg1MDc0MGY1MmU3NDFiZmZmODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0ZWRkMTIxZGVjNDNjZDVmMjQ5YjAwZTBkZWM2NGY2NDg2ZjQzZmQ0N2M5YzQzMThhY2FkNzMxODY4ZjQ2YjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwZDEzN2UwMDMyMzY0NzVjNWI3ZTc1ZTA4YmZjNmU2OTRhNjVkNmUzNGJhODRkYTA0YmQ0MjcxYTg0YjIyY2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1a302ad84bc4a52aed2228504aa9678",
+      "statement": "gen_domain_concepts.js refuses to overwrite a concept file containing hand-curated section markers (Deep dive, Domain review, Pattern anatomy) unless --force is passed.",
+      "evidence": [
+        {
+          "resource": "repo://tools/knowledge/gen_domain_concepts.js#L7-L8",
+          "version": "repo-lines-v1:sha256:e69a12740e1279314f1604e034f9a9bd2af6520d52af5296e67909dfba99cc99:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjhlZGJmM2Q0ZjY0NTQyM2U1OWI1MDQzMGZkZmNkODE2ZGY2MjVkNjg0ZDI3MTk0MTA4NWU3MjgyY2FmMjNmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGMyYTMyMzZiZmQ0MDY3MzJlNzBkMWUyYjdhMDY2NTdlNzEwNjAzOGIyZDY0YjYxY2FkNWQ0ZGQzZGQyNWM3ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODI0YjAxNjgyZTY4NDI1Y2M2ZTY1Y2Q0MzY5NzY4MTlmYzQ0ZWU2MjQ0MzgwYTA5NjFlNmY2OTRkMjVjNjdlYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmVlYmQ0YmExMDAzMWI3YTk5ZmZhMjlmOGU3NTgzOWFiZmI2M2ZjNDI5OTRmNjRlNTQ3OWEzZjFlNTE5ZTNjYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3073da5287aa403882b70839221384f4",
+      "statement": "The OpenWiki read boundary excludes the knowledge-tooling-owned parts of the bundle (openwiki/contracts/, runbooks/, indexes/, reviews/, records/, integrations/, README.md and SCHEMA.md), so OpenWiki-owned pages cover only domain and concept pages that carry claims sidecars.",
+      "evidence": [
+        {
+          "resource": "repo://.openwikiignore#L21-L31",
+          "version": "repo-lines-v1:sha256:898a5d1616aad7eb7026cc7fba16fc6e2c98c54afa504f5075fa4c9c4f0214fc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1MzgwM2Q1OTBjZmE1OThlMzZmZTNjYTU2NDg5MGVkNDM2MTQ5MTRkOWYyZDMxMWM0NDRiNGZmNTU0MDQ5NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3ZDRhZTUxYmEwZWVlYjBjMmUwOGM4NjMzNDcyY2RiODYwM2JlODRlMDAxNWVlNjk0YzQ5ZjZmM2Y1MGE5ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyNzMwN2IyNjQxNWYwYjU5YzE5MmY2OWQ0OTc0MjE2ZmExNjMxZDgyODkyYTI3YWI4MTM1MjZiZThmNGIzYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_610ab28d2708485bb3dcc57d2a71b91a",
+      "statement": "tools/knowledge/knowledge.sh is the single entrypoint for CI, the local hook and humans: `check` regenerates deterministic regions and fails on any resulting diff, then runs validators and the claims recheck; `refresh` regenerates in place; `claims` runs only the OpenWiki claims recheck.",
+      "evidence": [
+        {
+          "resource": "repo://tools/knowledge/knowledge.sh#L77-L121",
+          "version": "repo-lines-v1:sha256:714b5b7f39e3e0be1e20efa05ef24018f0dd2ed268d8ad8ef2b9b711d6f0507f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3Y2YyOTNiMzVmZjdjNjkyZTk4OTZkYjg0OGFiMTIwOGFmYTBiNzQwY2ZiNGEyMDY4ZWJkZDUxMDY0MGVmMzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0YTJiZWNmZjhhZmIzNGRiMjYwZGFiYzk2OTE1ZmZlY2ZkZTg0ODkyOTU0MWM2MTkzZGU2ZDE2NGMyMWU4ZGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyNDUwNzhhYWU3ODY3NzZlMDI0ZWNmMzZmZTFhYWQ5ZjZhZjM3NTkwZWVmMWM3MWExNWFmN2FlNDQyMWE5NmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.1",
+    "at": "2026-12-05T16:04:41.430Z"
+  }
+}

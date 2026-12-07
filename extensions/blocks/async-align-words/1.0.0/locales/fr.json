@@ -1,0 +1,8 @@
+{
+  "name": "Aligner les mots (asynchrone)",
+  "description": "Soumet une tâche d'alignement des mots, l'attend et récupère les mots alignés. Les trois nœuds dont toute tâche asynchrone a besoin, reliés pour que le collecteur lise la tâche lancée par le soumetteur.",
+  "members.m1.label": "Soumettre l'alignement des mots",
+  "members.m2.label": "Attendre l'alignement des mots",
+  "members.m3.label": "Aligner les mots",
+  "release.notes": "Version initiale. Soumet une tâche d'alignement des mots, l'attend et récupère les mots alignés. Les trois nœuds dont toute tâche asynchrone a besoin, reliés pour que le collecteur lise la tâche lancée par le soumetteur."
+}

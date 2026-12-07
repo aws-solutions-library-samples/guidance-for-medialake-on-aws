@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/entity-trashed.schema.json",
+  "title": "EntityTrashed",
+  "description": "Emitted by the Entities service when an entity moves to Trash, committed with EntityDeleted in the same operation. EntityDeleted remains the projection-removal trigger; this event is the audit record, and a consumer that reads it reconciles from the entity's CORE row rather than from the event name. purge_at is fixed when the entity is trashed. Ids and dates only. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "EntityTrashed"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "entity_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The committed operation's id; a relayed duplicate carries the same id."
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "purge_at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp",
+          "description": "When Trash will purge the entity; fixed at trash time."
+        }
+      }
+    }
+  }
+}

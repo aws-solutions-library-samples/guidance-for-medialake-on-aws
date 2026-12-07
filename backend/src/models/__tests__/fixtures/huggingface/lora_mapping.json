@@ -1,0 +1,16 @@
+{
+ "probe": "lora_mapping",
+ "steps": [],
+ "summary": {
+  "inferenceProviderMapping": {
+   "wavespeed": {
+    "adapter": "lora",
+    "adapterWeightsPath": "minimax_h3_turbo_4step.safetensors",
+    "isModelAuthor": false,
+    "providerId": "wavespeed-ai/minimax-h3/text-to-video-lora",
+    "status": "live",
+    "task": "text-to-video"
+   }
+  }
+ }
+}

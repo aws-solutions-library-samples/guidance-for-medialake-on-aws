@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Links the pipeline's asset to another asset or to a canonical entity. The
+  link carries this pipeline run, so Activity on the entity shows the run and step that made it.

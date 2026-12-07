@@ -1,0 +1,222 @@
+{
+  "name": "Learn-General-Purpose-Nodes",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "version": "1.0.0",
+      "alias": "manual_trigger",
+      "label": "Run it",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 260
+      },
+      "configuration": {
+        "payload": {}
+      }
+    },
+    {
+      "instanceId": "n_fetch",
+      "nodeType": "http-request",
+      "version": "1.0.0",
+      "alias": "fetch",
+      "label": "Fetch releases",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 300,
+        "y": 260
+      },
+      "configuration": {
+        "method": "GET",
+        "url": "${releases_url}",
+        "responseType": "json",
+        "paginate": "none",
+        "failOnError": false
+      }
+    },
+    {
+      "instanceId": "n_recent",
+      "nodeType": "list-ops",
+      "version": "1.0.0",
+      "alias": "recent",
+      "label": "Newest ${release_count}",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 600,
+        "y": 180
+      },
+      "configuration": {
+        "operation": "limit",
+        "items": "{{nodes.fetch.output.body}}",
+        "offset": 0,
+        "count": "${release_count}"
+      }
+    },
+    {
+      "instanceId": "n_not_ok",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "not_ok",
+      "label": "Explain the error",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 600,
+        "y": 400
+      },
+      "configuration": {
+        "expression": "{\"problem\": \"The releases URL answered \" & $string(status), \"body\": body}"
+      }
+    },
+    {
+      "instanceId": "n_titles",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "titles",
+      "label": "Pick fields",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 100
+      },
+      "configuration": {
+        "expression": "items.{\"name\": name, \"tag\": tag_name, \"published\": published_at}"
+      }
+    },
+    {
+      "instanceId": "n_downloads",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "downloads",
+      "label": "Count downloads",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 900,
+        "y": 260
+      },
+      "configuration": {
+        "expression": "$count(items.assets) = 0 ? $error(\"These releases have no downloadable files\") : $sum(items.assets.download_count)",
+        "on_failure": "continue"
+      }
+    },
+    {
+      "instanceId": "n_no_downloads",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "no_downloads",
+      "label": "Note the skip",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1200,
+        "y": 340
+      },
+      "configuration": {
+        "expression": "{\"skipped\": failed_step, \"reason\": error}"
+      }
+    },
+    {
+      "instanceId": "n_report",
+      "nodeType": "transform",
+      "version": "1.0.0",
+      "alias": "report",
+      "label": "Build the report",
+      "category": "data_transformation",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1500,
+        "y": 180
+      },
+      "configuration": {
+        "expression": "{\"releases\": $inputs.titles.result, \"downloads\": $exists($inputs.downloads.result) ? $inputs.downloads.result : \"not counted\"}",
+        "join_policy": "all_done"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_trigger_fetch",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_fetch",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_fetch_success_recent",
+      "source": "n_fetch",
+      "sourceHandle": "success",
+      "target": "n_recent",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_fetch_client_error_not_ok",
+      "source": "n_fetch",
+      "sourceHandle": "client_error",
+      "target": "n_not_ok",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_recent_items_titles",
+      "source": "n_recent",
+      "sourceHandle": "items",
+      "target": "n_titles",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_recent_items_downloads",
+      "source": "n_recent",
+      "sourceHandle": "items",
+      "target": "n_downloads",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_downloads_failure_no_downloads",
+      "source": "n_downloads",
+      "sourceHandle": "failure",
+      "target": "n_no_downloads",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_titles_output_report",
+      "source": "n_titles",
+      "sourceHandle": "output",
+      "target": "n_report",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_downloads_output_report",
+      "source": "n_downloads",
+      "sourceHandle": "output",
+      "target": "n_report",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 300,
+    "maxConcurrentExecutions": 5
+  }
+}

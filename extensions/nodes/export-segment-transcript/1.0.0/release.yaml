@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Writes an asset's transcript segment lane as the rich JSON transcript
+  (sentences with start, end, speaker_id, text and confidence) that Load Output reads, and
+  outputs its s3:// uri.

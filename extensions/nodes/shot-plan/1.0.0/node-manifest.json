@@ -1,0 +1,89 @@
+{
+  "node_id": "shot-plan",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Shot Plan",
+  "description": "Builds the coarse embedding grid and the embed batches for native shot detection (PersonaIdentity \u00a74.1).",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "parameters": [
+    {
+      "name": "framesPrefix",
+      "type": "text",
+      "label": "Frames Prefix",
+      "description": "s3:// URI of the frame-sequence output directory. Falls back to the upstream step's frames_prefix. No default \u2014 a guessed prefix lists nothing and reports an empty asset, which reads as 'this video has no frames' rather than 'the wiring is wrong'.",
+      "face": true
+    },
+    {
+      "name": "sourceFps",
+      "type": "number",
+      "label": "Extracted Frame Rate",
+      "description": "The rate the frames IN THE PREFIX represent \u2014 one frame per second of source means 1.0, NOT the source video's 30.0. The two readings differ by the extraction interval, and using the source rate would give a stride of 8 over frames already a second apart: an 8-second grid and a lane of shots nobody cut. Required, not defaulted: a wrong rate does not error, it changes the grid density, and every threshold was calibrated at 4 fps.",
+      "face": true,
+      "min": 0.1
+    },
+    {
+      "name": "frameKeys",
+      "type": "json",
+      "label": "Explicit Frame Keys",
+      "description": "An ordered list of S3 keys to use instead of listing the prefix. Two uses: a caller that already knows the keys pays for no listing, and a re-drive gets exactly the frames the first run saw.",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "face": false
+    },
+    {
+      "name": "acknowledgeUncalibratedGrid",
+      "type": "boolean",
+      "label": "Acknowledge Uncalibrated Grid",
+      "description": "Proceed when the extracted frames are sparser than the 4 fps grid every distance threshold was calibrated on. Needed because this repo's managed frame-sequence output floors at 1 fps (frame_interval_seconds min=1), so a pipeline built on it CANNOT reach the calibrated grid. An uncalibrated grid does not error \u2014 it OVER-CUTS, applying the same cosine threshold to four times as much content change per pair, with no symptom in the output. The flag exists so that is a recorded decision rather than an accident; a hard refusal would make shot detection unreachable instead of merely uncalibrated.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "shots",
+    "planning",
+    "frames",
+    "map-items",
+    "analysis"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "frames_output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Frames Output",
+        "description": "Output from the upstream frame-extraction step, carrying the frame-sequence prefix and the source frame rate."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "embed_plan",
+        "kinds": [
+          "data"
+        ],
+        "shape": "shot_embed_plan",
+        "label": "Embed Plan",
+        "description": "batches[] is the map-items payload \u2014 one entry per shot-embed invocation, each with its frame keys and its global first coarse index. frame_stride and source_fps are what shot-detect converts coarse indices back to source frames with."
+      }
+    ]
+  }
+}

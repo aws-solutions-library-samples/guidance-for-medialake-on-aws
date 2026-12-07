@@ -1,0 +1,87 @@
+/**
+ * inFlightWork — the mechanism that lets a tenant switch finish tenant-bound
+ * work (uploads) before the JWT is refreshed out from under it.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+import { drainInFlightWork, hasInFlightWork, registerInFlightWork } from '../inFlightWork';
+
+describe('inFlightWork', () => {
+  it('resolves immediately when nothing is registered', async () => {
+    await expect(drainInFlightWork()).resolves.toBe(true);
+    expect(hasInFlightWork()).toBe(false);
+  });
+
+  it('waits for a registered drain to settle before resolving', async () => {
+    let released = false;
+    const unregister = registerInFlightWork(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            released = true;
+            resolve();
+          }, 20);
+        })
+    );
+
+    expect(hasInFlightWork()).toBe(true);
+    await expect(drainInFlightWork(1000)).resolves.toBe(true);
+    expect(released).toBe(true);
+    unregister();
+  });
+
+  it('reports false on timeout instead of blocking forever', async () => {
+    // A stuck upload must never trap the user in a workspace.
+    const unregister = registerInFlightWork(() => new Promise<void>(() => {}));
+    await expect(drainInFlightWork(30)).resolves.toBe(false);
+    unregister();
+  });
+
+  it('does not reject when a drain throws', async () => {
+    // A failing drain must not break the caller's flow (the tenant switch).
+    const unregister = registerInFlightWork(() => Promise.reject(new Error('boom')));
+    await expect(drainInFlightWork(1000)).resolves.toBe(true);
+    unregister();
+  });
+
+  it('unregistering removes the work', () => {
+    const unregister = registerInFlightWork(() => Promise.resolve());
+    expect(hasInFlightWork()).toBe(true);
+    unregister();
+    expect(hasInFlightWork()).toBe(false);
+  });
+
+  it('waits for every registrant', async () => {
+    const order: string[] = [];
+    const mk = (name: string, ms: number) =>
+      registerInFlightWork(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(() => {
+              order.push(name);
+              resolve();
+            }, ms);
+          })
+      );
+    const u1 = mk('slow', 30);
+    const u2 = mk('fast', 5);
+    await expect(drainInFlightWork(1000)).resolves.toBe(true);
+    expect(order).toEqual(['fast', 'slow']);
+    u1();
+    u2();
+  });
+
+  it('clears its timeout so a resolved drain leaves no pending timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const unregister = registerInFlightWork(() => Promise.resolve());
+      const promise = drainInFlightWork(30_000);
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(promise).resolves.toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      unregister();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

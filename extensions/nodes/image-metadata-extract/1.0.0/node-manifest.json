@@ -1,0 +1,74 @@
+{
+  "node_id": "image-metadata-extract",
+  "version": "1.0.0",
+  "runtime": "nodejs24.x",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Extract Image Metadata",
+  "description": "Extracts embedded EXIF, IPTC, and XMP metadata from images using Sharp. Returns structured metadata including dimensions, color space, format, density, and all embedded tags.",
+  "icon": "image-info",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "image",
+        "kinds": [
+          "image"
+        ],
+        "label": "Image Input",
+        "description": "Image to extract metadata from",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "metadata",
+        "kinds": [
+          "data"
+        ],
+        "shape": "image_metadata",
+        "label": "Metadata",
+        "description": "Extracted metadata object",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when metadata extraction fails",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source image. Leave blank to resolve it from the upstream node's output.",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/image.tif",
+      "face": true
+    }
+  ],
+  "tags": [
+    "image",
+    "metadata",
+    "exif",
+    "iptc",
+    "xmp",
+    "sharp",
+    "transform"
+  ]
+}

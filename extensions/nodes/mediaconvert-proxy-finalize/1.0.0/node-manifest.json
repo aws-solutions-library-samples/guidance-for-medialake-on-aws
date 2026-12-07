@@ -1,0 +1,232 @@
+{
+  "node_id": "mediaconvert-proxy-finalize",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "MediaConvert Proxy Finalize",
+  "description": "Validates MediaConvert transcoding outputs, extracts technical metadata, generates frame manifests, and emits the transcode output location for downstream copy + registration.",
+  "icon": "video-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_result",
+        "label": "Completion Result",
+        "description": "Completion result from wait-for-async-job node containing job_handle, terminal_status, output_paths"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output_location",
+        "kinds": [
+          "media"
+        ],
+        "label": "Proxy Artifact",
+        "description": "Location of the transcode output in the connector/data bucket ({uri, bucket, key}) for the downstream copy + registration nodes. Null for frames-only jobs (2.x output_plan without a proxy_video entry).",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The asset the proxy belongs to."
+          },
+          {
+            "path": "output_location",
+            "type": "object",
+            "description": "Where the proxy landed. Null for frames-only jobs."
+          },
+          {
+            "path": "output_location.uri",
+            "type": "string",
+            "description": "S3 URI of the finished proxy video."
+          },
+          {
+            "path": "output_location.bucket",
+            "type": "string",
+            "description": "Bucket holding the proxy."
+          },
+          {
+            "path": "output_location.key",
+            "type": "string",
+            "description": "Key of the proxy object."
+          }
+        ]
+      },
+      {
+        "name": "frame_manifest",
+        "kinds": [
+          "data"
+        ],
+        "shape": "manifest",
+        "label": "Frame Manifest",
+        "description": "JSON manifest listing all extracted frame files with timestamps",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "frame_manifest",
+            "type": "object",
+            "description": "The extracted frames, when the job produced any."
+          },
+          {
+            "path": "frame_manifest.frames",
+            "type": "array",
+            "description": "One entry per extracted frame file."
+          },
+          {
+            "path": "frame_manifest.total_frames",
+            "type": "number",
+            "description": "How many frames were extracted."
+          },
+          {
+            "path": "frame_manifest.interval_seconds",
+            "type": "number",
+            "description": "Seconds between frames."
+          },
+          {
+            "path": "frame_manifest.format",
+            "type": "string",
+            "description": "Frame image format.",
+            "example": "JPEG"
+          },
+          {
+            "path": "frame_manifest.width",
+            "type": "number",
+            "description": "Frame width in pixels."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The asset the frames belong to."
+          }
+        ]
+      },
+      {
+        "name": "technical",
+        "kinds": [
+          "data"
+        ],
+        "shape": "metadata",
+        "label": "Technical Metadata",
+        "description": "Technical metadata extracted from the proxy video (duration, resolution, codec, bitrate)",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "technical",
+            "type": "object",
+            "description": "Technical metadata read off the proxy."
+          },
+          {
+            "path": "technical.duration_seconds",
+            "type": "number",
+            "description": "Proxy duration in seconds."
+          },
+          {
+            "path": "technical.file_size_bytes",
+            "type": "number",
+            "description": "Proxy size in bytes."
+          },
+          {
+            "path": "technical.codec",
+            "type": "string",
+            "description": "Video codec of the proxy.",
+            "example": "H264"
+          },
+          {
+            "path": "technical.bitrate_kbps",
+            "type": "number",
+            "description": "Target bitrate of the proxy, kbps."
+          },
+          {
+            "path": "technical.resolution.width",
+            "type": "number",
+            "description": "Proxy width in pixels."
+          },
+          {
+            "path": "technical.resolution.height",
+            "type": "number",
+            "description": "Proxy height in pixels."
+          },
+          {
+            "path": "technical.content_type",
+            "type": "string",
+            "description": "MIME type of the proxy.",
+            "example": "video/mp4"
+          }
+        ]
+      },
+      {
+        "name": "audio_stem_location",
+        "kinds": [
+          "media"
+        ],
+        "label": "Audio Stem",
+        "description": "Location of the audio-only stem ({uri, bucket, key}) when the job produced an audio_stem output; null otherwise. Like every MediaConvert output it is conformed to the job's video timeline.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "audio_stem_location",
+            "type": "object",
+            "description": "Where the audio-only stem landed. Null when none was produced."
+          },
+          {
+            "path": "audio_stem_location.uri",
+            "type": "string",
+            "description": "S3 URI of the audio stem — what an audio analysis path should read. Absent when the job made no stem."
+          },
+          {
+            "path": "audio_stem_location.bucket",
+            "type": "string",
+            "description": "Bucket holding the audio stem."
+          },
+          {
+            "path": "audio_stem_location.key",
+            "type": "string",
+            "description": "Key of the audio stem."
+          },
+          {
+            "path": "audio_technical",
+            "type": "object",
+            "description": "Technical metadata for the audio stem. Null without one."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "frame_interval_seconds",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "Interval between extracted frames in seconds (used for timecode calculation)",
+      "default": 1,
+      "integer": true,
+      "min": 1.0,
+      "max": 60.0,
+      "face": true
+    }
+  ],
+  "tags": [
+    "mediaconvert",
+    "video",
+    "proxy",
+    "finalize",
+    "artifact",
+    "metadata",
+    "frames",
+    "aws"
+  ]
+}

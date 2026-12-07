@@ -1,0 +1,125 @@
+{
+  "node_id": "identity-apply",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Apply Identity Decision",
+  "description": "Turns a reviewer's identity decision into identity state.",
+  "icon": "user-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "write_scope": "aggregate_only",
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "decision",
+        "kinds": [
+          "data"
+        ],
+        "shape": "review_decision",
+        "label": "Review Decision",
+        "description": "The Step Functions callback payload from identity-review: {decision, status, decidedBy, notes, revisionCycle, purpose, identityDecision}. The typed identityDecision is the sole input \u2014 a payload this node cannot parse fails the run rather than being guessed at, because a guess would put a name onto content nobody chose."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "resolutions",
+        "kinds": [
+          "data"
+        ],
+        "shape": "identity_overlay",
+        "label": "Identity Overlay",
+        "description": "An identity-overlay artifact reference in the same shape face-resolve emits \u2014 one row per named cluster carrying {cluster_id, person_id, action, name_source, verification_state, review_id}. Wire it into update-asset-metadata (grain=segments, itemsSourceUri) to write the appearances lane. A 'not a person' decision emits an artifact with zero rows, so the lane gains no personId.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "reviewId",
+      "type": "text",
+      "label": "Review",
+      "description": "The review that authorizes every write. Normally taken from the callback; every governed call carries it as authorization.reviewId, which is how the routes tell a human decision from an unattended one.",
+      "face": false
+    },
+    {
+      "name": "mapEmpty",
+      "type": "boolean",
+      "label": "Review Fan-Out Iterated Nothing",
+      "description": "Bind this to the review map's 'empty' output when the reviews are fanned out. It is NOT redundant with an empty manifest: when no cluster needed a reviewer \u2014 a landscape shot, an asset whose faces all appeared once, or review_mode off \u2014 'map-items' short-circuits before writing a manifest and returns an EMPTY manifest URI. Without this flag that empty string would be indistinguishable from the single-decision wiring, and an asset in which nobody needed reviewing would fail for carrying no decision. With it set the node succeeds having applied nothing, and the appearances lane is still written with no personId, which is the true answer.",
+      "default": false,
+      "placeholder": "{{nodes.review_candidates.output.empty}}",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "mapManifestUri",
+      "type": "text",
+      "label": "Review Fan-Out Manifest",
+      "description": "Set this to apply EVERY decision a fanned-out review produced, in one invocation. When the reviews are fanned out over candidates with 'map-items', each blocking iteration returns its own decision and the map's reduce manifest names them all; this node then folds them into a single identity-overlay artifact. Folding rather than a second Map is what the platform supports: map-items takes ONE processor, and a second Map cannot iterate the first one's results. Leave empty for the single-review path \u2014 wired directly to one identity-review, or as a chunk_size:1 map processor \u2014 which is unchanged. A chunk carrying no decision is SKIPPED, because a deferral is a real non-terminal outcome and failing the run would discard every other reviewer's answer.",
+      "default": "",
+      "placeholder": "{{nodes.review_candidates.output.manifest_uri}}",
+      "face": false
+    },
+    {
+      "name": "identityDecision",
+      "type": "json",
+      "label": "Decision Override",
+      "description": "An explicit typed decision, for a wiring that does not come straight off the callback. Normally omitted.",
+      "face": false
+    },
+    {
+      "name": "clusterId",
+      "type": "text",
+      "label": "Cluster",
+      "description": "Explicit cluster id. Normally derived from the decision's candidateRef \u2014 it is what the appearances lane joins on.",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "Explicit asset id. Normally carried by the upstream output.",
+      "face": false
+    },
+    {
+      "name": "cropKey",
+      "type": "text",
+      "label": "Face Crop Key",
+      "description": "A DERIVED-bucket key for the crop to enrol as this identity's face vector. Only used when faces.enrollment_enabled is on; omitted means the identity is named but stores no vector, which is a real documented state rather than a failure. An execution-prefix key must never be used \u2014 it expires with the run while the vector does not.",
+      "face": true
+    },
+    {
+      "name": "cropFrameTimeMs",
+      "type": "number",
+      "label": "Crop Frame Time (ms)",
+      "description": "Offset of the crop within the source asset, recorded as the vector's provenance.",
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "cropBox",
+      "type": "json",
+      "label": "Crop Bounding Box",
+      "description": "Normalized bounding box of the crop, recorded as the vector's provenance.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "identity",
+    "person",
+    "entities",
+    "review",
+    "faces",
+    "persona-identity"
+  ]
+}

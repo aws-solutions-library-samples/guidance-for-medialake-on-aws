@@ -1,0 +1,13 @@
+[project]
+name = "domain-media"
+version = "1.0.0"
+description = "Media domain layer (CloudFront media-delivery signing)"
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=41.0.0",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/media/domain", dst = "python/domain" },
+]

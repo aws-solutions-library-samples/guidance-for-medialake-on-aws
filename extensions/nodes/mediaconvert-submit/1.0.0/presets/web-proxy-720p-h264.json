@@ -1,0 +1,31 @@
+{
+  "preset_id": "web-proxy-720p-h264",
+  "description": "Single web-friendly viewing proxy: H.264 MP4, QVBR, capped at 720p / 2500 kbps with stereo AAC audio.",
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "name": "Web Proxy 720p H.264",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "web_proxy_720p",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 7,
+        "max_height": 720,
+        "max_bitrate_kbps": 2500,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

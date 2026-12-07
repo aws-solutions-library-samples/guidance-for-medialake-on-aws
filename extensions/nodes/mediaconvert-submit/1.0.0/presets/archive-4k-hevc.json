@@ -1,0 +1,31 @@
+{
+  "preset_id": "archive-4k-hevc",
+  "description": "High-quality archive rendition: H.265 (HEVC) MP4, QVBR level 9, up to 2160p / 20000 kbps with stereo AAC audio.",
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "name": "Archive Master 4K HEVC",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "archive_2160p",
+        "codec": "H265",
+        "rate_control": "QVBR",
+        "quality_level": 9,
+        "max_height": 2160,
+        "max_bitrate_kbps": 20000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 256,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

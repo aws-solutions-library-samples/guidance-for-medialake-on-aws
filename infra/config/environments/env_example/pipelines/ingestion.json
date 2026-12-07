@@ -1,0 +1,7 @@
+{
+  "ingestion": {
+    "batch_size": 50,
+    "parallelism": 2,
+    "timeout_seconds": 180
+  }
+}

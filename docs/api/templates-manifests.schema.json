@@ -1,0 +1,795 @@
+{
+  "$defs": {
+    "CompatibilityWaiver": {
+      "additionalProperties": false,
+      "description": "A recorded decision that one derived contract change is not really public.\n\nThe breaking-change gate (``domain.compat``) derives a resource's public contract\nfrom its body, which is right almost always and cannot know intent. A waiver names\none change by its stable code \u2014 e.g. ``pipeline.products.removed:metadata:debug`` \u2014\nand says why no consumer can depend on it. Like a security suppression it is\nversioned with the content and carried onto the release record.",
+      "properties": {
+        "change": {
+          "minLength": 3,
+          "title": "Change",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 1000,
+          "minLength": 10,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "reason"
+      ],
+      "title": "CompatibilityWaiver",
+      "type": "object"
+    },
+    "DependencyDecl": {
+      "additionalProperties": false,
+      "description": "A declared dependency edge from a source manifest.\n\n``ref`` is the logical id the resource's body uses for this dependency in\n``{{ref:<ref>}}``. An import pulls the target in under that logical id, so the\nreference resolves to the target's runtime id whether the resource is imported on\nits own or as part of a package (``infra/plan_loader.expand_dependencies``).",
+      "properties": {
+        "type": {
+          "enum": [
+            "depends_on",
+            "references",
+            "composes",
+            "compatible_with",
+            "triggers"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "version_range": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version Range"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        }
+      },
+      "required": [
+        "type",
+        "target"
+      ],
+      "title": "DependencyDecl",
+      "type": "object"
+    },
+    "HydrationDecl": {
+      "additionalProperties": false,
+      "description": "Whether this content is auto-hydrated into tenants at deploy.\n\nDeclared **in the manifest**, not in deployment code, because the marker gates a\n*publish-time* validation: auto-hydrated content must be importable with nobody\npresent \u2014 no integration bindings to resolve, no default-less variables to\nsupply \u2014 or hydration parks mid-deploy waiting for a person who is not there.\nA marker held only in CDK constants cannot be seen by the publish gates, so the\none rule that makes hydration safe would be enforced nowhere.\n\nTwo facts, two flags (R6). ``auto`` is *fitness*: this version can be hydrated\nwith nobody present (the publish-time no-park gate is enforced against it).\n``platform`` is *selection*: every deployment hydrates this artifact, at its\nhighest ``platform: true`` version. Selection used to live in CDK pin tuples\nthat had to agree with these markers and were checked only at synth; now the\nmanifest is the only declaration and CDK derives the set\n(``infra/hydration.py``). A selected version must be fit.",
+      "properties": {
+        "auto": {
+          "default": false,
+          "title": "Auto",
+          "type": "boolean"
+        },
+        "platform": {
+          "default": false,
+          "title": "Platform",
+          "type": "boolean"
+        }
+      },
+      "title": "HydrationDecl",
+      "type": "object"
+    },
+    "ImportPolicy": {
+      "additionalProperties": false,
+      "description": "Package import policy (whole-package only; activation gating).",
+      "properties": {
+        "mode": {
+          "const": "whole-package-only",
+          "default": "whole-package-only",
+          "title": "Mode",
+          "type": "string"
+        },
+        "activation": {
+          "default": "require-bindings",
+          "enum": [
+            "require-bindings",
+            "none"
+          ],
+          "title": "Activation",
+          "type": "string"
+        }
+      },
+      "title": "ImportPolicy",
+      "type": "object"
+    },
+    "IntegrationBindingDecl": {
+      "additionalProperties": false,
+      "description": "A logical node integration requirement (never a secret value).",
+      "properties": {
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "auth_type": {
+          "title": "Auth Type",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "required_scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Scopes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ref",
+        "provider",
+        "auth_type"
+      ],
+      "title": "IntegrationBindingDecl",
+      "type": "object"
+    },
+    "ModelRequirementDecl": {
+      "additionalProperties": false,
+      "description": "A self-hosted model the package's content needs (runtime-models).\n\nDeclared beside ``node_requirements`` and planned the same way, but it is not a\nresource: there is no ``model`` resource kind, and an uninstall leaves the model\n(it is deployment-wide). The import plan reports whether a matching model is\ninstalled; when the job finalizes, a missing one is installed (an out-of-range one\nupgraded) through the Models Service, and the outcome is recorded in the\ninstallation. An import succeeds either way. ``model_id`` is the model package id\n(``extensions/models/<model_id>``) and ``version_range`` the semver range its\ninstalled version must satisfy.",
+      "properties": {
+        "model_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "version_range": {
+          "minLength": 1,
+          "title": "Version Range",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id",
+        "version_range"
+      ],
+      "title": "ModelRequirementDecl",
+      "type": "object"
+    },
+    "NodeRequirementDecl": {
+      "additionalProperties": false,
+      "description": "A node integration requirement declared on a package/template.\n\n**Freeze at publish what publish can enumerate; resolve at import what is\nper-deployment (R8).** Resource ranges are frozen at publish because their\ncandidates are this service's own registry. Node ranges are *not*: node\ncandidates live in the target deployment's catalog, which publish has never\nqueried, so ``version_range`` stays a range on the published artifact and is\nresolved when the pipeline is created \u2014 one version per node type \u2014 by\n``pipelines/api/routes/_catalog.resolve_node_version_ranges``. A shipped body\nnode's ``version`` is the tested floor; its default range is ``~version``\n(patches flow, minors are a release).",
+      "properties": {
+        "logical_node_ref": {
+          "title": "Logical Node Ref",
+          "type": "string"
+        },
+        "node_type": {
+          "title": "Node Type",
+          "type": "string"
+        },
+        "version_range": {
+          "title": "Version Range",
+          "type": "string"
+        },
+        "integration_bindings": {
+          "items": {
+            "$ref": "#/$defs/IntegrationBindingDecl"
+          },
+          "title": "Integration Bindings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "logical_node_ref",
+        "node_type",
+        "version_range"
+      ],
+      "title": "NodeRequirementDecl",
+      "type": "object"
+    },
+    "PackageAvailability": {
+      "additionalProperties": false,
+      "description": "Declarative region/capability/platform gates evaluated at import time.",
+      "properties": {
+        "allowed_regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Regions",
+          "type": "array"
+        },
+        "blocked_regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Blocked Regions",
+          "type": "array"
+        },
+        "required_capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Capabilities",
+          "type": "array"
+        },
+        "required_services": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Services",
+          "type": "array"
+        },
+        "min_platform_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Platform Version"
+        }
+      },
+      "title": "PackageAvailability",
+      "type": "object"
+    },
+    "PackageMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "package_id": {
+          "title": "Package Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "category": {
+          "default": "",
+          "title": "Category",
+          "type": "string"
+        },
+        "publisher": {
+          "default": "medialake",
+          "title": "Publisher",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package_id",
+        "name"
+      ],
+      "title": "PackageMetadata",
+      "type": "object"
+    },
+    "PackageResourceRef": {
+      "additionalProperties": false,
+      "description": "A package's reference to a standalone resource (never embeds the body).",
+      "properties": {
+        "logical_id": {
+          "title": "Logical Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        },
+        "resource_ref": {
+          "title": "Resource Ref",
+          "type": "string"
+        },
+        "version_range": {
+          "title": "Version Range",
+          "type": "string"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyDecl"
+          },
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "renamed_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Renamed From"
+        }
+      },
+      "required": [
+        "logical_id",
+        "kind",
+        "resource_ref",
+        "version_range"
+      ],
+      "title": "PackageResourceRef",
+      "type": "object"
+    },
+    "RemovedResourceDecl": {
+      "additionalProperties": false,
+      "description": "A ``resource_logical_id`` this release intentionally drops.\n\nA dropped logical id is not a manifest error \u2014 content is allowed to stop\nshipping something. It is, however, a **decision with a tenant-visible\nconsequence**: every tenant already running that resource keeps it, and the\nupdate planner reports it as ``REMOVED_FROM_TEMPLATE`` \u2014 never deleting it,\nbut no longer maintaining it either. That orphaning is exactly what\nan accidental drop and a deliberate one look like from the outside, so publish\ndemands the author say which this is.\n\nThe reason is carried onto nothing and read by a person: it is a versioned\nrecord, reviewed with the content, of why a live resource stopped being part of\nthe entry. An unexplained drop is indistinguishable from a typo, which is the\nfailure mode the whole declaration exists to catch.",
+      "properties": {
+        "logical_id": {
+          "minLength": 1,
+          "title": "Logical Id",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 1000,
+          "minLength": 10,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "logical_id",
+        "reason"
+      ],
+      "title": "RemovedResourceDecl",
+      "type": "object"
+    },
+    "ResourceBodyRef": {
+      "additionalProperties": false,
+      "description": "Path + content type of a standalone resource body (materialized to S3).",
+      "properties": {
+        "content_type": {
+          "description": "How the body file is decoded before substitution. `application/json` and `application/yaml` decode to a structure (YAML through a coercion-free loader: only null/true/false/ints/floats resolve, so `yes`, `on`, dates and `1_000` stay strings exactly as JSON would keep them); anything else is opaque text. Prompts are authored as `application/yaml` so long segment bodies are block scalars.",
+          "title": "Content Type",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_type",
+        "path"
+      ],
+      "title": "ResourceBodyRef",
+      "type": "object"
+    },
+    "ResourceKind": {
+      "description": "Single-domain resource kinds supported by the foundation.",
+      "enum": [
+        "pipeline",
+        "node",
+        "agent",
+        "prompt",
+        "schema",
+        "skill",
+        "entity-view"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    },
+    "SecuritySuppression": {
+      "additionalProperties": false,
+      "description": "A recorded decision to suppress one security-scan finding.\n\nSuppression is per finding **name** and demands a justification long enough to\nactually be one \u2014 the point is that the decision is versioned in the manifest,\nreviewed with the content, and carried onto the published release record. An\nunexplained suppression is indistinguishable from a leaked secret someone\nsilenced, which is worse than the finding.",
+      "properties": {
+        "finding": {
+          "minLength": 1,
+          "title": "Finding",
+          "type": "string"
+        },
+        "justification": {
+          "maxLength": 1000,
+          "minLength": 10,
+          "title": "Justification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding",
+        "justification"
+      ],
+      "title": "SecuritySuppression",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "Git source reference for lineage/explainability.",
+      "properties": {
+        "repo_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Url"
+        },
+        "repo_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Path"
+        },
+        "git_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Git Ref"
+        }
+      },
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "StandaloneMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "standalone_resource_id": {
+          "title": "Standalone Resource Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "category": {
+          "default": "",
+          "title": "Category",
+          "type": "string"
+        }
+      },
+      "required": [
+        "standalone_resource_id",
+        "name",
+        "kind"
+      ],
+      "title": "StandaloneMetadata",
+      "type": "object"
+    },
+    "StandaloneResourceSource": {
+      "additionalProperties": false,
+      "description": "Source manifest for a standalone resource (``kind: StandaloneResource``).",
+      "properties": {
+        "api_version": {
+          "const": "medialake.templates/v1",
+          "default": "medialake.templates/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "kind": {
+          "const": "StandaloneResource",
+          "default": "StandaloneResource",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/StandaloneMetadata"
+        },
+        "spec": {
+          "$ref": "#/$defs/StandaloneResourceSpec"
+        }
+      },
+      "required": [
+        "metadata",
+        "spec"
+      ],
+      "title": "StandaloneResourceSource",
+      "type": "object"
+    },
+    "StandaloneResourceSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "declared_version": {
+          "title": "Declared Version",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/ResourceBodyRef"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/VariableDecl"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyDecl"
+          },
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "node_requirements": {
+          "items": {
+            "$ref": "#/$defs/NodeRequirementDecl"
+          },
+          "title": "Node Requirements",
+          "type": "array"
+        },
+        "hydration": {
+          "$ref": "#/$defs/HydrationDecl"
+        },
+        "security_suppressions": {
+          "items": {
+            "$ref": "#/$defs/SecuritySuppression"
+          },
+          "title": "Security Suppressions",
+          "type": "array"
+        },
+        "compatibility_waivers": {
+          "items": {
+            "$ref": "#/$defs/CompatibilityWaiver"
+          },
+          "title": "Compatibility Waivers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "declared_version",
+        "body"
+      ],
+      "title": "StandaloneResourceSpec",
+      "type": "object"
+    },
+    "TemplatePackageSource": {
+      "additionalProperties": false,
+      "description": "Source manifest for a package (``kind: TemplatePackage``).",
+      "properties": {
+        "api_version": {
+          "const": "medialake.templates/v1",
+          "default": "medialake.templates/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "kind": {
+          "const": "TemplatePackage",
+          "default": "TemplatePackage",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/PackageMetadata"
+        },
+        "spec": {
+          "$ref": "#/$defs/TemplatePackageSpec"
+        }
+      },
+      "required": [
+        "metadata",
+        "spec"
+      ],
+      "title": "TemplatePackageSource",
+      "type": "object"
+    },
+    "TemplatePackageSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "availability": {
+          "$ref": "#/$defs/PackageAvailability"
+        },
+        "import_policy": {
+          "$ref": "#/$defs/ImportPolicy"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/PackageResourceRef"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "removed_resources": {
+          "items": {
+            "$ref": "#/$defs/RemovedResourceDecl"
+          },
+          "title": "Removed Resources",
+          "type": "array"
+        },
+        "node_requirements": {
+          "items": {
+            "$ref": "#/$defs/NodeRequirementDecl"
+          },
+          "title": "Node Requirements",
+          "type": "array"
+        },
+        "model_requirements": {
+          "items": {
+            "$ref": "#/$defs/ModelRequirementDecl"
+          },
+          "title": "Model Requirements",
+          "type": "array"
+        },
+        "hydration": {
+          "$ref": "#/$defs/HydrationDecl"
+        },
+        "security_suppressions": {
+          "items": {
+            "$ref": "#/$defs/SecuritySuppression"
+          },
+          "title": "Security Suppressions",
+          "type": "array"
+        }
+      },
+      "title": "TemplatePackageSpec",
+      "type": "object"
+    },
+    "VariableDecl": {
+      "additionalProperties": false,
+      "description": "A template/resource variable declaration.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "default": "string",
+          "title": "Type",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "default": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "validation": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation"
+        },
+        "enum": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enum"
+        },
+        "substitute_into": {
+          "default": "body",
+          "enum": [
+            "body",
+            "display_name"
+          ],
+          "title": "Substitute Into",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "VariableDecl",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "StandaloneResource": "#/$defs/StandaloneResourceSource",
+      "TemplatePackage": "#/$defs/TemplatePackageSource"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TemplatePackageSource"
+    },
+    {
+      "$ref": "#/$defs/StandaloneResourceSource"
+    }
+  ]
+}

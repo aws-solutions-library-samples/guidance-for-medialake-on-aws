@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "season",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "seasonNumber",
+      "firstAirDate"
+    ],
+    "badgeBindings": [],
+    "keyArt": true,
+    "aspect": "16:9",
+    "breadcrumb": true
+  },
+  "groups": [
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "synopsis",
+      "component": "field-group",
+      "label": "Synopsis",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis"
+        ]
+      }
+    },
+    {
+      "id": "ancestry",
+      "component": "hierarchy-cards",
+      "label": "In series",
+      "placement": {
+        "rail": true
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production"
+      }
+    },
+    {
+      "id": "media",
+      "component": "asset-gallery",
+      "label": "Media",
+      "placement": {
+        "group": "assets"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

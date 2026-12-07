@@ -1,0 +1,82 @@
+# Standalone resource: News Person Faces (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-person-faces-pipeline
+  name: News Person Faces
+  kind: pipeline
+  description: >-
+    Face-based person identity for VoD news interviews: clusters an asset's faces and
+    assigns them through the tenant face-cluster registry. Install through News Persona
+    Package.
+  category: news-persona
+  tags:
+    [news, persona, interview, faces, identity, people, registry, appearances, review]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-person-faces-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: person_faces_pipeline_name
+      # Not the bare `pipeline_name`: variables are package-scoped at import.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: News-Person-Faces
+      description: Display name for the instantiated pipeline.
+    - name: frame_fps
+      type: number
+      required: false
+      default: 1
+      validation:
+        minimum: 0.1
+        maximum: 10
+      description: >-
+        How often the video is sampled for faces, in frames per second. The co-occurrence
+        rule and the card pairs read these frames; the card pair needs a frame within one
+        second of a card time, so keep it at 1 or more.
+    - name: extract_window_seconds
+      type: number
+      required: false
+      default: 300
+      validation:
+        minimum: 30
+        maximum: 900
+      description: Content seconds per frame-extraction invocation.
+    - name: extract_concurrency
+      type: number
+      required: false
+      default: 8
+      validation:
+        minimum: 1
+        maximum: 20
+      description: How many frame-extraction windows run in parallel.
+    - name: max_concurrency
+      type: number
+      required: false
+      default: 8
+      validation:
+        minimum: 1
+        maximum: 40
+      description: >-
+        How many face-detection windows run in parallel. Caps the Rekognition calls one
+        asset makes at once.
+    - name: face_celebrity_evidence
+      type: boolean
+      required: false
+      default: true
+      description: >-
+        Run the celebrity vote (face-name) as EVIDENCE only: a celebrity name marks a face
+        corroborated when it folds equal to a card or spoken name of the asset, and never
+        names anyone (decision U6). Also needs faces.celebrity_naming_enabled.
+  # 1.0.6: the trigger waits only for the interviews pipeline's
+  # editorial.interviews-committed marker, so it names no Content Routing ref. The
+  # interviews pipeline that writes the marker is the one routed by editorial domain.
+  dependencies:
+    - type: depends_on
+      target: news-interview-lower-third-routed-pipeline

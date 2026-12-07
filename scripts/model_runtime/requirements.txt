@@ -1,0 +1,4 @@
+# Tools for scripts/model_runtime/stage_bundle.py — installed by buildspec-model-staging.yml.
+# Exact versions (the same ones the backend test environment runs the script with).
+boto3==1.43.124
+PyYAML==6.0.3

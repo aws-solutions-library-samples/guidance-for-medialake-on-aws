@@ -1,0 +1,49 @@
+{
+  "contractVersion": 1,
+  "origin": "model",
+  "actor": {
+    "kind": "user",
+    "id": "b4b89488-e0d1-7022-9856-a98c811900ca"
+  },
+  "contributions": [
+    {
+      "role": "generation",
+      "invocationId": "job-01JABCDEF0123456789",
+      "model": {
+        "kind": "model",
+        "id": "higgsfield-soul-v2",
+        "coordinate": "higgsfield/higgsfield-ai/soul/v2/standard",
+        "nameAtWrite": "Higgsfield SOUL V2"
+      },
+      "inlinePrompt": {
+        "id": "sha256:82cc797085d2e1ebc00aac8f85fa6350476ff81e31afae6ce559bf8f37a4d7d7",
+        "text": "A cinematic portrait of a lighthouse keeper at dusk, 35mm film grain, warm rim light",
+        "length": 84,
+        "truncated": false
+      },
+      "parameters": {
+        "aspectRatio": "3:4",
+        "quality": "standard",
+        "seed": 42,
+        "styles": [
+          "cinematic"
+        ]
+      },
+      "invokedAt": "2026-10-03T20:30:00.000Z",
+      "assurance": "asserted",
+      "hops": 0,
+      "provider": {
+        "kind": "provider",
+        "id": "higgsfield",
+        "nameAtWrite": "Higgsfield"
+      }
+    }
+  ],
+  "derivedFrom": [
+    {
+      "kind": "asset",
+      "id": "01a0df59eef2_bb44a9ac10f0"
+    }
+  ],
+  "writtenAt": "2026-10-03T20:31:00.000Z"
+}

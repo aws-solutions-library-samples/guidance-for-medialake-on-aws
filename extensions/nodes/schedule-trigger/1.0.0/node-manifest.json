@@ -1,0 +1,146 @@
+{
+  "node_id": "schedule-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Schedule Trigger",
+  "description": "Triggers a pipeline on a recurring schedule using EventBridge cron expressions. Adds custom trigger payload overrides and concurrent execution limits.",
+  "icon": "clock",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Emitted when the schedule fires"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "cron_expression",
+      "type": "text",
+      "label": "Cron Expression",
+      "description": "EventBridge cron expression (e.g. cron(0 12 * * ? *))",
+      "required": true,
+      "default": "",
+      "placeholder": "cron(0 12 * * ? *)",
+      "min_length": 1,
+      "pattern": "^cron\\(.+\\)$",
+      "face": false
+    },
+    {
+      "name": "timezone",
+      "type": "select",
+      "label": "Timezone",
+      "description": "Timezone for the schedule",
+      "default": "UTC",
+      "options": [
+        {
+          "value": "UTC",
+          "label": "UTC"
+        },
+        {
+          "value": "America/New_York",
+          "label": "US Eastern"
+        },
+        {
+          "value": "America/Chicago",
+          "label": "US Central"
+        },
+        {
+          "value": "America/Denver",
+          "label": "US Mountain"
+        },
+        {
+          "value": "America/Los_Angeles",
+          "label": "US Pacific"
+        },
+        {
+          "value": "America/Sao_Paulo",
+          "label": "Brazil"
+        },
+        {
+          "value": "Europe/London",
+          "label": "UK"
+        },
+        {
+          "value": "Europe/Paris",
+          "label": "Central Europe"
+        },
+        {
+          "value": "Europe/Berlin",
+          "label": "Germany"
+        },
+        {
+          "value": "Asia/Tokyo",
+          "label": "Japan"
+        },
+        {
+          "value": "Asia/Singapore",
+          "label": "Singapore"
+        },
+        {
+          "value": "Australia/Sydney",
+          "label": "Australia Eastern"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "start_date",
+      "type": "text",
+      "label": "Start Date",
+      "description": "Optional ISO 8601 datetime. Schedule won't fire before this time.",
+      "default": "",
+      "placeholder": "2026-01-01T00:00:00Z",
+      "face": false
+    },
+    {
+      "name": "end_date",
+      "type": "text",
+      "label": "End Date",
+      "description": "Optional ISO 8601 datetime. Schedule stops firing after this time.",
+      "default": "",
+      "placeholder": "2026-12-31T23:59:59Z",
+      "face": false
+    },
+    {
+      "name": "payload_override",
+      "type": "json",
+      "label": "Payload Override",
+      "description": "Optional JSON payload merged into the trigger event",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "max_concurrent_executions",
+      "type": "number",
+      "label": "Max Concurrent Executions",
+      "description": "Skip firing if this many executions are already in flight. 0 disables the limit.",
+      "default": 0,
+      "integer": true,
+      "min": 0.0,
+      "face": false
+    },
+    {
+      "name": "enabled",
+      "type": "boolean",
+      "label": "Enabled",
+      "description": "Whether the schedule is active",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "schedule",
+    "cron",
+    "automation"
+  ]
+}

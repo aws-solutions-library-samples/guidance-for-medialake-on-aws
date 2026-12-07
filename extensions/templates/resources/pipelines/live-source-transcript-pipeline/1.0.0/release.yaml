@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. One run per window of a live source: stages the window's audio,
+  transcribes it with Amazon Transcribe and publishes the cues as that window's slice of
+  audio.transcript.

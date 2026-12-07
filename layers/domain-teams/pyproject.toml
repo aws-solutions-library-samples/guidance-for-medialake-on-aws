@@ -1,0 +1,13 @@
+[project]
+name = "domain-teams"
+version = "1.0.0"
+description = "Teams domain layer"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/teams/domain", dst = "python/domain" },
+    { src = "backend/src/teams/infra", dst = "python/infra" },
+]

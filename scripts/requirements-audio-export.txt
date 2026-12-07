@@ -1,0 +1,17 @@
+# Tools for scripts/audio_model_exports.py — installed by the audio-model artifact build ONLY
+# when a configured model has an `export` pin.
+#
+# EXACT versions, and they are part of the pin: an exported artifact's SHA-256 is recorded
+# in the registry and verified after the export, so moving any of these changes the output
+# bytes and fails the build until the model is re-pinned deliberately. CPU-only torch: the
+# export traces the graph, it never needs a GPU.
+torch==2.8.0
+transformers==4.56.2
+safetensors==0.6.2
+onnx==1.19.1
+onnxruntime==1.23.2
+numpy==2.3.3
+# The Whisper → CTranslate2 converter (recipe whisper-ct2-int8). The same version the
+# ct2-asr serving image loads the result with, so the file format cannot drift between the
+# build that writes model.bin and the runtime that reads it.
+ctranslate2==4.8.2

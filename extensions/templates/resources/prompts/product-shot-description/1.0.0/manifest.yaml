@@ -1,0 +1,37 @@
+# Standalone resource: Product Shot Description (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+#
+# The description prompt the `product-shot-enrichment` pipeline template binds. It
+# used to ship as a `prompt.json` sidecar beside that pipeline and be written straight
+# into the Prompts table by a dedicated CDK stack that was later disabled — which left
+# the pipeline template importable but its prompt nowhere. It is now an ordinary
+# shipped prompt: import it alongside the pipeline (the pipeline manifest says so), and
+# a later version of it reaches your tenant through the update planner.
+#
+# The pipeline binds it by SLUG (`"promptId": "product-shot-description"`), which the
+# Prompts Service resolves alongside ids. The `slug` is authored in body.json.
+#
+# NOT auto-hydrated: the pipeline it serves is not hydrated either (the golden-path
+# stack was retired), so this ships in the catalog for import on demand.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: product-shot-description
+  name: Product Shot Description
+  kind: prompt
+  description: >-
+    Writes a concise, vivid product description from an asset's name and its
+    deterministic image metadata, with an optional operator-guidance slot whose segment
+    is skipped when empty.
+  category: image-enrichment
+  tags: [product-shot, description, prompt, image, enrichment]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/product-shot-description/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

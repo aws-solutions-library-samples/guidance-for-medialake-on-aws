@@ -1,0 +1,492 @@
+version: 0.2
+
+# CodeBuild buildspec: Pipeline Node Lambda Build Pipeline
+#
+# Builds every node version whose node-manifest.json declares a `build` block (derived via layers/build_config/node_registry.py) into a
+# content-addressed ZIP, uploads to S3, and writes five SSM parameters
+# per node version:
+#
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/artifact-s3-key
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/artifact-hash
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/built-at
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/runtime
+#   /{SSM_PREFIX}/pipeline-nodes/{node_id}/{version}/source-hash
+#
+# Change detection: hashes the source directory and skips rebuild when
+# the hash equals the previously stored `source-hash` SSM parameter.
+#
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+      nodejs: 24
+    commands:
+      - echo "=== Pipeline Node Build Pipeline ==="
+      - python --version
+      - node --version
+      - corepack enable
+      - corepack prepare pnpm@10.11.1 --activate
+      - pnpm --version
+      - pip install --upgrade pip
+      - pip --version
+      # Conditionally bootstrap extra language toolchains ONLY when the manifest
+      # actually declares them, so Python/Node-only builds pay nothing. Rust and
+      # Go are the compiled `provided.al2023` bootstrap languages; Java/Ruby ship
+      # in the AL2023 standard image but confirm/enable them when present.
+      # One multi-line command: without `set -e` only its last statement's status counts,
+      # so a failed Rust or Go toolchain download was swallowed here and surfaced later as
+      # a confusing build error. pipefail covers the `curl | sh` and `curl | tar` pipes.
+      - |
+        set -eo pipefail
+        MANIFEST=/tmp/pipeline-node-manifest.json
+        [ -s "$MANIFEST" ] || python layers/build_config/node_registry.py --emit > "$MANIFEST"
+        need() { jq -e --arg s "$1" '.nodes[] | select((.build // "") == $s or ((.build // "") == "" and (.runtime // "" | startswith($2 // "\u0000"))))' "$MANIFEST" >/dev/null 2>&1; }
+        # Rust: build=="rust" OR (no build hint AND runtime provided.*)
+        if jq -e '.nodes[] | select((.build // "") == "rust" or ((.build // "") == "" and (.runtime // "" | startswith("provided"))))' "$MANIFEST" >/dev/null 2>&1; then
+          echo "Manifest declares Rust node(s) — installing Rust toolchain"
+          command -v cargo >/dev/null 2>&1 || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+          . "$HOME/.cargo/env"; rustc --version
+        fi
+        if jq -e '.nodes[] | select((.build // "") == "go")' "$MANIFEST" >/dev/null 2>&1; then
+          echo "Manifest declares Go node(s) — ensuring Go toolchain"
+          command -v go >/dev/null 2>&1 || (curl -sSL https://go.dev/dl/go1.23.4.linux-amd64.tar.gz | tar -C /usr/local -xz && ln -sf /usr/local/go/bin/go /usr/local/bin/go)
+          go version
+        fi
+        if jq -e '.nodes[] | select((.build // "") == "java" or (.runtime // "" | startswith("java")))' "$MANIFEST" >/dev/null 2>&1; then
+          echo "Manifest declares Java node(s)"
+          # The AL2023 CodeBuild image defaults to Corretto 17 but ships 21;
+          # point JAVA_HOME at 21 so java21-targeted nodes build (Gradle/Maven
+          # are present in the image). Validated live in UAT2.
+          J21=$(ls -d /usr/lib/jvm/*21* 2>/dev/null | head -1 || true)
+          if [ -n "$J21" ]; then export JAVA_HOME="$J21"; export PATH="$J21/bin:$PATH"; fi
+          java -version 2>&1 | head -1 || echo "WARN: java not on PATH"
+        fi
+        if jq -e '.nodes[] | select((.build // "") == "ruby" or (.runtime // "" | startswith("ruby")))' "$MANIFEST" >/dev/null 2>&1; then
+          echo "Manifest declares Ruby node(s)"; ruby --version 2>&1 || echo "WARN: ruby not on PATH"
+        fi
+
+  pre_build:
+    commands:
+      - echo "Artifact bucket $ARTIFACT_BUCKET"
+      - echo "SSM prefix $SSM_PREFIX"
+      - echo "Region $AWS_REGION"
+      - BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+      - echo "Build date $BUILD_DATE"
+      - MANIFEST=/tmp/pipeline-node-manifest.json
+      # Derived from every node-manifest.json carrying a `build` block — there
+      # is no checked-in registry to drift from the manifests.
+      - python layers/build_config/node_registry.py --emit > "$MANIFEST"
+      - |
+        if [ ! -f "$MANIFEST" ]; then
+          echo "ERROR: $MANIFEST not found"
+          exit 1
+        fi
+      - cat "$MANIFEST"
+      - TOTAL_NODES=$(jq '.nodes | length' "$MANIFEST")
+      - 'echo "Total node versions in manifest: $TOTAL_NODES"'
+
+  build:
+    commands:
+      - |
+        set -e
+        MANIFEST=/tmp/pipeline-node-manifest.json
+        [ -s "$MANIFEST" ] || python layers/build_config/node_registry.py --emit > "$MANIFEST"
+        TOTAL_NODES=$(jq '.nodes | length' "$MANIFEST")
+        NODES_BUILT=0
+        NODES_SKIPPED=0
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+        for i in $(seq 0 $((TOTAL_NODES - 1))); do
+          NODE_ID=$(jq -r ".nodes[$i].node_id" "$MANIFEST")
+          VERSION=$(jq -r ".nodes[$i].version" "$MANIFEST")
+          RUNTIME=$(jq -r ".nodes[$i].runtime" "$MANIFEST")
+          SOURCE_PATH=$(jq -r ".nodes[$i].source_path" "$MANIFEST")
+          PACKAGING=$(jq -r ".nodes[$i].packaging // \"zip\"" "$MANIFEST")
+          # Optional multi-language fields. ``architecture`` defaults
+          # to arm64 (every pre-existing node). ``build`` disambiguates the
+          # shared provided.al2023 runtime between Rust and Go; when absent it
+          # is derived from the runtime family below. ``handler`` is metadata
+          # published to SSM for the provisioner (the provisioner also derives
+          # its own default, so this is advisory/override).
+          ARCHITECTURE=$(jq -r ".nodes[$i].architecture // \"arm64\"" "$MANIFEST")
+          BUILD_HINT=$(jq -r ".nodes[$i].build // \"\"" "$MANIFEST")
+          HANDLER=$(jq -r ".nodes[$i].handler // \"\"" "$MANIFEST")
+
+          case "$ARCHITECTURE" in
+            arm64) RUST_TARGET="aarch64-unknown-linux-gnu"; GO_ARCH="arm64" ;;
+            x86_64) RUST_TARGET="x86_64-unknown-linux-gnu"; GO_ARCH="amd64" ;;
+            *) echo "ERROR: unsupported architecture '$ARCHITECTURE' for $NODE_ID@$VERSION"; exit 1 ;;
+          esac
+
+          # Resolve the build strategy: explicit manifest ``build`` hint wins,
+          # else derive from the runtime family.
+          if [ -n "$BUILD_HINT" ]; then
+            BUILD_STRATEGY="$BUILD_HINT"
+          else
+            case "$RUNTIME" in
+              python*)   BUILD_STRATEGY="python" ;;
+              nodejs*)   BUILD_STRATEGY="node" ;;
+              provided*) BUILD_STRATEGY="rust" ;;   # Rust is the provided.* default; Go sets build=go
+              java*)     BUILD_STRATEGY="java" ;;
+              ruby*)     BUILD_STRATEGY="ruby" ;;
+              dotnet*)   BUILD_STRATEGY="dotnet" ;;
+              *) echo "ERROR: cannot derive build strategy for runtime '$RUNTIME'"; exit 1 ;;
+            esac
+          fi
+
+          # Container-packaged nodes are built by buildspec-pipeline-node-images.yml
+          # (Docker → ECR). Skip them here so this project only produces zips.
+          if [ "$PACKAGING" = "container" ]; then
+            echo "Skipping $NODE_ID@$VERSION — container-packaged (built by the image build project)"
+            NODES_SKIPPED=$((NODES_SKIPPED + 1))
+            continue
+          fi
+
+          echo ""
+          echo "============================================"
+          echo "Building $NODE_ID @ $VERSION  (runtime=$RUNTIME)  ($((i + 1))/$TOTAL_NODES)"
+          echo "Source path: $SOURCE_PATH"
+          echo "============================================"
+
+          if [ ! -d "$SOURCE_PATH" ]; then
+            echo "ERROR: source directory not found: $SOURCE_PATH"
+            exit 1
+          fi
+
+          # --- Change detection via SSM-stored source hash ------------------
+          # A Node.js node BUNDLES the JS node-middleware source into its own
+          # artifact (esbuild follows the handler's relative import into
+          # layers/node-middleware-js), so that tree is part of what is built and
+          # must invalidate the hash. Hashing src/ alone meant no middleware
+          # change ever reached an existing JS node: the node was "unchanged",
+          # skipped, and kept running the middleware it was first built with.
+          EXTRA_HASH_ARGS=""
+          case "$RUNTIME" in
+            nodejs*) EXTRA_HASH_ARGS="--extra-path $CODEBUILD_SRC_DIR/layers/node-middleware-js/nodejs/node_middleware" ;;
+          esac
+          # A Python node's installed wheels depend on the platform list it is built against, so
+          # that list is part of what is built: without it in the hash, a fix to the list never
+          # reaches a node already built with the wrong wheels.
+          PY_WHEEL_PLATFORMS_FILE="$CODEBUILD_SRC_DIR/layers/build_config/python-node-wheel-platforms.txt"
+          if [ "$BUILD_STRATEGY" = "python" ] && [ -f "$SOURCE_PATH/requirements.txt" ]; then
+            EXTRA_HASH_ARGS="--extra-path $PY_WHEEL_PLATFORMS_FILE"
+          fi
+          SOURCE_HASH=$(python "$CODEBUILD_SRC_DIR/layers/build_config/detect_pipeline_node_change.py" \
+            --source-path "$SOURCE_PATH" $EXTRA_HASH_ARGS)
+          STORED_SOURCE_HASH_PARAM="$SSM_PREFIX/pipeline-nodes/$NODE_ID/$VERSION/source-hash"
+          STORED_SOURCE_HASH=$(aws ssm get-parameter --name "$STORED_SOURCE_HASH_PARAM" \
+            --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+
+          # A matching hash is necessary but NOT sufficient to skip: the stored
+          # hash lives in SSM, which survives a `cdk destroy`, while the artifact
+          # lives in the pipeline-data S3 bucket, which does not. After a
+          # destroy/rebuild every unchanged node therefore looked "already built"
+          # and was skipped, leaving SSM pointing at a handler.zip that no longer
+          # existed — pipeline provisioning then failed in tier2_preflight with a
+          # HeadObject 403 (S3 returns 403 rather than 404 without s3:ListBucket,
+          # so the real cause read as a permissions problem).
+          #
+          # So confirm the artifact is actually present before trusting the hash.
+          STORED_S3_KEY=$(aws ssm get-parameter \
+            --name "$SSM_PREFIX/pipeline-nodes/$NODE_ID/$VERSION/artifact-s3-key" \
+            --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")
+          ARTIFACT_PRESENT="no"
+          if [ -n "$STORED_S3_KEY" ]; then
+            # stderr is CAPTURED rather than discarded. Swallowing it made a permissions
+            # fault indistinguishable from a genuinely absent artifact: the role was missing
+            # s3:GetObject, head-object answered 403, and this read it as "missing" — so
+            # every node rebuilt on every deploy behind the entirely plausible message
+            # below, until the total crossed the deploy trigger's 15-minute Lambda ceiling
+            # and turned a slow build into a failed one.
+            HEAD_ERR=$(aws s3api head-object \
+              --bucket "$ARTIFACT_BUCKET" --key "$STORED_S3_KEY" \
+              --region "$AWS_REGION" 2>&1 >/dev/null) && ARTIFACT_PRESENT="yes"
+            if [ "$ARTIFACT_PRESENT" = "no" ] \
+               && ! printf '%s' "$HEAD_ERR" | grep -qiE '404|Not Found'; then
+              # Anything that is not a 404 means the check could not answer the question.
+              # Say so: the rebuild below is then a symptom, not the news.
+              echo "WARNING: cannot determine whether s3://$ARTIFACT_BUCKET/$STORED_S3_KEY"
+              echo "         exists — head-object failed with something other than 404:"
+              printf '         %s\n' "$HEAD_ERR" | head -n 3
+              echo "         Treating as missing and rebuilding. If this appears for every"
+              echo "         node, the build role is probably missing s3:GetObject on"
+              echo "         pipeline-nodes/* rather than the artifacts being gone."
+            fi
+          fi
+
+          if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ -n "$STORED_SOURCE_HASH" ] \
+             && [ "$ARTIFACT_PRESENT" = "yes" ]; then
+            echo "Source unchanged (hash $SOURCE_HASH) and artifact present — skipping rebuild"
+            NODES_SKIPPED=$((NODES_SKIPPED + 1))
+            continue
+          fi
+          if [ "$SOURCE_HASH" = "$STORED_SOURCE_HASH" ] && [ "$ARTIFACT_PRESENT" = "no" ]; then
+            echo "Source unchanged but artifact MISSING at s3://$ARTIFACT_BUCKET/${STORED_S3_KEY:-<unset>} — rebuilding"
+          else
+            echo "Source changed or first build (hash $SOURCE_HASH)"
+          fi
+
+          BUILD_WORK_DIR="$CODEBUILD_SRC_DIR/build-$NODE_ID-$VERSION"
+          rm -rf "$BUILD_WORK_DIR"
+          mkdir -p "$BUILD_WORK_DIR"
+
+          case "$BUILD_STRATEGY" in
+            python)
+              echo "--- Python build ---"
+              cp -r "$SOURCE_PATH"/. "$BUILD_WORK_DIR"/
+              if [ -f "$BUILD_WORK_DIR/requirements.txt" ]; then
+                # Install for the LAMBDA, not for this build host. Node Lambdas run on arm64
+                # while this project builds on x86_64, so a plain `pip install` packs x86
+                # wheels: pure-Python requirements work, but any native wheel (numpy, Pillow)
+                # fails at import on the function with an ImportError. Target the function's
+                # platform and Python explicitly; fall back to a plain install only for a
+                # requirement that publishes no wheel at all (an sdist cannot be cross-built).
+                # Every glibc baseline must be passed: pip does not widen one --platform, so
+                # manylinux2014 alone found no Pillow 12+ wheel (those are manylinux_2_28 only),
+                # fell back to the plain install and shipped x86 Pillow and numpy.
+                PY_TARGET="$(printf '%s' "$RUNTIME" | sed -E 's/^python([0-9])\.([0-9]+).*/\1.\2/')"
+                case "$ARCHITECTURE" in
+                  arm64) WHEEL_ARCH="aarch64"; FOREIGN_ARCH="x86_64" ;;
+                  x86_64) WHEEL_ARCH="x86_64"; FOREIGN_ARCH="aarch64" ;;
+                esac
+                PLATFORM_ARGS=""
+                for BASELINE in $(grep -v '^\s*#' "$PY_WHEEL_PLATFORMS_FILE"); do
+                  PLATFORM_ARGS="$PLATFORM_ARGS --platform ${BASELINE}_${WHEEL_ARCH}"
+                done
+                if ! pip install --no-cache-dir -r "$BUILD_WORK_DIR/requirements.txt" \
+                  -t "$BUILD_WORK_DIR/" $PLATFORM_ARGS \
+                  --implementation cp --python-version "${PY_TARGET:-3.13}" --only-binary=:all:; then
+                  echo "WARNING: no $WHEEL_ARCH wheel for a requirement of $NODE_ID@$VERSION; plain install (pure-Python only is safe)"
+                  pip install --no-cache-dir -r "$BUILD_WORK_DIR/requirements.txt" \
+                    -t "$BUILD_WORK_DIR/"
+                fi
+                # The plain install builds for this host. A native module for the wrong
+                # architecture only fails at import on the function, so refuse to ship one.
+                FOREIGN_SO=$(find "$BUILD_WORK_DIR" -name "*-${FOREIGN_ARCH}-linux-gnu.so" | head -5)
+                if [ -n "$FOREIGN_SO" ]; then
+                  echo "ERROR: $NODE_ID@$VERSION would ship $FOREIGN_ARCH native modules on a $ARCHITECTURE Lambda:"
+                  echo "$FOREIGN_SO"
+                  exit 1
+                fi
+              fi
+              ;;
+            node)
+              echo "--- Node.js build ---"
+              cd "$SOURCE_PATH"
+              pnpm config set manage-package-manager-versions false -g 2>/dev/null || true
+              npm install --ignore-scripts=false
+              # NODE_PATH lets esbuild resolve bare imports made by files
+              # OUTSIDE this node's tree (e.g. the bundled node-middleware-js
+              # layer's signedFetch, which imports @smithy/@aws-sdk/@aws-crypto).
+              # Such files resolve relative to their own location (the layer),
+              # which has no node_modules — NODE_PATH points esbuild at this
+              # node's installed deps. Nodes that bundle the layer must declare
+              # those deps in their package.json.
+              NODE_PATH="$PWD/node_modules" npx esbuild handler.ts \
+                --bundle \
+                --platform=node \
+                --target=node24 \
+                --external:sharp \
+                --external:mediainfo.js \
+                --outfile="$BUILD_WORK_DIR/handler.js"
+              if [ -f package.json ]; then
+                cp package.json "$BUILD_WORK_DIR/"
+              fi
+              # Copy native modules that can't be bundled by esbuild
+              if [ -d node_modules/sharp ]; then
+                # sharp ships its libvips binary as a per-platform optional dep
+                # (@img/sharp-linux-<arch>). The CodeBuild host is x64 so the
+                # normal install above resolved linux-x64, but node Lambdas run
+                # on arm64 (provisioner pins Architectures=["arm64"]). Force the
+                # linux-arm64 binary package into node_modules so the copied tree
+                # can load sharp at runtime. --no-save keeps package.json intact;
+                # esbuild has already run (sharp is --external) so the host-arch
+                # esbuild binary is unaffected.
+                npm install --os=linux --cpu=arm64 --include=optional --no-save sharp
+                cp -r node_modules "$BUILD_WORK_DIR/"
+              fi
+              # mediainfo.js ships an emscripten WASM loader that breaks when
+              # esbuild-bundles it (the Node fs/createRequire path is lost, so it
+              # tries to fetch the .wasm and fails). Keep it external and ship the
+              # package so Node loads it natively at runtime with its .wasm sibling.
+              if [ -d node_modules/mediainfo.js ] && [ ! -d "$BUILD_WORK_DIR/node_modules/mediainfo.js" ]; then
+                mkdir -p "$BUILD_WORK_DIR/node_modules"
+                cp -r node_modules/mediainfo.js "$BUILD_WORK_DIR/node_modules/"
+              fi
+              cd "$CODEBUILD_SRC_DIR"
+              ;;
+            rust)
+              # Rust (priority #1) — native per-arch compile to a `bootstrap`.
+              #
+              # We deliberately do NOT use cargo-lambda's Zig cross-compile: it
+              # fails to link the C-based crypto (aws-lc-rs/ring) the AWS SDK
+              # pulls in, which the node-middleware crate depends on.
+              #
+              # VALIDATED (CodeBuild, amazonlinux-x86_64-standard:5.0): this zip
+              # build project runs on an x86_64 host, which CANNOT link an arm64
+              # binary — rust-lld fails with "--fix-cortex-a53-843419 is only
+              # supported on AArch64", and the gcc-aarch64-linux-gnu cross-linker
+              # is not in the AL2023 CodeBuild dnf repos. So an arm64 Rust ZIP
+              # node needs a NATIVE arm64 build environment (an ARM_CONTAINER
+              # CodeBuild project), which the zip build does not have today. Until
+              # that project exists, arm64 Rust nodes must be packaging=container
+              # (built natively on the existing arm64 image project). Fail fast
+              # with that guidance rather than emit the cryptic linker error.
+              echo "--- Rust build (target=$RUST_TARGET) ---"
+              HOST_ARCH=$(uname -m)
+              case "$HOST_ARCH:$ARCHITECTURE" in
+                x86_64:x86_64|aarch64:arm64|arm64:arm64) ;;  # native — OK
+                x86_64:arm64)
+                  echo "ERROR: node $NODE_ID@$VERSION is a Rust ZIP node targeting arm64,"
+                  echo "       but this zip-build CodeBuild project runs on an x86_64 host and"
+                  echo "       cannot natively link an arm64 binary (no cross-linker in the"
+                  echo "       AL2023 image). Options:"
+                  echo "         1. Set \"architecture\": \"x86_64\" on this node (native here), or"
+                  echo "         2. Make it \"packaging\": \"container\" — the image build project"
+                  echo "            is ARM_CONTAINER and builds arm64 natively, or"
+                  echo "         3. Add a native arm64 zip-build CodeBuild project."
+                  exit 1
+                  ;;
+                *)
+                  echo "ERROR: cannot build $ARCHITECTURE Rust on host $HOST_ARCH"
+                  exit 1
+                  ;;
+              esac
+              command -v cargo >/dev/null 2>&1 || {
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+                . "$HOME/.cargo/env"
+              }
+              . "$HOME/.cargo/env" 2>/dev/null || true
+              rustup target add "$RUST_TARGET"
+              ( cd "$SOURCE_PATH" && \
+                CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" \
+                cargo build --release --target "$RUST_TARGET" )
+              # Crate/binary name == node_id by convention; fall back to the
+              # single release binary if the names differ.
+              BIN="$SOURCE_PATH/target/$RUST_TARGET/release/$NODE_ID"
+              if [ ! -f "$BIN" ]; then
+                BIN=$(find "$SOURCE_PATH/target/$RUST_TARGET/release" -maxdepth 1 -type f -perm -u+x ! -name '*.d' | head -n1)
+              fi
+              [ -f "$BIN" ] || { echo "ERROR: no Rust bootstrap binary produced for $NODE_ID"; exit 1; }
+              cp "$BIN" "$BUILD_WORK_DIR/bootstrap"
+              chmod +x "$BUILD_WORK_DIR/bootstrap"
+              ;;
+            go)
+              echo "--- Go build (GOARCH=$GO_ARCH) ---"
+              ( cd "$SOURCE_PATH" && \
+                CGO_ENABLED=0 GOOS=linux GOARCH="$GO_ARCH" \
+                go build -tags lambda.norpc -o "$BUILD_WORK_DIR/bootstrap" . )
+              [ -f "$BUILD_WORK_DIR/bootstrap" ] || { echo "ERROR: no Go bootstrap produced for $NODE_ID"; exit 1; }
+              chmod +x "$BUILD_WORK_DIR/bootstrap"
+              ;;
+            java)
+              echo "--- Java build ---"
+              cd "$SOURCE_PATH"
+              # Java Lambda zip layout: a SHADED (uber) jar shipped at the zip
+              # root — the java21 runtime unpacks jars onto the classpath, so the
+              # node's classes + all deps must be in ONE jar. A plain library jar
+              # would miss its dependencies at runtime. The node's build config
+              # (Shadow for Gradle, shade for Maven) must produce that uber jar.
+              JAVA_BUILD_TOOL=""
+              if [ -x ./gradlew ]; then JAVA_BUILD_TOOL="./gradlew"; \
+              elif command -v gradle >/dev/null 2>&1 && [ -f build.gradle ]; then JAVA_BUILD_TOOL="gradle"; fi
+              if [ -n "$JAVA_BUILD_TOOL" ]; then
+                $JAVA_BUILD_TOOL --no-daemon clean shadowJar 2>/dev/null \
+                  || $JAVA_BUILD_TOOL --no-daemon clean build
+                # Prefer the shaded (-all) jar; fall back to the single non-plain jar.
+                JAR=$(find build/libs -maxdepth 1 -name '*-all.jar' 2>/dev/null | head -n1)
+                [ -z "$JAR" ] && JAR=$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' 2>/dev/null | head -n1)
+              elif [ -f pom.xml ] && command -v mvn >/dev/null 2>&1; then
+                mvn -q -B package
+                JAR=$(find target -maxdepth 1 -name '*.jar' ! -name 'original-*' 2>/dev/null | head -n1)
+              else
+                echo "ERROR: Java node $NODE_ID needs gradlew/build.gradle (with Shadow) or pom.xml (with shade), and gradle/mvn on PATH"; exit 1
+              fi
+              [ -n "$JAR" ] && [ -f "$JAR" ] || { echo "ERROR: no Java jar produced for $NODE_ID"; exit 1; }
+              cp "$JAR" "$BUILD_WORK_DIR/"
+              cd "$CODEBUILD_SRC_DIR"
+              ;;
+            ruby)
+              echo "--- Ruby build ---"
+              cp -r "$SOURCE_PATH"/. "$BUILD_WORK_DIR"/
+              if [ -f "$BUILD_WORK_DIR/Gemfile" ]; then
+                ( cd "$BUILD_WORK_DIR" && bundle config set --local path 'vendor/bundle' \
+                  && bundle install )
+              fi
+              ;;
+            *)
+              echo "ERROR: unsupported build strategy '$BUILD_STRATEGY' (runtime '$RUNTIME')"
+              exit 1
+              ;;
+          esac
+
+          # --- Ship the node's own manifest ------------------------------
+          # The middleware reads lineage policy (lineage.outputPolicy) and
+          # identity from it at cold start; it must travel with the code it
+          # describes rather than be looked up from a catalog at run time.
+          #
+          # node-manifest.json always lives at the node's VERSION directory. The
+          # manifest's build.source_path may be that version dir itself ("." —
+          # Rust/Go nodes keep Cargo.toml/go.mod at the root) or a subdirectory
+          # ("src" — Python/Node). Resolve both layouts rather than assuming the
+          # source dir is one level below the manifest.
+          #
+          # Regression: with the old hardcoded "$SOURCE_PATH/../node-manifest.json",
+          # a node whose build.source_path is "." (e.g. extensions/nodes/echo-full-rs,
+          # a Rust node) resolved to extensions/nodes/echo-full-rs/node-manifest.json
+          # — one level too high — so `cp` failed with "No such file or directory" and
+          # `set -e` aborted the entire pipeline-node build, failing the deploy.
+          if [ -f "$SOURCE_PATH/node-manifest.json" ]; then
+            NODE_MANIFEST="$SOURCE_PATH/node-manifest.json"
+          elif [ -f "$SOURCE_PATH/../node-manifest.json" ]; then
+            NODE_MANIFEST="$SOURCE_PATH/../node-manifest.json"
+          else
+            echo "ERROR: node-manifest.json not found for $NODE_ID@$VERSION near $SOURCE_PATH"; exit 1
+          fi
+          cp "$NODE_MANIFEST" "$BUILD_WORK_DIR/node-manifest.json"
+
+          # --- Zip and content-address ------------------------------------
+          ZIP_PATH="$CODEBUILD_SRC_DIR/$NODE_ID-$VERSION.zip"
+          cd "$BUILD_WORK_DIR"
+          zip -r "$ZIP_PATH" . -q
+          cd "$CODEBUILD_SRC_DIR"
+          SHA256=$(sha256sum "$ZIP_PATH" | cut -d' ' -f1)
+          SHA12="${SHA256:0:12}"
+          S3_KEY="pipeline-nodes/$NODE_ID/$VERSION/$SHA12/handler.zip"
+          echo "ZIP size: $(du -h "$ZIP_PATH" | cut -f1)"
+          echo "SHA256:   $SHA256"
+          echo "S3 key:   $S3_KEY"
+
+          aws s3 cp "$ZIP_PATH" "s3://$ARTIFACT_BUCKET/$S3_KEY" --region "$AWS_REGION"
+
+          # --- SSM parameter writes ---------------------------------------
+          SSM_BASE="$SSM_PREFIX/pipeline-nodes/$NODE_ID/$VERSION"
+          aws ssm put-parameter --name "$SSM_BASE/artifact-s3-key" \
+            --value "$S3_KEY" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/artifact-hash" \
+            --value "sha256:$SHA256" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/built-at" \
+            --value "$BUILD_DATE" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/runtime" \
+            --value "$RUNTIME" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/architecture" \
+            --value "$ARCHITECTURE" --type String --overwrite --region "$AWS_REGION"
+          if [ -n "$HANDLER" ]; then
+            aws ssm put-parameter --name "$SSM_BASE/handler" \
+              --value "$HANDLER" --type String --overwrite --region "$AWS_REGION"
+          fi
+          aws ssm put-parameter --name "$SSM_BASE/source-hash" \
+            --value "$SOURCE_HASH" --type String --overwrite --region "$AWS_REGION"
+
+          rm -rf "$BUILD_WORK_DIR" "$ZIP_PATH"
+          NODES_BUILT=$((NODES_BUILT + 1))
+          echo "=== Built $NODE_ID@$VERSION ($NODES_BUILT built, $NODES_SKIPPED skipped) ==="
+        done
+
+        echo ""
+        echo "Built $NODES_BUILT, skipped $NODES_SKIPPED, total $TOTAL_NODES"
+
+  post_build:
+    commands:
+      - echo "=== Pipeline node build completed ==="

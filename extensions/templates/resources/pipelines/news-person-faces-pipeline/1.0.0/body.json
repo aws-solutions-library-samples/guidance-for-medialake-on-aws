@@ -1,0 +1,505 @@
+{
+  "description": "Person identity from faces for news interviews (person-faces): starts after a completed content-routed interview run (editorial.interviews-committed, written last by the routed pipeline), clusters the asset's faces through a registered per-run collection, keeps celebrity recognition as evidence only, and assigns faces through the tenant face-cluster registry: who is on screen (appearances.people) and face evidence for naming speakers. Review-gated without waiting: everything uncertain becomes an identity review item; no task token is held.",
+  "nodes": [
+    {
+      "instanceId": "n_asset_ready",
+      "nodeType": "asset-conditions-trigger",
+      "alias": "asset_ready",
+      "label": "Interviews Committed",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "conditions": [
+          {
+            "id": "committed",
+            "kind": "metadata",
+            "namespace": "editorial.interviews-committed"
+          },
+          {
+            "id": "committed_by",
+            "kind": "metadata",
+            "namespace": "editorial.interviews-committed",
+            "where": [
+              {
+                "field": "producer",
+                "op": "in",
+                "values": [
+                  "news-interview-lower-third-routed-pipeline",
+                  "news-interview-lower-third-pipeline"
+                ]
+              }
+            ]
+          }
+        ],
+        "pairing": {}
+      }
+    },
+    {
+      "instanceId": "n_resolve_proxy",
+      "nodeType": "presign-url",
+      "alias": "resolve_proxy",
+      "label": "Resolve Viewing Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "representationId": "",
+        "representationVersionId": "",
+        "purpose": "proxy/viewing",
+        "fallbackPurposes": [],
+        "requireMediaKind": "video",
+        "sourceUri": "",
+        "expiresIn": 3600,
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_resolve_transcript",
+      "nodeType": "presign-url",
+      "alias": "resolve_transcript",
+      "label": "Resolve Rich JSON Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 40
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "representationId": "",
+        "representationVersionId": "",
+        "purpose": "text/transcript",
+        "fallbackPurposes": [],
+        "requireMediaKind": "any",
+        "sourceUri": "",
+        "expiresIn": 3600,
+        "responseContentType": "application/json",
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_load_output",
+      "nodeType": "load-output",
+      "alias": "load_output",
+      "label": "Load Registered Rich JSON Transcript",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 40
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "source": "s3_uri",
+        "metadataNamespace": "",
+        "metaVersion": "",
+        "bucketField": "",
+        "keyField": "",
+        "uriField": "",
+        "sourceUri": "{{nodes.resolve_transcript.output.uri}}",
+        "format": "json",
+        "segmentsPath": "sentences",
+        "groupPath": "",
+        "startField": "start",
+        "endField": "end",
+        "speakerField": "speaker_id",
+        "textField": "text",
+        "confidenceField": "confidence",
+        "confidenceScale": "unit",
+        "groupLabelField": "",
+        "groupConfidenceField": "",
+        "timeUnit": "seconds",
+        "timeFormat": "hms",
+        "durationSeconds": 0,
+        "mergeGapSeconds": 0,
+        "failOnEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_extract_plan",
+      "nodeType": "frame-extract-plan",
+      "alias": "extract_plan",
+      "label": "Plan Frame Extraction",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "fps": "${frame_fps}",
+        "windowSeconds": "${extract_window_seconds}",
+        "sourceUri": "{{nodes.resolve_proxy.output.uri}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_windows",
+      "nodeType": "map-items",
+      "alias": "extract_windows",
+      "label": "Extract Frame Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${extract_concurrency}",
+        "max_iterations": 500,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_extract"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract",
+      "nodeType": "extract-frames",
+      "alias": "extract_frames",
+      "label": "Extract Window",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 400
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "jpegQuality": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_plan",
+      "nodeType": "face-plan",
+      "alias": "face_plan",
+      "label": "Plan Probe Windows",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}",
+        "framesPerWindow": 30,
+        "framesPrefix": "{{nodes.extract_plan.output.frames_prefix}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_windows",
+      "nodeType": "map-items",
+      "alias": "face_windows",
+      "label": "Fan Out Over Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${max_concurrency}",
+        "max_iterations": 1000,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_detect"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_detect",
+      "nodeType": "face-detect",
+      "alias": "face_detect",
+      "label": "Detect Faces In Window",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 400
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_track",
+      "nodeType": "face-track",
+      "alias": "face_track",
+      "label": "Assemble Tracks",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_cluster",
+      "nodeType": "face-cluster",
+      "alias": "face_cluster",
+      "label": "Cluster Faces (registered per-run collection)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "framesArtifact": "{{nodes.face_plan.output.frames}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_name",
+      "nodeType": "face-name",
+      "alias": "face_name",
+      "label": "Celebrity Evidence",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "framesArtifact": "{{nodes.face_plan.output.frames}}",
+        "frameIntervalSec": "{{nodes.extract_plan.output.frame_interval_seconds}}",
+        "celebrityNaming": "${face_celebrity_evidence}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_assign",
+      "nodeType": "assign-asset-faces",
+      "alias": "assign_faces",
+      "label": "Assign Faces And Speaker Evidence",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "clustersArtifact": "{{nodes.face_cluster.output.clusters}}",
+        "appearancesArtifact": "{{nodes.face_name.output.appearances}}",
+        "framesArtifact": "{{nodes.face_plan.output.frames}}",
+        "transcript": "{{nodes.load_output.output.transcript}}",
+        "diarizationVersion": "",
+        "interviewLane": "editorial.interviews",
+        "cardOffsetsSeconds": [
+          3,
+          7,
+          12
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_appearances",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_appearances",
+      "label": "Publish Appearances Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2520,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "grain": "segments",
+        "segmentsNamespace": "appearances.people",
+        "itemsSourceUri": "{{nodes.assign_faces.output.segments.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_n_asset_ready_n_resolve_proxy",
+      "source": "n_asset_ready",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_proxy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_resolve_transcript_n_load_output",
+      "source": "n_resolve_transcript",
+      "sourceHandle": "presigned",
+      "target": "n_load_output",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_load_output_n_extract_plan",
+      "source": "n_load_output",
+      "sourceHandle": "transcript",
+      "target": "n_extract_plan",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_extract_plan_n_extract_windows",
+      "source": "n_extract_plan",
+      "sourceHandle": "plan",
+      "target": "n_extract_windows",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_extract_windows_n_plan",
+      "source": "n_extract_windows",
+      "sourceHandle": "output",
+      "target": "n_plan",
+      "targetHandle": "frames_output",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_plan_n_windows",
+      "source": "n_plan",
+      "sourceHandle": "probe_plan",
+      "target": "n_windows",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_windows_n_track",
+      "source": "n_windows",
+      "sourceHandle": "output",
+      "target": "n_track",
+      "targetHandle": "window_results",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_track_n_cluster",
+      "source": "n_track",
+      "sourceHandle": "tracks",
+      "target": "n_cluster",
+      "targetHandle": "tracks",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_cluster_n_name",
+      "source": "n_cluster",
+      "sourceHandle": "clusters",
+      "target": "n_name",
+      "targetHandle": "clusters",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_name_n_assign",
+      "source": "n_name",
+      "sourceHandle": "appearances",
+      "target": "n_assign",
+      "targetHandle": "appearances",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_assign_n_write_appearances",
+      "source": "n_assign",
+      "sourceHandle": "segments",
+      "target": "n_write_appearances",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_n_resolve_proxy_n_resolve_transcript",
+      "source": "n_resolve_proxy",
+      "sourceHandle": "presigned",
+      "target": "n_resolve_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 28800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

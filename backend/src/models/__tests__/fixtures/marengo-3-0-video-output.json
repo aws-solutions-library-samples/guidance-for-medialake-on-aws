@@ -1,0 +1,82 @@
+{
+  "_readme": [
+    "Marengo Embed 3.0 async output for ONE video, as three clip families.",
+    "",
+    "PROVENANCE — READ THIS BEFORE TRUSTING IT. This fixture is DERIVED FROM AWS",
+    "DOCUMENTATION, not captured from a live invocation. The plan asks for a real",
+    "captured output.json and that is still worth doing: this file encodes what the",
+    "docs say, so it cannot settle the two questions the docs leave open (whether a",
+    "multi-embedding output is `{data: [...]}`, a list of `{data: {...}}`, or JSONL;",
+    "and whether the wire field is `endSec` or the 2.7 page's `endsec`). The",
+    "normalizer accepts every one of those shapes precisely because this fixture",
+    "cannot decide between them.",
+    "",
+    "Sources:",
+    "  https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-marengo-3.html",
+    "  https://docs.twelvelabs.io/docs/cloud-partner-integrations/amazon-bedrock/create-embeddings",
+    "",
+    "Vectors are truncated to 4 floats. Width is asserted from the declaration",
+    "(512) elsewhere; carrying 512 floats x 6 entries here would make the file",
+    "unreadable and would test JSON parsing rather than the normalizer.",
+    "",
+    "Shape: a top-level array of `data`-wrapped objects. Chosen for the fixture",
+    "because it is the shape the docs' 'the output is a list of objects' most",
+    "directly describes, AND the one the old normalizer handled worst."
+  ],
+  "output": [
+    {
+      "data": {
+        "embedding": [0.0111, -0.0234, 0.0456, -0.0078],
+        "embeddingOption": "visual",
+        "embeddingScope": "clip",
+        "startSec": 0,
+        "endSec": 4.2
+      }
+    },
+    {
+      "data": {
+        "embedding": [0.0212, -0.0335, 0.0557, -0.0179],
+        "embeddingOption": "visual",
+        "embeddingScope": "clip",
+        "startSec": 4.2,
+        "endSec": 9.6
+      }
+    },
+    {
+      "data": {
+        "embedding": [0.0313, -0.0436, 0.0658, -0.028],
+        "embeddingOption": "audio",
+        "embeddingScope": "clip",
+        "startSec": 0,
+        "endSec": 4.2
+      }
+    },
+    {
+      "data": {
+        "embedding": [0.0414, -0.0537, 0.0759, -0.0381],
+        "embeddingOption": "audio",
+        "embeddingScope": "clip",
+        "startSec": 4.2,
+        "endSec": 9.6
+      }
+    },
+    {
+      "data": {
+        "embedding": [0.0515, -0.0638, 0.086, -0.0482],
+        "embeddingOption": "transcription",
+        "embeddingScope": "clip",
+        "startSec": 0,
+        "endSec": 4.2
+      }
+    },
+    {
+      "data": {
+        "embedding": [0.0616, -0.0739, 0.0961, -0.0583],
+        "embeddingOption": "transcription",
+        "embeddingScope": "clip",
+        "startSec": 4.2,
+        "endSec": 9.6
+      }
+    }
+  ]
+}

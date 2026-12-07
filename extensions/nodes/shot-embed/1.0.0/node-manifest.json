@@ -1,0 +1,82 @@
+{
+  "node_id": "shot-embed",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Shot Embed",
+  "description": "Embeds one batch of coarse frames through the Models Service (PersonaIdentity \u00a74.1, \u00a711.3).",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "parameters": [
+    {
+      "name": "frameKeys",
+      "type": "json",
+      "label": "Frame Keys",
+      "description": "The batch's ordered S3 keys. Supplied by shot-plan through map-items; one batch per invocation.",
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "bucket",
+      "type": "text",
+      "label": "Frames Bucket",
+      "description": "Bucket the frame keys live in. Carried on every shot-plan batch \u2014 a batch without one has been reshaped in between.",
+      "face": true
+    },
+    {
+      "name": "firstCoarseIndex",
+      "type": "number",
+      "label": "First Coarse Index",
+      "description": "The global coarse index of this batch's first frame, stamped onto every output row so shot-detect can reassemble an unordered fan-out.",
+      "integer": true,
+      "min": 0.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "shots",
+    "embedding",
+    "dinov2",
+    "map-items",
+    "analysis"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "batch",
+        "kinds": [
+          "any"
+        ],
+        "label": "Batch",
+        "description": "One batch descriptor from shot-plan: frame keys, bucket, and the global first coarse index."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "embeddings",
+        "kinds": [
+          "data"
+        ],
+        "shape": "shot_embeddings",
+        "label": "Embeddings",
+        "description": "The {uri, total_items, sha256} reference to this batch's embedding rows, each stamped with its GLOBAL coarse index. black_frames and model_version ride the metadata so shot-detect need not re-derive either."
+      }
+    ]
+  }
+}

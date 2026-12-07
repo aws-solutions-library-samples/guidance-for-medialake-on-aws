@@ -1,0 +1,37 @@
+# Standalone resource: Resolve Person Portrait (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: entity-person-portrait-pipeline
+  name: Resolve Person Portrait
+  kind: pipeline
+  description: >-
+    Gives a person entity a portrait automatically.
+  category: entities
+  tags: [entities, person, portrait, key-art, presentation-art, wikidata,
+         wikimedia-commons, openverse, library-of-congress, smithsonian, nasa,
+         europeana, dpla, flickr, licensing, attribution, provenance, automation,
+         on-demand]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/entity-person-portrait-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # `pipeline_name` exactly: the deploy-time hydration custom resource reads
+      # `variables["pipeline_name"]` to name the instantiated pipeline, and a
+      # prefixed spelling leaves it unset — the name then falls back to
+      # `metadata.name`, whose spaces violate PIPE_004 and fail the deploy.
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Resolve-Person-Portrait" when omitted.
+      default: Resolve-Person-Portrait

@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Starts this same pipeline again once per item, from a scheduled run only,
+  so a scheduled sweep can hand each piece of unfinished work to a normal run.

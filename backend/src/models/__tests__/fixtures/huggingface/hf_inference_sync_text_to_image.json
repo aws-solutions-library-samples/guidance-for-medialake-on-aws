@@ -1,0 +1,27 @@
+{
+ "probe": "hf_inference_sync_text_to_image",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"inputs\": \"a teapot shaped like a snail\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": "<57308 bytes image/jpeg>",
+   "response_headers": {
+    "content-length": "57308",
+    "content-type": "image/jpeg",
+    "x-inference-provider": "hf-inference",
+    "x-proxied-path": "/"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers"
+  }
+ ],
+ "summary": {
+  "bytes": 57308,
+  "content_type": "image/jpeg",
+  "error": null,
+  "status": 200
+ }
+}

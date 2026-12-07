@@ -1,0 +1,15 @@
+{
+  "preset_id": "preview-2048-thumb-512",
+  "name": "Preview 2048 px + Thumbnail 512 px",
+  "description": "The Default Document and Default Office pipelines' rendition pair: the first page rasterized at 144 DPI, scaled to fit 2048 px for the preview and a 512 px square thumbnail, both WebP at quality 82. Shared by both pipelines because Office documents are converted to PDF first and then take exactly this path.",
+  "tags": ["document", "preview", "thumbnail", "webp", "default-pipeline"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "preview_max_dimension": 2048,
+    "thumbnail_dimension": 512,
+    "render_dpi": 144,
+    "output_quality": 82
+  }
+}

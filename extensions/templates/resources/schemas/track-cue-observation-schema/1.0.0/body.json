@@ -1,0 +1,31 @@
+{
+  "namespace": "analysis.track-cue",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Track Cue",
+  "description": "Track-cue output contract — one timed cue on a text or subtitle track, as a producer may emit it.",
+  "fields": [
+    {
+      "fieldId": "fld-0b3bbd3b-b9fb-4d92-83b3-3710420d0fee",
+      "name": "cueType"
+    },
+    {
+      "fieldId": "fld-c04983bc-5611-4661-9d30-d81d0e5696ea",
+      "name": "text"
+    },
+    {
+      "fieldId": "fld-7aba5bd6-b94e-42b1-8a1e-4bba82e4135c",
+      "name": "cueSource"
+    },
+    {
+      "fieldId": "fld-53991c18-987d-44b4-8392-38ef1c695801",
+      "name": "cueSourceVersion"
+    },
+    {
+      "fieldId": "fld-0758f963-c537-4cf5-8380-8f2f8401ddaa",
+      "name": "timerange",
+      "required": true
+    }
+  ],
+  "isOutputContract": true
+}

@@ -1,0 +1,263 @@
+{
+ "source": {
+  "note": "Example merge-onscreen-names output items under an earlier merge rule, participants only."
+ },
+ "items": [
+  {
+   "participants": []
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Paula Richardson",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "Paula Richardson",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "Hailey Reinz",
+     "name_as_spoken": "Haylee Ryons",
+     "name_evidence_sentence_id": 3,
+     "name_spelling_corrected": true,
+     "role": null,
+     "affiliation": "Northwind",
+     "name_on_screen": "HAILEY REINZ",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_02",
+     "name": "Scarlet Fen",
+     "name_as_spoken": "Scarlett Fen",
+     "name_evidence_sentence_id": 21,
+     "name_spelling_corrected": false,
+     "role": "reporter",
+     "affiliation": "Northwind",
+     "name_on_screen": "SCARLET FEN",
+     "name_source": "lower_third"
+    }
+   ]
+  },
+  {
+   "participants": []
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_04",
+     "name": "Paula Richardson",
+     "name_as_spoken": "Paula Richardson",
+     "name_evidence_sentence_id": 59,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": "Northwind",
+     "name_on_screen": "Paula Richardson",
+     "name_source": null
+    },
+    {
+     "speaker_id": "SPEAKER_05",
+     "name": "Marco Pellegrin",
+     "name_as_spoken": "Marco Pellegrin",
+     "name_evidence_sentence_id": 78,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": "Northwind",
+     "name_on_screen": "MARCO PELLEGRIN",
+     "name_source": null
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "HAILEY REINZ, TOM BERTRAND",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Paula Richardson",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "Paula Richardson",
+     "name_source": "lower_third"
+    }
+   ]
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Tom Bertrand",
+     "name_as_spoken": "Tom Bertram",
+     "name_evidence_sentence_id": 3,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "TOM BERTRAND",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_06",
+     "name": "Nina Park",
+     "name_as_spoken": "Nina Park",
+     "name_evidence_sentence_id": 131,
+     "name_spelling_corrected": false,
+     "role": "Chief U.S. Economist",
+     "affiliation": "Northwind Research",
+     "name_on_screen": "Nina Park",
+     "name_source": null
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "HAILEY REINZ, TOM BERTRAND",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+     "name_source": "lower_third"
+    }
+   ]
+  },
+  {
+   "participants": []
+  },
+  {
+   "participants": []
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Paula Richardson",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "Paula Richardson",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_08",
+     "name": "Mitchell Feldon",
+     "name_as_spoken": "Mitchell Feldon",
+     "name_evidence_sentence_id": 8,
+     "name_spelling_corrected": false,
+     "role": "former federal prosecutor",
+     "affiliation": null,
+     "name_on_screen": "Mitchell Feldon",
+     "name_source": null
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "HAILEY REINZ, TOM BERTRAND",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+     "name_source": "lower_third"
+    }
+   ]
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_10",
+     "name": "Brent Gruen",
+     "name_as_spoken": "Brent Gruin",
+     "name_evidence_sentence_id": 243,
+     "name_spelling_corrected": true,
+     "role": "president of the Meridian Advisory",
+     "affiliation": "Meridian Advisory",
+     "name_on_screen": "Brent Gruen",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "HAILEY REINZ, TOM BERTRAND",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Paula Richardson",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "Paula Richardson",
+     "name_source": "lower_third"
+    }
+   ]
+  },
+  {
+   "participants": [
+    {
+     "speaker_id": "SPEAKER_04",
+     "name": "Sandra Whitlock",
+     "name_as_spoken": "Sandra Whitlock",
+     "name_evidence_sentence_id": 296,
+     "name_spelling_corrected": false,
+     "role": "Republican Market Square Partnership CEO",
+     "affiliation": null,
+     "name_on_screen": "Sandra Whitlock",
+     "name_source": null
+    },
+    {
+     "speaker_id": "SPEAKER_11",
+     "name": "Karin Dahlin",
+     "name_as_spoken": "Karin Dahlen",
+     "name_evidence_sentence_id": 296,
+     "name_spelling_corrected": false,
+     "role": "partner",
+     "affiliation": "Dock Solutions",
+     "name_on_screen": "Karin Dahlin",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_01",
+     "name": "Paula Richardson",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "Paula Richardson",
+     "name_source": "lower_third"
+    },
+    {
+     "speaker_id": "SPEAKER_00",
+     "name": "HAILEY REINZ, TOM BERTRAND",
+     "name_as_spoken": null,
+     "name_evidence_sentence_id": null,
+     "name_spelling_corrected": false,
+     "role": null,
+     "affiliation": null,
+     "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+     "name_source": "lower_third"
+    }
+   ]
+  }
+ ]
+}

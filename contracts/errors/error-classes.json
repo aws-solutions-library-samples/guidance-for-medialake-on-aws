@@ -1,0 +1,217 @@
+{
+  "version": 2,
+  "classes": [
+    {
+      "name": "NodeThrottledError",
+      "description": "The node was rate-limited or throttled by a downstream service or provider (HTTP 429, AWS ThrottlingException, provider quota). The work is valid and should be retried after backing off; a provider-supplied Retry-After hint is honored over the computed delay.",
+      "retryable": true,
+      "backoff": {
+        "intervalSeconds": 5,
+        "maxAttempts": 6,
+        "backoffRate": 2.0,
+        "maxDelaySeconds": 300,
+        "jitterStrategy": "FULL",
+        "honorRetryAfter": true
+      },
+      "aliases": [
+        "ThrottlingError",
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "Http429",
+        "StateConflictExhausted"
+      ],
+      "awsErrorCodes": [
+        "ThrottlingException",
+        "Throttling",
+        "TooManyRequestsException",
+        "RequestLimitExceeded",
+        "ProvisionedThroughputExceededException",
+        "SlowDown"
+      ],
+      "httpStatus": [
+        "429"
+      ],
+      "syscallCodes": []
+    },
+    {
+      "name": "NodeTransientError",
+      "description": "A temporary infrastructure or dependency failure (connection reset, HTTP 5xx, service unavailable, DNS hiccup). Retrying without any change is expected to eventually succeed.",
+      "retryable": true,
+      "backoff": {
+        "intervalSeconds": 2,
+        "maxAttempts": 5,
+        "backoffRate": 2.0,
+        "maxDelaySeconds": 120,
+        "jitterStrategy": "FULL",
+        "honorRetryAfter": false
+      },
+      "aliases": [
+        "ConnectionError",
+        "ServiceUnavailableError",
+        "Http5xx",
+        "SubjectServiceError",
+        "EndpointConnectionError",
+        "TransientFetchError",
+        "StateRevisionConflict",
+        "StateUnavailable"
+      ],
+      "awsErrorCodes": [
+        "ServiceUnavailable",
+        "ServiceUnavailableException",
+        "InternalError",
+        "InternalServerError"
+      ],
+      "httpStatus": [
+        "5xx"
+      ],
+      "syscallCodes": [
+        "ECONNRESET",
+        "ECONNREFUSED",
+        "EPIPE",
+        "EAI_AGAIN",
+        "ENOTFOUND",
+        "UND_ERR_SOCKET"
+      ]
+    },
+    {
+      "name": "NodePermanentError",
+      "description": "A deterministic business or input failure (invalid input media, unsupported codec, resource not found, semantic failure inside the node). Retrying the identical invocation will fail identically; route to DLQ / human review.",
+      "retryable": false,
+      "backoff": {
+        "maxAttempts": 1
+      },
+      "aliases": [
+        "ValueError",
+        "NotFoundError",
+        "UnsupportedMediaError",
+        "AssetNotFoundError",
+        "SubjectUnavailableError",
+        "SubjectUnresolvedError",
+        "SubjectArchivedError",
+        "SubjectAmbiguousError",
+        "SubjectDeniedError",
+        "SubjectUnavailable",
+        "SubjectUnresolved",
+        "SubjectArchived",
+        "SubjectAmbiguous",
+        "SubjectDenied",
+        "SubjectResolutionError",
+        "StorageTierRefusedError",
+        "StorageTierRefused",
+        "PurposeForbidden",
+        "PrevReferenceError",
+        "UnresolvedReferenceError",
+        "SubjectRefError",
+        "AssetRefError",
+        "FetchRefusedError",
+        "SecretTooShortError",
+        "StateTooLarge"
+      ],
+      "awsErrorCodes": [],
+      "httpStatus": [
+        "400",
+        "422"
+      ],
+      "syscallCodes": []
+    },
+    {
+      "name": "NodeTimeoutError",
+      "description": "The node exceeded its execution deadline (middleware SIGALRM/timer guard fired before the Lambda hard timeout, or a downstream call deadline elapsed). Retryable \u2014 the timeout may have been load-induced \u2014 but with fewer attempts since repeated timeouts usually indicate under-provisioning.",
+      "retryable": true,
+      "backoff": {
+        "intervalSeconds": 10,
+        "maxAttempts": 3,
+        "backoffRate": 2.0,
+        "maxDelaySeconds": 120,
+        "jitterStrategy": "FULL",
+        "honorRetryAfter": false
+      },
+      "aliases": [
+        "TimeoutError",
+        "NodeTimeout",
+        "AbortError",
+        "Timeout",
+        "ReadTimeout",
+        "ReadTimeoutError",
+        "ConnectTimeoutError"
+      ],
+      "awsErrorCodes": [],
+      "httpStatus": [
+        "408"
+      ],
+      "syscallCodes": [
+        "ETIMEDOUT",
+        "UND_ERR_CONNECT_TIMEOUT",
+        "UND_ERR_HEADERS_TIMEOUT",
+        "UND_ERR_BODY_TIMEOUT"
+      ]
+    },
+    {
+      "name": "NodeContractError",
+      "description": "The node's inputs or outputs violated the declared contract (input envelope failed schema validation, output missing a required handle, metadata payload failed the namespace schema, event shape invalid). Deterministic \u2014 never retried; fix the node or the manifest.",
+      "retryable": false,
+      "backoff": {
+        "maxAttempts": 1
+      },
+      "aliases": [
+        "ValidationError",
+        "SchemaValidationError",
+        "OutputContractError",
+        "PrefixViolationError",
+        "MetadataValidationError",
+        "StateAccessDenied",
+        "StateGroupRequired",
+        "StateNotEnabled",
+        "StateKindMismatch"
+      ],
+      "awsErrorCodes": [],
+      "httpStatus": [],
+      "syscallCodes": []
+    },
+    {
+      "name": "NodeCredentialError",
+      "description": "A secret or credential needed by the node could not be resolved, was expired, or was rejected by the downstream provider (401/403, SecretResolutionError). Never retried automatically \u2014 retrying cannot mint a credential; surface to operators to rotate/fix the integration.",
+      "retryable": false,
+      "backoff": {
+        "maxAttempts": 1
+      },
+      "aliases": [
+        "SecretResolutionError",
+        "Http401",
+        "Http403",
+        "AccessDeniedException"
+      ],
+      "awsErrorCodes": [
+        "AccessDenied",
+        "AccessDeniedException",
+        "UnauthorizedException",
+        "ExpiredTokenException",
+        "InvalidClientTokenId"
+      ],
+      "httpStatus": [
+        "401",
+        "403"
+      ],
+      "syscallCodes": []
+    }
+  ],
+  "classification": {
+    "description": "How a runtime maps a raised error onto a class. Both the Python and the JS middleware hold these tables in code, and a conformance test in each fails when the code and this file disagree. Order: an error that already is a contract class; awsErrorCodes (botocore Error.Code, AWS SDK v3 error name); in JS only, syscallCodes on the error or its cause (Node's fetch reports a network failure as a TypeError whose cause carries the code, so this must precede the name rules); in JS only, a TypeError whose cause carries a code this table does not list (or an AggregateError of such errors) is still a network failure, not a handler bug, so it is the unclassified retryable NodeExecutionError; aliases and unclassified, matched against the error's class name and every base class's name, most specific first; the Models Service rule; httpStatus. Anything else is the unclassified retryable catch-all NodeExecutionError.",
+    "unclassified": {
+      "description": "Errors the classifier cannot attribute to a cause. Reported with classified:false. 'retryable' raise NodeExecutionError (retried, capped at 3). 'nonRetryable' are almost always handler bugs, which fail identically on every attempt, so they raise NodePermanentError.",
+      "retryable": [
+        "JSONDecodeError"
+      ],
+      "nonRetryable": [
+        "KeyError",
+        "TypeError",
+        "AttributeError"
+      ]
+    },
+    "modelsService": {
+      "description": "The Models Service answers a 4xx only for a request it will refuse again, so for its client error (ModelInvocationError) any 4xx not matched by httpStatus above is this class. Scoped to that client: a bare 404 elsewhere can be read-after-write lag.",
+      "errorName": "ModelInvocationError",
+      "otherClientErrorClass": "NodePermanentError"
+    }
+  }
+}

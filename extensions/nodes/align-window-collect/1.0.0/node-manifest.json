@@ -1,0 +1,137 @@
+{
+  "node_id": "align-window-collect",
+  "version": "1.0.0",
+  "title": "Align Words (Collect Windows)",
+  "description": "Gathers every batch's finished forced alignment after a map-items fan-out of Submit Alignment Window and emits the timed word list the sentence splitter reads, with Align Words' outputs.",
+  "category": "content_analysis",
+  "icon": "align-left",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "tags": [
+    "diarization",
+    "alignment",
+    "words",
+    "transcript",
+    "wav2vec2",
+    "ctc",
+    "map"
+  ],
+  "parameters": [
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail when nothing aligned",
+      "description": "Fail rather than emit an empty word list. On by default: an empty list is indistinguishable from silence downstream, and the sentence splitter would refuse anyway with a message about words rather than about alignment.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "asrWordsArtifact",
+      "type": "json",
+      "label": "Asr Words Artifact",
+      "description": "The ASR's [{word, probability}] rows as an artifact reference \u2014 normally {{nodes.transcribe.output.asr_words_artifact}}. When present, WHISPER's per-word confidence replaces the wav2vec2 aligner's CTC posterior on every globally aligned word, joined over the whole document.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "minimumAsrProbabilityCoverage",
+      "type": "number",
+      "label": "Minimum ASR probability coverage",
+      "description": "Minimum share of joinable aligned words that must receive Whisper probability before output is accepted. Defaults to 0.9.",
+      "default": 0.9
+    },
+    {
+      "name": "failOnSparseAsrProbabilityCoverage",
+      "type": "boolean",
+      "label": "Fail on sparse ASR probability coverage",
+      "description": "Refuse output below the configured coverage floor instead of publishing zero or biased sentence confidence.",
+      "default": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "map_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Map result",
+        "description": "map-items' output (reduce strategy 'manifest'): manifest_uri, map_run_id, chunk_count, empty. Every chunk output must carry the job_id align-window-submit wrote."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "words",
+        "kinds": [
+          "any"
+        ],
+        "label": "Timed words",
+        "description": "words_artifact points to the timed words of every batch, in order. asr_probability_coverage and asr_probability_matches report how much Whisper confidence landed; sparse coverage is refused by default.",
+        "output_schema": [
+          {
+            "path": "words_artifact",
+            "type": "object",
+            "description": "Artifact reference for globally aligned timed words."
+          },
+          {
+            "path": "word_count",
+            "type": "number",
+            "description": "Number of aligned words."
+          },
+          {
+            "path": "asr_probability_coverage",
+            "type": "number",
+            "description": "Share of joinable aligned words carrying measured Whisper probability, over the words the decoder scored; null when no ASR artifact was supplied."
+          },
+          {
+            "path": "asr_probability_matches",
+            "type": "number",
+            "description": "Aligned words carrying measured Whisper probability."
+          },
+          {
+            "path": "asr_probability_unavailable",
+            "type": "number",
+            "description": "Aligned words the decoder produced no score for (an empty word alignment); left out of the coverage check and published without a probability."
+          },
+          {
+            "path": "output",
+            "type": "object",
+            "description": "Compatibility envelope containing the same diagnostics and job facts (job_id is the first batch's job)."
+          },
+          {
+            "path": "job_ids",
+            "type": "array",
+            "description": "Every batch's alignment job id, in batch order."
+          },
+          {
+            "path": "window_count",
+            "type": "number",
+            "description": "Batches collected."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the manifest is missing or unreadable, a batch's job did not succeed, a job returned no words list, a word row has no usable start/end, or nothing aligned while failOnEmpty is on."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

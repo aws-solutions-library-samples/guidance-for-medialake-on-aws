@@ -1,0 +1,68 @@
+# Template package: Audio Analysis Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The automatic audio analysis that runs on every new asset, with no model provider to onboard:
+#
+#   analysis-audio-pipeline       makes the asset's 48 kHz analysis WAV once, when the default
+#                                 pipeline registers the audio proxy (or on request for assets
+#                                 ingested earlier). Every audio analysis reads this WAV.
+#   native-diarization-pipeline   Transcription & Diarization: starts when the WAV is registered
+#                                 and writes the transcript, captions, speaker turns and the
+#                                 speech.diarization summary.
+#
+# The paid AudioShake analyses (music compliance, lyrics alignment, speaker turns, dialogue/
+# music/effects) stay manual and are installed with their own packages or on their own; they
+# read the same WAV. Resources are shared across installed packages, so a tenant that also
+# installs one of those, or a news interview suite, keeps one copy of each pipeline.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: audio-analysis-suite
+  name: Audio Analysis Suite
+  description: >-
+    Makes each new asset's analysis WAV once and transcribes and diarizes it inside Media Lake:
+    the Analysis Audio Pipeline plus Transcription & Diarization.
+  category: audio
+  tags: [audio, analysis, analysis-audio, wav, transcription, diarization, speaker, transcript,
+         native, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/audio-analysis-suite/1.0.0
+  availability:
+    # The diarization models are hosted in the regions the native diarization suite allows.
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.diarization.native
+      kind: pipeline
+      resource_ref: native-diarization-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+  # Empty: the diarization models come from this deployment's catalog, and neither pipeline
+  # calls a third-party API that needs a credential binding.
+  node_requirements: []
+  model_requirements:
+    - model_id: pyannote-segmentation-3-0-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: sat-3l-sm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wav2vec2-align-en-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: whisper-large-v3-turbo-ct2
+      version_range: ">=1.0.0 <2.0.0"

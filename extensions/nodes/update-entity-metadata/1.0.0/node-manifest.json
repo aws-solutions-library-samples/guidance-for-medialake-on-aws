@@ -1,0 +1,158 @@
+{
+  "node_id": "update-entity-metadata",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Update Entity Metadata",
+  "description": "Writes validated, versioned metadata onto a canonical entity through the Entity scope owner (Epic 4).",
+  "icon": "database-edit",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry entity_id and the namespace payload fields accessible via sourcePath."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "metadata_updated",
+        "kinds": [
+          "data"
+        ],
+        "shape": "entity_metadata",
+        "label": "Metadata Updated",
+        "description": "Versioned write result: {entity_id, namespace, meta_version, alias, held_candidate, effective_write_mode, gate_reason, compliance_status, validation_errors}.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the write is rejected (schema validation 422) and fail_on_invalid is true, or on transport failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entityId",
+      "type": "text",
+      "label": "Entity ID",
+      "description": "The entity to update. If absent, falls back to inputs.data.detail.entity_id then inputs.data.entity_id.",
+      "face": true
+    },
+    {
+      "name": "namespace",
+      "type": "text",
+      "label": "Namespace",
+      "description": "Versioned metadata namespace id on the entity scope (e.g. 'person-core', 'person-editorial').",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "metadata",
+      "type": "json",
+      "label": "Metadata",
+      "description": "Static namespace payload fields. Merged with sourcePath extraction (sourcePath values win on collision).",
+      "face": true
+    },
+    {
+      "name": "sourcePath",
+      "type": "text",
+      "label": "Source Path",
+      "description": "Dot-path into inputs.data whose dict value is merged over 'metadata'.",
+      "face": false
+    },
+    {
+      "name": "confidence",
+      "type": "number",
+      "label": "Confidence",
+      "description": "Producer-declared confidence signal (0-1) consumed by the 'gated' write mode.",
+      "min": 0.0,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "complianceStatus",
+      "type": "select",
+      "label": "Compliance Status",
+      "description": "Producer-declared compliance signal; can only make the write stricter.",
+      "options": [
+        {
+          "value": "compliant",
+          "label": "Compliant"
+        },
+        {
+          "value": "non_compliant",
+          "label": "Non-compliant"
+        },
+        {
+          "value": "unknown",
+          "label": "Unknown"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "writeModeOverride",
+      "type": "select",
+      "label": "Write Mode Override",
+      "description": "Per-node write-mode override applied with precedence namespace default <- this override. Test/draft runs are forced candidate server-side regardless.",
+      "options": [
+        {
+          "value": "direct",
+          "label": "Direct"
+        },
+        {
+          "value": "gated",
+          "label": "Gated"
+        },
+        {
+          "value": "review",
+          "label": "Review"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "fail_on_invalid",
+      "type": "boolean",
+      "label": "Fail on Invalid",
+      "description": "When true (default), a scope-owner schema validation rejection (422) raises and stops the node. When false, the rejection is recorded in the output and the step completes.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "metadata",
+    "entity",
+    "versioned",
+    "gated",
+    "namespace",
+    "update",
+    "enrichment"
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "meta_version"
+    ]
+  }
+}

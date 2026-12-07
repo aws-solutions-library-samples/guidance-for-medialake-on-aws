@@ -1,0 +1,22 @@
+[project]
+name = "domain-connectors"
+version = "1.0.0"
+description = "Connectors domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    # AWS CRT: canonical CRC64NVME for the async checksum-compute worker
+    # (domain.crc64nvme streams awscrt.checksums.crc64nvme(chunk, prev)).
+    # The Lambda runtime does NOT bundle awscrt — without it every computed
+    # digest silently degrades to None (hashless ingest).
+    "awscrt>=0.20.0",
+    # domain.declaration validates connector and source settings against the JSON
+    # Schema generated from each connector type's declared parameters (Draft 2020-12).
+    # Same pin as the assets and entities layers.
+    "jsonschema>=4.26,<5",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/connectors/domain", dst = "python/domain" },
+    { src = "backend/src/connectors/infra", dst = "python/infra" },
+]

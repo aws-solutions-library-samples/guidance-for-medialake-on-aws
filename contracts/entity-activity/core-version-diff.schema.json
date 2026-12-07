@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-activity/core-version-diff.schema.json",
+  "title": "EntityCoreVersionDiff",
+  "description": "GET /entities/{id}/versions/diff?from=&to=: field-level differences between two core version snapshots. Change entries use the metadata-diff vocabulary (added, removed, modified).",
+  "type": "object",
+  "required": [
+    "entityId",
+    "fromVersion",
+    "toVersion",
+    "changes"
+  ],
+  "properties": {
+    "entityId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fromVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "toVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "field",
+          "change"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "modified"
+            ]
+          },
+          "oldValue": {},
+          "newValue": {}
+        }
+      }
+    }
+  }
+}

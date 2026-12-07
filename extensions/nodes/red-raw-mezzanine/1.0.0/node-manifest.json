@@ -1,0 +1,450 @@
+{
+  "node_id": "red-raw-mezzanine",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "media_processing",
+  "title": "RED RAW Mezzanine (REDline, GPU)",
+  "description": "Decodes a RED .R3D camera original with REDline on the AWS Batch GPU tier (CUDA) into an Apple ProRes mezzanine and reads its RED camera metadata. REDline is bring-your-own.",
+  "icon": "film",
+  "execution_pattern": "aws_batch",
+  "compute": {
+    "type": "batch",
+    "vcpu": 5,
+    "memory_mb": 10240,
+    "gpu": {
+      "count": 1
+    },
+    "timeout_seconds": 21600
+  },
+  "max_retries": 1,
+  "deterministic": true,
+  "write_scope": "read_only",
+  "map_compatible": false,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile",
+    "architecture": "x86_64",
+    "build_assets": [
+      {
+        "name": "REDline_Installer.sh",
+        "ssm_key": "redline-installer-uri",
+        "description": "Bring-your-own REDline Makeself installer (RED's licence forbids redistribution). The SSM value is the s3:// URI the customer staged it at, under a node-build-assets/ key prefix."
+      }
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "video"
+        ],
+        "label": "RED Original",
+        "description": "The ingested .R3D original (the run's source/original subject). Sibling _NNN.R3D segments of the same clip are discovered next to it in S3 and decoded as one clip."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "mezzanine",
+        "kinds": [
+          "video"
+        ],
+        "label": "ProRes Mezzanine",
+        "description": "Apple ProRes .mov on the Derived bucket (managed origin) + a ready-to-register component under output.mezzanine, and output.source_uri pointing at it so a downstream mediaconvert-submit in upstream mode transcodes the mezzanine.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "S3 URI of the ProRes mezzanine — what a downstream mediaconvert-submit in upstream mode transcodes."
+          },
+          {
+            "path": "original_uri",
+            "type": "string",
+            "description": "S3 URI of the first .R3D segment of the camera original."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "S3 keys of every .R3D segment staged for this clip, in span order."
+          },
+          {
+            "path": "mezzanine",
+            "type": "object",
+            "description": "The ProRes mezzanine as a registerable component (hand to Representation Register as master/mezzanine)."
+          },
+          {
+            "path": "mezzanine.representation_id",
+            "type": "string",
+            "description": "The mezzanine representation's id, derived from the asset (the same on every run). Pass it to Register Representation as Output Representation Id."
+          },
+          {
+            "path": "mezzanine.uri",
+            "type": "string",
+            "description": "S3 URI of the mezzanine .mov on the Derived bucket."
+          },
+          {
+            "path": "mezzanine.bucket",
+            "type": "string",
+            "description": "Derived bucket holding the mezzanine."
+          },
+          {
+            "path": "mezzanine.key",
+            "type": "string",
+            "description": "Key of the mezzanine within the Derived bucket."
+          },
+          {
+            "path": "mezzanine.origin",
+            "type": "string",
+            "description": "Always 'managed'."
+          },
+          {
+            "path": "mezzanine.components",
+            "type": "array",
+            "description": "Registerable components for the mezzanine."
+          },
+          {
+            "path": "mezzanine.technical",
+            "type": "object",
+            "description": "Technical block: codec, dimensions, frame rate, duration, size, decode settings, GPU platform, encode stats."
+          },
+          {
+            "path": "mezzanine.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the mezzanine in bytes."
+          },
+          {
+            "path": "mezzanine.technical.codec",
+            "type": "string",
+            "description": "ProRes profile token (e.g. prores_422_hq)."
+          },
+          {
+            "path": "mezzanine.technical.width",
+            "type": "number",
+            "description": "Mezzanine width in pixels."
+          },
+          {
+            "path": "mezzanine.technical.height",
+            "type": "number",
+            "description": "Mezzanine height in pixels."
+          },
+          {
+            "path": "mezzanine.technical.gpu_platform",
+            "type": "string",
+            "description": "Which REDline decode path ran: none (CPU), cuda or opencl."
+          }
+        ]
+      },
+      {
+        "name": "red_metadata",
+        "kinds": [
+          "data"
+        ],
+        "label": "RED Camera Metadata",
+        "description": "Camera/clip metadata parsed from REDline --printMeta (sensor, REDCODE, ISO, kelvin, tint, lens, reel/camera/clip, timecode, fps), ready for update-asset-metadata.",
+        "output_schema": [
+          {
+            "path": "red_metadata",
+            "type": "object",
+            "description": "RED camera metadata read with REDline --printMeta, for update-asset-metadata."
+          },
+          {
+            "path": "red_metadata.camera",
+            "type": "object",
+            "description": "Normalised snake_case camera fields (camera_model, sensor, width, height, frame_rate, record_frame_rate, frame_count, redcode, iso, kelvin, tint, start_timecode, ...)."
+          },
+          {
+            "path": "red_metadata.raw",
+            "type": "object",
+            "description": "Every --printMeta header verbatim."
+          },
+          {
+            "path": "red_metadata.clip",
+            "type": "string",
+            "description": "Clip base name (e.g. A001_C001_0101AB)."
+          },
+          {
+            "path": "red_metadata.segments",
+            "type": "array",
+            "description": "S3 keys of the clip's .R3D segments."
+          },
+          {
+            "path": "red_metadata.rmd_key",
+            "type": "string",
+            "description": "S3 key of the .RMD look sidecar, or null."
+          },
+          {
+            "path": "red_metadata.redline",
+            "type": "object",
+            "description": "Provenance: installed REDline build, installer MD5, R3D SDK version."
+          },
+          {
+            "path": "red_metadata.mezzanine",
+            "type": "object",
+            "description": "The decode settings used: prores_profile, decode_resolution, color_science, camera_look_applied, gpu_platform."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the clip cannot be staged, REDline is not installed in the image, or the decode/encode fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of one .R3D segment of the clip. Leave blank to use the run's source/original subject.",
+      "default": "",
+      "face": false,
+      "placeholder": "s3://bucket/A001_C001_0101AB.RDC/A001_C001_0101AB_001.R3D"
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the mezzanine belongs to (Derived key + downstream registration). Defaults to the run's subject asset.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "prores_profile",
+      "type": "select",
+      "label": "ProRes Profile",
+      "description": "Apple ProRes flavour REDline encodes (--PRcodec). 422 HQ is the conventional mezzanine; 4444/4444 XQ keep more of the RAW latitude at ~2x the size; Proxy/LT trade quality for size.",
+      "default": "prores_422_hq",
+      "face": true,
+      "options": [
+        {
+          "value": "prores_422_proxy",
+          "label": "ProRes 422 Proxy"
+        },
+        {
+          "value": "prores_422_lt",
+          "label": "ProRes 422 LT"
+        },
+        {
+          "value": "prores_422",
+          "label": "ProRes 422"
+        },
+        {
+          "value": "prores_422_hq",
+          "label": "ProRes 422 HQ"
+        },
+        {
+          "value": "prores_4444",
+          "label": "ProRes 4444"
+        },
+        {
+          "value": "prores_4444_xq",
+          "label": "ProRes 4444 XQ"
+        }
+      ],
+      "value_schema": {
+        "type": "string",
+        "enum": [
+          "prores_422_proxy",
+          "prores_422_lt",
+          "prores_422",
+          "prores_422_hq",
+          "prores_4444",
+          "prores_4444_xq"
+        ]
+      }
+    },
+    {
+      "name": "decode_resolution",
+      "type": "select",
+      "label": "Decode Resolution",
+      "description": "REDCODE decode resolution (REDline --res) AND the mezzanine's frame size: the node asks REDline for source × scale explicitly on both axes, because --res alone decodes smaller and scales back up to the source size (verified on REDline 65.0.22). Measured CPU-only on 8 vCPU: 6K full 0.24 fps, half 0.75 fps, quarter 7.3 fps; 8K half 0.42 fps, quarter 4.9 fps. half = an 8K clip becomes a 4K mezzanine; quarter = 2K, still above the 1080p viewing proxy and ~10x faster.",
+      "default": "half",
+      "face": true,
+      "options": [
+        {
+          "value": "full",
+          "label": "Full (1/1)"
+        },
+        {
+          "value": "half",
+          "label": "Half (1/2, high quality)"
+        },
+        {
+          "value": "quarter",
+          "label": "Quarter (1/4)"
+        },
+        {
+          "value": "eighth",
+          "label": "Eighth (1/8)"
+        }
+      ],
+      "value_schema": {
+        "type": "string",
+        "enum": [
+          "full",
+          "half",
+          "quarter",
+          "eighth"
+        ]
+      }
+    },
+    {
+      "name": "max_width",
+      "type": "number",
+      "label": "Max Width (px)",
+      "description": "Optional cap on the mezzanine's width in pixels; the height follows the source aspect (REDline needs --resizeX AND --resizeY, or it keeps the source height). 0 = no cap; the decode resolution decides the size.",
+      "default": 0,
+      "face": false,
+      "integer": true,
+      "min": 0.0,
+      "max": 8192.0
+    },
+    {
+      "name": "color_science",
+      "type": "select",
+      "label": "Colour Science",
+      "description": "REDline --colorSciVersion. IPP2 is RED's current pipeline and the default for every Mysterium-X-or-later sensor.",
+      "default": "ipp2",
+      "face": false,
+      "options": [
+        {
+          "value": "current",
+          "label": "Current (camera default)"
+        },
+        {
+          "value": "ipp2",
+          "label": "IPP2"
+        },
+        {
+          "value": "flut",
+          "label": "Legacy FLUT"
+        }
+      ],
+      "value_schema": {
+        "type": "string",
+        "enum": [
+          "current",
+          "ipp2",
+          "flut"
+        ]
+      }
+    },
+    {
+      "name": "apply_camera_look",
+      "type": "boolean",
+      "label": "Apply Camera Look (RMD)",
+      "description": "Apply the look metadata saved in the clip (and its .RMD sidecar when present) via --useMeta/--useRMD. Off renders RED's default IPP2 output transform without per-clip grading.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "include_audio",
+      "type": "boolean",
+      "label": "Include Audio",
+      "description": "Mux the clip's audio tracks into the mezzanine. Off passes --noAudio (a picture-only mezzanine; the audio stem branch then has nothing to extract).",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "gpu_platform",
+      "type": "select",
+      "label": "GPU Platform",
+      "description": "REDline --gpuPlatform. auto (default) uses CUDA when the container can see an NVIDIA GPU (the AWS Batch GPU tier) and falls back to CPU otherwise (Fargate). Force 'none' to compare CPU decode on a GPU host.",
+      "default": "auto",
+      "face": true,
+      "options": [
+        {
+          "value": "auto",
+          "label": "Auto (CUDA if a GPU is visible, else CPU)"
+        },
+        {
+          "value": "none",
+          "label": "CPU only"
+        },
+        {
+          "value": "cuda",
+          "label": "CUDA"
+        },
+        {
+          "value": "opencl",
+          "label": "OpenCL"
+        }
+      ],
+      "value_schema": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "none",
+          "cuda",
+          "opencl"
+        ]
+      }
+    },
+    {
+      "name": "decode_threads",
+      "type": "number",
+      "label": "Decode Threads",
+      "description": "REDline --decodeThreads. 0 = one per Fargate vCPU. Raise only with a larger memory_mb/vCPU tier.",
+      "default": 0,
+      "face": false,
+      "integer": true,
+      "min": 0.0,
+      "max": 64.0
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Wall-clock budget for the whole stage + decode + publish — the Step Functions state timeout. CPU REDCODE decode is slow (measured 8 vCPU: 8K half-res 0.42 fps, quarter 4.9 fps; 6K half 0.75 fps, quarter 7.3 fps): a 10-minute 24 fps clip is ~5-9 h at half and ~35-50 min at quarter. Size it to your longest clip at your chosen decode resolution.",
+      "default": 21600,
+      "face": false,
+      "integer": true,
+      "min": 600.0,
+      "max": 86400.0
+    },
+    {
+      "name": "heartbeat_seconds",
+      "type": "number",
+      "label": "Heartbeat Window (seconds)",
+      "description": "How long the state waits between container heartbeats before failing with States.HeartbeatTimeout. Fires only when the task never started or died silently.",
+      "default": 600,
+      "face": false,
+      "integer": true,
+      "min": 120.0,
+      "max": 3600.0
+    }
+  ],
+  "tags": [
+    "video",
+    "red",
+    "r3d",
+    "redcode",
+    "raw",
+    "camera-original",
+    "prores",
+    "mezzanine",
+    "redline",
+    "transcode",
+    "x86_64",
+    "aws-batch",
+    "gpu",
+    "cuda"
+  ]
+}

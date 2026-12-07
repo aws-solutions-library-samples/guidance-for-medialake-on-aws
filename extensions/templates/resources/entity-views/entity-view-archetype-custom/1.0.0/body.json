@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "${entity_type_id}",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "description"
+    ],
+    "keyArt": false,
+    "aspect": "16:10",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "zone": "a"
+      }
+    },
+    {
+      "id": "related",
+      "component": "relationship-list",
+      "label": "Related",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

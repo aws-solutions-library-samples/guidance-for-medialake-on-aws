@@ -1,0 +1,145 @@
+{
+  "node_id": "speaker-identify",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Identify Speakers",
+  "description": "Binds identities to diarized speakers using names lifted from the transcript.",
+  "icon": "mic",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 35
+  },
+  "write_scope": "aggregate_only",
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "speaker_turns",
+        "kinds": [
+          "any"
+        ],
+        "label": "Speaker Turns",
+        "description": "The diarized turns from the audio.speaker-turns lane, as an artifact reference (bulk) or an inline list (a short interview). An EMPTY turn set is not an error: an asset with no speech legitimately has no speakers."
+      },
+      {
+        "name": "transcript_evidence",
+        "kinds": [
+          "any"
+        ],
+        "label": "Extracted Names",
+        "description": "The transcript_evidence blocks a name-extraction prompt produced over the audio.transcript lane \u2014 {inferred_name, pattern, excerpt, excerpt_time_ms, speaker_label, confidence, extractor}. Extraction is a prompt on the existing Models Service text path, not a new model and not a node release, so a prompt change is a configuration change. A block naming a label the diarizer never produced is dropped.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "candidates",
+        "kinds": [
+          "any"
+        ],
+        "label": "Speaker Candidates",
+        "description": "One row per speaker label with its turn count, speaking time, route (evidence | review | accept), the transcript evidence and any validation problems. Evidence is retained whatever the route \u2014 below the floor, defective or cross-speaker, it is still what a reviewer or an audit reads."
+      },
+      {
+        "name": "resolutions",
+        "kinds": [
+          "data"
+        ],
+        "shape": "identity_overlay",
+        "label": "Identity Overlay",
+        "description": "The accepted bindings, keyed by speaker label under the overlay contract's cluster_id so one join node serves both lanes. Wire it into appearance-identify with joinKey=speaker to write audio.speaker-turns."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "speakerTurnsArtifact",
+      "type": "json",
+      "label": "Speaker Turns",
+      "description": "Artifact reference to the diarized turns. Normally wired rather than set.",
+      "face": true
+    },
+    {
+      "name": "transcriptEvidence",
+      "type": "array",
+      "label": "Extracted Names",
+      "description": "The extraction prompt's output. Normally wired.",
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "reviewMode",
+      "type": "select",
+      "label": "Review Mode",
+      "description": "The pipeline's review policy. 'required' routes every name to a reviewer and resolves nothing; 'confidence' and 'off' both additionally require the deployment's faces.unattended_identities flag, because naming a person without a human is naming a person without a human whichever modality produced the claim.",
+      "face": true,
+      "options": [
+        {
+          "value": "required",
+          "label": "required"
+        },
+        {
+          "value": "confidence",
+          "label": "confidence"
+        },
+        {
+          "value": "off",
+          "label": "off"
+        }
+      ]
+    },
+    {
+      "name": "transcriptNameMinConfidence",
+      "type": "number",
+      "label": "Name Confidence Floor",
+      "description": "Extractor confidence at or above which a name may resolve (default 0.9). Below it the block is evidence and names nobody in ANY mode, attended included \u2014 an under-confident extraction should not reach a reviewer as a proposal, because a reviewer shown a name tends to confirm it. Raising it is safe; lowering it is the knob that would let unmeasured extraction quality name people.",
+      "default": 0.9,
+      "min": 0.9,
+      "max": 1.0,
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "Explicit asset id. Normally carried by the upstream output.",
+      "face": false
+    },
+    {
+      "name": "speakerTurns",
+      "type": "array",
+      "label": "Speaker Turns",
+      "description": "Inline diarized turns, for a short asset.",
+      "input_mode": "wired",
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "face": false
+    }
+  ],
+  "tags": [
+    "identity",
+    "person",
+    "voice",
+    "speaker",
+    "diarization",
+    "transcript",
+    "entities",
+    "persona-identity"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "namespace": "relationship.affiliated-with",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Affiliated With",
+  "description": "A person's affiliation to an organization.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-0f56cf31-059d-40a9-860e-483435a309f9",
+      "name": "role"
+    },
+    {
+      "fieldId": "fld-fe8ee26f-43a1-4430-bd63-83d5c0e9babe",
+      "name": "startDate"
+    },
+    {
+      "fieldId": "fld-0ba67433-147b-4a40-b837-b70de2d89911",
+      "name": "endDate"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "person"
+    ],
+    "targetTypes": [
+      "organization"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Has Affiliate",
+    "allowCircular": false
+  }
+}

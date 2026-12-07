@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/trigger-rejected.schema.json",
+  "title": "TriggerRejected",
+  "description": "Emitted by a pipeline's trigger worker when it refuses to start a run it was asked to start (invalid envelope, trigger hop limit, back-pressure retries exhausted, a pipeline-state group key that does not resolve, a single-flight hold past its deadline). execution_name is the name the run would have had — for a webhook delivery, the executionId its sender was given. Open-content: unknown fields must be ignored.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "TriggerRejected" },
+    "source": { "const": "media-lake.pipelines" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "pipeline_id", "execution_name", "reason", "trigger_source"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "pipeline_id": { "type": "string", "minLength": 1 },
+        "execution_name": { "type": "string" },
+        "reason": {
+          "enum": [
+            "envelope_invalid",
+            "hop_limit_exceeded",
+            "throttle_exhausted",
+            "segment_row_fanout_exceeded",
+            "state_group_unresolved",
+            "single_flight_expired"
+          ]
+        },
+        "trigger_source": { "type": "string", "minLength": 1 },
+        "endpoint_id": { "type": "string" },
+        "delivery_id": { "type": "string" }
+      }
+    }
+  }
+}

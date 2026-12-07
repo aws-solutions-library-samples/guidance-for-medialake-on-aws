@@ -1,0 +1,50 @@
+{
+  "data": {
+    "blockId": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "major": 3,
+    "status": "active",
+    "fields": [
+      {
+        "fieldId": "fld-9f2a1c74-3b6e-4d21-9c8a-1f5b7e2d4a60",
+        "name": "sampling_rate",
+        "required": false
+      },
+      {
+        "fieldId": "fld-1a7d3f90-5c22-4b18-8e77-2d9a4c6e0b31",
+        "name": "channels",
+        "required": false
+      }
+    ],
+    "fieldSnapshot": [
+      {
+        "fieldId": "fld-9f2a1c74-3b6e-4d21-9c8a-1f5b7e2d4a60",
+        "type": "integer",
+        "origin": "system",
+        "displayName": "Sampling rate",
+        "unit": "Hz",
+        "constraints": {
+          "minimum": 8000
+        },
+        "capabilityFloor": {
+          "editable": false,
+          "searchable": false,
+          "filterable": true,
+          "sortable": true,
+          "matchStrategies": [
+            "term"
+          ]
+        },
+        "immutable": true,
+        "referencedByPublishedMajors": [
+          "technical.audio@3"
+        ]
+      }
+    ],
+    "contentHash": "sha256:5f2c9a1e7b83d4460af1c2e6d9b70e5813a4c6f28d0b9e7a1c3f5d8b2e4a6c90",
+    "publishedAt": "2026-08-25T09:00:00Z"
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

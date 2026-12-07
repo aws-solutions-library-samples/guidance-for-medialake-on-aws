@@ -1,0 +1,1769 @@
+{
+  "node_id": "mediaconvert-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "MediaConvert Submit",
+  "description": "Submits a MediaConvert job from an outputs[] ladder (proxy videos, frame sequences, audio stems, reframed social renditions), returns a job handle, and finalizes the outputs on completion.",
+  "icon": "video-transcode",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "video"
+        ],
+        "label": "Source Video",
+        "description": "Source video to transcode",
+        "required": false
+      },
+      {
+        "name": "completion",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_completion",
+        "label": "Job Completion",
+        "description": "Terminal completion payload from wait-for-async-job (drives per-output Representation registration)",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Job handle for wait-for-async-job",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The MediaConvert job id — what Wait for Async Job waits on."
+          },
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always 'aws.mediaconvert'.",
+            "example": "aws.mediaconvert"
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "What the completion leg needs, carried with the job."
+          },
+          {
+            "path": "metadata.job_arn",
+            "type": "string",
+            "description": "ARN of the MediaConvert job."
+          },
+          {
+            "path": "metadata.source_asset_id",
+            "type": "string",
+            "description": "The asset being transcoded."
+          },
+          {
+            "path": "metadata.source_uri",
+            "type": "string",
+            "description": "The source media file."
+          },
+          {
+            "path": "metadata.output_plan",
+            "type": "array",
+            "description": "One entry per planned output (proxy, carrier, frames, stem)."
+          }
+        ]
+      },
+      {
+        "name": "representations",
+        "kinds": [
+          "reference"
+        ],
+        "shape": "representation_set",
+        "label": "Representations",
+        "description": "Completion leg: Representations registered for proxy/frame/stem outputs, plus the structured reframed outputs[] for register-renditions",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The MediaConvert job id."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The source asset."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The source asset again, under the name register-renditions and the segment pipelines read."
+          },
+          {
+            "path": "source_representation_id",
+            "type": "string",
+            "description": "The representation the renditions were made from, when known."
+          },
+          {
+            "path": "representations",
+            "type": "array",
+            "description": "Representations registered on the completion leg (proxy_video, frame_sequence, audio_stem)."
+          },
+          {
+            "path": "representations[].representation_id",
+            "type": "string",
+            "description": "A registered representation id."
+          },
+          {
+            "path": "representation_count",
+            "type": "number",
+            "description": "How many representations were registered."
+          },
+          {
+            "path": "outputs",
+            "type": "array",
+            "description": "One record per reframed_video rendition, not registered here. Feed to register-renditions."
+          },
+          {
+            "path": "outputs[].uri",
+            "type": "string",
+            "description": "s3:// URI of the rendition in the pipeline data bucket."
+          },
+          {
+            "path": "outputs[].aspect_ratio",
+            "type": "string",
+            "description": "Catalog ratio key (9x16, 1x1, ...).",
+            "example": "9x16"
+          },
+          {
+            "path": "outputs[].width",
+            "type": "number",
+            "description": "Output width in pixels."
+          },
+          {
+            "path": "outputs[].height",
+            "type": "number",
+            "description": "Output height in pixels."
+          },
+          {
+            "path": "outputs[].framing",
+            "type": "object",
+            "description": "The framing object the rendition was made with (kind, anchor, boxes)."
+          },
+          {
+            "path": "outputs[].framing_label",
+            "type": "string",
+            "description": "Short framing label (center_crop, anchored_crop:left, smart_crop, crop_plan:manual)."
+          },
+          {
+            "path": "outputs[].crop",
+            "type": "object",
+            "description": "Explicit crop rectangle used, if any ({X, Y, Width, Height} in source pixels)."
+          },
+          {
+            "path": "outputs[].codec",
+            "type": "string",
+            "description": "Video codec (H264/H265)."
+          },
+          {
+            "path": "outputs[].content_type",
+            "type": "string",
+            "description": "MIME type of the rendition.",
+            "example": "video/mp4"
+          },
+          {
+            "path": "output_count",
+            "type": "number",
+            "description": "How many reframed renditions were produced."
+          },
+          {
+            "path": "clip",
+            "type": "object",
+            "description": "The segment window the job was clipped to, when the subject was a segment."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on submission failure",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "input",
+      "type": "group",
+      "label": "Input",
+      "description": "How to resolve the source video for the transcode job",
+      "required": true,
+      "default": {
+        "source_mode": "upstream",
+        "asset_rendition": "source/original",
+        "pad_video": false
+      },
+      "face": true,
+      "children": [
+        {
+          "name": "source_mode",
+          "type": "select",
+          "label": "Source Mode",
+          "description": "How to resolve the source video: from upstream node output or from the asset service",
+          "required": true,
+          "default": "upstream",
+          "face": true,
+          "options": [
+            {
+              "value": "upstream",
+              "label": "Upstream"
+            },
+            {
+              "value": "asset_service",
+              "label": "Asset Service"
+            }
+          ]
+        },
+        {
+          "name": "asset_rendition",
+          "type": "text",
+          "label": "Asset Rendition",
+          "description": "Rendition type to resolve from the asset service when source_mode is asset_service",
+          "default": "source/original",
+          "min_length": 1,
+          "face": false
+        },
+        {
+          "name": "pad_video",
+          "type": "boolean",
+          "label": "Pad Video to Audio Duration",
+          "description": "Synthesize black video frames (MediaConvert PadVideo=BLACK) so the video track matches the audio duration. Every output of a job is conformed to the video timeline, so without this a source whose audio outlives its video is truncated at the video end in ALL outputs; with it, the complete program is preserved. No effect when the tracks already align. CONSTRAINT: MediaConvert requires every output group of a padded job to carry an audio output, so pad_video cannot be combined with a frame_sequence output in the same job — put frame captures in a separate unpadded mediaconvert-submit node.",
+          "default": false,
+          "face": false
+        },
+        {
+          "name": "clip_to_subject_segment",
+          "type": "boolean",
+          "label": "Clip to Subject Segment",
+          "description": "When the run's subject is an asset segment with a time window, cut the input to that window (MediaConvert InputClippings) so every output contains only the segment. A whole-asset subject is transcoded whole; a page or region segment is refused.",
+          "default": false,
+          "face": true
+        },
+        {
+          "name": "clip_frame_rate",
+          "type": "number",
+          "label": "Clip Frame Rate",
+          "description": "Frames per second used to express the segment window as a timecode. Leave empty to read it from the source's recorded MediaInfo.",
+          "required": false,
+          "min": 1,
+          "max": 240,
+          "face": false
+        }
+      ]
+    },
+    {
+      "name": "outputs",
+      "type": "group",
+      "label": "Output Ladder",
+      "description": "Structured transcode output ladder: 0-10 outputs, each a proxy_video rendition, a frame_sequence, an audio_stem, or a reframed_video (another aspect ratio). Reframed outputs can also come from the Reframe block. The face chip strip summarizes the ladder (output count + top rung).",
+      "required": false,
+      "default": [
+        {
+          "kind": "proxy_video",
+          "name": "proxy",
+          "codec": "H264",
+          "rate_control": "QVBR",
+          "quality_level": 7,
+          "max_height": 1080,
+          "max_bitrate_kbps": 8000,
+          "container": "MP4"
+        },
+        {
+          "kind": "frame_sequence",
+          "name": "frames",
+          "format": "JPEG",
+          "interval_seconds": 1,
+          "width": 320
+        }
+      ],
+      "face": true,
+      "min_items": 0,
+      "max_items": 10,
+      "children": [
+        {
+          "name": "kind",
+          "type": "select",
+          "label": "Output Kind",
+          "description": "Kind of output: a proxy video rendition or an extracted frame sequence",
+          "required": true,
+          "default": "proxy_video",
+          "face": true,
+          "options": [
+            {
+              "value": "proxy_video",
+              "label": "Proxy Video"
+            },
+            {
+              "value": "frame_sequence",
+              "label": "Frame Sequence"
+            },
+            {
+              "value": "audio_stem",
+              "label": "Audio Stem"
+            },
+            {
+              "value": "reframed_video",
+              "label": "Reframed Video (social ratio)"
+            }
+          ]
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Output Name",
+          "description": "Logical name for this output (used to derive the name modifier when name_modifier is not set)",
+          "default": "",
+          "face": true
+        },
+        {
+          "name": "aspect_ratio",
+          "type": "select",
+          "label": "Aspect Ratio",
+          "description": "Target aspect ratio for a reframed_video output: a preset, or a custom W:H such as 5:7 (whole numbers 1-100, between 1:3 and 3:1).",
+          "default": "9x16",
+          "face": true,
+          "options": [
+            {
+              "value": "9x16",
+              "label": "9:16 vertical (Reels, Shorts, TikTok, Stories)"
+            },
+            {
+              "value": "4x5",
+              "label": "4:5 portrait (Instagram/Facebook feed)"
+            },
+            {
+              "value": "3x4",
+              "label": "3:4 portrait (Instagram grid)"
+            },
+            {
+              "value": "1x1",
+              "label": "1:1 square (feeds)"
+            },
+            {
+              "value": "2x3",
+              "label": "2:3 portrait (Pinterest)"
+            },
+            {
+              "value": "16x9",
+              "label": "16:9 landscape (YouTube, X, web)"
+            },
+            {
+              "value": "1.91x1",
+              "label": "1.91:1 landscape (link previews, ads)"
+            }
+          ],
+          "visible_when": {
+            "field": "kind",
+            "equals": "reframed_video"
+          },
+          "options_strict": false,
+          "pattern": "^\\s*\\d{1,3}(\\.\\d{1,2})?\\s*[x:/]\\s*\\d{1,3}\\s*$"
+        },
+        {
+          "name": "framing",
+          "type": "select",
+          "label": "Framing",
+          "description": "How the source picture is fitted into the new shape: center_crop fills the frame and cuts the overflow evenly; letterbox fits the whole picture with black bars; smart_crop lets Elemental Inference follow the region of interest (vertical/square outputs, five regions, disables accelerated transcoding). Objects {kind: anchored_crop, anchor} and {kind: crop_plan, boxes} are accepted for anchored and planned crops; a crop_plan with several boxes (each holding from its t_ms until the next) renders in one job (input crop plus video overlays, up to 100 spans) and must be the run's only output.",
+          "default": "center_crop",
+          "face": false,
+          "options": [
+            {
+              "value": "center_crop",
+              "label": "Center crop"
+            },
+            {
+              "value": "letterbox",
+              "label": "Letterbox (fit with bars)"
+            },
+            {
+              "value": "smart_crop",
+              "label": "Smart crop (Elemental Inference)"
+            }
+          ],
+          "options_strict": false,
+          "allow_expression": true,
+          "value_schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "center_crop"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "anchor"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "anchored_crop"
+                  },
+                  "anchor": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "top",
+                      "bottom"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "letterbox"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "smart_crop"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "boxes"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "crop_plan"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "inference",
+                      "manual",
+                      "adjusted"
+                    ]
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "pattern": "^\\s*\\d{1,3}(\\.\\d{1,2})?\\s*[x:/]\\s*\\d{1,3}\\s*$",
+                    "examples": [
+                      "9x16",
+                      "4x5",
+                      "3x4",
+                      "1x1",
+                      "2x3",
+                      "16x9",
+                      "1.91x1"
+                    ]
+                  },
+                  "boxes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "properties": {
+                        "t_ms": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "x": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 2
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 2
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "source_width": {
+                    "type": "integer",
+                    "minimum": 2
+                  },
+                  "source_height": {
+                    "type": "integer",
+                    "minimum": 2
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "center_crop",
+                  "letterbox",
+                  "smart_crop"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{\\{.*\\}\\}$",
+                "description": "A {{...}} reference resolved before the node runs."
+              }
+            ]
+          },
+          "visible_when": {
+            "field": "kind",
+            "equals": "reframed_video"
+          }
+        },
+        {
+          "name": "resolution",
+          "type": "select",
+          "label": "Resolution",
+          "description": "Pixel size class for a reframed_video output: 720 or 1080 on the short side, or 'source' for the largest size that fits the source without upscaling.",
+          "default": "1080",
+          "face": false,
+          "options": [
+            {
+              "value": "720",
+              "label": "720"
+            },
+            {
+              "value": "1080",
+              "label": "1080"
+            },
+            {
+              "value": "source",
+              "label": "Match source (no upscale)"
+            }
+          ],
+          "visible_when": {
+            "field": "kind",
+            "equals": "reframed_video"
+          }
+        },
+        {
+          "name": "codec",
+          "type": "select",
+          "label": "Video Codec",
+          "description": "Video codec for a proxy_video output",
+          "default": "H264",
+          "face": true,
+          "options": [
+            {
+              "value": "H264",
+              "label": "H.264 (AVC)"
+            },
+            {
+              "value": "H265",
+              "label": "H.265 (HEVC)"
+            }
+          ]
+        },
+        {
+          "name": "rate_control",
+          "type": "select",
+          "label": "Rate Control",
+          "description": "Rate control mode for a proxy_video output",
+          "default": "QVBR",
+          "options": [
+            {
+              "value": "QVBR",
+              "label": "QVBR"
+            },
+            {
+              "value": "VBR",
+              "label": "VBR"
+            },
+            {
+              "value": "CBR",
+              "label": "CBR"
+            }
+          ],
+          "face": false
+        },
+        {
+          "name": "quality_level",
+          "type": "slider",
+          "label": "Quality Level",
+          "description": "QVBR quality level for a proxy_video output (1-10, higher is better)",
+          "default": 7,
+          "min": 1.0,
+          "max": 10.0,
+          "step": 1.0,
+          "face": false
+        },
+        {
+          "name": "max_height",
+          "type": "number",
+          "label": "Max Height",
+          "description": "Maximum output video height in pixels for a proxy_video output",
+          "default": 720,
+          "face": true,
+          "min": 240.0,
+          "max": 4320.0
+        },
+        {
+          "name": "max_bitrate_kbps",
+          "type": "number",
+          "label": "Max Bitrate (kbps)",
+          "description": "Maximum video bitrate in kilobits per second for a proxy_video output",
+          "default": 2500,
+          "min": 500.0,
+          "max": 50000.0,
+          "face": false
+        },
+        {
+          "name": "container",
+          "type": "select",
+          "label": "Container",
+          "description": "Container format for a proxy_video output",
+          "default": "MP4",
+          "options": [
+            {
+              "value": "MP4",
+              "label": "MP4"
+            }
+          ],
+          "face": false
+        },
+        {
+          "name": "audio_codec",
+          "type": "select",
+          "label": "Audio Codec",
+          "description": "Audio codec for a proxy_video or audio_stem output. audio_stem outputs support AAC (MP4 container) and MP3 (raw) only.",
+          "default": "AAC",
+          "options": [
+            {
+              "value": "AAC",
+              "label": "AAC"
+            },
+            {
+              "value": "MP3",
+              "label": "MP3"
+            },
+            {
+              "value": "OPUS",
+              "label": "Opus"
+            }
+          ],
+          "face": false
+        },
+        {
+          "name": "audio_bitrate_kbps",
+          "type": "number",
+          "label": "Audio Bitrate (kbps)",
+          "description": "Audio bitrate in kilobits per second for a proxy_video or audio_stem output",
+          "default": 128,
+          "min": 32.0,
+          "max": 320.0,
+          "face": false
+        },
+        {
+          "name": "audio_channels",
+          "type": "number",
+          "label": "Audio Channels",
+          "description": "Number of audio channels for a proxy_video or audio_stem output",
+          "default": 2,
+          "min": 1.0,
+          "max": 8.0,
+          "face": false
+        },
+        {
+          "name": "audio_sample_rate",
+          "type": "number",
+          "label": "Audio Sample Rate (Hz)",
+          "description": "Audio sample rate in Hz for a proxy_video or audio_stem output",
+          "default": 48000,
+          "min": 22050.0,
+          "max": 96000.0,
+          "face": false
+        },
+        {
+          "name": "format",
+          "type": "select",
+          "label": "Frame Format",
+          "description": "Image format for a frame_sequence output",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG"
+            }
+          ],
+          "face": false
+        },
+        {
+          "name": "interval_seconds",
+          "type": "number",
+          "label": "Frame Interval (seconds)",
+          "description": "Interval between extracted frames in seconds for a frame_sequence output",
+          "default": 1,
+          "min": 1.0,
+          "max": 60.0,
+          "face": false
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "label": "Frame Width",
+          "description": "Width of extracted frame images in pixels for a frame_sequence output",
+          "default": 320,
+          "min": 64.0,
+          "max": 1920.0,
+          "face": false
+        },
+        {
+          "name": "name_modifier",
+          "type": "text",
+          "label": "Name Modifier",
+          "description": "MediaConvert NameModifier appended to the output file name. Derived from the output name when empty.",
+          "default": "",
+          "face": false
+        }
+      ],
+      "array": true,
+      "value_schema": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 10,
+        "items": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "codec"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "proxy_video"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "codec": {
+                  "type": "string",
+                  "enum": [
+                    "H264",
+                    "H265"
+                  ]
+                },
+                "rate_control": {
+                  "type": "string",
+                  "enum": [
+                    "QVBR",
+                    "VBR",
+                    "CBR"
+                  ]
+                },
+                "quality_level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "max_height": {
+                  "type": "integer",
+                  "minimum": 240,
+                  "maximum": 4320
+                },
+                "max_bitrate_kbps": {
+                  "type": "integer",
+                  "minimum": 500,
+                  "maximum": 50000
+                },
+                "container": {
+                  "type": "string",
+                  "enum": [
+                    "MP4"
+                  ]
+                },
+                "audio_codec": {
+                  "type": "string",
+                  "enum": [
+                    "AAC",
+                    "MP3",
+                    "OPUS"
+                  ]
+                },
+                "audio_bitrate_kbps": {
+                  "type": "integer",
+                  "minimum": 32,
+                  "maximum": 320
+                },
+                "audio_channels": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "audio_sample_rate": {
+                  "type": "integer",
+                  "minimum": 22050,
+                  "maximum": 96000
+                },
+                "name_modifier": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "format"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "frame_sequence"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "JPEG",
+                    "PNG"
+                  ]
+                },
+                "interval_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 1920
+                },
+                "name_modifier": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "audio_stem"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "audio_codec": {
+                  "type": "string",
+                  "enum": [
+                    "AAC",
+                    "MP3"
+                  ]
+                },
+                "audio_bitrate_kbps": {
+                  "type": "integer",
+                  "minimum": 32,
+                  "maximum": 320
+                },
+                "audio_channels": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "audio_sample_rate": {
+                  "type": "integer",
+                  "minimum": 22050,
+                  "maximum": 96000
+                },
+                "name_modifier": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "aspect_ratio"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "reframed_video"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "aspect_ratio": {
+                  "type": "string",
+                  "pattern": "^\\s*\\d{1,3}(\\.\\d{1,2})?\\s*[x:/]\\s*\\d{1,3}\\s*$",
+                  "examples": [
+                    "9x16",
+                    "4x5",
+                    "3x4",
+                    "1x1",
+                    "2x3",
+                    "16x9",
+                    "1.91x1"
+                  ]
+                },
+                "framing": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "center_crop"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "anchor"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "anchored_crop"
+                        },
+                        "anchor": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "right",
+                            "top",
+                            "bottom"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "letterbox"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "smart_crop"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "boxes"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "crop_plan"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "inference",
+                            "manual",
+                            "adjusted"
+                          ]
+                        },
+                        "aspect_ratio": {
+                          "type": "string",
+                          "pattern": "^\\s*\\d{1,3}(\\.\\d{1,2})?\\s*[x:/]\\s*\\d{1,3}\\s*$",
+                          "examples": [
+                            "9x16",
+                            "4x5",
+                            "3x4",
+                            "1x1",
+                            "2x3",
+                            "16x9",
+                            "1.91x1"
+                          ]
+                        },
+                        "boxes": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "x",
+                              "y",
+                              "width",
+                              "height"
+                            ],
+                            "properties": {
+                              "t_ms": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "x": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "y": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 2
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 2
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 100
+                        },
+                        "source_width": {
+                          "type": "integer",
+                          "minimum": 2
+                        },
+                        "source_height": {
+                          "type": "integer",
+                          "minimum": 2
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "center_crop",
+                        "letterbox",
+                        "smart_crop"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\{\\{.*\\}\\}$",
+                      "description": "A {{...}} reference resolved before the node runs."
+                    }
+                  ]
+                },
+                "resolution": {
+                  "type": "string",
+                  "enum": [
+                    "720",
+                    "1080",
+                    "source"
+                  ]
+                },
+                "codec": {
+                  "type": "string",
+                  "enum": [
+                    "H264",
+                    "H265"
+                  ]
+                },
+                "rate_control": {
+                  "type": "string",
+                  "enum": [
+                    "QVBR",
+                    "VBR",
+                    "CBR"
+                  ]
+                },
+                "quality_level": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "max_bitrate_kbps": {
+                  "type": "integer",
+                  "minimum": 500,
+                  "maximum": 50000
+                },
+                "container": {
+                  "type": "string",
+                  "enum": [
+                    "MP4"
+                  ]
+                },
+                "audio_codec": {
+                  "type": "string",
+                  "enum": [
+                    "AAC",
+                    "MP3",
+                    "OPUS"
+                  ]
+                },
+                "audio_bitrate_kbps": {
+                  "type": "integer",
+                  "minimum": 32,
+                  "maximum": 320
+                },
+                "audio_channels": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "audio_sample_rate": {
+                  "type": "integer",
+                  "minimum": 22050,
+                  "maximum": 96000
+                },
+                "name_modifier": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reframe",
+      "type": "group",
+      "label": "Reframe (social ratios)",
+      "description": "Produce one reframed rendition per selected aspect ratio with one framing and one encode template. Every field accepts a {{...}} reference, so a manual trigger form can drive the ratio list, framing and resolution. Leave empty to produce no reframed outputs.",
+      "required": false,
+      "face": true,
+      "nullable": true,
+      "allow_expression": true,
+      "children": [
+        {
+          "name": "aspect_ratios",
+          "type": "multiselect",
+          "label": "Aspect Ratios",
+          "description": "Preset social aspect ratios to produce, one rendition each. Combine with Custom Aspect Ratios; at least one ratio is needed in total.",
+          "required": false,
+          "default": [
+            "9x16"
+          ],
+          "face": true,
+          "options": [
+            {
+              "value": "9x16",
+              "label": "9:16 vertical (Reels, Shorts, TikTok, Stories)"
+            },
+            {
+              "value": "4x5",
+              "label": "4:5 portrait (Instagram/Facebook feed)"
+            },
+            {
+              "value": "3x4",
+              "label": "3:4 portrait (Instagram grid)"
+            },
+            {
+              "value": "1x1",
+              "label": "1:1 square (feeds)"
+            },
+            {
+              "value": "2x3",
+              "label": "2:3 portrait (Pinterest)"
+            },
+            {
+              "value": "16x9",
+              "label": "16:9 landscape (YouTube, X, web)"
+            },
+            {
+              "value": "1.91x1",
+              "label": "1.91:1 landscape (link previews, ads)"
+            }
+          ],
+          "min_items": 0,
+          "max_items": 7,
+          "unique_items": true,
+          "allow_expression": true
+        },
+        {
+          "name": "custom_aspect_ratios",
+          "type": "text",
+          "label": "Custom Aspect Ratios",
+          "description": "Custom ratios as W:H, separated by commas (for example 5:7, 21:9). Whole numbers 1-100, between 1:3 and 3:1. A ratio equal to a preset uses the preset. Smart crop needs width <= height.",
+          "required": false,
+          "default": "",
+          "face": true,
+          "pattern": "^[\\d\\s:x/,;.]*$",
+          "allow_expression": true
+        },
+        {
+          "name": "framing",
+          "type": "select",
+          "label": "Framing",
+          "description": "How the source picture is fitted into the new shape: center_crop fills the frame and cuts the overflow evenly; letterbox fits the whole picture with black bars; smart_crop lets Elemental Inference follow the region of interest (vertical/square outputs, five regions, disables accelerated transcoding). Objects {kind: anchored_crop, anchor} and {kind: crop_plan, boxes} are accepted for anchored and planned crops; a crop_plan with several boxes (each holding from its t_ms until the next) renders in one job (input crop plus video overlays, up to 100 spans) and must be the run's only output.",
+          "default": "center_crop",
+          "face": true,
+          "options": [
+            {
+              "value": "center_crop",
+              "label": "Center crop"
+            },
+            {
+              "value": "letterbox",
+              "label": "Letterbox (fit with bars)"
+            },
+            {
+              "value": "smart_crop",
+              "label": "Smart crop (Elemental Inference)"
+            }
+          ],
+          "options_strict": false,
+          "allow_expression": true,
+          "value_schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "center_crop"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "anchor"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "anchored_crop"
+                  },
+                  "anchor": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "top",
+                      "bottom"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "letterbox"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "smart_crop"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "boxes"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "crop_plan"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "inference",
+                      "manual",
+                      "adjusted"
+                    ]
+                  },
+                  "aspect_ratio": {
+                    "type": "string",
+                    "pattern": "^\\s*\\d{1,3}(\\.\\d{1,2})?\\s*[x:/]\\s*\\d{1,3}\\s*$",
+                    "examples": [
+                      "9x16",
+                      "4x5",
+                      "3x4",
+                      "1x1",
+                      "2x3",
+                      "16x9",
+                      "1.91x1"
+                    ]
+                  },
+                  "boxes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "properties": {
+                        "t_ms": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "x": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 2
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 2
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  },
+                  "source_width": {
+                    "type": "integer",
+                    "minimum": 2
+                  },
+                  "source_height": {
+                    "type": "integer",
+                    "minimum": 2
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "center_crop",
+                  "letterbox",
+                  "smart_crop"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{\\{.*\\}\\}$",
+                "description": "A {{...}} reference resolved before the node runs."
+              }
+            ]
+          }
+        },
+        {
+          "name": "resolution",
+          "type": "select",
+          "label": "Resolution",
+          "description": "720 or 1080 on the short side, or 'source' for the largest size that fits the source without upscaling (needs source-media-info upstream).",
+          "default": "1080",
+          "face": false,
+          "options": [
+            {
+              "value": "720",
+              "label": "720"
+            },
+            {
+              "value": "1080",
+              "label": "1080"
+            },
+            {
+              "value": "source",
+              "label": "Match source (no upscale)"
+            }
+          ],
+          "options_strict": false,
+          "allow_expression": true
+        },
+        {
+          "name": "name_prefix",
+          "type": "text",
+          "label": "Output Name Prefix",
+          "description": "Logical name prefix; the ratio key is appended (social_9x16).",
+          "default": "social",
+          "face": false
+        },
+        {
+          "name": "template",
+          "type": "group",
+          "label": "Encode Template",
+          "description": "Codec and audio settings shared by every reframed rendition.",
+          "required": false,
+          "face": false,
+          "default": {
+            "codec": "H264",
+            "rate_control": "QVBR",
+            "quality_level": 8,
+            "max_bitrate_kbps": 8000,
+            "container": "MP4",
+            "audio_codec": "AAC",
+            "audio_bitrate_kbps": 128,
+            "audio_channels": 2,
+            "audio_sample_rate": 48000
+          },
+          "children": [
+            {
+              "name": "codec",
+              "type": "select",
+              "label": "Video Codec",
+              "description": "Video codec for reframed renditions.",
+              "default": "H264",
+              "face": false,
+              "options": [
+                {
+                  "value": "H264",
+                  "label": "H.264 (AVC)"
+                },
+                {
+                  "value": "H265",
+                  "label": "H.265 (HEVC)"
+                }
+              ]
+            },
+            {
+              "name": "rate_control",
+              "type": "select",
+              "label": "Rate Control",
+              "description": "Rate control mode.",
+              "default": "QVBR",
+              "face": false,
+              "options": [
+                {
+                  "value": "QVBR",
+                  "label": "QVBR"
+                },
+                {
+                  "value": "VBR",
+                  "label": "VBR"
+                },
+                {
+                  "value": "CBR",
+                  "label": "CBR"
+                }
+              ]
+            },
+            {
+              "name": "quality_level",
+              "type": "slider",
+              "label": "Quality Level",
+              "description": "QVBR quality level (1-10).",
+              "default": 8,
+              "min": 1.0,
+              "max": 10.0,
+              "step": 1.0,
+              "face": false
+            },
+            {
+              "name": "max_bitrate_kbps",
+              "type": "number",
+              "label": "Max Bitrate (kbps)",
+              "description": "Maximum video bitrate.",
+              "default": 8000,
+              "min": 500.0,
+              "max": 50000.0,
+              "face": false
+            },
+            {
+              "name": "container",
+              "type": "select",
+              "label": "Container",
+              "description": "Container format.",
+              "default": "MP4",
+              "face": false,
+              "options": [
+                {
+                  "value": "MP4",
+                  "label": "MP4"
+                }
+              ]
+            },
+            {
+              "name": "audio_codec",
+              "type": "select",
+              "label": "Audio Codec",
+              "description": "Audio codec.",
+              "default": "AAC",
+              "face": false,
+              "options": [
+                {
+                  "value": "AAC",
+                  "label": "AAC"
+                },
+                {
+                  "value": "MP3",
+                  "label": "MP3"
+                },
+                {
+                  "value": "OPUS",
+                  "label": "Opus"
+                }
+              ]
+            },
+            {
+              "name": "audio_bitrate_kbps",
+              "type": "number",
+              "label": "Audio Bitrate (kbps)",
+              "description": "Audio bitrate.",
+              "default": 128,
+              "min": 32.0,
+              "max": 320.0,
+              "face": false
+            },
+            {
+              "name": "audio_channels",
+              "type": "number",
+              "label": "Audio Channels",
+              "description": "Audio channel count.",
+              "default": 2,
+              "min": 1.0,
+              "max": 8.0,
+              "face": false
+            },
+            {
+              "name": "audio_sample_rate",
+              "type": "number",
+              "label": "Audio Sample Rate (Hz)",
+              "description": "Audio sample rate.",
+              "default": 48000,
+              "min": 22050.0,
+              "max": 96000.0,
+              "face": false
+            }
+          ]
+        },
+        {
+          "name": "crop_plan_ref",
+          "type": "json",
+          "label": "Crop Plan",
+          "description": "Render a crop plan: {aspect_ratio, plan_name?, version} of its reframe.crop.<ratio>[.<name>] lane, or {aspect_ratio, plan_name?, spans} for the editor's unsaved plan. Replaces the ratio list and framing. An all-Inference plan renders with smart crop unless smart_crop_when_unedited is false.",
+          "required": false,
+          "nullable": true,
+          "allow_expression": true,
+          "value_schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "aspect_ratio"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "aspect_ratio": {
+                "type": "string"
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "smart_crop_when_unedited": {
+                "type": "boolean"
+              },
+              "plan_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 80
+              },
+              "spans": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "startMs",
+                    "payload"
+                  ],
+                  "properties": {
+                    "startMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "endMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "payload": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "acceleration_mode",
+      "type": "select",
+      "label": "Acceleration Mode",
+      "description": "MediaConvert hardware acceleration mode. Smart crop (Elemental Inference) cannot run accelerated: PREFERRED is downgraded to DISABLED for such jobs, ENABLED is refused.",
+      "default": "PREFERRED",
+      "options": [
+        {
+          "value": "DISABLED",
+          "label": "Disabled"
+        },
+        {
+          "value": "ENABLED",
+          "label": "Enabled"
+        },
+        {
+          "value": "PREFERRED",
+          "label": "Preferred"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "register_outputs",
+      "type": "boolean",
+      "label": "Register Outputs",
+      "description": "Register each output as a representation of the source asset (proxy/viewing, stem/audio, still/filmstrip). Turn off for derived files that are not renditions of the whole asset, such as segment clips; the completion output then lists the written files. reframed_video outputs are never registered by this node; the completion output lists them under outputs[] for the register-renditions node.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Dry Run",
+      "description": "Validate job settings without submitting to MediaConvert",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset Id",
+      "description": "The asset the renditions belong to, when it does not arrive on the upstream payload (asset_id/assetId) or the run's subject. A {{...}} reference.",
+      "input_mode": "wired",
+      "required": false,
+      "face": false,
+      "allow_expression": true
+    },
+    {
+      "name": "representation_id",
+      "type": "text",
+      "label": "Source Representation Id",
+      "description": "The representation the renditions are derived from (lineage), when it does not arrive on the upstream payload. A {{...}} reference.",
+      "input_mode": "wired",
+      "required": false,
+      "face": false,
+      "allow_expression": true
+    }
+  ],
+  "tags": [
+    "mediaconvert",
+    "video",
+    "proxy",
+    "transcode",
+    "abr",
+    "ladder",
+    "frames",
+    "async",
+    "aws",
+    "audio",
+    "stem",
+    "reframe",
+    "social",
+    "vertical",
+    "aspect-ratio",
+    "smart-crop"
+  ]
+}

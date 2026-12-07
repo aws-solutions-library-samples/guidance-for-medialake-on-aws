@@ -1,0 +1,17 @@
+{
+  "data": {
+    "mountId": "mnt-2f8c6a30-9d14-4b7e-a052-3e6f1c8d4b95",
+    "kind": "slot",
+    "blockId": "blk-acme-audio-ext-0001",
+    "major": 1,
+    "path": "technical.audio[].ext",
+    "parentBlockId": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "slotName": "ext",
+    "cardinality": "one",
+    "revision": 1
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

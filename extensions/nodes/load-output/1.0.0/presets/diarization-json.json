@@ -1,0 +1,35 @@
+{
+    "preset_id": "diarization-json",
+    "name": "Diarization Transcript (JSON)",
+    "description": "Loads the speech-diarization final_transcript.json that the external diarization pipeline stashed on the asset, and emits it BOTH as prompt-ready cues and as a write-ready segment batch. Reads the 'diarization' metadata namespace and takes the bucket ('diarizationOutputBucket') + key ('diarizationTranscriptKey') to fetch the JSON from S3, then maps sentences[] {start, end, speaker_id, text, confidence} into cues with hh:mm:ss.sss times AND into output.segments with numeric OTIO time ranges. Pair output.segments with an Update Asset Metadata step at grain=segments targeting 'audio.speaker-turns' (Items Source Path = 'segments'): the payload lands as label/speaker/confidence, the field names that lane's bound schema declares. Targets the asset from {{nodes.manual_trigger.output.asset_id}} (requires the trigger node aliased 'manual_trigger'). Field mapping confirmed against a real external speech-diarization run: metadata.diarization.diarizationTranscriptKey points at transcripts/final_transcript.json, whose 495 sentences carry start/end in seconds and a per-sentence confidence. Metadata keys are camelCase as returned by the Asset Service API (GET /v1/assets/{id}), even though DynamoDB stores them snake_case.",
+    "icon": "file-text",
+    "tags": [
+        "diarization",
+        "transcript",
+        "json",
+        "llm",
+        "segments",
+        "timeline"
+    ],
+    "version": "1.0.0",
+    "node_version_range": "^1.0.0",
+    "partial": true,
+    "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "source": "asset_metadata",
+        "metadataNamespace": "diarization",
+        "bucketField": "diarizationOutputBucket",
+        "keyField": "diarizationTranscriptKey",
+        "uriField": "",
+        "format": "json",
+        "segmentsPath": "sentences",
+        "startField": "start",
+        "endField": "end",
+        "speakerField": "speaker_id",
+        "textField": "text",
+        "confidenceField": "confidence",
+        "timeUnit": "seconds",
+        "timeFormat": "hms",
+        "failOnEmpty": true
+    }
+}

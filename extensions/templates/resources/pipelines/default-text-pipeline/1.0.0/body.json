@@ -1,0 +1,140 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "connector-ingest-trigger",
+      "alias": "connector_ingest_trigger",
+      "label": "Connector Ingest (Text)",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "connectors": [],
+        "asset_types": [
+          "document",
+          "other"
+        ],
+        "asset_sub_types": [
+          "plain",
+          "markdown",
+          "x-markdown",
+          "txt",
+          "md",
+          "csv",
+          "html",
+          "xml",
+          "json",
+          "jsonl",
+          "ndjson",
+          "x-ndjson"
+        ]
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_proxy",
+      "nodeType": "text-proxy",
+      "alias": "text_proxy",
+      "label": "Text Proxy",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "thumbnail_dimension": 512,
+        "thumbnail_lines": 28
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_proxy",
+      "nodeType": "representation-register",
+      "alias": "register_proxy",
+      "label": "Register Proxy",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 120
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.text_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "proxy/viewing"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.text_proxy.output.proxy.technical}}",
+        "outputComponents": "{{nodes.text_proxy.output.proxy.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_register_thumb",
+      "nodeType": "representation-register",
+      "alias": "register_thumbnail",
+      "label": "Register Thumbnail",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 320
+      },
+      "configuration": {
+        "mode": "derive",
+        "assetId": "{{nodes.text_proxy.output.asset_id}}",
+        "outputPurposes": [
+          "still/thumbnail"
+        ],
+        "outputStructure": "single_file",
+        "outputTechnical": "{{nodes.text_proxy.output.thumbnail.technical}}",
+        "outputComponents": "{{nodes.text_proxy.output.thumbnail.components}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_proxy",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_proxy",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_proxy",
+      "source": "n_proxy",
+      "sourceHandle": "proxy",
+      "target": "n_register_proxy",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_proxy_register_thumb",
+      "source": "n_proxy",
+      "sourceHandle": "thumbnail",
+      "target": "n_register_thumb",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

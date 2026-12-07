@@ -1,0 +1,172 @@
+# Template package: News Persona Native Diarization Async Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# WHY THIS PACKAGE EXISTS
+#
+# `news-persona-native-diarization-async-pipeline` binds its partition prompt as
+# `{{ref:prompt.dialogue.extraction}}`. A ref resolves only against a resource created in
+# the SAME import job, so the standalone resource cannot be imported on its own (the job
+# fails TEMPLATE-004 even when the prompt is already installed). This package carries the
+# prompt under that logical id and orders it before the pipeline, together with:
+# - the Analysis Audio Pipeline, whose `analysis/audio` WAV (with a video viewing proxy)
+#   starts the pipeline;
+# - the interview ontology the declarative graph writes: the interview, topic and
+#   organization entity types, the five relationship types it links, and the
+#   `editorial.interviews` lane (`interview-segment-schema`), which the pipeline WRITES with
+#   fail_on_invalid, so an uninstalled lane would fail the write. `person` and `location`
+#   are seeded system types and are not declared.
+#
+# The native counterpart of `news-persona-diarization-async-suite`: the same graph from
+# load-output onward, diarized inside Media Lake instead of by an external state machine.
+#
+# `interview-segment-schema` is pinned to its 1.x line (see `pin_reason` in release.yaml)
+# so every news package that writes the lane agrees on its vocabularies.
+#
+# INSTALL ONE NEWS PERSONA OR INTERVIEW PACKAGE PER TENANT. Each one's pipeline writes the
+# same interview graph for every video, so two installed together write two interviews per
+# video (and these native pipelines diarize the asset themselves, beside Transcription &
+# Diarization). Shared resources (the WAV producer, the prompt, the ontology) are installed
+# once and adopted by the next package that names them.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: news-persona-native-diarization-async-suite
+  name: News Persona Native Diarization Async Suite
+  description: >-
+    The declarative news persona pipeline that diarizes a video inside Media Lake from its
+    analysis WAV, with its partition prompt, the interview ontology and the Analysis Audio
+    Pipeline.
+  category: news-persona
+  tags:
+    [news, persona, interview, diarization, knowledge-graph, entities, suite, native, async]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/news-persona-native-diarization-async-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: require-bindings
+  resources:
+    # Level 0 — the entity types and the interview lane. `person` and `location` are seeded.
+    - logical_id: schema.interview.entity
+      kind: schema
+      resource_ref: interview-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.interview.segment
+      kind: schema
+      resource_ref: interview-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.topic.entity
+      kind: schema
+      resource_ref: topic-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.organization.entity
+      kind: schema
+      resource_ref: organization-entity-type
+      version_range: "^1.0.0"
+
+    # Level 1 — the five typed edges: contains-interview (asset -> interview),
+    # has-participant (interview -> person), about-topic (interview -> topic),
+    # affiliated-with (person -> organization) and mentions (the people and places named).
+    - logical_id: schema.rel.containsInterview
+      kind: schema
+      resource_ref: contains-interview-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.aboutTopic
+      kind: schema
+      resource_ref: about-topic-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+    - logical_id: schema.rel.affiliatedWith
+      kind: schema
+      resource_ref: affiliated-with-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.organization.entity
+    - logical_id: schema.rel.mentions
+      kind: schema
+      resource_ref: mentions-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+
+    # Level 2 — the prompt. Its logical_id is the key the body references as
+    # `{{ref:prompt.dialogue.extraction}}`, rebound to the imported prompt's id.
+    - logical_id: prompt.dialogue.extraction
+      kind: prompt
+      resource_ref: dialogue-interview-extraction-prompt
+      version_range: "^1.0.0"
+
+    # Level 2 — the producer of the `analysis/audio` WAV the pipeline starts on and reads.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    # Level 3 — the pipeline. One variable, `pipeline_name` (default
+    # News-Persona-Native-Diarization-Declarative).
+    - logical_id: pipeline.news.persona.native_diarization.async
+      kind: pipeline
+      resource_ref: news-persona-native-diarization-async-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+        - type: references
+          target: prompt.dialogue.extraction
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.interview.segment
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+        - type: references
+          target: schema.rel.containsInterview
+        - type: references
+          target: schema.rel.hasParticipant
+        - type: references
+          target: schema.rel.aboutTopic
+        - type: references
+          target: schema.rel.affiliatedWith
+        - type: references
+          target: schema.rel.mentions
+  node_requirements: []
+  model_requirements:
+    - model_id: pyannote-segmentation-3-0-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: sat-3l-sm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wav2vec2-align-en-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: whisper-large-v3-turbo-ct2
+      version_range: ">=1.0.0 <2.0.0"

@@ -1,0 +1,55 @@
+{
+  "name": "Learn: First Pipeline",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "version": "1.0.0",
+      "alias": "manual_trigger",
+      "label": "Run on an asset",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "payload": {}
+      }
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "delay",
+      "version": "1.0.0",
+      "alias": "wait",
+      "label": "Wait ${wait_seconds}s",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 220
+      },
+      "configuration": {
+        "flow_type": "wait",
+        "seconds": "${wait_seconds}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_wait",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_wait",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 300,
+    "maxConcurrentExecutions": 5
+  }
+}

@@ -1,0 +1,359 @@
+{
+  "node_id": "face-name",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Name",
+  "description": "Runs a RecognizeCelebrities plurality vote over each cluster's best frames and emits the lane-ready appearance rows; also marks named faces shown on a screen.",
+  "icon": "user-check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 450
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "clusters",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_clusters",
+        "label": "Clusters",
+        "description": "face-cluster's output \u2014 the cluster artifact reference plus the asset id. The frames artifact reference is needed too, to locate the frames the celebrity calls are made against."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "appearances",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_appearances",
+        "label": "Appearances",
+        "description": "appearances is the reference to the immutable appearance artifact \u2014 write-ready {timeRange, payload} rows for the appearances.people timeline lane, without personId. A decided row's celebrityVote also carries wikidataQid when the provider returned one; an id-less vote omits the key. segments_namespace names the lane a downstream update-asset-metadata step (grain=segments, itemsSourceUri) writes them into; this node performs no metadata write of its own, because exactly two nodes may and the point is that the write is visible in the DAG.",
+        "output_schema": [
+          {
+            "path": "appearances",
+            "type": "object",
+            "description": "The appearance artifact reference. The BARE block \u2014 write-ready {timeRange, payload} rows for the appearances.people lane, WITHOUT personId."
+          },
+          {
+            "path": "appearances.uri",
+            "type": "string",
+            "description": "s3:// URI of the artifact manifest \u2014 what a downstream update-asset-metadata step takes as its itemsSourceUri."
+          },
+          {
+            "path": "appearances.total_items",
+            "type": "number",
+            "description": "Rows in the artifact: one per cluster, named or not."
+          },
+          {
+            "path": "appearances.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest, so a consumer can prove it read the bytes this run wrote."
+          },
+          {
+            "path": "appearances.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "appearances.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "segments_namespace",
+            "type": "string",
+            "description": "The lane a downstream update-asset-metadata step writes these rows into. This node performs no metadata write of its own: exactly two nodes may, and the point is that the write is a step you can see in the DAG."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the appearances belong to."
+          },
+          {
+            "path": "cluster_count",
+            "type": "number",
+            "description": "Clusters read from the upstream artifact."
+          },
+          {
+            "path": "named_count",
+            "type": "number",
+            "description": "Clusters a celebrity vote decided. An INTEGER \u2014 the same quantity named_cluster_count reports beside the inline list."
+          },
+          {
+            "path": "celebrity_naming_enabled",
+            "type": "boolean",
+            "description": "Whether naming ran at all: both the deployment flag and the per-node opt-out can switch it off, and with it off every row is still an appearance, just a nameless one."
+          },
+          {
+            "path": "voted_cluster_count",
+            "type": "number",
+            "description": "Clusters the vote actually REACHED."
+          },
+          {
+            "path": "unvoted_cluster_count",
+            "type": "number",
+            "description": "Clusters the budget never reached. They render nameSource \"none\" exactly like a cluster the vote declined, so this count is the only place the difference between \"declined\" and \"never asked\" is visible."
+          },
+          {
+            "path": "celebrity_calls",
+            "type": "number",
+            "description": "RecognizeCelebrities calls made. Each is billable, which is why the vote caps at the datapoint minimum."
+          },
+          {
+            "path": "vote_budget_exhausted",
+            "type": "boolean",
+            "description": "Whether the time budget ran out before every cluster was voted on. True means the naming is incomplete rather than negative."
+          },
+          {
+            "path": "named_clusters",
+            "type": "array",
+            "description": "The clusters a celebrity vote DECIDED, inline, so collect-entities can find-or-create the Person entities \u2014 it reads a list from its input and cannot open an artifact. Only decided clusters, so an unidentified recurring face never becomes a Person. Bounded by how many public figures were recognised: 3 of 12 clusters on the reference programme."
+          },
+          {
+            "path": "named_clusters[].cluster_id",
+            "type": "string",
+            "description": "The cluster this name belongs to \u2014 the join key back to the lane row."
+          },
+          {
+            "path": "named_clusters[].celebrity_id",
+            "type": "string",
+            "description": "Rekognition's own stable id for the public figure. A GLOBAL handle, so a package declares externalIdTemplate \"{celebrity_id}\" WITHOUT the asset id and converges on one Person entity per figure across the whole library. The name is a display string and never the key. Empty when the winning match carried no id, which a template can detect and refuse rather than minting on a name."
+          },
+          {
+            "path": "named_clusters[].wikidata_qid",
+            "type": "string",
+            "description": "The provider's own Wikidata item for this figure, from the Urls Rekognition returns on every recognised face. A STATED identity, which is what resolve-person-portrait's identity gate short-circuits on \u2014 without it that node resolves by name and refuses a name two humans share as 'ambiguous'. Empty when the provider returned no Wikidata link, so a template binding it to an external id must treat the empty string as 'write none' rather than minting 'wikidata:'. The IMDb id is deliberately not carried: nothing reads it, and reaching a QID from it would need a Wikidata P345 lookup that does not exist here."
+          },
+          {
+            "path": "named_clusters[].name",
+            "type": "string",
+            "description": "The voted display name."
+          },
+          {
+            "path": "named_clusters[].confidence",
+            "type": "number",
+            "description": "The winning vote's match confidence, 0\u20131."
+          },
+          {
+            "path": "named_clusters[].datapoints",
+            "type": "number",
+            "description": "How many frames bound this name to THIS cluster's own face. One lucky frame cannot name somebody unless its score is unambiguous."
+          },
+          {
+            "path": "named_clusters[].screen_time_ms",
+            "type": "number",
+            "description": "Sampled screen time across the cluster's tracks."
+          },
+          {
+            "path": "named_clusters[].recurring",
+            "type": "boolean",
+            "description": "Whether the cluster was seen in enough separate tracks to count as recurring."
+          },
+          {
+            "path": "named_clusters[].intervals",
+            "type": "array",
+            "description": "[[start_s, end_s], ...] of actual presence, merged and disjoint \u2014 not the bounding span. This is what lets a correlation step decide which scenes the person is in without re-opening the appearance artifact. Empty when the upstream face-cluster row carries no frame_intervals."
+          },
+          {
+            "path": "named_clusters[].intervals_excluding_screens",
+            "type": "array",
+            "description": "[[start_s, end_s], ...] like intervals, rebuilt from the cluster's tracks that are NOT shown on a screen \u2014 what a scene step should correlate on when a person who appears only on a laptop, television, monitor or phone is not a participant. Equal to intervals when no track is on a screen; an EMPTY list means the person is visible only as a picture. Omitted, never copied from intervals, when the on-screen check did not cover this cluster (tracksArtifact not wired, screenExclusion off, or the tracks artifact missing some of its tracks), so 'not measured' stays distinguishable from 'no screen'."
+          },
+          {
+            "path": "named_clusters[].screen_track_ids",
+            "type": "array",
+            "description": "The cluster's tracks judged to be on a screen: at least 80% of the face box inside a DetectLabels screen-like instance at confidence 75 or more, on the track's best frame. Present exactly when intervals_excluding_screens is."
+          },
+          {
+            "path": "named_cluster_count",
+            "type": "number",
+            "description": "How many clusters earned a name. Equal to named_count by construction, and reported next to the list so a reader can tell a complete list from a truncated one."
+          },
+          {
+            "path": "screen_check_ran",
+            "type": "boolean",
+            "description": "Whether the on-screen check ran. It needs a decided cluster, tracksArtifact wired and screenExclusion on; false means nobody looked, which is not the same as nobody being on a screen."
+          },
+          {
+            "path": "screen_probe_calls",
+            "type": "number",
+            "description": "DetectLabels calls made, one per probed track of a named cluster. Each is billable."
+          },
+          {
+            "path": "screen_track_count",
+            "type": "number",
+            "description": "Tracks judged to be on a screen, across all named clusters."
+          },
+          {
+            "path": "screen_probe_budget_exhausted",
+            "type": "boolean",
+            "description": "Whether screenProbeBudgetSeconds ran out before every track was probed. Unprobed tracks count as NOT on a screen, so an exhausted budget can only keep a person in a scene, never remove one."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Falls back to the asset id on face-cluster's output.",
+      "face": true
+    },
+    {
+      "name": "clustersArtifact",
+      "type": "json",
+      "label": "Clusters Artifact",
+      "description": "Explicit cluster-artifact reference. Normally wired from face-cluster's output.",
+      "face": false
+    },
+    {
+      "name": "framesArtifact",
+      "type": "json",
+      "label": "Frames Artifact",
+      "description": "Reference to face-plan's frames artifact, used to resolve a frame index back to its S3 key.",
+      "face": false
+    },
+    {
+      "name": "framesBucket",
+      "type": "text",
+      "label": "Frames Bucket",
+      "description": "Bucket holding the extracted frames. Defaults to the pipeline data bucket.",
+      "face": false
+    },
+    {
+      "name": "frameIntervalSec",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "Sampling interval, used to convert a cluster's frame span into the segment's OTIO time range.",
+      "default": 1,
+      "min": 0.2,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "celebrityNaming",
+      "type": "boolean",
+      "label": "Public-Figure Naming",
+      "description": "Per-node opt-out from RecognizeCelebrities. The deployment flag faces.celebrity_naming_enabled dominates: with it off no celebrity call is made whatever this says, and nameSource celebrity_vote never occurs. Turning it off here still produces the appearance rows \u2014 unnamed clusters are still appearances.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "voteFrames",
+      "type": "number",
+      "label": "Vote Frames Per Cluster",
+      "description": "How many of a cluster's best frames the celebrity call is made against. They are drawn at an even stride across the cluster's WHOLE frame list, not taken from its start: best frames run in track order, which is chronological, so a prefix samples a cluster's opening seconds rather than the cluster and names it after whoever dominates its opening. MUST exceed voteMinDatapoints: reaching that many COUNTED votes out of that many ASKED frames needs every frame to return a celebrity on the cluster's own face box, and frames routinely return none \u2014 so an equal value made the plurality tier unreachable and left whichever single match scored highest deciding alone. That named a 556-track cluster of one actor after a different one, from 3 matches in its first 10 frames. 24 rather than more because the plan is served in priority order under voteBudgetSeconds: at 24 every recurring cluster is still reached, at 40 the largest ones eat the budget and a third of them are not.",
+      "default": 24,
+      "integer": true,
+      "min": 1.0,
+      "face": false
+    },
+    {
+      "name": "voteMinDatapoints",
+      "type": "number",
+      "label": "Vote Minimum Datapoints",
+      "description": "Counted votes required before a plurality name is considered at all.",
+      "default": 10,
+      "integer": true,
+      "min": 1.0,
+      "face": false
+    },
+    {
+      "name": "voteMinScore",
+      "type": "number",
+      "label": "Vote Minimum Score",
+      "description": "Minimum celebrity match score counted as a vote. Votes below it are not counted at all \u2014 counting weak guesses lets ten of them outvote one strong one.",
+      "default": 90,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "voteInstantScore",
+      "type": "number",
+      "label": "Vote Instant Score",
+      "description": "Score at which one datapoint decides the name outright.",
+      "default": 95,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "voteConcurrency",
+      "type": "number",
+      "label": "Vote Concurrency",
+      "description": "Celebrity calls made in parallel. The default stays well inside Rekognition's per-account TPS quota; throttled calls back off and retry.",
+      "default": 8,
+      "integer": true,
+      "min": 1.0,
+      "max": 16.0,
+      "face": false
+    },
+    {
+      "name": "voteBudgetSeconds",
+      "type": "number",
+      "label": "Vote Budget (seconds)",
+      "description": "Wall-clock budget for celebrity calls. When it runs out no new call starts; unreached clusters are written unnamed instead of failing the run. Keep it well under the node timeout.",
+      "default": 180,
+      "min": 1.0,
+      "face": false
+    },
+    {
+      "name": "tracksArtifact",
+      "type": "json",
+      "label": "Tracks Artifact",
+      "description": "Reference to face-track's tracks artifact. Needed only by the on-screen check: a cluster carries merged presence, and leaving its screen tracks out of that presence needs each track's own frame span. Unwired, the check does not run and named clusters carry intervals alone.",
+      "face": false
+    },
+    {
+      "name": "screenExclusion",
+      "type": "boolean",
+      "label": "Mark Faces Shown On Screens",
+      "description": "Per-node switch for the on-screen check. On, each track of a named cluster is probed once with DetectLabels and the named cluster gains intervals_excluding_screens. Off, no DetectLabels call is made and named clusters carry no intervals_excluding_screens.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "screenProbeConcurrency",
+      "type": "number",
+      "label": "Screen Probe Concurrency",
+      "description": "DetectLabels calls made in parallel. The default stays well inside the account's per-operation TPS quota.",
+      "default": 8,
+      "integer": true,
+      "min": 1.0,
+      "max": 16.0,
+      "face": false
+    },
+    {
+      "name": "screenProbeBudgetSeconds",
+      "type": "number",
+      "label": "Screen Probe Budget (seconds)",
+      "description": "Wall-clock budget for the screen probe, counted from when it starts (after the vote). When it runs out no new call starts and the unprobed tracks count as not on a screen. Keep the vote budget plus this well under the node timeout.",
+      "default": 120,
+      "min": 1.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "naming",
+    "celebrity",
+    "appearances",
+    "analysis",
+    "screens"
+  ]
+}

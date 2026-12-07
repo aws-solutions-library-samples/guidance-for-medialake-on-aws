@@ -1,0 +1,41 @@
+# Standalone resource: Review System Prompt (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: review-system-prompt
+  name: Review System Prompt
+  kind: prompt
+  description: System prompt instructing the assistant to produce a structured sports review.
+  category: review-suite
+  tags: [review, prompt, sports, vision]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/review-system-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  # `max_words` is NOT declared. It is a Prompts Service SLOT (`draft.slots`,
+  # sourceBinding user_input) with its own default, rendered as {{max_words}} at
+  # execution. Templates substitutes ${...} only, so declaring it as a template variable
+  # put it on the import form and then discarded whatever was supplied — the earlier
+  # declaration's own description admitted the value was "not substituted at import".
+  # Publish now refuses that shape outright (`validate_body_variable_references`).
+  variables:
+    - name: prompt_display_name
+      type: string
+      required: false
+      default: Review System Prompt
+      substitute_into: display_name
+      description: Name for the created prompt in your tenant.
+  dependencies:
+    # The schema must be created before this prompt's schemaRef can be rebound to
+    # it, AND published before this prompt's own publish can resolve it — publish
+    # fails closed on an unresolvable pinned schema. The declared edge is what puts
+    # them on separate plan levels, which is what orders both phases.
+    - type: references
+      target: review-output-schema
+      ref: schema.review.output

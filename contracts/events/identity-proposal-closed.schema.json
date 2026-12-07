@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/identity-proposal-closed.schema.json",
+  "title": "IdentityProposalClosed",
+  "description": "Published when an identity proposal is decided, expired, purged or its subject erased (person-faces spec section 4.2). The Reviews events worker cancels the review item if it is still open. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "IdentityProposalClosed"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "proposal_kind",
+        "proposal_id",
+        "outcome"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "proposal_kind": {
+          "type": "string",
+          "enum": [
+            "voice.same_voice",
+            "voice.name_conflict",
+            "voice.merge_refused",
+            "voice.bind_conflict",
+            "voice.voice_tag_conflict",
+            "face.match",
+            "face.same_face",
+            "face.bind_conflict",
+            "face.name_conflict",
+            "face.voice_bind",
+            "name.variant",
+            "evidence.conflict"
+          ]
+        },
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decided_by": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

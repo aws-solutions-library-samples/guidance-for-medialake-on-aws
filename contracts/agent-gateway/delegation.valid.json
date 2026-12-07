@@ -1,0 +1,18 @@
+{
+  "delegationId": "del-01",
+  "childRunId": "run-child-01",
+  "status": "awaiting-approval",
+  "interrupt": {
+    "interruptId": "int-child-01",
+    "kind": "approval",
+    "message": "Child needs approval for a destructive tool",
+    "responseSchema": null,
+    "url": "https://console.example.com/interrupts/int-child-01",
+    "expiresAt": "2026-08-26T10:15:00Z",
+    "actionId": "act-7",
+    "summary": "delete 3 assets",
+    "effectClass": "destructive",
+    "resources": ["ast-01", "ast-02", "ast-03"]
+  },
+  "x_extension_field": "ignored"
+}

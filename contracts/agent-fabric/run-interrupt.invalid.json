@@ -1,0 +1,10 @@
+{
+  "interruptId": "int-01",
+  "runId": "run-01",
+  "kind": "not-a-kind",
+  "message": "bad kind enum value",
+  "url": "https://console.example.com/interrupts/int-01",
+  "approverRule": "the run's actor",
+  "expiresAt": "2026-08-26T10:15:00Z",
+  "status": "open"
+}

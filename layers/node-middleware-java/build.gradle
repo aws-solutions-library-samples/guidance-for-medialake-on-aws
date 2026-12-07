@@ -1,0 +1,49 @@
+// MediaLake node middleware (Java port).
+//
+// The node contract for Java pipeline nodes on the java21 managed Lambda
+// runtime: canonical-JSON replay keys (byte-identical to Python/JS/Rust, gated
+// by the shared parity vectors), the six-class error taxonomy, NodeRun lineage
+// event envelopes, the node context/IO types, and (later) the S3 decorator.
+//
+// Pure Java + Jackson for JSON. No AWS SDK in the core; the S3/EventBridge
+// decorator is an additive module.
+plugins {
+    id 'java-library'
+}
+
+group = 'com.medialake.node'
+version = '0.1.0'
+
+java {
+    // java21 managed Lambda runtime.
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Jackson for JSON (the canonical serializer emits bytes itself; Jackson is
+    // used only for parsing input and building trees).
+    api 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
+    // AWS Lambda Java core — RequestStreamHandler / Context.
+    api 'com.amazonaws:aws-lambda-java-core:1.2.3'
+    // AWS SDK v2 for the decorator's S3 I/O + EventBridge lineage.
+    // 2.57.13 (2026-11-11): eventbridgev2 (the EventsV2 Custom Event Bus client)
+    // first ships in 2.55.5; the BOM moves to the current release so every module
+    // stays on one SDK version.
+    api platform('software.amazon.awssdk:bom:2.57.13')
+    api 'software.amazon.awssdk:s3'
+    api 'software.amazon.awssdk:eventbridge'
+    api 'software.amazon.awssdk:eventbridgev2'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+test {
+    useJUnitPlatform()
+}

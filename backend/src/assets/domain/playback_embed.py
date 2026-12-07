@@ -1,0 +1,224 @@
+"""The inline player embed for MCP clients (pure): which bytes, which URLs, how long.
+
+``get_playback`` (``POST /assets/{id}/playback-link``) always returns a link into Media
+Lake's own player. For a call from an MCP client (Claude Desktop, claude.ai) it can also
+return an *embed*: short-lived CloudFront signed URLs for the asset's proxy rendition and
+poster, which the MCP Apps player (``ui://media-lake/player.html``) renders inline in the
+conversation. The host frame runs on the host's origin, so it cannot use Media Lake's
+tenant media cookie; a signed URL is the only way its ``<video>`` can fetch bytes.
+
+What the owner accepted, and what this module enforces:
+
+* **Proxy rendition and poster only.** Never the source original, never another
+  representation. Each URL is signed for exactly one object (no wildcard policy).
+* **Managed bytes only.** A proxy whose location is not in the managed derived bucket
+  (``origin == "managed"``) gets no embed; the link still works.
+* **Expiry: duration + 15 minutes, capped at 4 hours, at least 15 minutes.** The player
+  keeps issuing range requests while it plays and seeks, so a fixed short TTL would cut
+  playback off mid-asset.
+* **Never in model-visible text.** The interceptor moves the embed into the tool
+  result's ``_meta`` before the host sees it (the host passes ``_meta`` to the app, not
+  to the model) and drops it for clients that are not MCP clients.
+
+Pure: the caller supplies the representation rows, the media domain and a ``sign``
+callable, so the policy is testable without keys or AWS.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import quote
+
+#: Purposes that carry a browser-playable proxy, in preference order.
+PROXY_PURPOSES = ("proxy/viewing", "proxy/video")
+#: Purpose of the poster still.
+POSTER_PURPOSE = "still/thumbnail"
+
+#: Added to the asset duration so a viewer who pauses or seeks back is not cut off.
+TTL_GRACE_SECONDS = 15 * 60
+#: Hard ceiling on any embed URL's lifetime, whatever the duration.
+TTL_CAP_SECONDS = 4 * 60 * 60
+#: Floor, for very short or unknown-duration assets.
+TTL_FLOOR_SECONDS = TTL_GRACE_SECONDS
+
+#: CloudFront behavior kinds (mirrors ``domain.media_delivery``; its parity test pins it).
+_KIND_PROXY = "proxy"
+_KIND_THUMB = "thumb"
+
+
+def embed_ttl_seconds(duration_seconds: float | None) -> int:
+    """Duration + 15 min, clamped to [15 min, 4 h]. Unknown duration gets the cap."""
+    if not duration_seconds or duration_seconds <= 0:
+        return TTL_CAP_SECONDS
+    return int(min(TTL_CAP_SECONDS, max(TTL_FLOOR_SECONDS, duration_seconds + TTL_GRACE_SECONDS)))
+
+
+def _first_rep(representations: list[dict[str, Any]], purposes: tuple[str, ...]) -> dict | None:
+    for purpose in purposes:
+        for rep in representations or []:
+            if not isinstance(rep, dict):
+                continue
+            if purpose in [str(p) for p in rep.get("purposes") or []]:
+                status = str(rep.get("status") or "").lower()
+                if status in ("", "active", "ready", "complete", "completed"):
+                    return rep
+    return None
+
+
+def _managed_key(location_rows: list[dict[str, Any]], tenant_id: str) -> str | None:
+    """The derived-bucket object key of the one managed file location, tenant-checked."""
+    for loc in location_rows or []:
+        if loc.get("entity_type") not in (None, "location") or loc.get("origin") != "managed":
+            continue
+        uri = str(loc.get("uri") or "")
+        if not uri.startswith("s3://"):
+            continue
+        key = uri[len("s3://") :].partition("/")[2]
+        # A directory location (filmstrip tiles) is not a playable object.
+        if not key or key.endswith("/"):
+            continue
+        # The tenant's own prefix, or the signer would sign another tenant's bytes on a
+        # corrupted row. Both live layouts are accepted (see media sign-url).
+        if not (key.startswith(f"tenant/{tenant_id}/") or key.startswith(f"tenants/{tenant_id}/")):
+            continue
+        if not _safe_key(key):
+            continue
+        return key
+    return None
+
+
+#: A key the signer may put in a policy ``Resource``. ``*`` and ``?`` are wildcards there,
+#: so one would sign more than one object; ``..`` is refused for the reason media
+#: sign-url gives (CloudFront's path normalisation is not a tenant boundary); anything
+#: outside this set (``#``, ``%``, spaces, non-ASCII) is not a key this platform writes.
+_SAFE_KEY = re.compile(r"[A-Za-z0-9/._=+@,:-]+")
+
+
+def _safe_key(key: str) -> bool:
+    return bool(_SAFE_KEY.fullmatch(key)) and ".." not in key.split("/")
+
+
+def _media_url(media_domain: str, kind: str, key: str) -> str:
+    # Percent-encode what is left that a URL treats specially (":" "@" "," "+" "="), so
+    # the signed Resource is exactly the URL the player requests.
+    return f"https://{media_domain}/media/{kind}/{quote(key, safe='/-_.~')}"
+
+
+def build_embed(
+    *,
+    tenant_id: str,
+    representations: list[dict[str, Any]],
+    subtree: Callable[[str], list[dict[str, Any]]],
+    media_domain: str,
+    duration_seconds: float | None,
+    now_epoch: int,
+    sign: Callable[[str, int], str],
+) -> dict[str, Any] | None:
+    """Signed proxy (and poster) URLs for the inline player, or ``None`` when none apply.
+
+    ``subtree(rep_id)`` returns that representation's component/location rows;
+    ``sign(url, expires_epoch)`` returns a CloudFront signed URL for exactly ``url``.
+    """
+    if not media_domain:
+        return None
+    proxy = _first_rep(representations, PROXY_PURPOSES)
+    if proxy is None:
+        return None
+    proxy_key = _managed_key(subtree(str(proxy["representation_id"])), tenant_id)
+    if proxy_key is None:
+        return None
+    expires = now_epoch + embed_ttl_seconds(duration_seconds)
+    out: dict[str, Any] = {
+        "videoUrl": sign(_media_url(media_domain, _KIND_PROXY, proxy_key), expires),
+        "mimeType": "video/mp4" if proxy_key.lower().endswith(".mp4") else "",
+        "expiresAt": expires,
+    }
+    poster = _first_rep(representations, (POSTER_PURPOSE,))
+    if poster is not None:
+        poster_key = _managed_key(subtree(str(poster["representation_id"])), tenant_id)
+        if poster_key is not None:
+            out["posterUrl"] = sign(_media_url(media_domain, _KIND_THUMB, poster_key), expires)
+    return out
+
+
+# --- transcript beside the player ----------------------------------------------------
+
+#: Lanes that carry a readable transcript, in preference order. A row's text is its
+#: ``payload.label`` (speaker turns) or ``payload.text``.
+TRANSCRIPT_LANES = ("audio.speaker-turns", "audio.transcript")
+#: Rows shipped to the player at most. A 47-minute news programme has ~80 speaker turns
+#: and ~550 sentences; this keeps a multi-hour asset to a bounded payload.
+TRANSCRIPT_MAX_ROWS = 1500
+#: Characters kept per row; longer turns are cut with an ellipsis.
+TRANSCRIPT_MAX_CHARS = 600
+
+
+def transcript_lane(alias_rows: list[dict[str, Any]]) -> tuple[str, int] | None:
+    """``(namespace, production version)`` of the first transcript lane present."""
+    by_ns = {str(r.get("namespace") or ""): r for r in alias_rows or [] if isinstance(r, dict)}
+    for ns in TRANSCRIPT_LANES:
+        row = by_ns.get(ns)
+        if row is not None and row.get("production") is not None:
+            return ns, int(row["production"])
+    return None
+
+
+def transcript_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compact, time-ordered rows for the player: start/end ms, text, speaker.
+
+    Text is what the user can already read through ``list_asset_segments``; it goes to
+    the player (``_meta``), not the model. Rows without text are skipped.
+    """
+    out: list[dict[str, Any]] = []
+    for row in rows or []:
+        payload = row.get("payload") or {}
+        text = payload.get("label") or payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        text = " ".join(text.split())
+        if len(text) > TRANSCRIPT_MAX_CHARS:
+            text = text[: TRANSCRIPT_MAX_CHARS - 3] + "..."
+        item: dict[str, Any] = {
+            "s": int(row.get("start_ms") or 0),
+            "e": int(row.get("end_ms") or 0),
+            "t": text,
+        }
+        speaker = payload.get("speaker") or payload.get("speaker_id")
+        if isinstance(speaker, str) and speaker:
+            item["sp"] = speaker[:64]
+        out.append(item)
+        if len(out) >= TRANSCRIPT_MAX_ROWS:
+            break
+    out.sort(key=lambda r: r["s"])
+    return out
+
+
+# --- poster grid (show_assets) -------------------------------------------------------
+
+#: A grid shows at most this many assets: one signed poster each.
+GRID_MAX_ASSETS = 12
+#: Posters in a grid are stills for browsing, not playback: short-lived.
+POSTER_TTL_SECONDS = 15 * 60
+
+
+def poster_url(
+    *,
+    tenant_id: str,
+    representations: list[dict[str, Any]],
+    subtree: Callable[[str], list[dict[str, Any]]],
+    media_domain: str,
+    expires_epoch: int,
+    sign: Callable[[str, int], str],
+) -> str | None:
+    """One signed poster URL (same object rules as the player embed), or ``None``."""
+    if not media_domain:
+        return None
+    poster = _first_rep(representations, (POSTER_PURPOSE,))
+    if poster is None:
+        return None
+    key = _managed_key(subtree(str(poster["representation_id"])), tenant_id)
+    if key is None:
+        return None
+    return sign(_media_url(media_domain, _KIND_THUMB, key), expires_epoch)

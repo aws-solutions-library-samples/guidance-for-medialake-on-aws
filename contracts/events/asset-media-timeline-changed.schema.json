@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-media-timeline-changed.schema.json",
+  "title": "AssetMediaTimelineChanged",
+  "description": "Emitted by the Asset Service when a live-source asset's media timeline changes state (backend/src/assets/domain/media_timeline.py): it appears (open), its head stops advancing for the connector's stall threshold (stalled), it advances again (open), it ends (complete) or it reopens on new media (open). Never emitted on a head advance alone. previous_state is what was announced before, null on the timeline's first write. start and end are nanoseconds on the source's own timeline as decimal strings; end is null while open or stalled. A once-per-derived-asset consumer filters on derived: true and state: complete. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "AssetMediaTimelineChanged" },
+    "source": { "const": "media-lake.assets" },
+    "detail": {
+      "type": "object",
+      "required": ["asset_id", "tenant_id", "connector_id", "state", "previous_state", "start", "end", "derived"],
+      "properties": {
+        "asset_id": { "type": "string", "minLength": 1 },
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "connector_id": {
+          "type": "string",
+          "description": "The connector that owns the asset; empty when none does."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "stalled", "complete"],
+          "description": "The state announced by this event."
+        },
+        "previous_state": {
+          "type": ["string", "null"],
+          "enum": ["open", "stalled", "complete", null],
+          "description": "The state announced before this one; null on the timeline's first write."
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,24})$",
+          "description": "Where the timeline's media starts, in nanoseconds as a decimal string."
+        },
+        "end": {
+          "type": ["string", "null"],
+          "pattern": "^(0|[1-9][0-9]{0,24})$",
+          "description": "Where the timeline ended when complete, else null."
+        },
+        "source_asset_id": {
+          "type": "string",
+          "description": "The source this asset was derived from; empty on a source asset."
+        },
+        "derived": {
+          "type": "boolean",
+          "description": "True when the asset is a derived asset (a cut of a source)."
+        }
+      }
+    }
+  }
+}

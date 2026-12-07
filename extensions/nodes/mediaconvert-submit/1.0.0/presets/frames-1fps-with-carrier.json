@@ -1,0 +1,42 @@
+{
+  "preset_id": "frames-1fps-with-carrier",
+  "name": "Frame Grabs 1 fps (+carrier)",
+  "description": "The Default Video Pipeline's frame-grab job: a JPEG frame sequence at 1 frame per second, 320 px wide, plus a throwaway 240p H.264 carrier rendition. The carrier exists only because MediaConvert rejects a job whose sole outputs are frame captures; the pipeline never copies or registers it. `input.pad_video` is deliberately off — padding and frame captures cannot share a job — which is why this is a separate job from the `proxy-1080p-padded` preset rather than one job with both outputs.",
+  "tags": ["frames", "jpeg", "scrub", "carrier", "default-pipeline"],
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream",
+      "pad_video": false
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "carrier",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 4,
+        "max_height": 240,
+        "max_bitrate_kbps": 500,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 64,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000,
+        "name_modifier": "_carrier"
+      },
+      {
+        "kind": "frame_sequence",
+        "name": "frames",
+        "format": "JPEG",
+        "interval_seconds": 1,
+        "width": 320,
+        "name_modifier": "frame_"
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

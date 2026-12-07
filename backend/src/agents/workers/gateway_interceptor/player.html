@@ -1,0 +1,636 @@
+<!doctype html>
+<!--
+  Media Lake viewer: an MCP App (ui://media-lake/player.html?v=<hash>).
+
+  Rendered by an MCP Apps host (Claude Desktop, claude.ai) in a sandboxed frame for two
+  tools, chosen by what the tool result carries in _meta["media-lake/embed"]:
+
+  * get_playback -> the player: the asset's proxy rendition from a short-lived CloudFront
+    signed URL, opened at the moment with the span drawn on the timeline, and the
+    transcript beside it when the asset has one (the current line follows playback; a
+    click seeks).
+  * show_assets  -> a grid of cards (poster, title, duration). A click asks the host to
+    call get_playback for that asset (tools/call); the result opens the player here. A
+    host that does not proxy tool calls gets a ui/message asking Claude to play it.
+
+  When the host proxies tool calls, the player also has review actions: Mark in / Mark
+  out a clip, comment on the asset, the moment or the clip (add_comment), read the
+  comments (list_comments, a click seeks), and add the asset or clip to a collection
+  (list_collections, create_collection, add_to_collection). The grid can add every
+  shown asset to a collection. Each is an ordinary tools/call, so the host applies the
+  user's tool permissions (Claude asks before a write) and the server its own checks.
+
+  It speaks the MCP Apps protocol over postMessage (ui/initialize ->
+  ui/notifications/initialized, then ui/notifications/tool-result), never builds a media
+  URL itself, loads nothing but the URLs it is handed (https-checked), and writes every
+  untrusted string with textContent. No dependencies and no build step: the whole app is
+  this file, served by the Gateway interceptor. ASCII only (a host may load it without a
+  charset).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media Lake</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#ffffff, #171717));
+    --bg2: var(--color-background-secondary, light-dark(#f5f5f5, #222222));
+    --fg: var(--color-text-primary, light-dark(#171717, #fafafa));
+    --muted: var(--color-text-secondary, light-dark(#5c5c5c, #a3a3a3));
+    --line: var(--color-border-secondary, light-dark(#e5e5e5, #333333));
+    --accent: var(--color-ring-info, #3b82f6);
+    --radius: var(--border-radius-md, 8px);
+    --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--font); }
+  .wrap { padding: 8px; }
+  /* Sized from the frame's WIDTH and the video's aspect ratio, never from vh: inside the
+     frame vh is the frame's own height, and hosts start the frame short and grow it to
+     the size the app reports, so a vh cap kept the video at a sliver (seen in Claude).
+     --video-max-h comes from the host's containerDimensions when it gives one. */
+  video { display: block; width: 100%; height: auto; aspect-ratio: var(--ar, 16 / 9);
+          max-height: var(--video-max-h, 540px); object-fit: contain;
+          background: #000; border-radius: var(--radius); }
+  html.fullscreen video { max-height: calc(100vh - 48px); }
+  .bar { position: relative; height: 6px; margin: 8px 0 4px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .span { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: .75; }
+  .head { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--fg); }
+  .meta { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%; }
+  .muted { color: var(--muted); font-size: 12px; }
+  button.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 12px; }
+  .msg { padding: 24px 8px; text-align: center; color: var(--muted); }
+  [hidden] { display: none !important; }
+
+  /* Player + transcript. Stacked by default: an inline frame in a chat column is
+     ~700 px wide, and side by side halved the video (seen in Claude Desktop). The
+     transcript is a fixed-height scroll box under the video, so it never sets the
+     frame's height. Side by side only when the frame is genuinely wide (fullscreen). */
+  .stage { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .tx { border: 1px solid var(--line); border-radius: var(--radius); overflow-y: auto;
+        height: 480px; background: var(--bg2); }
+  .tx.collapsed { height: auto; overflow: hidden; }
+  .tx.collapsed #txRows { display: none; }
+  @media (min-width: 1100px) {
+    .stage.with-tx { grid-template-columns: minmax(0, 1fr) minmax(280px, 30%); }
+    .stage.with-tx .tx { height: auto; max-height: var(--video-max-h, 540px); }
+  }
+  .tx-row { display: grid; grid-template-columns: 40px 1fr; gap: 6px; padding: 3px 8px; cursor: pointer; border-left: 3px solid transparent;
+            font-size: 13px; line-height: 1.35; }
+  .tx-row:hover { background: var(--bg); }
+  .tx-row.now { border-left-color: var(--accent); background: var(--bg); }
+  .tx-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tx-sp { color: var(--muted); font-size: 11px; margin-right: 6px; }
+  .tx-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
+             padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--bg2); border-bottom: 1px solid var(--line); }
+
+  /* Grid of cards (show_assets). */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+  .card { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+          cursor: pointer; text-align: left; padding: 0; color: inherit; font: inherit; }
+  .card:hover, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .card[disabled] { cursor: default; opacity: .6; outline: none; }
+  .thumb { aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; position: relative; }
+  .thumb .dur { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 1px 4px; border-radius: 3px; }
+  .card .cap { padding: 6px 8px; }
+  .card .cap .t { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .back { margin-bottom: 6px; }
+  #gridTitle { margin: 0 0 6px; max-width: 100%; }
+
+  /* Review actions (player) and the grid's collection bar. */
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .btn { background: var(--bg2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
+         padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn[disabled] { opacity: .5; cursor: default; }
+  .sep { width: 1px; height: 16px; background: var(--line); }
+  .panel { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); }
+  .panel textarea, .panel select, .panel input { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+         color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  .panel textarea { min-height: 56px; resize: vertical; }
+  .panel .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; align-items: center; }
+  .panel .row .grow { flex: 1; }
+  .status { font-size: 12px; margin-top: 6px; }
+  .status.err { color: var(--color-text-danger, #dc2626); }
+  .span.mark { background: #f59e0b; opacity: .9; }
+  .cm { padding: 4px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .cm:first-child { border-top: 0; }
+  .cm .when { cursor: pointer; color: var(--accent); font-size: 12px; margin-right: 6px; }
+  .cm .who { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="msg" class="msg">Loading...</div>
+  <div id="gridView" hidden>
+    <div class="title" id="gridTitle" hidden></div>
+    <div class="grid" id="grid"></div>
+    <div class="actions" id="gridActions" hidden><button class="btn" id="gridCollect" type="button">Add these to a collection</button></div>
+    <div class="status" id="gridStatus" hidden></div>
+  </div>
+  <div class="panel" id="collectPanel" hidden>
+    <div class="muted" id="collectWhat"></div>
+    <select id="collectSelect"></select>
+    <input id="collectNew" type="text" maxlength="255" placeholder="New collection name" hidden>
+    <div class="row"><span class="grow muted" id="collectNote"></span><button class="btn" id="collectCancel" type="button">Cancel</button><button class="btn primary" id="collectAdd" type="button">Add</button></div>
+  </div>
+  <div id="player" hidden>
+    <button class="link back" id="back" type="button" hidden>Back to results</button>
+    <div class="stage" id="stage">
+      <div>
+        <video id="v" controls playsinline preload="metadata"></video>
+        <div class="bar" id="bar" hidden><div class="span" id="span"></div><div class="span mark" id="markSpan" hidden></div><div class="head" id="head"></div></div>
+        <div class="meta">
+          <span class="title" id="title"></span>
+          <span class="muted"><span id="range"></span> <button class="link" id="open" type="button">Open in Media Lake</button></span>
+        </div>
+      </div>
+      <div id="review" hidden>
+        <div class="actions">
+          <button class="btn" id="markIn" type="button" title="Start the clip here">Mark in</button>
+          <button class="btn" id="markOut" type="button" title="End the clip here">Mark out</button>
+          <button class="btn" id="markClear" type="button" hidden>Clear</button>
+          <span class="muted" id="markLabel"></span>
+          <span class="sep"></span>
+          <button class="btn" id="doComment" type="button">Comment</button>
+          <button class="btn" id="doCollect" type="button">Add to collection</button>
+          <button class="btn" id="doComments" type="button">Show comments</button>
+        </div>
+        <div class="panel" id="commentPanel" hidden>
+          <div class="muted" id="commentWhere"></div>
+          <textarea id="commentText" maxlength="10000" placeholder="Write a comment"></textarea>
+          <div class="row"><button class="btn" id="commentCancel" type="button">Cancel</button><button class="btn primary" id="commentPost" type="button">Post</button></div>
+        </div>
+        <div class="panel" id="commentsPanel" hidden><div id="commentsList"></div></div>
+        <div class="status" id="status" hidden></div>
+      </div>
+      <div class="tx" id="tx" hidden><div class="tx-head"><span>Transcript</span><button class="link" id="txToggle" type="button">Hide</button></div><div id="txRows"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+  const EMBED_KEY = "media-lake/embed";
+  const PLAYBACK_TOOL = "medialake-api___get_playback";
+  const GRID_TOOL = "medialake-api___show_assets";
+  const T = (op) => "medialake-api___" + op;
+  const $ = (id) => document.getElementById(id);
+  const video = $("v");
+  let nextId = 1;
+  const pending = new Map();
+  let state = null;          // player: {startS, endS, durationS}
+  let rows = [];             // transcript rows [{s, e, t, sp}]
+  let rowEls = [];
+  let current = -1;
+  let gridResult = null;     // the show_assets result, to come back to
+  let canCallTools = false;  // hostCapabilities.serverTools
+  let toolArgs = null;       // the arguments this view's tool was called with
+  let refreshed = false;     // one automatic refresh per view, never a loop
+  let asset = null;          // the asset in the player: {assetId, title}
+  let marks = { inS: null, outS: null };
+  let collectTarget = null;  // {label, refs: [...]} for the collection picker
+
+  // --- MCP Apps transport (JSON-RPC 2.0 over postMessage) --------------------------
+  function send(msg) { window.parent.postMessage(msg, "*"); }
+  function request(method, params, timeoutMs) {
+    const id = nextId++;
+    send({ jsonrpc: "2.0", id, method, params });
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      setTimeout(() => { if (pending.delete(id)) reject(new Error(method + " timed out")); }, timeoutMs || 10000);
+    });
+  }
+  function notify(method, params) { send({ jsonrpc: "2.0", method, params: params || {} }); }
+
+  window.addEventListener("message", (event) => {
+    // Only the host frame talks to us.
+    if (event.source !== window.parent) return;
+    const m = event.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id != null && pending.has(m.id) && !m.method) {
+      const p = pending.get(m.id); pending.delete(m.id);
+      m.error ? p.reject(new Error(m.error.message || "error")) : p.resolve(m.result);
+      return;
+    }
+    if (m.method === "ui/notifications/tool-input") toolArgs = (m.params && m.params.arguments) || null;
+    else if (m.method === "ui/notifications/tool-result") onResult(m.params || {}, false);
+    else if (m.method === "ui/notifications/host-context-changed") { applyTheme(m.params || {}); applyLayout(m.params || {}); reportSize(); }
+    else if (m.method === "ui/resource-teardown" && m.id != null) {
+      stopVideo();
+      send({ jsonrpc: "2.0", id: m.id, result: {} });
+    } else if (m.method === "ping" && m.id != null) send({ jsonrpc: "2.0", id: m.id, result: {} });
+  });
+
+  /** Room the controls under the video take: bar, title row, padding. */
+  const CHROME_PX = 48;
+  function applyLayout(ctx) {
+    const dims = ctx && ctx.containerDimensions;
+    const root = document.documentElement.style;
+    if (dims && typeof dims.height === "number") {
+      root.setProperty("--video-max-h", Math.max(120, dims.height - CHROME_PX) + "px");
+    } else if (dims && typeof dims.maxHeight === "number") {
+      root.setProperty("--video-max-h", Math.max(120, Math.min(dims.maxHeight - CHROME_PX, 720)) + "px");
+    }
+    if (ctx && ctx.displayMode) document.documentElement.classList.toggle("fullscreen", ctx.displayMode === "fullscreen");
+  }
+
+  function applyTheme(ctx) {
+    const vars = ctx && ctx.styles && ctx.styles.variables;
+    if (vars) for (const [k, v] of Object.entries(vars)) if (/^--[a-z0-9-]+$/.test(k)) document.documentElement.style.setProperty(k, String(v));
+    if (ctx && ctx.theme) document.documentElement.style.colorScheme = ctx.theme === "dark" ? "dark" : "light";
+  }
+
+  // --- helpers ----------------------------------------------------------------------
+  const fmt = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(x).padStart(2, "0"); };
+  function safeHttps(u) { try { const x = new URL(u); return x.protocol === "https:" ? x.href : null; } catch (_) { return null; } }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  function show(which) {
+    $("msg").hidden = which !== "msg"; $("gridView").hidden = which !== "grid"; $("player").hidden = which !== "player";
+    $("collectPanel").hidden = true;
+    reportSize();
+  }
+  function message(text) { $("msg").textContent = text; show("msg"); }
+  function stopVideo() { video.pause(); video.removeAttribute("src"); video.load(); }
+
+  // Signed links expire (video: duration + 15 min; posters: 15 min). A chat reopened
+  // later redraws the stored result with its old links, so the view asks for fresh ones
+  // instead of failing: the same tool, same arguments, through the host. Once per view.
+  const isExpired = (embed) => !!(embed && typeof embed.expiresAt === "number" && embed.expiresAt * 1000 < Date.now() + 30000);
+
+  function refresh(tool, args, label) {
+    if (refreshed || !canCallTools || !args) return false;
+    refreshed = true;
+    message("Getting a fresh link...");
+    request("tools/call", { name: tool, arguments: args }, 30000)
+      .then((r) => onResult(r || {}, false))
+      .catch(() => stale(label));
+    return true;
+  }
+
+  function stale(label) {
+    message("This link has expired.");
+    const b = el("button", "link", "Ask Claude for it again"); b.type = "button";
+    b.onclick = () => request("ui/message", { role: "user", content: { type: "text", text: label } }).catch(() => {});
+    $("msg").appendChild(document.createElement("br")); $("msg").appendChild(b);
+  }
+
+  function parseResult(result) {
+    // The tool's text content is the API envelope {"data": {...}}; _meta carries the embed.
+    let data = null;
+    for (const c of result.content || []) {
+      if (c && c.type === "text") { try { const j = JSON.parse(c.text); data = j.data || j; break; } catch (_) {} }
+    }
+    const embed = result._meta && result._meta[EMBED_KEY];
+    return { data: data || {}, embed: embed && typeof embed === "object" ? embed : null };
+  }
+
+  function onResult(result, fromCard) {
+    if (result.isError) { message("This is not available."); return; }
+    const { data, embed } = parseResult(result);
+    if (Array.isArray(data.items)) {
+      if (isExpired(embed)) {
+        const ids = data.items.map((i) => i && i.assetId).filter((x) => typeof x === "string");
+        const args = (toolArgs && Array.isArray(toolArgs.assetIds)) ? toolArgs : { assetIds: ids };
+        if (refresh(GRID_TOOL, args, "Show those assets again.")) return;
+      }
+      gridResult = result; renderGrid(data, embed); return;
+    }
+    renderPlayer(data, embed, fromCard && !!gridResult);
+  }
+
+  // --- grid (show_assets) -------------------------------------------------------------
+  function renderGrid(data, embed) {
+    stopVideo();
+    const posters = {};
+    if (embed && Array.isArray(embed.posters)) for (const p of embed.posters) if (p && typeof p.assetId === "string") posters[p.assetId] = p.url;
+    const grid = $("grid"); grid.replaceChildren();
+    $("gridTitle").textContent = typeof data.title === "string" ? data.title : "";
+    $("gridTitle").hidden = !$("gridTitle").textContent;
+    if (!data.items.length) { message("No assets to show."); return; }
+    for (const item of data.items) {
+      if (!item || typeof item.assetId !== "string") continue;
+      const card = el("button", "card"); card.type = "button";
+      const thumb = el("div", "thumb");
+      const poster = safeHttps(posters[item.assetId]);
+      // CSS url() with a quoted, escaped https URL only; never raw input.
+      if (poster) thumb.style.backgroundImage = "url(" + JSON.stringify(poster) + ")";
+      if (typeof item.durationMs === "number") thumb.appendChild(el("span", "dur", fmt(item.durationMs / 1000)));
+      card.appendChild(thumb);
+      const cap = el("div", "cap");
+      cap.appendChild(el("div", "t", item.title || item.assetId));
+      cap.appendChild(el("div", "muted", item.status === "ready" ? (item.assetType || "") : (item.status === "not_ready" ? "Still processing" : "No playable version")));
+      card.appendChild(cap);
+      if (item.status !== "ready") card.disabled = true;
+      else card.addEventListener("click", () => playFromCard(item, card));
+      grid.appendChild(card);
+    }
+    const ids = data.items.filter((i) => i && typeof i.assetId === "string").map((i) => i.assetId);
+    $("gridActions").hidden = !canCallTools || !ids.length;
+    $("gridStatus").hidden = true;
+    $("gridCollect").onclick = () => openCollect({
+      label: ids.length === 1 ? "1 asset" : ids.length + " assets",
+      refs: ids.map((id) => ({ kind: "asset", assetId: id })),
+      status: "gridStatus", after: "gridView",
+    });
+    show("grid");
+  }
+
+  function playFromCard(item, card) {
+    const note = card.querySelector(".cap .muted");
+    if (canCallTools) {
+      card.disabled = true; if (note) note.textContent = "Loading...";
+      refreshed = false; // a deliberate click is not an automatic refresh
+      request("tools/call", { name: PLAYBACK_TOOL, arguments: { asset_id: item.assetId } }, 30000)
+        .then((r) => { card.disabled = false; onResult(r || {}, true); })
+        .catch(() => { card.disabled = false; if (note) note.textContent = "Asked Claude to play it"; askToPlay(item); });
+    } else { if (note) note.textContent = "Asked Claude to play it"; askToPlay(item); }
+  }
+  function askToPlay(item) {
+    request("ui/message", { role: "user", content: { type: "text", text: "Play " + (item.title || item.assetId) + " (asset " + item.assetId + ")." } }).catch(() => {});
+  }
+
+  // --- player (get_playback) ----------------------------------------------------------
+  function renderPlayer(data, embed, cameFromGrid) {
+    const playerUrl = safeHttps(data.playerUrl);
+    $("open").hidden = !playerUrl;
+    $("open").onclick = () => playerUrl && request("ui/open-link", { url: playerUrl }).catch(() => {});
+    $("back").hidden = !cameFromGrid;
+    $("back").onclick = () => gridResult && onResult(gridResult, false);
+    $("title").textContent = data.title || data.assetId || "";
+    const videoUrl = embed && safeHttps(embed.videoUrl);
+    const again = { asset_id: data.assetId };
+    if (typeof data.startMs === "number") again.startMs = data.startMs;
+    if (typeof data.endMs === "number") again.endMs = data.endMs;
+    const label = "Play " + (data.title || data.assetId || "that video") + " again.";
+    if (videoUrl && isExpired(embed) && refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) return;
+    if (!videoUrl) {
+      message(data.note || (data.status === "ready" ? "Open the asset in Media Lake to play it." : "No playable version yet."));
+      if (playerUrl) { $("msg").appendChild(document.createElement("br")); const b = $("open").cloneNode(true); b.hidden = false; b.onclick = $("open").onclick; $("msg").appendChild(b); }
+      return;
+    }
+    const startS = typeof data.startMs === "number" ? data.startMs / 1000 : 0;
+    const endS = typeof data.endMs === "number" ? data.endMs / 1000 : null;
+    state = { startS, endS, durationS: typeof data.durationMs === "number" ? data.durationMs / 1000 : null };
+    const poster = embed.posterUrl && safeHttps(embed.posterUrl);
+    if (poster) video.poster = poster; else video.removeAttribute("poster");
+    $("bar").hidden = true;
+    video.src = videoUrl;
+    $("range").textContent = endS != null ? fmt(startS) + " - " + fmt(endS) : (startS ? "from " + fmt(startS) : "");
+    renderTranscript(Array.isArray(embed.transcript) ? embed.transcript : []);
+    setupReview(data);
+    show("player");
+    video.addEventListener("loadedmetadata", () => {
+      // The real shape (portrait, 4:3, scope) replaces the 16:9 placeholder.
+      if (video.videoWidth && video.videoHeight) document.documentElement.style.setProperty("--ar", video.videoWidth + " / " + video.videoHeight);
+      if (!state.durationS && isFinite(video.duration)) state.durationS = video.duration;
+      if (startS > 0) video.currentTime = startS;
+      drawSpan(); reportSize();
+    }, { once: true });
+    video.removeEventListener("timeupdate", onTime);
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("error", () => {
+      if (!refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) stale(label);
+    }, { once: true });
+  }
+
+  function renderTranscript(list) {
+    rows = list.filter((r) => r && typeof r.s === "number" && typeof r.t === "string");
+    current = -1;
+    const box = $("txRows"); box.replaceChildren(); rowEls = [];
+    $("tx").hidden = rows.length === 0;
+    $("stage").classList.toggle("with-tx", rows.length > 0);
+    $("txToggle").onclick = () => {
+      const c = $("tx").classList.toggle("collapsed");
+      $("txToggle").textContent = c ? "Show" : "Hide";
+      reportSize();
+    };
+    for (const r of rows) {
+      const row = el("div", "tx-row");
+      row.appendChild(el("span", "tx-time", fmt(r.s / 1000)));
+      const body = el("span");
+      if (typeof r.sp === "string" && r.sp) body.appendChild(el("span", "tx-sp", r.sp));
+      body.appendChild(document.createTextNode(r.t));
+      row.appendChild(body);
+      row.addEventListener("click", () => { video.currentTime = r.s / 1000; video.play().catch(() => {}); });
+      box.appendChild(row); rowEls.push(row);
+    }
+  }
+
+  function onTime() { drawHead(); followTranscript(); }
+  function followTranscript() {
+    if (!rows.length) return;
+    const ms = video.currentTime * 1000;
+    // Rows are time-ordered: binary search for the last row starting at or before now.
+    let lo = 0, hi = rows.length - 1, at = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid].s <= ms) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+    if (at === current) return;
+    if (current >= 0) rowEls[current].classList.remove("now");
+    current = at;
+    if (at >= 0) {
+      rowEls[at].classList.add("now");
+      // Scroll the transcript box only, never the host page.
+      const box = $("tx"), r = rowEls[at];
+      const top = r.offsetTop - box.offsetTop, bottom = top + r.offsetHeight;
+      if (top < box.scrollTop + 28 || bottom > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, top - 28);
+    }
+  }
+
+  function drawSpan() {
+    const d = state && state.durationS; if (!d || state.endS == null) return;
+    $("bar").hidden = false;
+    $("span").style.left = (100 * state.startS / d) + "%";
+    $("span").style.width = Math.max(0.5, 100 * (state.endS - state.startS) / d) + "%";
+  }
+  function drawMarks() {
+    const d = state && state.durationS, m = $("markSpan");
+    const a = marks.inS, b = marks.outS;
+    $("markClear").hidden = a == null && b == null;
+    $("markLabel").textContent = a == null ? "" : (b == null ? "at " + fmt(a) : fmt(a) + " - " + fmt(b));
+    if (!d || a == null) { m.hidden = true; return; }
+    $("bar").hidden = false; m.hidden = false;
+    m.style.left = (100 * a / d) + "%";
+    m.style.width = Math.max(0.5, 100 * ((b == null ? a : b) - a) / d) + "%";
+  }
+  function drawHead() { const d = state && state.durationS; if (d && !$("bar").hidden) $("head").style.left = (100 * video.currentTime / d) + "%"; }
+
+  // --- review actions (tools/call through the host) -----------------------------------
+  /** Call a Media Lake tool; resolve with the parsed data, reject with the server's text. */
+  function callTool(op, args) {
+    return request("tools/call", { name: T(op), arguments: args }, 60000).then((r) => {
+      const text = ((r && r.content) || []).filter((c) => c && c.type === "text").map((c) => c.text).join(" ");
+      if (!r || r.isError) throw new Error(text || "The request failed.");
+      try { const j = JSON.parse(text); return j.data || j; } catch (_) { return {}; }
+    });
+  }
+  function say(id, text, isErr) { const e = $(id); e.textContent = text; e.hidden = !text; e.classList.toggle("err", !!isErr); reportSize(); }
+  const ms = (sec) => Math.max(0, Math.round(sec * 1000));
+  const rt = (sec) => ({ value: ms(sec), rate: 1000 });
+  /** The marked clip or moment as a platform ref, or null for the whole asset. */
+  function markedRef() {
+    if (!asset || marks.inS == null) return null;
+    if (marks.outS == null || marks.outS <= marks.inS) {
+      return { kind: "asset_segment", assetId: asset.assetId, extent: { kind: "time_point", time: rt(marks.inS) } };
+    }
+    return { kind: "asset_segment", assetId: asset.assetId, extent: { kind: "time_range",
+      timeRange: { start_time: rt(marks.inS), duration: { value: ms(marks.outS) - ms(marks.inS), rate: 1000 } } } };
+  }
+  function whereLabel() {
+    if (marks.inS == null) return "the whole asset";
+    return marks.outS == null || marks.outS <= marks.inS ? "the moment at " + fmt(marks.inS) : "the clip " + fmt(marks.inS) + " - " + fmt(marks.outS);
+  }
+  const secondsOf = (t) => (t && typeof t.value === "number" && typeof t.rate === "number" && t.rate > 0) ? t.value / t.rate : null;
+  /** [startS, endS|null] of a comment subject, or null for the whole asset. */
+  function subjectSpan(subj) {
+    const x = subj && subj.extent; if (!x) return null;
+    if (x.kind === "time_point") { const a = secondsOf(x.time); return a == null ? null : [a, null]; }
+    const tr = x.timeRange || x.time_range;
+    if (x.kind === "time_range" && tr) { const a = secondsOf(tr.start_time || tr.startTime), d = secondsOf(tr.duration); return a == null ? null : [a, d == null ? null : a + d]; }
+    return null;
+  }
+
+  function setupReview(data) {
+    asset = data.assetId ? { assetId: data.assetId, title: data.title || data.assetId } : null;
+    marks = { inS: null, outS: null };
+    $("review").hidden = !canCallTools || !asset;
+    $("commentPanel").hidden = true; $("commentsPanel").hidden = true; say("status", "");
+    $("doComments").textContent = "Show comments";
+    drawMarks();
+  }
+  $("markIn").onclick = () => { marks.inS = video.currentTime; if (marks.outS != null && marks.outS <= marks.inS) marks.outS = null; drawMarks(); };
+  $("markOut").onclick = () => {
+    if (marks.inS == null) marks.inS = 0;
+    if (video.currentTime > marks.inS) marks.outS = video.currentTime; else say("status", "Mark out must be after mark in.", true);
+    drawMarks();
+  };
+  $("markClear").onclick = () => { marks = { inS: null, outS: null }; drawMarks(); };
+
+  $("doComment").onclick = () => {
+    $("commentWhere").textContent = "On " + whereLabel() + ". Posted as you; everyone with access sees it.";
+    $("commentPanel").hidden = false; $("commentText").focus(); reportSize();
+  };
+  $("commentCancel").onclick = () => { $("commentPanel").hidden = true; reportSize(); };
+  $("commentPost").onclick = () => {
+    const body = $("commentText").value.trim();
+    if (!body) { say("status", "Write something first.", true); return; }
+    const args = { asset_id: asset.assetId, body };
+    args.subject = markedRef() || { kind: "asset", assetId: asset.assetId };
+    $("commentPost").disabled = true; say("status", "Posting...");
+    callTool("add_comment", args).then(() => {
+      $("commentText").value = ""; $("commentPanel").hidden = true;
+      say("status", "Comment posted on " + whereLabel() + ".");
+      if (!$("commentsPanel").hidden) loadComments();
+    }).catch((e) => say("status", e.message, true)).finally(() => { $("commentPost").disabled = false; });
+  };
+
+  function loadComments() {
+    const list = $("commentsList"); list.replaceChildren(el("div", "muted", "Loading..."));
+    $("commentsPanel").hidden = false; reportSize();
+    callTool("list_comments", { asset_id: asset.assetId }).then((d) => {
+      const items = (Array.isArray(d.items) ? d.items : []).filter((c) => c && typeof c.body === "string");
+      list.replaceChildren();
+      if (!items.length) list.appendChild(el("div", "muted", "No comments yet."));
+      items.sort((a, b) => ((subjectSpan(a.subject) || [-1])[0]) - ((subjectSpan(b.subject) || [-1])[0]));
+      for (const c of items) {
+        const row = el("div", "cm"), span = subjectSpan(c.subject);
+        if (span) {
+          const w = el("span", "when", span[1] == null ? fmt(span[0]) : fmt(span[0]) + "-" + fmt(span[1]));
+          w.onclick = () => { video.currentTime = span[0]; video.play().catch(() => {}); };
+          row.appendChild(w);
+        }
+        row.appendChild(document.createTextNode(c.body));
+        const who = c.authorDisplayName || c.author_display_name;
+        if (who) row.appendChild(el("span", "who", " - " + who));
+        list.appendChild(row);
+      }
+      $("doComments").textContent = "Hide comments"; reportSize();
+    }).catch((e) => { list.replaceChildren(el("div", "status err", e.message)); reportSize(); });
+  }
+  $("doComments").onclick = () => {
+    if (!$("commentsPanel").hidden) { $("commentsPanel").hidden = true; $("doComments").textContent = "Show comments"; reportSize(); return; }
+    loadComments();
+  };
+
+  $("doCollect").onclick = () => {
+    const ref = markedRef();
+    const clip = ref && ref.extent.kind === "time_range";
+    openCollect({
+      label: clip ? "the clip " + fmt(marks.inS) + " - " + fmt(marks.outS) + " of " + asset.title : asset.title,
+      refs: [clip ? ref : { kind: "asset", assetId: asset.assetId }],
+      status: "status", after: "player",
+    });
+  };
+
+  // The collection picker, shared by the player and the grid.
+  const NEW = "__new__";
+  function openCollect(target) {
+    collectTarget = target;
+    const panel = $("collectPanel"), sel = $("collectSelect");
+    $(target.after).after(panel);
+    $("collectWhat").textContent = "Add " + target.label + " to:";
+    $("collectNote").textContent = "Loading collections...";
+    $("collectNew").hidden = true; $("collectNew").value = "";
+    sel.replaceChildren(); sel.disabled = true; $("collectAdd").disabled = true;
+    panel.hidden = false; reportSize();
+    callTool("list_collections", { limit: 50 }).then((d) => {
+      const items = (Array.isArray(d.items) ? d.items : []).filter((c) => c && typeof c.collectionId === "string");
+      for (const c of items) { const o = el("option", null, c.name || c.collectionId); o.value = c.collectionId; sel.appendChild(o); }
+      const o = el("option", null, "New collection..."); o.value = NEW; sel.appendChild(o);
+      sel.disabled = false; $("collectAdd").disabled = false;
+      $("collectNote").textContent = "";
+      sel.onchange = () => { $("collectNew").hidden = sel.value !== NEW; if (sel.value === NEW) $("collectNew").focus(); reportSize(); };
+      sel.onchange();
+    }).catch((e) => { $("collectNote").textContent = ""; say(target.status, e.message, true); panel.hidden = true; });
+  }
+  $("collectCancel").onclick = () => { $("collectPanel").hidden = true; reportSize(); };
+  $("collectAdd").onclick = () => {
+    const t = collectTarget; if (!t) return;
+    const sel = $("collectSelect");
+    let name = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
+    let first = Promise.resolve(sel.value);
+    if (sel.value === NEW) {
+      name = $("collectNew").value.trim();
+      if (!name) { $("collectNote").textContent = "Name the new collection."; return; }
+      first = callTool("create_collection", { name }).then((c) => {
+        if (!c || typeof c.collectionId !== "string") throw new Error("The collection was not created.");
+        return c.collectionId;
+      });
+    }
+    $("collectAdd").disabled = true; $("collectNote").textContent = "Adding...";
+    first.then((id) => callTool("add_to_collection", { collection_id: id, items: t.refs.map((ref) => ({ ref })) }))
+      .then((r) => {
+        $("collectPanel").hidden = true;
+        const added = r && r.added && typeof r.added.count === "number" ? r.added.count : null;
+        const failed = r && r.failed && typeof r.failed.count === "number" ? r.failed.count : 0;
+        const head = added === 0 ? "Already in " + name + "." : (added == null ? "Added to " : "Added " + added + " to ") + name + ".";
+        say(t.status, head + (failed ? " " + failed + " could not be added." : ""), failed > 0);
+      })
+      .catch((e) => { $("collectPanel").hidden = true; say(t.status, e.message, true); })
+      .finally(() => { $("collectAdd").disabled = false; $("collectNote").textContent = ""; });
+  };
+
+  let lastH = 0;
+  function reportSize() {
+    const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (h && h !== lastH) { lastH = h; notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.scrollWidth), height: h }); }
+  }
+  new ResizeObserver(reportSize).observe(document.body);
+
+  // --- handshake --------------------------------------------------------------------
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "media-lake-viewer", version: "1.2.0" },
+    appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+  }).then((r) => {
+    const ctx = (r && r.hostContext) || {};
+    canCallTools = !!(r && r.hostCapabilities && r.hostCapabilities.serverTools);
+    applyTheme(ctx); applyLayout(ctx); notify("ui/notifications/initialized");
+  }).catch(() => message("This view needs an MCP Apps host."));
+})();
+</script>
+</body>
+</html>

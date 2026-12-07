@@ -1,0 +1,442 @@
+# Media Lake Deployment Configuration - EXAMPLE / TEMPLATE
+#
+# Copy this file to `deploy-config.yaml` (same directory) and edit the values
+# for your account. `deploy-config.yaml` is git-ignored so each developer /
+# environment keeps its own region and initial-admin settings out of git:
+
+#   cp infra/deploy-config.example.yaml infra/deploy-config.yaml
+
+# This file defines the Media Lake environments for deployment and their
+# AWS region settings. The AWS account is determined by CDK execution
+# credentials at deploy time.
+#
+# Environment names must be 1-4 lowercase letters (e.g., dev, stg, prod, qa, uat).
+# This keeps stack names short and allows any environment name.
+#
+# Configuration Mode:
+# - Local mode (default): Environment configs are loaded from local filesystem
+# - S3 mode: Set config_bucket to load configs from S3 bucket
+#
+# Usage (-c environment selects which environments to synthesize; default all):
+#   cdk deploy --all -c environment=dev
+#   cdk deploy --all -c environment=dev,prod
+
+# Optional: S3 bucket for environment configurations
+# Uncomment to enable S3 mode:
+
+# config_bucket: medialake-config-bucket
+
+# Global resource naming prefix (optional). Every AWS resource is named
+# {prefix}-{environment}-{name} (e.g. <prefix>-dev-lambda-assets-api) and SSM
+# parameters live under /{prefix}/{environment}/... Must be 2-10 lowercase
+# alphanumeric characters starting with a letter. If set here it overrides
+# infra/base-config.json (deployment.resource_prefix); if omitted,
+# base-config.json applies. Use a unique prefix per Media Lake instance when
+# deploying several into one AWS account.
+resource_prefix: ml2
+
+# Optional resource tags applied to every environment below. A per-environment
+# tags: block overrides individual keys.
+# tags:
+#   project: media-lake
+
+# How the CDK app deploys (optional; applies to every environment).
+#   use_cli_credentials: false (default) deploys through the CDK bootstrap roles
+#   (cdk-hnb659fds-*). true deploys with YOUR credentials instead, for accounts where
+#   those roles are blocked; the account must still be bootstrapped (staging bucket
+#   and ECR repository), and your identity needs permission to create every resource.
+# deployment_options:
+#   use_cli_credentials: false
+
+environments:
+  # Development environment
+  dev:
+    aws_region: us-east-1
+
+    # S3 server access logging (cdk-nag AwsSolutions-S1). On by default; every
+    # data/artifact bucket writes partitioned access logs to the centralized
+    # logs bucket. Set enabled: false to opt this environment out.
+    # s3_access_logging:
+    #   enabled: true
+
+    # Optional: bind this environment to one AWS account. It is then only
+    # synthesized with that account's credentials (skipped, with a warning,
+    # otherwise), so `cdk deploy --all` with dev credentials never touches it.
+    # account_id: "123456789012"
+
+    # Optional: the default Claude model, by name: sonnet-5.5 (the default),
+    # sonnet-5, opus-5.5 or haiku (the latest Haiku). Synth resolves it to the
+    # in-Region model id or the geographic inference profile that serves
+    # aws_region (for example us.anthropic.claude-sonnet-5-5 in us-east-1 and
+    # eu.anthropic.claude-sonnet-5-5 in eu-west-1).
+    # default_claude_model: sonnet-5.5
+
+    # Optional: override the inference-profile geography derived from aws_region
+    # (us, ca, eu, apac, jp, au, in). 'global' opts in to worldwide routing; it is
+    # needed where the model has no profile in the Region's geography (Sonnet 5.5
+    # in Tokyo, Seoul, Mumbai, Singapore or Sao Paulo), and synth fails until you
+    # set it or choose a default_claude_model the Region serves.
+    # bedrock_geography: global
+
+    # Optional: pin the interface-agent Bedrock model id for this environment,
+    # overriding default_claude_model. A bare id is resolved per Region like the
+    # default; a prefixed id ('eu.', 'global.') is used as given, and synth
+    # refuses one that cannot serve aws_region.
+    # interface_agent_model_id: eu.anthropic.claude-sonnet-5-5
+
+    # CloudFront edge protection.
+    # The WebACL and certificate live in a {prefix}-{env}-EdgeStack in us-east-1
+    # (a CloudFront requirement) whatever aws_region is, so us-east-1 must be
+    # CDK-bootstrapped too.
+    # cloudfront:
+    #   # WAF (cdk-nag AwsSolutions-CFR2). On by default; attaches this
+    #   # environment's own AWS managed-rules WebACL (Common Rule Set, Known Bad
+    #   # Inputs, SQLi, per-IP rate limit). Set enabled: false to opt out (e.g. a
+    #   # throwaway sandbox).
+    #   waf:
+    #     enabled: true
+    #     rate_limit_per_5min: 10000   # per source IP
+    #     password_reset_rate_limit_per_5min: 20  # /v1/password-reset/*, per IP, 429
+    #     logging:
+    #       enabled: true              # aws-waf-logs-{prefix}-{env}-cloudfront (us-east-1)
+    #       retention_days: 30
+    #     # Attach an existing CLOUDFRONT-scope ACL instead of creating one:
+    #     # web_acl_arn: arn:aws:wafv2:us-east-1:123456789012:global/webacl/name/id
+    #   # Custom domain. Omit certificate_arn to have EdgeStack issue a
+    #   # DNS-validated certificate in the hosted zone.
+    #   custom_domain:
+    #     domain_name: app.example.com
+    #     hosted_zone_id: Z1234567890ABC
+    #     hosted_zone_name: example.com
+    #     # certificate_arn: arn:aws:acm:us-east-1:123456789012:certificate/xxx
+    #   # Geo restriction (cdk-nag AwsSolutions-CFR1). Off by default. A
+    #   # distribution supports EITHER an allowlist OR a denylist, never both.
+    #   geo_restriction:
+    #     enabled: true
+    #     restriction_type: allowlist   # allowlist | denylist
+    #     countries: [US, CA]           # ISO 3166-1 alpha-2 codes
+
+    # AI assistants outside the app (Claude Desktop, Claude Code, Amazon Quick) through
+    # the MCP endpoint https://<ui domain>/mcp. On by default. Each client family gets
+    # its own Cognito app client; a person signs in once in the browser and the
+    # assistant then acts with exactly that person's permissions. Settings → AI
+    # assistants shows the plugin download and the per-client steps. Set
+    # enabled: false to serve no MCP endpoint and publish no plugin.
+    # mcp_access:
+    #   enabled: true
+    #   clients: [claude, claude-code]  # add quick for Amazon Quick; chatgpt is untested
+    #   # Hosted clients reach the endpoint from a few shared IPs, so these ranges are
+    #   # exempt from the per-IP CloudFront rate rule on the MCP and OAuth paths only.
+    #   vendor_cidrs: [160.79.104.0/21]   # Anthropic's published egress range
+
+    # Inbound webhooks. On by default. A
+    # separate REGIONAL API Gateway with its own WAF serves POST /hooks/{id};
+    # each endpoint authenticates with its own policy, so it has no authorizer.
+    # Without a domain, endpoint URLs use the execute-api URL. With a
+    # cloudfront.custom_domain that has a hosted zone (say appexample.com),
+    # hooks.appexample.com is used automatically. The hooks certificate is
+    # REGIONAL (this aws_region), not us-east-1.
+    # webhooks:
+    #   enabled: true
+    #   custom_domain:                 # optional; explicit beats derived
+    #     domain_name: hooks.example.com
+    #     hosted_zone_id: Z1234567890ABC
+    #     hosted_zone_name: example.com
+    #     # certificate_arn: arn:aws:acm:us-east-1:123456789012:certificate/xxx
+    #   derive_domain_from_app: true
+    #   allow_url_secret_auth: false   # platform ceiling for URL-only endpoints
+    #   max_body_bytes: 1048576        # up to 4 MiB (Lambda payload limit)
+    #   default_rate_per_endpoint_rps: 10
+    #   default_rate_per_tenant_rps: 100
+    #   delivery_retention_days: 30    # delivery log + stored bodies
+    #   stage_rate_limit_rps: 500
+    #   stage_burst_limit: 1000
+    #   waf_enabled: true
+    #   waf_rate_limit_per_5min: 6000  # per source IP; providers use few IPs
+    #   # Connector endpoints (TAMS webhook mode): own buckets, not the tenant's.
+    #   # Estimates pending a live burst measurement; see the field descriptions.
+    #   connector_rate_per_endpoint_rps: 200
+    #   connector_rate_per_tenant_rps: 400
+    #   connector_max_body_bytes: 65536
+
+    # Search telemetry retention (search PLAN.md Phase 0).
+    #
+    # The `query -> impression -> click` stream is implicit relevance-judgement
+    # data. The default keeps ONE YEAR (90d hot, 365d total), because this stream
+    # is treated as training data for fine-tuning a ranking model — which wants a
+    # long, dense history.
+    #
+    # That is a deliberate reversal of an earlier 90d default, and the asymmetry
+    # is the reason: retention can only be widened BEFORE the data ages out. ISM
+    # snapshots its policy onto an index when it starts managing it, so raising
+    # this later does not resurrect what an earlier index already deleted.
+    #
+    # Lower it if you only want a quality-MEASUREMENT window, or on a sandbox
+    # that does not want a year of disk. A judgement describes a corpus, a ranking
+    # configuration and a search-profile revision that age out, so for measurement
+    # alone a short window is genuinely better. There is deliberately no upper
+    # bound either; you know your search volume better than a default can.
+    # Storage is one impression per search plus one document per click.
+    #
+    # Note the consequence at the default: telemetry (365d) now outlives
+    # audit-logs (180d). That is intentional, not an oversight.
+    #
+    # `retention_hot_days` is when the index rolls over; `retention_total_days` is
+    # when it is deleted, and must be greater. Both are measured from an index's
+    # creation, so the oldest events in an index that rolled early on size are
+    # kept slightly longer than the total — never less.
+    #
+    # Changing these takes effect on the NEXT index. OpenSearch ISM snapshots the
+    # policy onto an index when it starts managing it, so indices already rolling
+    # keep the schedule they were created under until they roll over; raising the
+    # window will not resurrect data an older index has already deleted.
+    # search_telemetry:
+    #   retention_hot_days: 90
+    #   retention_total_days: 365
+    #
+    # Example, keeping three years for model fine-tuning:
+    # search_telemetry:
+    #   retention_hot_days: 90
+    #   retention_total_days: 1095
+    #
+    # Example, a measurement-only window on a sandbox:
+    # search_telemetry:
+    #   retention_hot_days: 7
+    #   retention_total_days: 30
+
+    # Asset downloads (zips, restores, URL lifetime). Every key is optional; the
+    # values below are the defaults.
+    #
+    # Zips land under the downloads bucket's tenants/ prefix and expire after
+    # zip_retention_days. Job scratch always expires after a day. To keep zips
+    # longer, tier the prefix instead of paying Standard for all of it —
+    # INTELLIGENT_TIERING has no minimum storage duration. STANDARD_IA/ONEZONE_IA
+    # (30-day minimum) and GLACIER_IR (90-day minimum) are refused when zips would
+    # be deleted sooner than the class bills for.
+    # downloads:
+    #   zip_retention_days: 5
+    #   zip_storage_class: STANDARD
+    #   zip_transitions: []
+    #   abort_incomplete_multipart_days: 1
+    #   presign_ttl_seconds: 3600      # how long a URL may be STARTED (not finished)
+    #   restore_days: 7                # how long a restored archive stays readable
+    #   restore_default_tier: Standard # Expedited | Standard | Bulk
+    #   fast_tier_max_bytes: 2147483648
+    #   fast_tier_max_files: 500
+    #   max_job_bytes: null            # null = no cap
+    #   max_job_files: 10000
+    #
+    # Example, keep zips 30 days and tier them automatically:
+    # downloads:
+    #   zip_retention_days: 30
+    #   zip_storage_class: INTELLIGENT_TIERING
+
+    # Asset version retention: how many versions of an asset's source the catalog
+    # keeps. The deploy-wide default; each connector may set its own. Derived
+    # representations (proxies, thumbnails) follow their source version. Media Lake
+    # never deletes your S3 objects or object versions: retention removes catalog
+    # history and Media Lake's own derivative files only.
+    #   fixed      keep default_max_versions (current included; 0 = unlimited)
+    #   match_s3   follow the bucket: unversioned keeps 1; a lifecycle rule with
+    #              NewerNoncurrentVersions N keeps N + 1; a days-only rule keeps
+    #              match_s3_fallback_max_versions and drops what S3 expires.
+    # asset_versions:
+    #   default_mode: fixed
+    #   default_max_versions: 10
+    #   match_s3_fallback_max_versions: 10
+
+    # Neptune Serverless (entity graph) sizing.
+    #
+    # Pick a profile, and optionally override single fields:
+    #   dev (default)  1-8 NCU, writer only in one AZ, 1-day backups,
+    #                  no deletion protection. Cheapest working shape.
+    #   production     2.5-64 NCU, one reader in a second AZ (scales with the
+    #                  writer and serves API reads), 14-day backups, deletion
+    #                  protection on and a final snapshot on stack delete.
+    #   custom         no defaults: every field below must be set.
+    #
+    # An NCU is 2 GiB of memory plus matching CPU. Neptune Serverless does not
+    # scale to zero: min_capacity_ncu is billed whenever the cluster runs.
+    # Limits: min 1-128 NCU, max 2.5-128 NCU (both in 0.5 steps, min <= max),
+    # 0-15 readers, 1-35 backup days. route_reads_to_readers needs a reader.
+    # neptune:
+    #   profile: dev
+    #
+    # Example, production with a lower ceiling:
+    # neptune:
+    #   profile: production
+    #   max_capacity_ncu: 32
+    #
+    # Example, fully custom:
+    # neptune:
+    #   profile: custom
+    #   min_capacity_ncu: 2
+    #   max_capacity_ncu: 16
+    #   reader_count: 1
+    #   backup_retention_days: 7
+    #   deletion_protection: true
+    #   route_reads_to_readers: true
+    #   # engine_version: "1.4.8.1"   # optional; omit for the pinned platform default
+
+    # Optional resource tags for this environment, applied to every CDK stack
+    # and to runtime-provisioned resources (pipelines, connectors). Merged over
+    # the top-level tags: block and infra/config/environments/<env>/config.json;
+    # a key set here wins. media_lake_resource_prefix and media_lake_env are
+    # always set by the platform and cannot be overridden; aws: keys are reserved.
+    # tags:
+    #   cost_center: "1234"
+    #   owner: media-team
+
+    # Optional: customer-managed KMS key for Integration Service credential
+    # secrets. Omit (or leave empty) to use the AWS-managed
+    # ``aws/secretsmanager`` key. When set, the Integration Service Lambdas are
+    # granted use of the key, narrowed to Secrets Manager via kms:ViaService.
+    # The key's own policy must also allow this account's roles to use it, or
+    # credential storage will fail closed.
+    # integrations_cmk_arn: arn:aws:kms:us-east-1:123456789012:key/abcd-1234
+    # Optional per-environment override of the global resource_prefix above,
+    # e.g. to keep two instances of the same environment apart in one account:
+    # resource_prefix: ml2dev
+    # MediaConvert pipeline queue. max_concurrent_feeds is the number of Elemental
+    # Inference feeds (smart-crop analysis for social reframing) run at once. It must
+    # not exceed the account's MediaConvert "Active feeds per account" Service Quota
+    # (default 2) or the queue fails to create; request a quota increase first.
+    # mediaconvert:
+    #   max_concurrent_feeds: 2
+    # Connector sync. S3 Batch lists the bucket and calls an intake Lambda created
+    # for each sync with reserved concurrency, so the account filling up never
+    # throttles it; it only queues objects. A shared consumer reads the queue:
+    # consumer_max_concurrency sets how fast the backlog reaches the connector
+    # worker and the pipelines. A failed sync keeps its intake Lambda (and its
+    # reservation) for a retry, deleted after failed_sync_retention_days.
+    # connector_sync:
+    #   intake_reserved_concurrency: 300
+    #   consumer_max_concurrency: 100
+    #   consumer_reserved_concurrency: null   # optional; >= consumer_max_concurrency
+    #   consumer_batch_size: 10                # above 10 needs a batching window
+    #   consumer_batching_window_seconds: 1
+    #   lookup_concurrency: 8
+    #   failed_sync_retention_days: 7
+    # Social reframing and smart crop (default on). enabled: false removes the
+    # Reframe button and the reframe default pipelines, and creates no MediaConvert
+    # queue and no Elemental Inference permission: jobs run on the account's Default
+    # queue. Use it where mediaconvert:CreateQueue or Elemental Inference is denied.
+    # reframe:
+    #   enabled: false
+    # Deploy into an existing VPC instead of letting Media Lake create one. Omit
+    # `network` for a Media Lake-created VPC (3 AZs, NAT gateways, every endpoint,
+    # a flow log). `make network-discover` lists your VPCs and subnets and prints a
+    # block to paste here; `make validate-config` checks it against the account.
+    # network:
+    #   existing_vpc:
+    #     vpc_id: vpc-0abc1234def567890
+    #     # 2 or 3 private subnets, one per AZ, each with IPv4 internet egress
+    #     # (NAT gateway, Transit Gateway, firewall or appliance). The deploy fails
+    #     # early, with the reason, if a subnet has no working egress.
+    #     private_subnet_ids: [subnet-0aaa..., subnet-0bbb..., subnet-0ccc...]
+    #     # Optional isolated subnets for runtime models, one per private-subnet AZ,
+    #     # with their own route table holding only the local route. Omit them and
+    #     # Media Lake creates them in the VPC, from free /24 blocks of the VPC CIDR
+    #     # (or model_subnet_cidrs, or a smaller model_subnet_mask down to 28).
+    #     model_subnet_ids: [subnet-0ddd..., subnet-0eee..., subnet-0fff...]
+    #     # model_subnet_cidrs: [10.0.100.0/24, 10.0.101.0/24, 10.0.102.0/24]
+    #     # model_subnet_mask: 24
+    #   # VPC endpoints Media Lake creates: true (default, every endpoint), false
+    #   # (none), or per service; a service left out of the mapping is created. Set
+    #   # a service to false when the VPC already has that endpoint.
+    #   endpoints:
+    #     s3: false
+    #     dynamodb: true
+    #     secrets_manager: true
+    #     eventbridge: true
+    #     eventbridge_v2: true
+    #   # VPC flow log on the customer VPC (default false).
+    #   flow_logs: false
+    # Last-layer overrides in the merged-configuration shape (the keys of
+    # base-config.json plus the sections this file feeds: connector_sync,
+    # cloudfront_edge, neptune, ...). Deep-merged over every other layer and
+    # the blocks above; lists replace; an unknown key fails the synth. The
+    # pipeline template's ConfigOverrides parameter is written here.
+    # config_overrides:
+    #   connector_sync:
+    #     intake_reserved_concurrency: 1
+    cognito:
+      initial_user:        # Change the below text "Users first name" to the initial users first name
+        first_name: Users first name
+        # Change the below text "Users last name" to the initial users last name
+        last_name: Users last name
+        # Change the below text "email" to the initial users email
+        email: admin@example.com
+      # MFA mode (cdk-nag AwsSolutions-COG2). Default 'optional': TOTP is
+      # available to users but not forced. Use 'required' to make every user
+      # set up MFA, or 'off' to disable it.
+      # mfa: optional
+      # WAF WebACL on the user pool (sign-in, token, hosted UI, password
+      # recovery): per-source-IP rate limit + AWS IP reputation list. On by
+      # default; complements Cognito threat protection, which does not cap volume.
+      # waf:
+      #   enabled: true
+      #   rate_limit_per_5min: 2000
+      #   logging:
+      #     enabled: true          # aws-waf-logs-{prefix}-{env}-cognito
+      #     retention_days: 30
+      # Enterprise federation. Optional — omit for no federated IdPs
+      # (the sign-in surface then shows only the default Cognito button, no
+      # regression). Each IdP is registered on the shared user pool at deploy
+      # time; `tenant_id` is the explicit provisioning contract a JIT user of
+      # this IdP joins (analogous to an invitation, never a
+      # silent `default`). OIDC client secrets are referenced from SSM/Secrets
+      # Manager, NEVER inline.
+      # federation:
+      #   idps:
+      #     - idp_id: okta-corp
+      #       type: SAML
+      #       tenant_id: acme
+      #       metadata_url: https://acme.okta.com/app/xxxx/sso/saml/metadata
+      #       attribute_mapping:
+      #         email: email
+      #         custom:idp_source: idp
+      #         # Map the IdP's group assertion into custom:idp_groups so the JIT
+      #         # trigger can translate external groups → Media Lake teams via
+      #         # group_mapping below. REQUIRED for group_mapping to do anything —
+      #         # without it every federated user falls back to default_teams. The
+      #         # RHS is the IdP's group-claim attribute name (e.g. Okta "groups").
+      #         custom:idp_groups: groups
+      #       group_mapping:
+      #         Engineering: engineering-team
+      #         Sales: sales-team
+      #       default_teams:
+      #         - Viewers
+      #       jit_provisioning: true
+      #     - idp_id: azure-ad
+      #       type: OIDC
+      #       tenant_id: acme
+      #       issuer: https://login.microsoftonline.com/xxxx/v2.0
+      #       client_id: 00000000-0000-0000-0000-000000000000
+      #       client_secret_ssm: /ml2/dev/auth/idp/azure-ad/client-secret
+      #       attribute_mapping:
+      #         email: email
+      #         # See the SAML example above — required for group_mapping to work.
+      #         custom:idp_groups: groups
+      #       group_mapping:
+      #         Admins: Admins
+      #       default_teams:
+      #         - Viewers
+
+  # Staging environment (optional - uncomment to enable)
+  # stg:
+  #   aws_region: us-west-2
+  #   cognito:
+  #     initial_user:
+  #       first_name: Staging
+  #       last_name: Admin
+  #       email: <dev-account>@example.com
+
+  # Production environment (optional - uncomment to enable)
+  # prod:
+  #   aws_region: us-east-1
+  #   cognito:
+  #     initial_user:
+  #       first_name: Prod
+  #       last_name: Admin
+  #       email: prod-admin@example.com

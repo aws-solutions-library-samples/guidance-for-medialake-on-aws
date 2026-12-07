@@ -1,0 +1,70 @@
+# Template package: Lyrics — Amazon Transcribe Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: lyrics-aws-transcribe-suite
+  name: Lyrics — Amazon Transcribe Suite
+  description: >-
+    Lyrics from Amazon Transcribe on the vocal stem: the lyrics pipeline plus the Lyrics
+    and Song Structure lanes it writes and the WAV producer it reads from.
+  category: audio
+  tags: [audio, music, lyrics, transcription, aws-transcribe, amazon-transcribe, structure, separation, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/lyrics-aws-transcribe-suite/1.0.0
+  availability:
+    # `schema` owns the lane namespaces, `pipelines` the graphs; both must be deployed
+    # for the import to have anywhere to land.
+    required_capabilities: [pipelines, schema]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # `none`: no resource declares an integration binding. Amazon Transcribe is a
+    # deploy-seeded provider model reached with IAM, and separation and structure are
+    # internal audio models — all resolved when the pipeline RUNS, not at import.
+    activation: none
+  model_requirements:
+    - model_id: allin1-structure
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: demucs-htdemucs
+      version_range: ">=1.0.0 <2.0.0"
+  resources:
+    # The lanes first: the pipeline writes into both, and a standalone import of the
+    # pipeline brings neither (the planner keeps only dependencies inside the import,
+    # and a standalone resource's own `dependencies` are never resolved), which is why
+    # this package exists. Without the Song Structure lane the run fails at
+    # Write Song Structure Lane with a 404, after separation and structure analysis
+    # have already been paid for.
+    - logical_id: schema.audio.lyrics
+      kind: schema
+      resource_ref: lyric-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.audio.song-structure
+      kind: schema
+      resource_ref: song-section-segment-schema
+      version_range: "^1.0.0"
+    # The analysis WAV producer. Resolve Analysis Audio asks for `analysis/audio` with no
+    # fallback, so an asset without one fails at the first step. Resources are shared
+    # across packages, so a tenant that installs several gets one copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.lyrics.aws-transcribe
+      kind: pipeline
+      resource_ref: lyrics-aws-transcribe-pipeline
+      # Transcribes through a queued Models Service job; the service refuses an inline
+      # Amazon Transcribe call.
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+        - type: references
+          target: schema.audio.lyrics
+        - type: references
+          target: schema.audio.song-structure

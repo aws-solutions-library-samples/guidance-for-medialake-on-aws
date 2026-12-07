@@ -1,0 +1,320 @@
+{
+  "node_id": "document-proxy",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Document Preview & Thumbnail (PDF)",
+  "description": "Renders the first page of a source PDF via pdfium (pypdfium2) into a WebP preview (bounded by the max dimension) plus a square WebP thumbnail.",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source PDF",
+        "description": "The PDF to render. Resolved from an upstream office-to-pdf output (output.pdf.uri), the ingest payload (detail.uri / location.uri / s3_uri / bucket+key), or an explicit Source URI."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "preview",
+        "kinds": [
+          "image"
+        ],
+        "label": "Preview Image",
+        "description": "First-page WebP preview (managed origin) + a ready-to-register component under output.preview.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The document the previews were rendered from."
+          },
+          {
+            "path": "page_count",
+            "type": "number",
+            "description": "Pages in the source document."
+          },
+          {
+            "path": "preview",
+            "type": "object",
+            "description": "The page preview, as a registerable component."
+          },
+          {
+            "path": "preview.uri",
+            "type": "string",
+            "description": "S3 URI of the page preview."
+          },
+          {
+            "path": "preview.components",
+            "type": "array",
+            "description": "Registerable components for the page preview \u2014 hand to Representation Register."
+          },
+          {
+            "path": "preview.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the page preview."
+          },
+          {
+            "path": "preview.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the page preview in bytes."
+          },
+          {
+            "path": "preview.bucket",
+            "type": "string",
+            "description": "Bucket holding the page preview."
+          },
+          {
+            "path": "preview.key",
+            "type": "string",
+            "description": "Key of the page preview."
+          },
+          {
+            "path": "thumbnail",
+            "type": "object",
+            "description": "The thumbnail rendition."
+          },
+          {
+            "path": "thumbnail.uri",
+            "type": "string",
+            "description": "S3 URI of the thumbnail."
+          },
+          {
+            "path": "thumbnail.components",
+            "type": "array",
+            "description": "Registerable components for the thumbnail \u2014 hand to Representation Register."
+          },
+          {
+            "path": "thumbnail.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the thumbnail."
+          },
+          {
+            "path": "thumbnail.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the thumbnail in bytes."
+          },
+          {
+            "path": "thumbnail.bucket",
+            "type": "string",
+            "description": "Bucket holding the thumbnail."
+          },
+          {
+            "path": "thumbnail.key",
+            "type": "string",
+            "description": "Key of the thumbnail."
+          }
+        ]
+      },
+      {
+        "name": "thumbnail",
+        "kinds": [
+          "image"
+        ],
+        "label": "Thumbnail Image",
+        "description": "Square WebP thumbnail (managed origin) + a ready-to-register component under output.thumbnail.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The document the previews were rendered from."
+          },
+          {
+            "path": "page_count",
+            "type": "number",
+            "description": "Pages in the source document."
+          },
+          {
+            "path": "preview",
+            "type": "object",
+            "description": "The page preview, as a registerable component."
+          },
+          {
+            "path": "preview.uri",
+            "type": "string",
+            "description": "S3 URI of the page preview."
+          },
+          {
+            "path": "preview.components",
+            "type": "array",
+            "description": "Registerable components for the page preview \u2014 hand to Representation Register."
+          },
+          {
+            "path": "preview.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the page preview."
+          },
+          {
+            "path": "preview.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the page preview in bytes."
+          },
+          {
+            "path": "preview.bucket",
+            "type": "string",
+            "description": "Bucket holding the page preview."
+          },
+          {
+            "path": "preview.key",
+            "type": "string",
+            "description": "Key of the page preview."
+          },
+          {
+            "path": "thumbnail",
+            "type": "object",
+            "description": "The thumbnail rendition."
+          },
+          {
+            "path": "thumbnail.uri",
+            "type": "string",
+            "description": "S3 URI of the thumbnail."
+          },
+          {
+            "path": "thumbnail.components",
+            "type": "array",
+            "description": "Registerable components for the thumbnail \u2014 hand to Representation Register."
+          },
+          {
+            "path": "thumbnail.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the thumbnail."
+          },
+          {
+            "path": "thumbnail.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the thumbnail in bytes."
+          },
+          {
+            "path": "thumbnail.bucket",
+            "type": "string",
+            "description": "Bucket holding the thumbnail."
+          },
+          {
+            "path": "thumbnail.key",
+            "type": "string",
+            "description": "Key of the thumbnail."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when PDF decoding or rendition generation fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source PDF. Leave blank to auto-resolve from the upstream payload (office-to-pdf output.pdf.uri, detail.uri / location.uri / s3_uri / bucket+key, or the canonical asset path).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.pdf",
+      "face": false
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the renditions belong to (used for the Derived key + downstream registration). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "preview_max_dimension",
+      "type": "number",
+      "label": "Preview Max Dimension",
+      "description": "Maximum width or height for the first-page preview in pixels (aspect ratio preserved).",
+      "default": 2048,
+      "integer": true,
+      "min": 100.0,
+      "max": 8192.0,
+      "face": false
+    },
+    {
+      "name": "thumbnail_dimension",
+      "type": "number",
+      "label": "Thumbnail Dimension",
+      "description": "Width and height for the square (center-cropped) thumbnail in pixels.",
+      "default": 512,
+      "integer": true,
+      "min": 50.0,
+      "max": 2048.0,
+      "face": false
+    },
+    {
+      "name": "render_dpi",
+      "type": "number",
+      "label": "Render DPI",
+      "description": "Rasterization resolution for the PDF page render (dots per inch).",
+      "default": 144,
+      "integer": true,
+      "min": 72.0,
+      "max": 600.0,
+      "face": false
+    },
+    {
+      "name": "output_quality",
+      "type": "slider",
+      "label": "Output Quality",
+      "description": "WebP quality (1-100). Higher = better quality, larger file.",
+      "default": 82,
+      "integer": true,
+      "min": 1.0,
+      "max": 100.0,
+      "step": 1.0,
+      "face": false
+    },
+    {
+      "name": "thumbnail_lossless",
+      "type": "boolean",
+      "label": "Lossless thumbnail",
+      "description": "Encode the thumbnail with WebP's lossless mode, so the bytes served are exactly the pixels that were rendered and no quantiser artefact can be mistaken for a defect in the asset. Default true. 'output_quality' does not apply to the thumbnail when this is on. Turning it off restores the lossy encode and a markedly smaller object; the downscale itself is lossy either way.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "document",
+    "pdf",
+    "preview",
+    "thumbnail",
+    "webp",
+    "pdfium"
+  ]
+}

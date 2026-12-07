@@ -1,0 +1,145 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_embed",
+      "nodeType": "generate-embeddings",
+      "alias": "embed_video",
+      "label": "Embed Video (visual + audio + transcript)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "twelvelabs.marengo-embed-3-0-v1:0"
+        },
+        "modality": "video",
+        "execution": "async",
+        "purpose": "proxy/viewing",
+        "dimension": 512,
+        "embeddingOptions": [
+          "visual",
+          "audio",
+          "transcription"
+        ],
+        "embeddingScopes": [
+          "clip"
+        ],
+        "fusedEmbedding": false,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_embed",
+      "label": "Wait For Embedding",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 21600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_store",
+      "nodeType": "store-embeddings",
+      "alias": "store_video_vectors",
+      "label": "Store Video Vectors (3 indexes)",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "routes": [
+          {
+            "representation": "visual",
+            "granularity": "segment",
+            "routeAlias": "video-visual-segment"
+          },
+          {
+            "representation": "audio",
+            "granularity": "segment",
+            "routeAlias": "video-audio-segment"
+          },
+          {
+            "representation": "text",
+            "granularity": "segment",
+            "routeAlias": "video-text-segment"
+          }
+        ],
+        "onUnmapped": "fail",
+        "replaceAssetVectors": true,
+        "modelVersion": "3.0",
+        "failOnEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_embed",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_embed",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_embed_wait",
+      "source": "n_embed",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_store",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_store",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 25200,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

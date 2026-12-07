@@ -1,0 +1,47 @@
+# Standalone resource: Default Office Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: default-office-pipeline
+  name: Default Office Pipeline
+  kind: pipeline
+  description: >-
+    Ingests office documents (DOC/DOCX, XLS/XLSX, PPT/PPTX) from any connector, converts
+    them to PDF via headless LibreOffice, and renders a first-page thumbnail — the PDF
+    is registered as the…
+  category: document
+  tags: [document, office, docx, xlsx, pptx, pdf, libreoffice, ingest]
+spec:
+  #
+  # The document-proxy node records `preview-2048-thumb-512` as the system preset it was
+  # configured from. That is lineage only (the deploy compiler, config validation and
+  # the resolved-config digest ignore the sourcePreset* fields): it drives the canvas
+  # provenance chip, the preset library's "used by" and the "preset updated" nudge.
+  # `pipeline_name` defaults to a hyphenated value: POST /pipelines refuses a space
+  # with PIPE_004 (`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`), and deploy-time hydration and a
+  # user import both send this value verbatim.
+  # Auto-hydrated into tenants at deploy. This marker gates the
+  # publish-time fitness check: no integration bindings, no default-less
+  # variables - hydration runs with nobody present to resolve a park.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/default-office-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Default-Office-Pipeline" when omitted.
+      default: Default-Office-Pipeline
+  dependencies: []

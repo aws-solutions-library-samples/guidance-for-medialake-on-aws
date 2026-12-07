@@ -1,0 +1,16 @@
+# Tools for the qwen-lora-gguf recipe (the Search intent router) — installed by the staging
+# build ONLY for a model whose export pin names this recipe. torch is the CPU build
+# (--index-url https://download.pytorch.org/whl/cpu); llama.cpp is not here: the recipe
+# builds `llama-quantize` and runs `convert_hf_to_gguf.py` from the llama.cpp vendored in the
+# hash-pinned llama-cpp-python 0.3.35 sdist, the same revision the intent-router image serves
+# with (LLAMA_CPP_DIR).
+#
+# EXACT versions: the GGUF's SHA-256 is pinned in the model package and verified after the
+# export, so moving any of these fails the build until the model is re-pinned.
+torch==2.8.0
+transformers==4.56.2
+peft==0.17.1
+safetensors==0.6.2
+numpy==2.3.3
+sentencepiece==0.2.1
+protobuf==6.32.1

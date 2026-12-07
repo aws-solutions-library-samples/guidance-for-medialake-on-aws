@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tenant-created.schema.json",
+  "title": "TenantCreated",
+  "description": "A tenant was created. Source is `media-lake.tenants` \u2014 note that backend/src/config/domain/events.py carries a DUPLICATE TenantCreated dataclass with source `media-lake.config` that nothing publishes; a consumer subscribing to that source would never fire. Carries the first admin so the provisioning worker closes the never-without-an-administrator window without a second call. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TenantCreated"
+    },
+    "source": {
+      "const": "media-lake.tenants"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "tenant_generation"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "name": {
+          "type": "string"
+        },
+        "tenant_generation": {
+          "$ref": "common.defs.schema.json#/$defs/tenantGeneration",
+          "description": "Monotonic per tenant id. A lifecycle worker reads authoritative tenant state and refuses to act on a generation older than current, so a delayed or redelivered TenantCreated cannot resurrect a deleted tenant's indexes."
+        },
+        "created_by": {
+          "type": "string"
+        },
+        "first_admin_email": {
+          "type": "string"
+        },
+        "first_admin_given_name": {
+          "type": "string"
+        },
+        "first_admin_family_name": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

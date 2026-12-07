@@ -1,0 +1,45 @@
+# Standalone resource: "Learn: Sub-workflow Parent" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-sub-workflow-parent
+  name: "Learn: Sub-workflow Parent"
+  kind: pipeline
+  description: >-
+    Teaching pipeline: calls Learn: Sub-workflow Child as a child execution and waits for its result. Shows lineage in Executions, and how a child's failure or abort propagates.
+  category: learning
+  tags: [learn, tutorial, chaining, invoke-pipeline]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-sub-workflow-parent/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: sub_workflow_parent_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-Sub-Workflow-Parent"
+    - name: child_pipeline_id
+      type: string
+      required: true
+      description: >-
+        The id of your imported Learn: Sub-workflow Child pipeline (open it in the canvas; the id is in the URL).
+    - name: child_name
+      type: string
+      required: false
+      description: >-
+        The child pipeline's display name. A pipeline's trigger queue is named after it and
+        invoke-pipeline may not enumerate queues to discover it, so a child is addressed by
+        id AND name. The default is the name this pack gives the child.
+      default: "Learn-Sub-Workflow-Child"
+  dependencies: []

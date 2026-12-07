@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Finds the people in a still image and records them as the
+  'appearances.people' lane: the picture is decoded to a readable proxy, faces detected,
+  clustered into one entry per person and named where a…

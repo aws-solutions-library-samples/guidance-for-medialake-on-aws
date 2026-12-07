@@ -1,0 +1,154 @@
+{
+  "entityTypes": {
+    "location": {
+      "fields": [
+        "address",
+        "aliases",
+        "coordinates",
+        "country",
+        "countryCode",
+        "description",
+        "externalIds",
+        "keyArt",
+        "locality",
+        "locationType",
+        "mapView",
+        "name",
+        "placeId",
+        "placeProvider",
+        "placeType",
+        "postalCode",
+        "region",
+        "slug",
+        "timezone"
+      ],
+      "keyPolicy": [
+        "slug",
+        "name"
+      ],
+      "schemaId": "sch-system-entity-location"
+    },
+    "person": {
+      "fields": [
+        "aliases",
+        "birthDate",
+        "description",
+        "externalIds",
+        "identityKind",
+        "keyArt",
+        "lifecycleState",
+        "mergedInto",
+        "name",
+        "nationality",
+        "role",
+        "slug",
+        "verificationState"
+      ],
+      "keyPolicy": [
+        "slug",
+        "name"
+      ],
+      "schemaId": "sch-system-entity-person"
+    }
+  },
+  "relationshipTypes": {
+    "basedIn": {
+      "fields": [
+        "locationRole",
+        "note"
+      ],
+      "relationship": {
+        "allow_circular": false,
+        "cardinality": "many_to_many",
+        "endpoint_constraints": {},
+        "hierarchy": false,
+        "reverse_label": "baseOf",
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "location"
+        ]
+      },
+      "schemaId": "sch-system-relationship-based-in"
+    },
+    "partOf": {
+      "fields": [
+        "note"
+      ],
+      "relationship": {
+        "allow_circular": false,
+        "cardinality": "many_to_one",
+        "endpoint_constraints": {},
+        "hierarchy": true,
+        "reverse_label": "hasPart",
+        "source_types": [
+          "location"
+        ],
+        "target_types": [
+          "location"
+        ]
+      },
+      "schemaId": "sch-system-rel-partof"
+    },
+    "portrays": {
+      "fields": [
+        "creditedAs",
+        "note"
+      ],
+      "relationship": {
+        "allow_circular": false,
+        "cardinality": "many_to_many",
+        "endpoint_constraints": {
+          "source": {
+            "entity_type_id": "person",
+            "fields": {
+              "identityKind": [
+                "human_person"
+              ]
+            }
+          },
+          "target": {
+            "entity_type_id": "person",
+            "fields": {
+              "identityKind": [
+                "fictional_character",
+                "animated_character"
+              ]
+            }
+          }
+        },
+        "hierarchy": false,
+        "reverse_label": "portrayedBy",
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "person"
+        ]
+      },
+      "schemaId": "sch-system-relationship-portrays"
+    },
+    "sameAs": {
+      "fields": [
+        "confidence",
+        "evidenceRef",
+        "note"
+      ],
+      "relationship": {
+        "allow_circular": false,
+        "cardinality": "many_to_many",
+        "endpoint_constraints": {},
+        "hierarchy": false,
+        "reverse_label": "sameAs",
+        "source_types": [
+          "person"
+        ],
+        "target_types": [
+          "person"
+        ]
+      },
+      "schemaId": "sch-system-relationship-same-as"
+    }
+  }
+}

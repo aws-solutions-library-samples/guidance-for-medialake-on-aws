@@ -1,0 +1,114 @@
+{
+  "node_id": "live-source-timeline",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Live Source Timeline",
+  "description": "Writes a TAMS media event onto the source asset's timeline, mints and times the derived assets the head moved through, and passes on a closed write-back range left without its own store Source.",
+  "icon": "clock",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "TAMS Event",
+        "required": true,
+        "description": "TamsFlowSegmentsAdded or TamsSourceIdle: the trigger's event_params declare connector_id, source_ref, asset_id, head, report_interval, idle_kind and reprocess_from."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "timeline",
+        "label": "Timeline",
+        "kinds": [
+          "data"
+        ],
+        "description": "The timeline written and every derived asset it touched, with what derived-source-write's batch rule reads.",
+        "output_schema": [
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector the event came from."
+          },
+          {
+            "path": "source_ref",
+            "type": "string",
+            "description": "The watched source."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The source asset (the run's subject)."
+          },
+          {
+            "path": "origin_external_id",
+            "type": "string",
+            "description": "The playing rendition derived assets are cut from."
+          },
+          {
+            "path": "timeline",
+            "type": "object",
+            "description": "{written, first_write, start, head, end, previous_head, skipped?}: ns as decimal strings; skipped older_event when a newer write had already moved it."
+          },
+          {
+            "path": "segment_duration",
+            "type": "number",
+            "description": "The source's segment duration in seconds, or null."
+          },
+          {
+            "path": "derived",
+            "type": "array",
+            "description": "Per derived asset: asset_id, decision, rule_id, method, range {start, end}, range_start, previous_head, head, opened, closed, segment_duration, write_back (the range ends after writeSince), and recovered: true for a closed range a recovery check found without its own store Source."
+          },
+          {
+            "path": "derived_created",
+            "type": "number",
+            "description": "Derived assets this run created."
+          },
+          {
+            "path": "truncated",
+            "type": "boolean",
+            "description": "More than 24 ranges were due; the next run continues from the head written."
+          },
+          {
+            "path": "any_write_back",
+            "type": "boolean",
+            "description": "Whether any derived asset gets its own store Source (branch on it)."
+          },
+          {
+            "path": "tams_event_type",
+            "type": "string",
+            "description": "The store event type that started the run, or null for an idle tick."
+          },
+          {
+            "path": "recovery",
+            "type": "object",
+            "description": "{due, checked, recovered}: whether this run made a write-back recovery check (every 300 s of media the head moves through, and on TamsSourceIdle complete), how many derived assets it read, and the ids it passed on."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [],
+  "tags": [
+    "tams",
+    "live",
+    "timeline",
+    "derived-asset"
+  ]
+}

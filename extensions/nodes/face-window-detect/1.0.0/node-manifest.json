@@ -1,0 +1,189 @@
+{
+  "node_id": "face-window-detect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Window Detect",
+  "description": "Detects, tracks and clusters a live hour's newly covered faces frames, window by window, into hour faces F{n} through the hour's registered transient collection; passes its input through.",
+  "icon": "scan-face",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "memory_mb": 3008,
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "layers": [
+    "imaging-python"
+  ],
+  "state": {
+    "pipeline": [
+      {
+        "slot": "hour",
+        "access": "read"
+      },
+      {
+        "slot": "faces",
+        "access": "read_write",
+        "sensitive": true
+      }
+    ],
+    "step": {
+      "access": "read_write",
+      "schema_version": 1,
+      "sensitive": true
+    }
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The prepare step's go output; passed through unchanged.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Output",
+        "description": "The input data plus faces_window. One output, no routing key.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "faces_window",
+            "type": "object",
+            "description": "What this run did with the hour's faces. The rest of the output is n_prepare's data, passed through unchanged."
+          },
+          {
+            "path": "faces_window.status",
+            "type": "string",
+            "description": "done, or skipped (never a route: a skipped run still passes through)."
+          },
+          {
+            "path": "faces_window.reason",
+            "type": "string",
+            "description": "Why it skipped: faces_off, faces_not_persistent, degraded (an entities or Rekognition failure; nothing changed, the next run covers the same frames), no_hour, no_head, sealed (the hour's close path already sealed its faces) or no_faces_frames (an hour opened before the filmstrip captured faces frames). null when done."
+          },
+          {
+            "path": "faces_window.mode",
+            "type": "string",
+            "description": "The tenant's effective face mode: off, hour_only or persistent; null when it could not be read."
+          },
+          {
+            "path": "faces_window.assignment_id",
+            "type": "string",
+            "description": "The hour's faces assignment id (the hour-faces document's; a new one after a reset)."
+          },
+          {
+            "path": "faces_window.collection_id",
+            "type": "string",
+            "description": "The hour's transient Rekognition collection, opened and registered by the entities domain ({prefix}-{env}-ft-hour-{tenant_hash8}-{k})."
+          },
+          {
+            "path": "faces_window.summary",
+            "type": "object",
+            "description": "Counts: frames, detections, tracks_new, tracks_extended, faces_new, faces_total, crops, gaps (time ranges of faces frames missing for over 120 s and skipped), covered_until_ms, stopped (head, missing or cap)."
+          },
+          {
+            "path": "faces_window.calls",
+            "type": "object",
+            "description": "Calls made: entities, detect_faces, index_faces, search_faces (for cost validation)."
+          },
+          {
+            "path": "faces_window.crop_settings",
+            "type": "object",
+            "description": "1.0.2: the crop settings this run used: min_box_height_px and crops_per_track."
+          },
+          {
+            "path": "faces_window.duration_ms",
+            "type": "number",
+            "description": "The node's own duration."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "A configuration error or a pipeline state failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "hourAssetId",
+      "type": "text",
+      "label": "Hour Asset ID",
+      "description": "The derived hour asset (the run's state group). Falls back to the input's hour_asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.prepare.output.hour_asset_id}}",
+      "face": true
+    },
+    {
+      "name": "headMs",
+      "type": "number",
+      "label": "Head (ms)",
+      "description": "The transcript lane's contiguous head; the cursor never passes it. Falls back to the input's head_ms.",
+      "default": null,
+      "nullable": true,
+      "placeholder": "{{nodes.prepare.output.head_ms ?? null}}"
+    },
+    {
+      "name": "intervalSeconds",
+      "type": "number",
+      "label": "Frame Interval (seconds)",
+      "description": "The filmstrip's grid (2 s); must equal the filmstrip pipeline's interval.",
+      "default": 2,
+      "min": 1.0,
+      "max": 10.0
+    },
+    {
+      "name": "minBoxHeightPx",
+      "type": "number",
+      "label": "Minimum Face Height (px)",
+      "description": "1.0.2: a detection's box must be at least this tall in the 1920x1080 source frame before a crop is cut, indexed and searched. Smaller faces are still tracked but cost no Rekognition call. 80 (the face registry's floor) to 1080; default 120.",
+      "default": 120,
+      "min": 80.0,
+      "max": 1080.0
+    },
+    {
+      "name": "cropsPerTrack",
+      "type": "number",
+      "label": "Crops Per Track",
+      "description": "1.0.2: crops cut, indexed and searched per track, the tallest box first. 1 to 3; default 2. A face needs 3 usable crops (from 2 or more tracks at 2) before it is identified or resolved.",
+      "default": 2,
+      "integer": true,
+      "min": 1.0,
+      "max": 3.0
+    }
+  ],
+  "tags": [
+    "face",
+    "live",
+    "live-source",
+    "state",
+    "incremental",
+    "identity",
+    "rekognition",
+    "transient",
+    "detection",
+    "tracking"
+  ]
+}

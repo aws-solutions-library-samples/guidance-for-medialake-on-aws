@@ -1,0 +1,10 @@
+{
+  "icon": "film",
+  "color": "violet",
+  "pluralDisplayName": "Episodes",
+  "titleField": "name",
+  "subtitleField": "episodeNumber",
+  "thumbnailField": "keyArt",
+  "listColumns": ["name", "episodeNumber", "airDate"],
+  "facetOrder": ["airDate", "episodeNumber"]
+}

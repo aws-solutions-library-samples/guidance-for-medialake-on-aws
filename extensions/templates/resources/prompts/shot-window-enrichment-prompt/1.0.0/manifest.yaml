@@ -1,0 +1,40 @@
+# Standalone resource: Shot Window Enrichment (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: shot-window-enrichment-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name`. `DELETE /prompts/{id}` archives WITHOUT freeing the name,
+  # so this string is effectively single-use per tenant.
+  name: Shot Window Enrichment
+  kind: prompt
+  description: >-
+    Reads a window of consecutive shots as labelled frames, plus the speech heard
+    over them, and reports per shot whether it opens a new scene, with the
+    closed-vocabulary attributes the assembler folds.
+  category: content-analysis
+  tags:
+    [
+      shot,
+      scene,
+      boundary,
+      window,
+      vision,
+      transcript,
+      episodic,
+      cataloguing,
+      prompt,
+      extraction,
+    ]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/shot-window-enrichment-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

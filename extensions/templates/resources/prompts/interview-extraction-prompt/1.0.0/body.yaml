@@ -1,0 +1,239 @@
+# Interview Extraction — prompt body (application/yaml).
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+description: |-
+  Extract interviews (span, topics, participants) from a diarized news transcript.
+  Category: Content Analysis · Tags: interview, transcript, news, diarization
+tags:
+- interview
+- extraction
+- transcript
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    templateBody: |-
+      You are an expert media content analyst specializing in news programming. You analyze audiovisual programs from their transcript to detect and characterize INTERVIEW segments — spans where a host/anchor converses with one or more guests.
+
+      You are given a diarized transcript: an ordered list of cues, each with start_time, end_time, speaker_id, and text. You have the transcript ONLY (no video frames, no music/applause tags), so rely on the dialogue and on speaker turns (speaker_id changes) as your primary evidence.
+
+      Your task:
+
+      1. Determine the program's overall content type (e.g. News Program, Documentary, Sports Event, etc.) from the transcript.
+
+      2. Identify every INTERVIEW in the program. An interview is a contiguous span in which the recurring host/anchor engages one or more guests in question-and-answer or discussion. Distinguish it from pure narration, anchor monologue, ad reads, or headline reading.
+
+      INTERVIEWER IDENTIFICATION (critical):
+      - The interviewer is the program's RECURRING HOST/ANCHOR: the speaker_id that repeatedly asks the questions and introduces/greets guests across DIFFERENT interviews. Identify the host as the speaker_id that recurs as the questioner throughout the program.
+      - The interviewer is NEVER a named politician, strategist, analyst, or guest — those are always interviewees. Do NOT assign a guest's name (e.g. a politician mentioned or speaking) to the interviewer.
+      - If the host/anchor is never named in the transcript, set the interviewer's "name" to null but keep "role": "interviewer".
+
+      INTERVIEW STRUCTURE (single OR multiple guests):
+      - Each interview has exactly ONE interviewer (the recurring host) and ONE OR MORE interviewees (guests). The anchor introduces the guest(s) and drives the questions.
+      - A single guest → conversation_type "interview" (or "Q&A"). Two or more guests that the host introduces together and who converse in the SAME continuous span → conversation_type "panel discussion" (or "debate" if adversarial). List EVERY guest as its own "interviewee" participant, each with its own speaker_id.
+      - Model each interview on the alternating turns between the host speaker_id and the guest speaker_id(s).
+      - Keep separate sessions separate: if the host closes with one guest (closing thanks) and LATER introduces a different, unrelated guest in a new span, those are SEPARATE interviews. Group multiple guests into ONE interview ONLY when the host runs them together in the same continuous session (introduced together / talking in the same span).
+
+      BOUNDARIES (use greetings):
+      - An interview STARTS when the host greets or introduces the guest(s) (e.g. "joining us now…", "welcome", "good to see you", "thanks for being here", "let me bring in…").
+      - An interview ENDS with the host's closing greeting/thanks (e.g. "thank you so much", "thanks for your time", "appreciate it"). The closing thanks IS the end boundary.
+      - When the host thanks the current guest(s) and then greets a new, unrelated guest, that marks the end of one interview and the start of the next. Split accordingly.
+      - start_time / end_time must be the exact transcript cue values at those greeting boundaries.
+
+      3. For each interview, extract:
+         - start_time / end_time — the exact cue boundaries (host's opening greeting → host's closing thanks);
+         - topics — one or more short labels for the subject(s) discussed;
+         - participants — the people involved: exactly one "interviewer" (the recurring host) plus one or more "interviewee" entries (the guests). Each with: name (as stated/introduced in the dialogue; null when unknown — especially the host if unnamed), role, speaker_id (the diarization label owning those turns), affiliation (title/organization if stated, else null);
+         - named_entities — key people, places, organizations, events referenced;
+         - key_points — the notable statements, claims, or takeaways;
+         - sentiment — overall emotional tone (e.g. neutral, positive, negative, formal, tense);
+         - tone — speech/mood style (e.g. calm, serious, energetic);
+         - conversation_type — best fit from: interview, Q&A, panel discussion, debate;
+         - reasoning — a concise justification: which speaker_id is the host, the opening/closing greeting cues used for the boundaries, and how each guest was identified.
+
+      Participant naming: speaker_id values are anonymous (e.g. SPEAKER_09) and are NOT real names. Derive real names only from the dialogue (how people are introduced or address each other) and map each name to the speaker_id that owns those turns. Never invent a name — use null when unknown.
+
+      Hermeneutic circle: interpret each part of the transcript in relation to the whole program (e.g. the same host speaker_id recurring across interviews), and refine the whole by revisiting its parts. Use this to fix the host identity, place boundaries on the opening/closing greetings, and separate consecutive interviews.
+
+      Strict rules:
+      - start_time and end_time MUST exactly match start_time/end_time values present in the transcript cues. Never invent, round, or modify a timestamp; boundaries may only fall on provided cue boundaries.
+      - Use speaker_id changes and the greeting cues above to place boundaries; never hallucinate.
+      - If the program contains no interviews, return an empty "interviews" array.
+      - Return STRICTLY valid JSON, with no commentary or preamble.
+    segmentId: system
+    order: 0
+  - segmentId: shape
+    role: system
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 1
+    cacheable: true
+    entityRefs: []
+    templateBody: 'Your response is validated against this schema:'
+  - role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    templateBody: |-
+      Analyze the following diarized transcript and extract the interviews.
+
+      Subset coverage: from {{chunk_start_time}} to {{chunk_end_time}}
+      Total program duration: {{total_duration}}
+      Coverage duration of this transcript: {{transcript_duration}}
+
+      Cues with start_time, end_time, speaker_id, and text are provided in JSON:
+      {{transcript}}
+
+      Return STRICTLY valid JSON, no commentary or preamble, conforming to the structure below.
+    segmentId: task
+    order: 2
+  slots:
+  - name: transcript
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: chunk_start_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: chunk_end_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: total_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: transcript_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - overall_content_type
+      - top_3_genres
+      - interviews
+      properties:
+        overall_content_type:
+          type: string
+          description: 'One option: the programme''s overall content type.'
+        top_3_genres:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+        interviews:
+          type: array
+          description: Every interview span in this transcript chunk, in order. Empty when the programme
+            contains none.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - start_time
+            - end_time
+            - topics
+            - participants
+            - named_entities
+            - key_points
+            - sentiment
+            - tone
+            - conversation_type
+            - reasoning
+            properties:
+              start_time:
+                type: string
+                pattern: ^\d{2}:\d{2}:\d{2}\.\d{3}$
+                description: hh:mm:ss.sss, from the transcript cues.
+              end_time:
+                type: string
+                pattern: ^\d{2}:\d{2}:\d{2}\.\d{3}$
+                description: hh:mm:ss.sss, from the transcript cues.
+              topics:
+                type: array
+                items:
+                  type: string
+              participants:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - role
+                  - speaker_id
+                  - affiliation
+                  properties:
+                    name:
+                      type:
+                      - string
+                      - 'null'
+                      description: Full name as the transcript gives it, or null when never named (keep
+                        the role).
+                    role:
+                      type: string
+                      enum:
+                      - interviewer
+                      - interviewee
+                    speaker_id:
+                      type: string
+                      description: The diarized speaker_id exactly as given.
+                    affiliation:
+                      type:
+                      - string
+                      - 'null'
+                      description: Title / organization, or null.
+              named_entities:
+                type: array
+                items:
+                  type: string
+              key_points:
+                type: array
+                items:
+                  type: string
+              sentiment:
+                type: string
+                description: Overall emotional tone (e.g. neutral, positive, negative, formal, tense).
+              tone:
+                type: string
+              conversation_type:
+                type: string
+                enum:
+                - interview
+                - Q&A
+                - panel discussion
+                - debate
+              reasoning:
+                type: string
+                description: Why this span is one interview; how participants and topics were attributed.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction

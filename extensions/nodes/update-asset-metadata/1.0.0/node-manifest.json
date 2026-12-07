@@ -1,0 +1,419 @@
+{
+  "node_id": "update-asset-metadata",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Update Asset Metadata",
+  "description": "Writes governed metadata at one of three grains, chosen with the 'grain' selector.",
+  "icon": "database-edit",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry asset_id, metadata fields reachable via sourcePath, the items list reachable via itemsSourcePath, or (for a bulk producer) the {artifact: {uri, total_items, parts, sha256}} reference wired into itemsSourceUri."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "metadata_updated",
+        "kinds": [
+          "data"
+        ],
+        "shape": "asset_metadata",
+        "label": "Metadata Updated",
+        "description": "Write result for the chosen grain. asset_updated surfaces {namespace, meta_version, alias, held_candidate, gate_reason, compliance_status, validation_errors}; segments_written surfaces {namespace, version, alias, segment_count, segment_ids, chunk_count, assembled, committed, gate_reason, held_candidate, validation_errors} \u2014 'assembled' is true when the item set needed more than one call and 'chunk_count' says how many; representation_updated surfaces {representation_id, technical_changed}. All three keys are always present, null when that grain was not chosen \u2014 an absent key would be substituted into a downstream template as literal '{{...}}' text.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset that was written to."
+          },
+          {
+            "path": "grain",
+            "type": "string",
+            "description": "Which grain this run wrote: asset, segments or representation.",
+            "example": "segments"
+          },
+          {
+            "path": "asset_updated",
+            "type": "object",
+            "description": "Outcome when writing at grain=asset: {namespace, meta_version, alias, held_candidate, effective_write_mode, gate_reason, compliance_status, validation_errors}. null for the other grains."
+          },
+          {
+            "path": "representation_updated",
+            "type": "object",
+            "description": "Outcome when writing at grain=representation: {representation_id, technical_changed}. null for the other grains."
+          },
+          {
+            "path": "segments_written",
+            "type": "object",
+            "description": "Outcome when writing at grain=segments."
+          },
+          {
+            "path": "segments_written.version",
+            "type": "string",
+            "description": "The segment lane version this write published. Emitted on every path (null when no version was published), and named in this output's own description \u2014 declared here because a consumer that pins a lane reads it: native-diarization-pipeline records it as speaker_turns_version so the namespace it writes last names the exact lane version a downstream consumer should read."
+          },
+          {
+            "path": "segments_written.segment_count",
+            "type": "number",
+            "description": "How many segment rows were written."
+          },
+          {
+            "path": "segments_written.gate_reason",
+            "type": "string",
+            "description": "Why nothing was written, when segment_count is 0.",
+            "example": "skipped_empty_set"
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset to update. Supports {{assets.*}} pre-flight expressions. If absent, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "face": true
+    },
+    {
+      "name": "grain",
+      "type": "select",
+      "label": "Grain",
+      "description": "What this step writes. 'Asset' targets an asset-whole namespace; 'Segments' publishes a new version of a timeline lane (one segment is a batch of one); 'Representation' updates technical metadata on one representation.",
+      "required": true,
+      "default": "asset",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Asset (whole)"
+        },
+        {
+          "value": "segments",
+          "label": "Segments (timeline lane)"
+        },
+        {
+          "value": "representation",
+          "label": "Representation (technical)"
+        }
+      ]
+    },
+    {
+      "name": "namespace",
+      "type": "select",
+      "label": "Namespace",
+      "description": "The asset-whole namespace to write, from the Schema Service registry. Its bound schema governs validation; its write mode decides whether the write lands at production or is held candidate.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "asset"
+      },
+      "options_source": "api:schemas/blocks?scope=asset&plane=asset&status=active&fields=namespace,display_name"
+    },
+    {
+      "name": "segmentsNamespace",
+      "type": "select",
+      "label": "Timeline Namespace",
+      "description": "The segment-grain namespace (the timeline lane, e.g. audio.transcript, structure.shots or appearances.people) this step publishes a new version of. Picked from the Schema Service registry filtered to grain=segment; the bound schema validates every item, including the platform-injected OTIO timerange.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "options_source": "api:schemas/blocks?scope=asset&plane=segment&status=active&fields=namespace,display_name"
+    },
+    {
+      "name": "itemsSourcePath",
+      "type": "text",
+      "label": "Items Source Path (inline list)",
+      "description": "Dot-path into inputs.data resolving to the LIST of segments to write \u2014 each item {timeRange: {start_time, duration}, payload: {...}, id?}. Use this when the producer's output is small enough to travel in the Step Functions payload (a transcript's cues). Provide this OR 'itemsSourceUri', never both. The list is the whole new version of the lane (lane-grained authorship): any invalid item rejects the entire batch with every failure named, and nothing is written.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      }
+    },
+    {
+      "name": "itemsSourceUri",
+      "type": "text",
+      "label": "Items Source Artifact (bulk)",
+      "description": "Run artifact manifest reference for a bulk producer \u2014 wire {{nodes.<producer>.output.artifact.uri}} (or the whole artifact block, which additionally checksum-verifies the manifest). Use this when the item set cannot cross a Step Functions payload: 7,327 face detections exceed the 256 KB limit outright. The node streams the artifact's parts, verifies every checksum, and writes the lane as a bounded assembly under the route's 1,000-item / 5 MB per-call cap \u2014 one commit publishes it, so a corrupt or truncated artifact fails the step with the previous lane version still live. Provide this OR 'itemsSourcePath', never both.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      }
+    },
+    {
+      "name": "commit",
+      "type": "boolean",
+      "label": "Commit (publish this call)",
+      "description": "When true (default), the version is published by one atomic alias flip \u2014 as far as the namespace's write mode allows (a gated/review namespace lands at candidate). For a multi-chunk artifact assembly this is the single commit after the last chunk stages. When false, rows are staged as an open assembly for a later commit.",
+      "default": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "face": false
+    },
+    {
+      "name": "publishMode",
+      "label": "Publish Mode",
+      "type": "select",
+      "default": "publish",
+      "options": [
+        {
+          "value": "publish",
+          "label": "Publish"
+        },
+        {
+          "value": "propose",
+          "label": "Propose for review"
+        }
+      ],
+      "description": "Segments grain: 'publish' (default) lets the lane's write mode decide; 'propose' holds the version for review beside every other producer's proposal, so several pipelines can write one lane and be compared and promoted (A/B).",
+      "face": false,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      }
+    },
+    {
+      "name": "producerLabel",
+      "label": "Producer Label",
+      "type": "text",
+      "description": "How a person reads the METHOD that wrote this lane version (\"Pegasus persona\", \"Transcript + Claude\"). Presentation only: the version's provenance stamp (verified writer run, generation contributions) is what tells producers apart, and nothing groups, promotes or authorizes by this label.",
+      "face": false,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      }
+    },
+    {
+      "name": "skipIfEmpty",
+      "type": "boolean",
+      "label": "Skip When No Segments",
+      "description": "When the items source resolves to an empty set, record a no-op (segments_written.gate_reason = 'skipped_empty_items') instead of failing the step. Turn on when the upstream producer legitimately emits zero items \u2014 e.g. a transcribe step on a music bed finds no speech and skips, or a face pass over a landscape shot writes a zero-item artifact. Off by default because a version is a complete lane: publishing nothing would be a delete, and an unexpectedly empty source usually means a broken wire that should be seen.",
+      "default": false,
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "face": false
+    },
+    {
+      "name": "passThroughInput",
+      "type": "boolean",
+      "label": "Pass The Input On",
+      "description": "Also output the data this step received, with the write result laid over it. Turn on when steps after this one need the data of the step before it, for example several lanes written after a routing step. Off by default: the output is the write result only.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "timeOffsetSeconds",
+      "type": "text",
+      "label": "Time Offset (seconds)",
+      "description": "Seconds added to every item's start before it is written \u2014 places items a producer timed against a clip (a transcript of one window of a live stream) on the asset's own timeline. A number, or a {{nodes.<id>.output...}} reference to one. Empty = 0.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "face": false
+    },
+    {
+      "name": "sliceStartSeconds",
+      "type": "text",
+      "label": "Slice Start (seconds)",
+      "description": "With 'sliceEndSeconds', makes this a SLICE write: items (after the offset) are clipped to [start, end) on the asset timeline, and the lane keeps every published item that starts outside the slice \u2014 so a live producer publishes one window at a time without replacing the windows before it. A re-run replaces only its own slice; an empty slice still clears it. One committed call of at most 1000 items; the lane's write mode must publish. A number or a {{nodes...}} reference.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "face": false
+    },
+    {
+      "name": "sliceEndSeconds",
+      "type": "text",
+      "label": "Slice End (seconds)",
+      "description": "End of the slice (exclusive) on the asset timeline; see 'sliceStartSeconds'.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "segments"
+      },
+      "face": false
+    },
+    {
+      "name": "metadata",
+      "type": "json",
+      "label": "Static Metadata",
+      "description": "Static metadata fields for the namespace. Merged under sourcePath values (sourcePath wins on collision).",
+      "visible_when": {
+        "field": "grain",
+        "equals": "asset"
+      },
+      "face": false
+    },
+    {
+      "name": "sourcePath",
+      "type": "text",
+      "label": "Source Path",
+      "description": "Dot-path into inputs.data whose dict value is merged over the static metadata \u2014 how an upstream step's output becomes this namespace's value. A path resolving to something other than a dict is a named error, never a silent empty write.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "asset"
+      }
+    },
+    {
+      "name": "confidence",
+      "type": "number",
+      "label": "Confidence",
+      "description": "Producer-declared confidence signal (0-1) consumed by the 'gated' write mode's threshold.",
+      "min": 0,
+      "max": 1,
+      "face": false
+    },
+    {
+      "name": "writeModeOverride",
+      "type": "select",
+      "label": "Write Mode Override",
+      "description": "Per-node write-mode override (precedence: namespace default <- this override). Test/draft runs are forced candidate server-side regardless.",
+      "options": [
+        {
+          "value": "direct",
+          "label": "Direct"
+        },
+        {
+          "value": "gated",
+          "label": "Gated"
+        },
+        {
+          "value": "review",
+          "label": "Review"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "representationId",
+      "type": "text",
+      "label": "Representation ID",
+      "description": "Literal representation id to update. Provide this OR 'purpose'.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      },
+      "face": false
+    },
+    {
+      "name": "purpose",
+      "type": "text",
+      "label": "Purpose",
+      "description": "Purpose string resolved to a representation via find_representation (e.g. viewing_proxy, thumbnail, audio_stem). Provide this OR 'representationId'.",
+      "face": true,
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      }
+    },
+    {
+      "name": "technical",
+      "type": "json",
+      "label": "Static Technical Metadata",
+      "description": "Static technical metadata fields. Merged under technicalSourcePath values.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      },
+      "face": false
+    },
+    {
+      "name": "technicalSourcePath",
+      "type": "text",
+      "label": "Technical Source Path",
+      "description": "Dot-path into inputs.data whose dict value is merged over the static technical metadata.",
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      },
+      "face": false
+    },
+    {
+      "name": "embedStandard",
+      "type": "text",
+      "label": "Embed As Standard",
+      "description": "When set (e.g. 'mediainfo', 'technical', 'exif'), the merged technical payload is ALSO persisted as an embedded standards block for the representation at its current version (Embedded tab).",
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      },
+      "face": false
+    },
+    {
+      "name": "fail_on_invalid",
+      "type": "boolean",
+      "label": "Fail on Invalid",
+      "description": "When true (default), a metadata schema validation rejection raises and fails the step. When false, the rejection (with every failure named) is recorded in the step output and the run continues.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "complianceStatus",
+      "type": "select",
+      "label": "Compliance Status",
+      "description": "Producer-declared compliance signal (grain=asset); can only make the write stricter, never launder it.",
+      "input_mode": "wired",
+      "options": [
+        {
+          "value": "compliant",
+          "label": "compliant"
+        },
+        {
+          "value": "non_compliant",
+          "label": "non_compliant"
+        },
+        {
+          "value": "unknown",
+          "label": "unknown"
+        }
+      ],
+      "face": false
+    }
+  ],
+  "tags": [
+    "metadata",
+    "asset",
+    "segments",
+    "timeline",
+    "representation",
+    "technical",
+    "update",
+    "namespace",
+    "governed"
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "meta_version",
+      "segment_version"
+    ]
+  }
+}

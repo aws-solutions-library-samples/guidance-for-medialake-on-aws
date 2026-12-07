@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/batch-settled.schema.json",
+  "title": "BatchSettled",
+  "description": "Emitted once by the pipelines settlement consumer when every member of a batch has reached a terminal state. A batch is a set of runs started together (kind run_group: one Asset Bin action, one run per selected asset, segment or entity); upload_batch is reserved for a set of uploads. The detail carries each member's outcome, the union of what the member runs produced (from their executions' produced_assets), the creator and the creator's permission scopes at creation, and a trigger-output/3 envelope whose subjects are every member ref, so a batch-settled-trigger pipeline starts from this event as-is with the creator as initiator. Consumers: the trigger worker of any pipeline with a batch-settled-trigger, the run-group Activity view. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BatchSettled"
+    },
+    "source": {
+      "const": "media-lake.pipelines"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "batch_id",
+        "kind",
+        "state",
+        "created_by",
+        "permissions_snapshot",
+        "batch_source",
+        "counts",
+        "members",
+        "produced",
+        "settled_at",
+        "envelope"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "batch_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The batch identity. For kind run_group it is the run group id."
+        },
+        "kind": {
+          "enum": [
+            "run_group",
+            "upload_batch"
+          ]
+        },
+        "state": {
+          "enum": [
+            "settled",
+            "settled_with_failures"
+          ],
+          "description": "settled when every member succeeded; settled_with_failures otherwise."
+        },
+        "created_by": {
+          "type": "string",
+          "description": "The user who started the batch (the run group's creator). Empty for a system batch."
+        },
+        "permissions_snapshot": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The creator's permission scopes when the batch was created. A node acting on the creator's behalf asserts these; the authorizer intersects them with the service ceiling, so they can only narrow, never widen."
+        },
+        "batch_source": {
+          "type": "object",
+          "description": "The pipeline the members ran.",
+          "properties": {
+            "pipeline_id": {
+              "type": "string"
+            },
+            "pipeline_name": {
+              "type": "string"
+            },
+            "pipeline_version_id": {
+              "type": "string"
+            },
+            "environment_id": {
+              "type": "string"
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "required": [
+            "total",
+            "succeeded",
+            "failed",
+            "failed_start"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "succeeded": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed_start": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ref",
+              "ref_key",
+              "outcome"
+            ],
+            "properties": {
+              "ref": {
+                "$ref": "common.defs.schema.json#/$defs/ref"
+              },
+              "ref_key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "asset_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "outcome": {
+                "enum": [
+                  "succeeded",
+                  "failed",
+                  "failed_start"
+                ]
+              },
+              "execution_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error_class": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "produced": {
+          "type": "array",
+          "description": "Union of the member executions' produced_assets, deduplicated on (asset, representation, version).",
+          "items": {
+            "type": "object",
+            "required": [
+              "asset_id",
+              "kind",
+              "purposes",
+              "execution_id"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "representation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "asset",
+                  "representation",
+                  "version"
+                ]
+              },
+              "purposes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "execution_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "subject_ref_key": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "settled_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "initiator_user_id": {
+          "type": "string"
+        },
+        "triggered_by": {
+          "type": "string"
+        },
+        "envelope": {
+          "type": "object",
+          "required": [
+            "schema",
+            "origin",
+            "subjects"
+          ],
+          "properties": {
+            "schema": {
+              "const": "trigger-output/3"
+            },
+            "subjects": {
+              "type": "array",
+              "description": "Every member ref, in manifest order.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "asset",
+                      "entity",
+                      "asset_segment"
+                    ]
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "entityId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "extent": {
+                    "$ref": "common.defs.schema.json#/$defs/extent"
+                  }
+                }
+              }
+            },
+            "origin": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "batch"
+                },
+                "triggeredBy": {
+                  "type": "string"
+                }
+              }
+            },
+            "params": {
+              "type": "object",
+              "required": [
+                "batch"
+              ],
+              "description": "params.batch repeats the batch (id, kind, state, counts, members, produced, permissions_snapshot) so a downstream node reads it as {{nodes.<trigger>.output.params.batch.*}}; the snapshot is here because a node sees only the envelope."
+            }
+          }
+        }
+      }
+    }
+  }
+}

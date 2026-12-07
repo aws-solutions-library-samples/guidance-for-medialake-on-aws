@@ -1,0 +1,66 @@
+# Standalone resource: Voice Identity — Audio/Video (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: voice-identity-pipeline
+  name: Voice Identity — Audio/Video
+  kind: pipeline
+  description: >-
+    Names the speakers in an asset from evidence in its own transcript and publishes
+    'audio.speaker-turns' with a canonical personId on each turn.
+  category: content-analysis
+  tags: [voice, speakers, diarization, identity, persona, transcript, segments, audio]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/voice-identity-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: voice_pipeline_name
+      # NOT the bare `pipeline_name`: variables are PACKAGE-scoped at import, so every
+      # pipeline in a package declaring that name would receive one value and all but the
+      # first would fail PIPE_003 duplicate-name.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Voice-Identity
+      description: Display name for the instantiated pipeline.
+    - name: transcription_model
+      type: string
+      required: false
+      default: fal/fal-ai/elevenlabs/speech-to-text
+      description: >-
+        The transcription model, which MUST be one that labels speakers. Defaults to an
+        ElevenLabs speech-to-text endpoint because those return `speaker_id` per word;
+        `fal/fal-ai/wizper` and the Whisper family return no speaker at all and would leave
+        the speaker-turns lane empty without failing. Override only with another diarizing
+        endpoint, and verify with `transcribe.output.diarized` on the first run.
+    - name: expected_speakers
+      type: string
+      required: false
+      default: ""
+      description: >-
+        Optional hint for how many distinct voices to expect (1-32); empty lets the model
+        decide. A HINT, never a constraint — voice binding resolves recurring speakers
+        within the asset, and an interview that turns out to have three voices must not be
+        forced into two. A value outside 1-32 is ignored rather than failing the run,
+        because losing a good transcript over a bad hint is the worse trade.
+    - name: review_mode
+      type: string
+      required: false
+      default: confidence
+      validation:
+        enum: [confidence, "off"]
+        # `required` is absent on purpose and is NOT an oversight: this pipeline has no
+        # review step, so offering it would deploy a pipeline that waits for a decision
+        # nothing in the graph can produce. Blocking review lives in
+        # `person-identity-review-pipeline`.
+      description: >-
+        How a name below the confidence floor is handled. `confidence` resolves a speaker
+        whose evidence clears TRANSCRIPT_NAME_MIN_CONFIDENCE and leaves the rest as
+        candidates for a later review; `off` writes the turn lane with no identity binding
+        at all, which is the honest setting when nobody will look at the candidates.

@@ -1,0 +1,46 @@
+# Standalone resource: Amazon Transcribe Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: aws-transcribe-pipeline
+  name: Amazon Transcribe Pipeline
+  kind: pipeline
+  description: >-
+    Speech transcription for any asset that carries audio, using Amazon Transcribe as an
+    event-driven batch job so the media length is not bounded by a Lambda invocation.
+  category: audio
+  tags: [audio, speech, transcript, transcription, segments, models, aws-transcribe,
+         amazon-transcribe, async, task-token, event-driven, on-demand, governed]
+spec:
+  # Auto-deployed. This marker is what puts the template in the hydration bundle
+  # (and activates the publish-time no-park gate); the pin in
+  # TemplatesService.HYDRATED_PIPELINE_TEMPLATES is the other half, and the synth
+  # fails if the two disagree.
+  #
+  # Fit for hydration on the rule the marker gates — hydration instantiates content
+  # with nobody present, and everything this pipeline needs is present after a
+  # deploy: the `aws-transcribe` provider and provider-model are seeded by the
+  # Models Service, access is IAM, and the `audio.transcript` lane is addressed by
+  # its literal name. Nothing waits on an operator onboarding a provider or storing
+  # a key, which is exactly what disqualifies the fal-backed sibling.
+  hydration:
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/aws-transcribe-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Amazon-Transcribe-Pipeline" when omitted.
+      default: Amazon-Transcribe-Pipeline

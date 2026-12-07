@@ -1,0 +1,171 @@
+{
+  "node_id": "contact-sheet",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Contact Sheet",
+  "description": "Compose a list of frames into one or more JPEG proof sheets (a configurable grid, one tile per frame, an optional label per tile). Saves the sheets and returns their URIs.",
+  "icon": "grid",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 1,
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "data"
+        ],
+        "label": "Upstream",
+        "description": "Any upstream output; 'framesPath' selects the frame list from it, or its 'frames_prefix' (Extract Frames) is listed.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "sheets",
+        "kinds": [
+          "data"
+        ],
+        "label": "Sheets",
+        "description": "sheets [{uri, index}], sheet_uris [s3://...], sheet_count, frames_used, grid.",
+        "output_schema": [
+          {
+            "path": "sheets",
+            "type": "array",
+            "description": "Composed sheets [{uri, index}] in order."
+          },
+          {
+            "path": "sheet_uris",
+            "type": "array",
+            "description": "The sheets' s3:// URIs, in order."
+          },
+          {
+            "path": "sheet_count",
+            "type": "number",
+            "description": "How many sheets were produced."
+          },
+          {
+            "path": "frames_used",
+            "type": "number",
+            "description": "Frames placed across all sheets."
+          },
+          {
+            "path": "grid",
+            "type": "object",
+            "description": "The grid used: {rows, cols, perSheet}."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "data"
+        ],
+        "label": "Failure",
+        "description": "Emitted when there are no usable frames.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "frames",
+      "type": "json",
+      "label": "Frames",
+      "description": "Frames to lay out: [{uri, caption?, timestampSeconds?}]. Omit to read them from the upstream payload via 'framesPath'.",
+      "default": null,
+      "face": true
+    },
+    {
+      "name": "framesPath",
+      "type": "text",
+      "label": "Frames Path",
+      "description": "Dotted path into the upstream payload to the frame list when 'frames' is not set.",
+      "default": "frames",
+      "face": true
+    },
+    {
+      "name": "framesPrefix",
+      "type": "text",
+      "label": "Frames prefix",
+      "description": "An s3:// prefix holding frame_0001.jpg and up, as Extract Frames writes. Used when no frame list is found; when blank, the upstream 'frames_prefix' is used, so Extract Frames can connect straight in.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "maxFrames",
+      "type": "number",
+      "label": "Max frames",
+      "description": "When frames come from a prefix, sample this many evenly across the whole run. 0 (default) means rows x cols, one sheet.",
+      "default": 0,
+      "face": false
+    },
+    {
+      "name": "rows",
+      "type": "number",
+      "label": "Rows",
+      "description": "Tiles per column. 4x4 = 16 frames per sheet.",
+      "default": 4,
+      "face": true
+    },
+    {
+      "name": "cols",
+      "type": "number",
+      "label": "Columns",
+      "description": "Tiles per row.",
+      "default": 4,
+      "face": true
+    },
+    {
+      "name": "tileWidth",
+      "type": "number",
+      "label": "Tile Width",
+      "description": "Tile width in pixels; frames are thumbnailed to fit.",
+      "default": 320,
+      "face": false
+    },
+    {
+      "name": "tileHeight",
+      "type": "number",
+      "label": "Tile Height",
+      "description": "Tile height in pixels.",
+      "default": 180,
+      "face": false
+    },
+    {
+      "name": "label",
+      "type": "boolean",
+      "label": "Label Tiles",
+      "description": "Burn a caption into each tile (explicit caption, else 'n: m:ss', else the tile number).",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "quality",
+      "type": "number",
+      "label": "JPEG Quality",
+      "description": "JPEG quality 1-95.",
+      "default": 88,
+      "face": false
+    }
+  ],
+  "tags": [
+    "image",
+    "montage",
+    "contact-sheet",
+    "frames",
+    "vision",
+    "media"
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "schema": "speech-transcript.v1",
+  "status": "complete",
+  "incomplete_reason": null,
+  "candidate_id": "moss_native",
+  "model_id": "moss-transcribe-diarize-0-9b",
+  "language": "en",
+  "duration_seconds": 12.0,
+  "capabilities": {
+    "transcription": true,
+    "segment_timestamps": true,
+    "word_timestamps": false,
+    "diarization": true
+  },
+  "timeline": {
+    "origin": "asset",
+    "region": { "start": 0.0, "end": 12.0 },
+    "source_time_base": null,
+    "rendition": { "sample_rate": 16000, "channels": 1, "representation_id": null }
+  },
+  "speaker_scope": "window",
+  "speakers": [
+    {
+      "speaker_id": "S01",
+      "native_label": "S01",
+      "window_index": null,
+      "identity_id": null,
+      "link_method": null
+    },
+    {
+      "speaker_id": "S02",
+      "native_label": "S02",
+      "window_index": null,
+      "identity_id": null,
+      "link_method": null
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "seg_00000",
+      "start": 0.5,
+      "end": 3.2,
+      "text": "Good evening, and welcome to the programme.",
+      "speaker_id": "S01",
+      "native_speaker": "S01",
+      "window_index": null,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    },
+    {
+      "segment_id": "seg_00001",
+      "start": 3.4,
+      "end": 6.9,
+      "text": "Thanks for having me.",
+      "speaker_id": "S02",
+      "native_speaker": "S02",
+      "window_index": null,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    },
+    {
+      "segment_id": "seg_00002",
+      "start": 7.1,
+      "end": 11.8,
+      "text": "Let's get started.",
+      "speaker_id": "S01",
+      "native_speaker": "S01",
+      "window_index": null,
+      "confidence": null,
+      "timing_source": "native_model",
+      "speaker_source": "native_model",
+      "words": null
+    }
+  ],
+  "speaker_activity": [
+    { "start": 0.5, "end": 3.2, "speaker_id": "S01" },
+    { "start": 3.4, "end": 6.9, "speaker_id": "S02" },
+    { "start": 7.1, "end": 11.8, "speaker_id": "S01" }
+  ],
+  "events": [
+    { "start": 0.0, "end": 0.4, "label": "music", "window_index": null }
+  ],
+  "warnings": [],
+  "seams": [],
+  "metrics": {
+    "model_load_seconds": 4.2,
+    "inference_seconds": 18.5,
+    "audio_seconds": 12.0,
+    "generated_tokens": 160,
+    "max_new_tokens": 5120,
+    "peak_gpu_memory_bytes": 10737418240,
+    "peak_host_memory_bytes": 2147483648,
+    "gpu": "A10G",
+    "precision": "bf16",
+    "warm": false
+  },
+  "provenance": {
+    "model_revision": "704aa4a9c304e8520be88901e0d1960158ef5b15",
+    "code_revision": "e3bdd93f8ad58418e04659818efd5fd87a0bc486",
+    "artifact_sha256": {
+      "config.json": "2b2b7a6e61334152bdd7ecf8a4da3073b4940a097e193d1d2b22093e77535234"
+    },
+    "image_version": "moss-transcribe-diarize-serving/1.0.0",
+    "container_digest": "sha256:f5c4556668fe14fb9b7f97db0dd54cca324736c6ecd9cfa390b08c5c5aab0172",
+    "profile": "reference",
+    "config_hash": "2b2b7a6e",
+    "framework_versions": {
+      "torch": "2.6.0",
+      "transformers": "5.0.0",
+      "cuda": "12.4",
+      "python": "3.12"
+    }
+  },
+  "x_unknown_future_field": "a reader must ignore this (open-content)"
+}

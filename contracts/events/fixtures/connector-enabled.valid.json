@@ -1,0 +1,32 @@
+{
+  "detail-type": "ConnectorEnabled",
+  "source": "media-lake.connectors",
+  "detail": {
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "connector_id": "8c1e2f3a-4b5c-4d6e-8f70-123456789abc",
+    "config_rev": 3,
+    "connector_type": "s3",
+    "name": "Broadcast masters",
+    "status": "active",
+    "ingest_state": "enabled",
+    "storage": {
+      "provider": "s3",
+      "bucket": "acme-broadcast-masters",
+      "region": "eu-west-1",
+      "prefix": "masters/",
+      "ownership": "customer"
+    },
+    "upload_permission": "read_only",
+    "prefix_filter": {
+      "mode": "whitelist"
+    },
+    "performed_by": "user-4411",
+    "event_id": "0d6c2f5e-6c9e-4c3a-9c55-2f3e6d7a8b9c",
+    "timestamp": "2026-11-14T10:15:47.900Z",
+    "version": "2.0",
+    "connectorId": "8c1e2f3a-4b5c-4d6e-8f70-123456789abc",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)",
+    "enabled": true,
+    "reason": "connectivity"
+  }
+}

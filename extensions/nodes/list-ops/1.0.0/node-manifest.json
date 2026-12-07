@@ -1,0 +1,291 @@
+{
+  "node_id": "list-ops",
+  "version": "1.0.0",
+  "title": "List Operations",
+  "description": "Filters, sorts, limits, de-duplicates, flattens or groups a list and emits it as 'items', the list Map Items reads by default.",
+  "category": "data_transformation",
+  "icon": "list-filter",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 0,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 30
+  },
+  "tags": [
+    "list",
+    "filter",
+    "sort",
+    "group",
+    "utility"
+  ],
+  "parameters": [
+    {
+      "name": "operation",
+      "type": "select",
+      "label": "Operation",
+      "description": "What to do to the list.",
+      "required": true,
+      "default": "filter",
+      "face": true,
+      "options": [
+        {
+          "value": "filter",
+          "label": "Filter"
+        },
+        {
+          "value": "sort",
+          "label": "Sort"
+        },
+        {
+          "value": "limit",
+          "label": "Limit / slice"
+        },
+        {
+          "value": "dedupe",
+          "label": "Remove duplicates"
+        },
+        {
+          "value": "flatten",
+          "label": "Flatten (split out)"
+        },
+        {
+          "value": "group",
+          "label": "Group and aggregate"
+        }
+      ]
+    },
+    {
+      "name": "itemsPath",
+      "type": "text",
+      "label": "Items path",
+      "description": "Dot path to the list in the primary input. Numeric segments index lists (results.0.items).",
+      "face": false,
+      "default": "items",
+      "placeholder": "items"
+    },
+    {
+      "name": "items",
+      "type": "text",
+      "label": "Items (reference)",
+      "description": "The list as a whole-value reference, when it is not on the primary input. Takes precedence over Items path; an unresolved reference fails the step.",
+      "face": false,
+      "placeholder": "{{nodes.detect.output.labels}}"
+    },
+    {
+      "name": "itemsUri",
+      "type": "text",
+      "label": "Items URI",
+      "description": "An S3 URI of a list this run wrote, such as {{nodes.<http step>.output.items_uri}}: a JSON list, or {items: [...]}. Takes precedence over Items and Items Path. Up to 16 MB; only this run's objects can be read.",
+      "default": "",
+      "face": false,
+      "max_length": 2048,
+      "allow_expression": true
+    },
+    {
+      "name": "conditions",
+      "type": "json",
+      "label": "Conditions",
+      "description": "List of {field, operator, value, value_type?}. Operators are those of Conditional Branch: eq, ne, gt, gte, lt, lte, exists, notExists, contains, startsWith, endsWith, in, regex. An empty field means the item itself.",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "filter"
+      },
+      "default": []
+    },
+    {
+      "name": "match",
+      "type": "select",
+      "label": "Match",
+      "description": "Keep items matching all conditions, or any.",
+      "face": false,
+      "visible_when": {
+        "field": "operation",
+        "equals": "filter"
+      },
+      "default": "all",
+      "options": [
+        {
+          "value": "all",
+          "label": "All conditions"
+        },
+        {
+          "value": "any",
+          "label": "Any condition"
+        }
+      ]
+    },
+    {
+      "name": "sortKey",
+      "type": "text",
+      "label": "Sort key",
+      "description": "Dot path to sort by; empty sorts the items themselves. Numbers before text; missing values last.",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "sort"
+      },
+      "placeholder": "confidence"
+    },
+    {
+      "name": "descending",
+      "type": "boolean",
+      "label": "Descending",
+      "description": "Largest first.",
+      "face": false,
+      "visible_when": {
+        "field": "operation",
+        "equals": "sort"
+      },
+      "default": false
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "label": "Offset",
+      "description": "Items to skip; negative counts from the end (-3 is the last three).",
+      "face": false,
+      "visible_when": {
+        "field": "operation",
+        "equals": "limit"
+      },
+      "default": 0,
+      "integer": true
+    },
+    {
+      "name": "count",
+      "type": "number",
+      "label": "Count",
+      "description": "How many items to keep; empty keeps the rest.",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "limit"
+      },
+      "integer": true,
+      "min": 0
+    },
+    {
+      "name": "dedupeKey",
+      "type": "text",
+      "label": "Duplicate key",
+      "description": "Dot path two items must share to be duplicates; empty compares whole items. The first item wins.",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "dedupe"
+      },
+      "placeholder": "person_id"
+    },
+    {
+      "name": "childPath",
+      "type": "text",
+      "label": "Child list path",
+      "description": "Dot path to the list inside each item to flatten (people.appearances).",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "flatten"
+      },
+      "placeholder": "appearances"
+    },
+    {
+      "name": "keepParentFields",
+      "type": "boolean",
+      "label": "Keep parent fields",
+      "description": "Copy each parent's other fields onto its children; a child's own field wins on a clash.",
+      "face": false,
+      "visible_when": {
+        "field": "operation",
+        "equals": "flatten"
+      },
+      "default": false
+    },
+    {
+      "name": "groupKey",
+      "type": "text",
+      "label": "Group key",
+      "description": "Dot path to group by; empty makes the whole list one group (a summary).",
+      "face": true,
+      "visible_when": {
+        "field": "operation",
+        "equals": "group"
+      },
+      "placeholder": "speaker"
+    },
+    {
+      "name": "aggregates",
+      "type": "json",
+      "label": "Aggregates",
+      "description": "List of {op, field, as}: op is count, sum, min, max, avg, first, last or collect. Defaults to a count.",
+      "face": false,
+      "visible_when": {
+        "field": "operation",
+        "equals": "group"
+      },
+      "default": [
+        {
+          "op": "count",
+          "as": "count"
+        }
+      ]
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Carries the list at Items path."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "data"
+        ],
+        "label": "Items",
+        "description": "items: the resulting list; count: its length.",
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The resulting list. Null when the result is over 128 KB; read items_uri instead."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "How many items the list holds.",
+            "example": "12"
+          },
+          {
+            "path": "items_uri",
+            "type": "string",
+            "description": "Set when the result is over 128 KB: S3 URI of {items, count}. Pass it to the next List Operations or Publish Event per Item as Items URI."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Where the run goes when the operation fails (the input is not a list, it is too large, or a condition is invalid). Wire it to handle the failure; with the step's If this step fails set to Continue, the run then goes on.",
+        "required": false
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

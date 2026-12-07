@@ -1,0 +1,24 @@
+{
+  "service_routes": [
+    "POST /agents/runs/{runId}/context",
+    "POST /agents/runs/{runId}/events",
+    "POST /agents/tasks"
+  ],
+  "principals": {
+    "agents-run-contract": {
+      "routes": ["context", "events"],
+      "capability": "agents.runs:write",
+      "tenant": "the run's (GSI3 lookup); X-Tenant-ID, if sent, must equal it; refused on any other route",
+      "installs": "agents-runtime",
+      "extra_check": "the run's tenant must equal the authorizer's tenant"
+    },
+    "pipeline-node": {
+      "routes": ["POST tasks"],
+      "capability": "agents.tasks:create",
+      "tenant": "X-Tenant-ID",
+      "installs": "agent-task-node",
+      "extra_check": "the body's tenantId must equal the authorizer's tenant"
+    }
+  },
+  "x_extension_field": "ignored"
+}

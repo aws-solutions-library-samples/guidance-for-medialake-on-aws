@@ -1,0 +1,907 @@
+openapi: 3.1.0
+info:
+  title: Media Lake Agent Fabric API
+  version: 2.0.0
+  description: >
+    Normative contract for the /agents root. Additive changes only after the first merge;
+    a breaking change needs /agents/v2. Reserved segments under /agents are sessions, runs,
+    actions, skills, mcp-servers, tools, assignments, models, policy, connections, oauth,
+    delegations, cost, tasks, model-defaults, runtime-profiles and ui-actions. Agent ids are
+    generated and never equal a reserved segment.
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+    variables:
+      apiId: { default: example }
+      region: { default: us-east-1 }
+      stage: { default: v1 }
+security:
+  - userJwt: []
+components:
+  securitySchemes:
+    userJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito access token, verified by the custom authorizer. Tenant and user come only from it.
+    serviceSigV4:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: >
+        A SigV4-signed service call through the custom authorizer's IAM strategy (the routes are
+        CUSTOM methods under /agents/{proxy+}). The authorizer names the caller from the signed
+        X-Source-Service header and grants the route only if that service's seeded ceiling holds its
+        capability: agents-run-contract (agents.runs:write; the tenant is the run's) for the runtime routes,
+        pipeline-node (agents.tasks:create; the tenant is X-Tenant-ID) for task start. The agents Lambda
+        then checks the service id and the tenant (see Service principals). User tokens are refused.
+    gatewayToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        A token that AgentCore Identity attaches on a gateway's Media Lake target calls (interim: client
+        credentials; end state: RFC 8693 token exchange), plus X-ML-Run-Id. The custom authorizer's
+        GatewayClientStrategy verifies it and builds the context from the run. It goes through the same
+        CUSTOM authorizer as userJwt, so a route may accept both and still has one API Gateway authorization type.
+        A route that lists only gatewayToken refuses user tokens.
+  parameters:
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 }, description: "On a gateway delegated call the interceptor supplies it under this name (its per_target_headers values), never the model." }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string }, description: The version being replaced. }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    AgentId: { name: agentId, in: path, required: true, schema: { type: string } }
+    Version: { name: version, in: path, required: true, schema: { type: string } }
+    DeploymentId: { name: deploymentId, in: path, required: true, schema: { type: string } }
+    SessionId: { name: sessionId, in: path, required: true, schema: { type: string } }
+    RunId: { name: runId, in: path, required: true, schema: { type: string } }
+    ActionId: { name: actionId, in: path, required: true, schema: { type: string } }
+    SkillId: { name: skillId, in: path, required: true, schema: { type: string } }
+    ServerId: { name: serverId, in: path, required: true, schema: { type: string } }
+    ToolId: { name: toolId, in: path, required: true, schema: { type: string } }
+    AssignmentId: { name: assignmentId, in: path, required: true, schema: { type: string } }
+    ModelProfileId: { name: modelProfileId, in: path, required: true, schema: { type: string } }
+    ConnectionId: { name: connectionId, in: path, required: true, schema: { type: string } }
+    AttemptId: { name: attemptId, in: path, required: true, schema: { type: string } }
+    InterruptId: { name: interruptId, in: path, required: true, schema: { type: string } }
+    DelegationId: { name: delegationId, in: path, required: true, schema: { type: string } }
+    From: { name: from, in: query, schema: { type: string, format: date } }
+    To: { name: to, in: query, schema: { type: string, format: date } }
+  responses:
+    NoContent: { description: Done }
+    BadRequest: { description: VALIDATION_ERROR, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: "FORBIDDEN, ACTOR_MISMATCH or NOT_APPROVER", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: "CONFLICT, SELECTION_CONFLICT, POLICY_CONFLICT, RUN_NOT_OPEN, INTERRUPT_NOT_OPEN, SEQUENCE_GAP, IDEMPOTENCY_MISMATCH or APPROVAL_EXPIRED; error.details.current holds the current resource for the two version conflicts", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unprocessable: { description: "MODEL_NOT_ALLOWED or invalid references", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooLarge: { description: Payload too large, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooMany: { description: RATE_LIMITED; retry with the same key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unavailable: { description: "SERVICE_UNAVAILABLE or NO_HEALTHY_DEPLOYMENT; retry with the same key", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Agent: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Agent' } } } ] } } } }
+    AgentVersion: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/AgentVersion' } } } ] } } } }
+    AgentDeployment: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/AgentDeployment' } } } ] } } } }
+    CostReport: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/CostReport' } } } ] } } } }
+    Session: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Session' } } } ] } } } }
+    ChatOptions: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/ChatOptions' } } } ] } } } }
+    ToolSelection: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/ToolSelection' } } } ] } } } }
+    RunStart: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/RunStart' } } } ] } } } }
+    Run: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Run' } } } ] } } } }
+    RunInterrupt: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/RunInterrupt' } } } ] } } } }
+    RunInterruptList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/RunInterrupt' } } } } ] } } } ] } } } }
+    IngestAccepted: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/IngestAccepted' } } } ] } } } }
+    RunContext: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/RunContext' } } } ] } } } }
+    Action: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Action' } } } ] } } } }
+    ActionDecisionResult: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/ActionDecisionResult' } } } ] } } } }
+    Skill: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Skill' } } } ] } } } }
+    SkillVersion: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/SkillVersion' } } } ] } } } }
+    SkillMd: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/SkillMd' } } } ] } } } }
+    McpServer: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/McpServer' } } } ] } } } }
+    ToolDefinition: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/ToolDefinition' } } } ] } } } }
+    Assignment: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Assignment' } } } ] } } } }
+    ModelProfile: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/ModelProfile' } } } ] } } } }
+    TenantAgentPolicy: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/TenantAgentPolicy' } } } ] } } } }
+    EntitlementRestriction: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/EntitlementRestriction' } } } ] } } } }
+    Connection: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Connection' } } } ] } } } }
+    OAuthAttemptStart: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/OAuthAttemptStart' } } } ] } } } }
+    Delegation: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Delegation' } } } ] } } } }
+    TaskRunStart: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/TaskRunStart' } } } ] } } } }
+    AgentList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Agent' } } } } ] } } } ] } } } }
+    AgentVersionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/AgentVersion' } } } } ] } } } ] } } } }
+    AgentDeploymentList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/AgentDeployment' } } } } ] } } } ] } } } }
+    SessionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Session' } } } } ] } } } ] } } } }
+    MessageList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Message' } } } } ] } } } ] } } } }
+    RunList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Run' } } } } ] } } } ] } } } }
+    RunEventList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/RunEvent' } } } } ] } } } ] } } } }
+    ActionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Action' } } } } ] } } } ] } } } }
+    SkillList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Skill' } } } } ] } } } ] } } } }
+    SkillVersionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/SkillVersion' } } } } ] } } } ] } } } }
+    McpServerList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/McpServer' } } } } ] } } } ] } } } }
+    ToolDefinitionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/ToolDefinition' } } } } ] } } } ] } } } }
+    AssignmentList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Assignment' } } } } ] } } } ] } } } }
+    ModelProfileList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/ModelProfile' } } } } ] } } } ] } } } }
+    EntitlementRestrictionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/EntitlementRestriction' } } } } ] } } } ] } } } }
+    ConnectionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Connection' } } } } ] } } } ] } } } }
+    ModelDefaultList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/ModelDefault' } } } } ] } } } ] } } } }
+    InvocationList: { description: "OK. meta.searchedTier names the tier that answered (hot, recent, archive).", content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/Invocation' } } } } ] } } } ] } } } }
+    Invocation: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/Invocation' } } } ] } } } }
+    ServerActivityList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/ServerActivity' } } } } ] } } } ] } } } }
+    RuntimeProfileList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/RuntimeProfile' } } } } ] } } } ] } } } }
+    UiActionList: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { allOf: [ { $ref: '#/components/schemas/ListData' }, { properties: { items: { items: { $ref: '#/components/schemas/UiAction' } } } } ] } } } ] } } } }
+    StepDocuments: { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { properties: { data: { $ref: '#/components/schemas/StepDocuments' } } } ] } } } }
+    ServerLimit: { description: "SERVER_LIMIT_REACHED: past 20 platform servers, 10 per tenant or 90 targets per gateway; the message names the limit", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Meta: { type: object, required: [requestId, timestamp], properties: { requestId: { type: string }, timestamp: { type: string, format: date-time } } }
+    Pagination: { type: object, required: [hasMore, pageSize], properties: { nextCursor: { type: [string, "null"] }, hasMore: { type: boolean }, pageSize: { type: integer } } }
+    Envelope: { type: object, required: [data, meta], properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } } }
+    ListData: { type: object, required: [items, pagination], properties: { items: { type: array }, pagination: { $ref: '#/components/schemas/Pagination' } } }
+    Error:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, description: "shared_utilities codes plus FabricErrorCode (Shared vocabularies)" }
+            message: { type: string, description: "Safe for display. Never carries tokens, ARNs or stack traces." }
+            field: { type: string }
+            details: { type: object, additionalProperties: true }
+        meta: { $ref: '#/components/schemas/Meta' }
+    OwnerScope: { type: string, enum: [platform, tenant, team, user] }
+    EffectClass: { type: string, enum: [read, write, destructive, external-publish, permission-change, protected-export, external-message, oauth-scope, high-cost-run] }
+    ToolEffectClass: { type: string, enum: [read, write, destructive, external-publish, permission-change, protected-export, external-message] }
+    TerminalStatus: { type: string, enum: [completed, failed, cancelled, partial, outcome-unknown] }
+    RunStatus: { type: string, enum: [starting, running, awaiting-input, awaiting-approval, awaiting-authorization, completed, failed, cancelled, partial, outcome-unknown] }
+    Part: { $ref: '../../contracts/agent-message-parts/envelope.schema.json' }
+    StreamDescriptor:
+      type: object
+      description: Where the browser streams AG-UI from. Never taken from build config.
+      required: [runtimeUrl, qualifier]
+      properties: { runtimeUrl: { type: string, format: uri }, qualifier: { type: string } }
+    Session:
+      type: object
+      required: [id, agentId, title, status, createdAt]
+      properties:
+        id: { type: string, readOnly: true }
+        agentId: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [active, archived], readOnly: true }
+        messageCount: { type: integer, readOnly: true }
+        selectedModelProfileId: { type: [string, "null"], readOnly: true }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+    SessionPatch: { type: object, properties: { title: { type: string }, status: { type: string, enum: [active, archived] } } }
+    Message:
+      type: object
+      required: [sequence, role, parts, createdAt]
+      properties:
+        sequence: { type: integer }
+        role: { type: string, enum: [user, assistant, tool] }
+        parts: { type: array, items: { $ref: '#/components/schemas/Part' } }
+        runId: { type: [string, "null"] }
+        modelProfileId: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+    ChatOptions:
+      type: object
+      description: What the user may pick in this chat. Convenience only; RunService enforces at run start.
+      required: [defaultModelProfileId, models, servers]
+      properties:
+        defaultModelProfileId: { type: string }
+        userDefaultModelProfileId: { type: [string, "null"], description: "The caller's saved default for this agent; null when none is saved." }
+        models: { type: array, items: { type: object, required: [modelProfileId, displayName], properties: { modelProfileId: { type: string }, displayName: { type: string }, modalities: { type: array, items: { type: string } } } } }
+        servers:
+          type: array
+          items:
+            type: object
+            required: [serverId, displayName, ownerScope, enabled, tools]
+            properties:
+              serverId: { type: string }
+              displayName: { type: string }
+              ownerScope: { $ref: '#/components/schemas/OwnerScope' }
+              teamId: { type: [string, "null"] }
+              teamName: { type: [string, "null"] }
+              availability:
+                type: object
+                description: "Whether the server can serve this chat now."
+                required: [status]
+                properties:
+                  status: { type: string, enum: [available, needs-sign-in, suspended, unhealthy] }
+                  reason: { type: [string, "null"] }
+              enabled: { type: boolean }
+              tools: { type: array, items: { type: object, required: [toolId, displayName, enabled, effectClass], properties: { toolId: { type: string }, displayName: { type: string }, enabled: { type: boolean }, effectClass: { $ref: '#/components/schemas/ToolEffectClass' } } } }
+    ToolSelection:
+      type: object
+      required: [configurationVersion, enabledServerIds, disabledServerIds]
+      properties:
+        configurationVersion: { type: integer, readOnly: true }
+        enabledServerIds: { type: array, items: { type: string } }
+        disabledServerIds: { type: array, items: { type: string } }
+        enabledToolIds: { type: array, items: { type: string } }
+        disabledToolIds: { type: array, items: { type: string } }
+    ModelChoice: { type: object, required: [modelProfileId], properties: { modelProfileId: { type: string }, saveAsDefault: { type: boolean, default: false } } }
+    RunStartRequest:
+      type: object
+      required: [sessionId]
+      description: "input is required unless continuation is true, and refused when it is."
+      properties:
+        sessionId: { type: string }
+        agentRef: { type: object, description: Omitted means the session's agent., properties: { agentId: { type: string }, capability: { type: string } } }
+        modelProfileId: { type: string, description: "Refused with MODEL_NOT_ALLOWED unless in the tenant's agents list and supported by the agent version." }
+        input: { type: object, required: [parts], properties: { parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Part' } } } }
+        continuation: { type: boolean, default: false, description: "Start the turn that carries the browser's answer to a frontend tool (the open canvas's canvas_* tools). The previous run ended on that call; this run adds no user message." }
+    RunStart:
+      type: object
+      required: [runId, status]
+      properties:
+        runId: { type: string }
+        status: { type: string, enum: [starting, running, awaiting-approval, cancelled], description: "cancelled only when a high-cost approval was rejected." }
+        approvalActionId: { type: string, description: Set when status is awaiting-approval (high-cost run). }
+        stream: { $ref: '#/components/schemas/StreamDescriptor', description: Absent while awaiting approval and when cancelled. }
+        resolved: { type: object, properties: { agentId: { type: string }, agentVersion: { type: string }, modelProfileId: { type: string } } }
+    RunInput:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [approval, authorization, message], description: "approval and authorization resume a paused chat run after its interrupt is answered; message answers an input interrupt or InputRequired. A gateway context (external client only) may send message only." }
+        interruptId: { type: string, description: "Required for approval and authorization. For approvals it equals the actionId, except on a relayed interrupt, which has its own id, minted by that run's runtime. A relayed interruptId is applied to the original interrupt (Pause and resume)." }
+        parts: { type: array, items: { $ref: '#/components/schemas/Part' }, description: Required when kind is message. }
+    Run:
+      type: object
+      required: [id, kind, status, startedAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [chat, task, child, external] }
+        interruptId: { type: [string, "null"], description: The open interrupt while the run is paused. }
+        sessionId: { type: [string, "null"] }
+        parentRunId: { type: [string, "null"] }
+        delegationId: { type: [string, "null"] }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        terminalReason:
+          type: [string, "null"]
+          description: "An open set (known values). The runtime adds model-unavailable, tools-unavailable and attempts-exceeded; each has EN and FR text in the chat."
+          examples: [approval-rejected, approval-expired, input-expired, authorization-expired, resume-expired, limit-exceeded, deadline-exceeded, cancelled, parent-cancelled, idle-timeout, lifetime-cap, runtime-not-started, runtime-not-resumed, model-unavailable, tools-unavailable, attempts-exceeded]
+        agentId: { type: string }
+        agentVersion: { type: string }
+        modelProfileId: { type: string }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        retained: { type: boolean, readOnly: true, description: "false once the run's content is past agents.run_retention_days: the read then answers from the run tombstone, with no content and no documents." }
+        retentionDays: { type: integer, readOnly: true, description: The retention in force for this run. }
+        archivedAt: { type: [string, "null"], format: date-time, readOnly: true, description: "Set on a tombstone answer." }
+        usageSummary:
+          type: [object, "null"]
+          readOnly: true
+          properties: { inputTokens: { type: integer }, outputTokens: { type: integer }, cost: { type: [number, "null"] }, currency: { type: [string, "null"] }, pricePending: { type: boolean } }
+        pipelineRef:
+          type: [object, "null"]
+          readOnly: true
+          description: Set on task runs.
+          properties: { pipelineId: { type: string }, executionId: { type: string }, nodeRunId: { type: string } }
+    RunEvent: { $ref: '../../contracts/agent-runtime/run-event.schema.json' }
+    IngestBatch: { $ref: '../../contracts/agent-runtime/ingest-batch.schema.json' }
+    IngestAccepted: { $ref: '../../contracts/agent-runtime/ingest-accepted.schema.json' }
+    RunContext: { $ref: '../../contracts/agent-runtime/run-context.schema.json' }
+    Action:
+      type: object
+      required: [id, runId, invocationId, requestedBy, toolRef, inputDigest, effectClass, policyDecisionId, idempotencyKey, approvalStatus, status, createdAt]
+      properties:
+        id: { type: string }
+        runId: { type: string }
+        invocationId: { type: string }
+        requestedBy: { type: object, required: [type, id], properties: { type: { type: string, enum: [user, agent, pipeline] }, id: { type: string } } }
+        toolRef: { type: string, description: "Tool id, UI action key, or a Fabric operation (run-start, oauth-scope)." }
+        inputDigest: { type: string, description: SHA-256 of the canonical input; an approved retry must match it. }
+        effectClass: { $ref: '#/components/schemas/EffectClass' }
+        policyDecisionId: { type: string }
+        idempotencyKey: { type: string }
+        summary: { type: string, description: Human-readable description for the approval card. }
+        resources: { type: array, items: { type: string } }
+        approvalStatus: { type: string, enum: [not-required, pending, approved, rejected, expired] }
+        expiresAt: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [proposed, authorized, awaiting-approval, executing, completed, failed, cancelled, partial, outcome-unknown] }
+        createdAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+    ActionDecision: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject] }, reason: { type: string } } }
+    ActionDecisionResult: { type: object, required: [action, runId], properties: { action: { $ref: '#/components/schemas/Action' }, runId: { type: string }, resume: { type: string, enum: [run-input, resume-worker], description: "run-input: the browser resumes a chat run with POST /agents/runs/{runId}/input. resume-worker: RunService resumes the run itself. For an interrupt relayed to a chat run, runId is that chat run and resume is run-input; the resume worker resumes the children first." } } }
+    ActionOutcome: { type: object, required: [status], properties: { status: { $ref: '#/components/schemas/TerminalStatus' }, detail: { type: string } } }
+    Agent:
+      type: object
+      required: [ownerScope, displayName]
+      properties:
+        id: { type: string, readOnly: true }
+        ownerScope: { type: string, enum: [platform, tenant] }
+        displayName: { type: string }
+        capabilities: { type: array, items: { type: string } }
+        defaultVersion: { type: [string, "null"], readOnly: true }
+        status: { type: string, enum: [draft, active, disabled, retired], readOnly: true }
+        systemManaged: { type: boolean, readOnly: true }
+        modelSummary: { type: object, readOnly: true, description: "What the default version's supportedModels resolve to.", properties: { allActiveChatProfiles: { type: boolean }, modelProfileCount: { type: integer } } }
+    AgentPatch: { type: object, properties: { displayName: { type: string }, capabilities: { type: array, items: { type: string } }, status: { type: string, enum: [active, disabled] } } }
+    PromptRef: { type: object, required: [promptId, version], properties: { promptId: { type: string }, version: { type: integer } } }
+    AgentVersion:
+      type: object
+      required: [instructions, supportedModels, defaultModelProfileId]
+      properties:
+        version: { type: string, readOnly: true }
+        digest: { type: string, readOnly: true }
+        instructions: { type: string }
+        promptRefs: { type: array, items: { $ref: '#/components/schemas/PromptRef' } }
+        skillRefs: { type: array, items: { type: object, required: [skillId, version], properties: { skillId: { type: string }, version: { type: string } } } }
+        directToolIds: { type: array, items: { type: string } }
+        supportedModels:
+          oneOf:
+            - { type: object, required: [rule], properties: { rule: { const: all-active-chat-profiles } } }
+            - { type: object, required: [modelProfileIds], properties: { modelProfileIds: { type: array, minItems: 1, items: { type: string } } } }
+        defaultModelProfileId: { type: string }
+        acceptsUserSuppliedTools: { type: boolean, default: false }
+        retrievalPolicy: { type: [object, "null"], properties: { strategies: { type: array, items: { type: string, enum: [semantic, user-preference, summary, episodic] } }, topK: { type: integer }, minRelevance: { type: number } } }
+        limits: { type: object, properties: { maxInvocations: { type: integer }, maxDurationSeconds: { type: integer }, maxDelegationDepth: { type: integer } } }
+        releaseNotes: { type: string, maxLength: 2000 }
+    DefaultVersion: { type: object, required: [version], properties: { version: { type: string } } }
+    AgentDeployment:
+      type: object
+      required: [version, runtimeProfileId]
+      properties:
+        id: { type: string, readOnly: true }
+        version: { type: string }
+        runtimeProfileId: { type: string }
+        framework: { type: string, readOnly: true }
+        inbound: { type: string, enum: [jwt, iam], readOnly: true, description: "Set by the runtime profile. Router picks jwt for chat runs and iam for task, child and external-agent runs." }
+        protocol: { type: string, enum: [agui, http, a2a, mcp], readOnly: true, description: "One protocol per runtime. Chat uses agui; task, child and external-agent runs use http." }
+        qualifier: { type: string }
+        region: { type: string }
+        weight: { type: integer, minimum: 0, maximum: 100, default: 100 }
+        tenantRouting: { type: array, items: { type: string } }
+        health: { type: string, enum: [healthy, degraded, unhealthy, unknown], readOnly: true }
+        status: { type: string, enum: [active, draining, retired], readOnly: true }
+    DeploymentPatch: { type: object, properties: { weight: { type: integer, minimum: 0, maximum: 100 }, tenantRouting: { type: array, items: { type: string } }, status: { type: string, enum: [active, draining, retired] } } }
+    Skill:
+      type: object
+      description: "An Agent Skills (agentskills.io) skill: a name the model routes by, a description saying what it does and when to use it, and immutable versions. Behaviour only, never code. Skills follow the Agent Skills standard."
+      required: [ownerScope, name]
+      properties:
+        id: { type: string, readOnly: true }
+        ownerScope: { $ref: '#/components/schemas/OwnerScope' }
+        teamId: { type: [string, "null"] }
+        name: { $ref: '#/components/schemas/SkillName' }
+        status: { type: string, enum: [draft, active, retired], readOnly: true }
+        defaultVersion: { type: [string, "null"], readOnly: true }
+        description: { type: [string, "null"], readOnly: true, description: "The default version's description." }
+        requestedToolIds: { type: array, items: { type: string }, readOnly: true, description: "The default version's requestedToolIds." }
+    SkillName: { type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', description: "Agent Skills name rules: lowercase letters, digits and single hyphens. Unique per owner; fixed at create." }
+    SkillCreate:
+      description: "Create a skill. With skillMd, the skill is imported: its name comes from the SKILL.md frontmatter, version 1 is published from it, and it becomes the default."
+      oneOf:
+        - { type: object, required: [ownerScope, name], properties: { ownerScope: { $ref: '#/components/schemas/OwnerScope' }, teamId: { type: [string, "null"] }, name: { $ref: '#/components/schemas/SkillName' } } }
+        - { type: object, required: [ownerScope, skillMd], properties: { ownerScope: { $ref: '#/components/schemas/OwnerScope' }, teamId: { type: [string, "null"] }, skillMd: { type: string }, references: { type: array, items: { $ref: '#/components/schemas/SkillReference' } } } }
+    SkillPatch: { type: object, required: [defaultVersion], properties: { defaultVersion: { type: string } } }
+    SkillReference:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, pattern: '^references/[a-z0-9][a-z0-9._-]*[.](md|txt)$', description: "Relative to the skill root, one level deep." }
+        content: { type: string, maxLength: 65536, description: "UTF-8 text; at most 10 references and 200 KB in total per version." }
+    SkillVersion:
+      type: object
+      description: "One immutable version. Publish either these fields, or skillMd (+ references) to import a SKILL.md whose name must equal the skill's."
+      required: [description, instructions]
+      properties:
+        version: { type: string, readOnly: true }
+        digest: { type: string, readOnly: true }
+        name: { allOf: [{ $ref: '#/components/schemas/SkillName' }], readOnly: true }
+        description: { type: string, minLength: 1, maxLength: 1024, description: "What the skill does and when to use it; the only text the model sees before it activates the skill." }
+        instructions: { type: string, minLength: 1, maxLength: 65536, description: "The SKILL.md body, loaded when the model activates the skill." }
+        references: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/SkillReference' } }
+        requestedToolIds: { type: array, items: { type: string }, description: "SKILL.md allowed-tools. A request, never a grant." }
+        license: { type: [string, "null"], maxLength: 200 }
+        compatibility: { type: [string, "null"], maxLength: 500 }
+        metadata: { type: object, additionalProperties: { type: string }, maxProperties: 20 }
+        warnings: { type: array, items: { type: string }, readOnly: true, description: "Authoring advice, for example instructions over 500 lines or about 5,000 tokens." }
+        skillMd: { type: string, writeOnly: true, description: "Import: a whole SKILL.md (frontmatter and body) in place of the fields above." }
+    SkillMd:
+      type: object
+      description: "A version exported as Agent Skills files."
+      required: [fileName, skillMd, references]
+      properties:
+        fileName: { type: string, enum: [SKILL.md] }
+        skillMd: { type: string }
+        references: { type: array, items: { $ref: '#/components/schemas/SkillReference' } }
+    McpServer:
+      type: object
+      required: [ownerScope, displayName, endpoint]
+      properties:
+        id: { type: string, readOnly: true }
+        ownerScope: { $ref: '#/components/schemas/OwnerScope' }
+        teamId: { type: [string, "null"] }
+        displayName: { type: string }
+        endpoint: { type: string, format: uri, description: HTTPS only. }
+        transport: { const: streamable-http }
+        credentialProfile: { oneOf: [ { $ref: '#/components/schemas/CredentialProfile' }, { type: "null" } ] }
+        approvalStatus: { type: string, enum: [pending, approved, rejected], readOnly: true }
+        riskTier: { type: string, enum: [low, medium, high], readOnly: true }
+        status: { type: string, enum: [validating, available, suspended, retired, failed-validation], readOnly: true }
+        health: { type: string, enum: [healthy, degraded, unhealthy, unknown], readOnly: true }
+        validationReport: { type: object, additionalProperties: true, readOnly: true }
+    McpServerPatch: { type: object, properties: { displayName: { type: string }, credentialProfile: { $ref: '#/components/schemas/CredentialProfilePatch' } } }
+    CredentialProfile:
+      type: object
+      description: >
+        How the gateway authenticates to the server. The api-key kind adds the key fields; the OAuth client
+        inputs apply to m2m and user-delegated. Secrets are write-only: reads return the *SetAt time, never
+        apiKey or clientSecret.
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [none, api-key, user-delegated, m2m] }
+        provider: { type: string }
+        scopes: { type: array, items: { type: string } }
+        apiKey: { type: string, writeOnly: true, minLength: 1, description: "Api-key only." }
+        apiKeyHeaderName: { type: string, description: "Api-key only." }
+        apiKeyPrefix: { type: string, description: "Api-key only." }
+        apiKeySetAt: { type: [string, "null"], format: date-time, readOnly: true, description: "Api-key only." }
+        clientId: { type: string, minLength: 1, maxLength: 256, description: "M2m and user-delegated." }
+        discoveryUrl: { type: string, format: uri, pattern: '^https://', maxLength: 2048, description: "The authorization server, or issuer plus both endpoints." }
+        issuer: { type: string, format: uri, pattern: '^https://', maxLength: 2048 }
+        authorizationEndpoint: { type: string, format: uri, pattern: '^https://', maxLength: 2048 }
+        tokenEndpoint: { type: string, format: uri, pattern: '^https://', maxLength: 2048 }
+        clientSecret: { type: string, writeOnly: true, minLength: 1, maxLength: 2048, description: "M2m and user-delegated." }
+        clientSecretSetAt: { type: [string, "null"], format: date-time, readOnly: true }
+        callbackUrl: { type: [string, "null"], format: uri, readOnly: true, description: "User-delegated only. Null until a validation stores it (reason callback-url-missing); absent for m2m, api-key and none." }
+    CredentialProfilePatch:
+      type: object
+      description: "Rotate a credential: apiKey, apiKeyHeaderName and apiKeyPrefix for api-key; clientSecret alone for m2m and user-delegated; scopes as before."
+      properties:
+        scopes: { type: array, items: { type: string } }
+        apiKey: { type: string, writeOnly: true, minLength: 1 }
+        apiKeyHeaderName: { type: string }
+        apiKeyPrefix: { type: string }
+        clientSecret: { type: string, writeOnly: true, minLength: 1, maxLength: 2048 }
+    ServerApproval: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject] }, reason: { type: string } } }
+    SuspendRequest: { type: object, required: [reason], properties: { reason: { type: string } } }
+    ToolDefinition:
+      type: object
+      required: [id, serverId, name, effectClass, approvalNeed, status, version]
+      properties:
+        id: { type: string }
+        serverId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        effectClass: { $ref: '#/components/schemas/ToolEffectClass' }
+        approvalNeed: { type: string, enum: [never, policy, always] }
+        recordedEffectClass: { $ref: '#/components/schemas/ToolEffectClass', readOnly: true, description: "The class the scan recorded, before any override." }
+        recordedApprovalNeed: { type: string, enum: [never, policy, always], readOnly: true }
+        status: { type: string, enum: [active, quarantined, retired] }
+        version: { type: string }
+    ToolClassificationPatch:
+      type: object
+      description: "A stricter-only override of the recorded classification."
+      properties:
+        effectClass: { $ref: '#/components/schemas/ToolEffectClass' }
+        approvalNeed: { type: string, enum: [never, policy, always] }
+    Assignment:
+      type: object
+      required: [agentId, itemType, itemId]
+      properties:
+        id: { type: string, readOnly: true }
+        agentId: { type: string }
+        itemType: { type: string, enum: [server, tool, skill] }
+        itemId: { type: string }
+        scope: { type: string, enum: [platform, tenant, team, user], readOnly: true, description: Derived from the caller and item; platform rows apply to every tenant and live in the platform partition. }
+    ModelProfile:
+      type: object
+      required: [displayName, providerModelId]
+      properties:
+        id: { type: string, readOnly: true }
+        displayName: { type: string }
+        providerModelId: { type: string, description: "Entered by the operator; not checked against the models catalogue." }
+        fallbackProviderModelIds: { type: array, items: { type: string } }
+        modalities: { type: array, items: { type: string } }
+        chat: { type: boolean, default: true, description: Counts for the all-active-chat-profiles rule. }
+        status: { type: string, enum: [active, retired], readOnly: true }
+        restrictedTenantCount: { type: integer, readOnly: true, description: "Sent to operators only." }
+    ModelProfilePatch: { type: object, properties: { displayName: { type: string }, fallbackProviderModelIds: { type: array, items: { type: string } }, modalities: { type: array, items: { type: string } }, chat: { type: boolean } } }
+    TenantAgentPolicy:
+      type: object
+      required: [userServersAllowed, teamServersAllowed, serverApprovalDefaults, approvalRequiredActions, allowedModelProfileIds, memoryEnabled]
+      properties:
+        policyVersion: { type: integer, readOnly: true }
+        userServersAllowed: { type: boolean }
+        teamServersAllowed: { type: boolean }
+        serverApprovalDefaults: { type: object, required: [user, team, tenant], properties: { user: { type: string, enum: [tenant-admin, none] }, team: { type: string, enum: [tenant-admin, none] }, tenant: { type: string, enum: [tenant-admin, none] } } }
+        approvalRequiredActions: { type: array, items: { $ref: '#/components/schemas/EffectClass' }, description: "Defaults to DefaultApprovalRequired." }
+        allowedModelProfileIds: { type: [array, "null"], items: { type: string }, description: "Null means every active chat model profile." }
+        catalogueEnablements: { type: array, items: { type: string } }
+        uiActionModes: { type: object, additionalProperties: { type: string, enum: [auto, confirm, interrupt] } }
+        memoryEnabled: { type: boolean }
+        pauseOnUnattended: { type: boolean, default: true, description: "When false, task and child runs never pause; approval and authorization needs become tool errors (Pause and resume)." }
+        unattendedApproverTeamIds: { type: array, items: { type: string }, description: Teams whose members answer task-run interrupts when triggeredBy is absent. }
+        externalClients:
+          type: object
+          description: "External MCP clients (external gateway clients). Off until a tenant admin turns them on."
+          properties:
+            enabled: { type: boolean, default: false }
+            allowedToolIds: { type: array, items: { type: string }, description: "The interceptor's tool filter for external runs. It is not a permission set." }
+            allowedAgentIds: { type: array, items: { type: string } }
+            permissionCap: { type: array, items: { type: string }, description: "The cap pinned on external runs (RunCap). When unset, the agent-task set applies. Functional design fixes the final membership." }
+    EntitlementRestriction: { type: object, required: [itemType, itemId, allowedTeamIds], properties: { itemType: { type: string, enum: [server, skill] }, itemId: { type: string }, allowedTeamIds: { type: array, items: { type: string } } } }
+    Connection:
+      type: object
+      required: [id, ownerScope, provider, status]
+      properties:
+        id: { type: string }
+        ownerScope: { type: string, enum: [platform, tenant, user] }
+        serverId: { type: [string, "null"] }
+        provider: { type: string }
+        grantedScopes: { type: array, items: { type: string } }
+        status: { type: string, enum: [authorized, needs-authorization, revoked] }
+        lastAuthorizedAt: { type: [string, "null"], format: date-time }
+        accountLabel: { type: [string, "null"], readOnly: true, description: "Null when the provider reports no account." }
+    ConnectionCreate: { type: object, required: [serverId], properties: { serverId: { type: string }, ownerScope: { type: string, enum: [platform, tenant, user], default: user }, scopes: { type: array, items: { type: string } } } }
+    OAuthAttemptStart: { type: object, required: [attemptId, connectionId, status, expiresAt], properties: { attemptId: { type: string }, connectionId: { type: string }, status: { type: string, enum: [awaiting-approval, ready, completed, expired, rejected] }, authorizationUrl: { type: string, format: uri, description: Present only when status is ready. }, expiresAt: { type: string, format: date-time }, approvalActionId: { type: string, description: Set when a new scope needs approval first. } } }
+    OAuthComplete: { type: object, required: [sessionReference], properties: { state: { type: string, description: "Media Lake's state, {attemptId}.{nonce}. Absent only under the session-reference fallback." }, sessionReference: { type: string } } }
+    RunInterrupt: { $ref: '../../contracts/agent-fabric/run-interrupt.schema.json' }
+    DelegationRequest: { $ref: '../../contracts/agent-gateway/delegation-request.schema.json' }
+    Delegation: { $ref: '../../contracts/agent-gateway/delegation.schema.json' }
+    TaskRunRequest: { $ref: '../../contracts/agent-runtime/task-run-request.schema.json' }
+    TaskRunStart: { $ref: '../../contracts/agent-runtime/task-run-start.schema.json' }
+    CostReport:
+      type: object
+      required: [period, totals]
+      properties:
+        period: { type: object, properties: { from: { type: string, format: date }, to: { type: string, format: date } } }
+        totals: { type: object, properties: { inputTokens: { type: integer }, outputTokens: { type: integer }, cost: { type: number }, currency: { type: string }, unpricedFacts: { type: integer }, priceUnavailableFacts: { type: integer } } }
+        byAgent: { type: array, items: { type: object, properties: { agentId: { type: string }, cost: { type: number }, inputTokens: { type: integer }, outputTokens: { type: integer } } } }
+        byModel: { type: array, items: { type: object, properties: { modelProfileId: { type: string }, cost: { type: number }, inputTokens: { type: integer }, outputTokens: { type: integer } } } }
+        currencyConflicts: { type: array, items: { type: string }, description: "Currency codes found besides totals.currency; their costs are not summed." }
+    ModelDefault:
+      type: object
+      description: "The caller's saved default model for one agent."
+      required: [agentId, modelProfileId, updatedAt]
+      properties: { agentId: { type: string }, modelProfileId: { type: string }, updatedAt: { type: string, format: date-time } }
+    Invocation:
+      type: object
+      description: "One Fabric run as main's invocation record; invocationId is the run id."
+      required: [invocationId, agentId, status, startedAt]
+      properties:
+        invocationId: { type: string }
+        agentId: { type: string }
+        revisionId: { type: string }
+        sessionId: { type: [string, "null"] }
+        correlationId: { type: string }
+        kind: { type: string }
+        status: { type: string, enum: [IN_PROGRESS, SUCCEEDED, FAILED, CANCELLED] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        durationMs: { type: integer }
+        modelId: { type: string }
+        outcome: { type: string }
+        startedAt: { type: string }
+        completedAt: { type: [string, "null"] }
+        costAmount: { type: [string, "null"] }
+        costCurrency: { type: string }
+        costFactCount: { type: integer }
+        costUnpricedCount: { type: integer }
+    ServerActivity:
+      type: object
+      description: "One entry of a server's activity."
+      required: [kind, occurredAt]
+      properties:
+        kind: { type: string }
+        occurredAt: { type: string, format: date-time }
+        performedBy: { type: [string, "null"] }
+        change: { type: [object, "null"], additionalProperties: true }
+        toolId: { type: [string, "null"] }
+        outcome: { type: [string, "null"] }
+    RuntimeProfile:
+      type: object
+      description: "Operators only."
+      required: [id, kind, framework, inbound, protocol, ready]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        framework: { type: string }
+        inbound: { type: string, enum: [jwt, iam] }
+        protocol: { type: string, enum: [agui, http, a2a, mcp] }
+        ready: { type: boolean }
+        features: { type: array, items: { type: string } }
+    UiAction:
+      type: object
+      description: "A UI action an agent may propose, with its default mode."
+      required: [actionKey, defaultMode]
+      properties: { actionKey: { type: string }, description: { type: string }, defaultMode: { type: string, enum: [auto, confirm, interrupt] } }
+    StepDocument:
+      type: object
+      description: >
+        One recorded document of a run step. Up to 64 KB inline in content; larger through a
+        300-second presigned HTTPS GET for one key under the run's own prefix. Another user's run
+        needs agents:read_run_content for the documents, and every such read is audited
+        (run_content_read).
+      required: [kind, recorded, retained]
+      properties:
+        kind: { type: string, enum: [arguments, result, model-request, model-response, error] }
+        recorded: { type: boolean, description: "false when RECORD_RUN_CONTENT was off when the step wrote it (not recorded)." }
+        retained: { type: boolean, description: "false after the document's lifecycle window, and for the whole run while its tombstone stands." }
+        content: { type: [string, "null"], description: "Inline, at most 64 KB." }
+        contentType: { type: [string, "null"] }
+        sizeBytes: { type: [integer, "null"] }
+        url: { type: [string, "null"], format: uri, description: "Presigned GET, valid 300 seconds; set only when content is not inline." }
+    StepDocuments:
+      type: object
+      required: [runId, stepId, documents]
+      properties:
+        runId: { type: string }
+        stepId: { type: string }
+        documents: { type: array, items: { $ref: '#/components/schemas/StepDocument' } }
+    ClientTimings:
+      type: object
+      description: "The browser's own timings for one run, sent once. Field names and bounds are an assumption."
+      required: [firstTokenMs, stallCount]
+      additionalProperties: false
+      properties:
+        firstTokenMs: { type: integer, minimum: 0, maximum: 600000 }
+        stallCount: { type: integer, minimum: 0, maximum: 100 }
+paths:
+  /agents:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/AgentList' } } }
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Agent' } } } }, responses: { '201': { $ref: '#/components/responses/Agent' }, '400': { $ref: '#/components/responses/BadRequest' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/{agentId}:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Agent' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { description: Refused for systemManaged agents., requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AgentPatch' } } } }, responses: { '200': { $ref: '#/components/responses/Agent' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    delete: { description: Retire; emits AgentDeleted., responses: { '204': { $ref: '#/components/responses/NoContent' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/{agentId}/versions:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/AgentVersionList' } } }
+    post: { description: Publish an immutable version; validates refs and copies prompt content., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AgentVersion' } } } }, responses: { '201': { $ref: '#/components/responses/AgentVersion' }, '403': { $ref: '#/components/responses/Forbidden' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/{agentId}/versions/{version}:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/Version' }]
+    get: { responses: { '200': { $ref: '#/components/responses/AgentVersion' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/{agentId}/default-version:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    put: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DefaultVersion' } } } }, responses: { '200': { $ref: '#/components/responses/Agent' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/{agentId}/deployments:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/AgentDeploymentList' } } }
+    post: { description: Operator only., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AgentDeployment' } } } }, responses: { '201': { $ref: '#/components/responses/AgentDeployment' }, '403': { $ref: '#/components/responses/Forbidden' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/{agentId}/deployments/{deploymentId}:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/DeploymentId' }]
+    patch: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DeploymentPatch' } } } }, responses: { '200': { $ref: '#/components/responses/AgentDeployment' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/{agentId}/cost:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }], responses: { '200': { $ref: '#/components/responses/CostReport' } } }
+  /agents/sessions:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/SessionList' } } }
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }, responses: { '201': { $ref: '#/components/responses/Session' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/sessions/{sessionId}:
+    parameters: [{ $ref: '#/components/parameters/SessionId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Session' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SessionPatch' } } } }, responses: { '200': { $ref: '#/components/responses/Session' } } }
+    delete: { description: "Deletes the chat, its canonical history and its projected memory events.", responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /agents/sessions/{sessionId}/messages:
+    parameters: [{ $ref: '#/components/parameters/SessionId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/MessageList' } } }
+  /agents/sessions/{sessionId}/options:
+    parameters: [{ $ref: '#/components/parameters/SessionId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/ChatOptions' } } }
+  /agents/sessions/{sessionId}/tool-selection:
+    parameters: [{ $ref: '#/components/parameters/SessionId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/ToolSelection' } } }
+    put: { parameters: [{ $ref: '#/components/parameters/IfMatch' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ToolSelection' } } } }, responses: { '200': { $ref: '#/components/responses/ToolSelection' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/sessions/{sessionId}/model:
+    parameters: [{ $ref: '#/components/parameters/SessionId' }]
+    put: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModelChoice' } } } }, responses: { '200': { $ref: '#/components/responses/Session' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/invocations/recent:
+    get: { description: "The tenant's agent runs as invocations, newest first, from the tier named.", parameters: [{ name: tier, in: query, schema: { type: string, enum: [hot, recent, archive] } }, { name: from, in: query, schema: { type: string, format: date-time } }, { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }, { $ref: '#/components/parameters/Cursor' }], responses: { '200': { $ref: '#/components/responses/InvocationList' }, '400': { $ref: '#/components/responses/BadRequest' } } }
+  /agents/invocations/{invocationId}:
+    parameters: [{ name: invocationId, in: path, required: true, schema: { type: string } }]
+    get: { description: "One run as an invocation.", responses: { '200': { $ref: '#/components/responses/Invocation' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/{agentId}/invocations:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { description: "One agent's runs as invocations.", parameters: [{ name: tier, in: query, schema: { type: string, enum: [hot, recent, archive] } }, { name: from, in: query, schema: { type: string, format: date-time } }, { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }, { $ref: '#/components/parameters/Cursor' }], responses: { '200': { $ref: '#/components/responses/InvocationList' }, '400': { $ref: '#/components/responses/BadRequest' } } }
+  /agents/runs:
+    get:
+      description: "Scope tenant needs the tenant-wide run permission."
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { name: scope, in: query, schema: { type: string, enum: [mine, tenant], default: mine } }
+        - { name: agentId, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [chat, task, child, external] } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/RunStatus' } }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses: { '200': { $ref: '#/components/responses/RunList' }, '403': { $ref: '#/components/responses/Forbidden' } }
+    post: { description: "201 starting with stream; 202 awaiting-approval (high-cost run), no stream.", parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RunStartRequest' } } } }, responses: { '201': { $ref: '#/components/responses/RunStart' }, '202': { $ref: '#/components/responses/RunStart' }, '422': { $ref: '#/components/responses/Unprocessable' }, '429': { $ref: '#/components/responses/TooMany' }, '503': { $ref: '#/components/responses/Unavailable' } } }
+  /agents/runs/{runId}:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Run' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/runs/{runId}/children:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/RunList' } } }
+  /agents/runs/{runId}/steps/{stepId}/documents:
+    parameters: [{ $ref: '#/components/parameters/RunId' }, { name: stepId, in: path, required: true, schema: { type: string } }]
+    get:
+      description: >
+        The step's recorded documents. The run's own actor gets them directly; for another user's run,
+        anyone who may list it gets the header and the documents need agents:read_run_content, else 403 and
+        no presigned URL. After the retention window the documents answer retained false from the run
+        tombstone, and 404 once the tombstone is gone, as for an unknown or another tenant's runId.
+      responses: { '200': { $ref: '#/components/responses/StepDocuments' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /agents/runs/{runId}/client-timings:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    post:
+      description: >
+        The browser reports its first-token time and stall count once per run; the service
+        emits FirstTokenOverheadMs. The caller's own runs only, else 404. A repeat answers 204 and emits
+        nothing.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ClientTimings' } } } }
+      responses: { '204': { $ref: '#/components/responses/NoContent' }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /agents/runs/{runId}/cancel:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    post: { description: Cancels the run and every open child run., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], responses: { '200': { $ref: '#/components/responses/Run' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/runs/{runId}/input:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    post: { description: "Resume a paused run after its interrupt is answered, or answer an input interrupt. For a JWT-inbound chat run the response carries a stream for the browser. For any other run the resume worker resumes it, and the response has no stream. A gatewayToken context is accepted only from the external gateway client, for kind message on a child of the context's external run (respond_to_agent_run). A context from the internal gateway client is refused with FORBIDDEN, and an actor who does not satisfy the interrupt's approverRule with NOT_APPROVER.", security: [{ userJwt: [] }, { gatewayToken: [] }], parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RunInput' } } } }, responses: { '200': { $ref: '#/components/responses/RunStart' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/runs/{runId}/events:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    get: { description: Canonical run events from a sequence number (resume after reconnect)., parameters: [{ name: fromSequence, in: query, required: true, schema: { type: integer, minimum: 0 } }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/RunEventList' } } }
+    post: { description: Runtime ingest., security: [{ serviceSigV4: [] }], parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/IngestBatch' } } } }, responses: { '202': { $ref: '#/components/responses/IngestAccepted' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '413': { $ref: '#/components/responses/TooLarge' } } }
+  /agents/runs/{runId}/context:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    post: { description: "Runtime context fetch. Read-only; exempt from Idempotency-Key.", security: [{ serviceSigV4: [] }], parameters: [{ name: X-ML-Forwarded-Token, in: header, required: true, schema: { type: string } }], responses: { '200': { $ref: '#/components/responses/RunContext' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/actions:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }, { name: status, in: query, schema: { type: string, enum: [pending, all] } }], responses: { '200': { $ref: '#/components/responses/ActionList' } } }
+  /agents/actions/{actionId}:
+    parameters: [{ $ref: '#/components/parameters/ActionId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Action' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/actions/{actionId}/decision:
+    parameters: [{ $ref: '#/components/parameters/ActionId' }]
+    post: { description: "userJwt only. A request context from either gateway client is refused with FORBIDDEN, and neither gateway target exposes the route. NOT_APPROVER unless the caller satisfies the interrupt's approverRule.", parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ActionDecision' } } } }, responses: { '200': { $ref: '#/components/responses/ActionDecisionResult' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/actions/{actionId}/outcome:
+    parameters: [{ $ref: '#/components/parameters/ActionId' }]
+    post: { description: ChatClient reports a UI action's outcome., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ActionOutcome' } } } }, responses: { '200': { $ref: '#/components/responses/Action' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/skills:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }, { name: ownerScope, in: query, schema: { $ref: '#/components/schemas/OwnerScope' } }, { name: teamId, in: query, schema: { type: string } }], responses: { '200': { $ref: '#/components/responses/SkillList' } } }
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SkillCreate' } } } }, responses: { '201': { $ref: '#/components/responses/Skill' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/skills/{skillId}:
+    parameters: [{ $ref: '#/components/parameters/SkillId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Skill' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { description: "Team items need a tenant-admin permission, or team-admin status for that team from a point read (shared_utilities.access.is_team_admin).", requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SkillPatch' } } } }, responses: { '200': { $ref: '#/components/responses/Skill' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+    delete: { description: Retire; emits SkillDeleted., responses: { '204': { $ref: '#/components/responses/NoContent' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/skills/{skillId}/versions:
+    parameters: [{ $ref: '#/components/parameters/SkillId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/SkillVersionList' } } }
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SkillVersion' } } } }, responses: { '201': { $ref: '#/components/responses/SkillVersion' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/skills/{skillId}/versions/{version}/skill-md:
+    parameters: [{ $ref: '#/components/parameters/SkillId' }, { $ref: '#/components/parameters/Version' }]
+    get: { description: "Export a version as SKILL.md and its reference files.", responses: { '200': { $ref: '#/components/responses/SkillMd' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/mcp-servers:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }, { name: ownerScope, in: query, schema: { $ref: '#/components/schemas/OwnerScope' } }, { name: teamId, in: query, schema: { type: string } }, { name: approvalStatus, in: query, schema: { type: string, enum: [pending, approved, rejected] } }], responses: { '200': { $ref: '#/components/responses/McpServerList' } } }
+    post: { description: "Register; returns status validating. Validation runs before use.", parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/McpServer' } } } }, responses: { '202': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/ServerLimit' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/mcp-servers/{serverId}:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/McpServer' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/McpServerPatch' } } } }, responses: { '200': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+    delete: { description: Retire; removes and deregisters the gateway target., responses: { '204': { $ref: '#/components/responses/NoContent' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/mcp-servers/{serverId}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/ServerId'
+    post:
+      operationId: authorizeMcpServer
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: A user-delegated server's first sign-in
+      description: >-
+        AgentCore creates a user-delegated server's gateway target waiting for one
+        sign-in (CREATE_PENDING_AUTH); until then it lists no tools and cannot be deleted. Whoever may edit the
+        server gets the link; the landing route completes it with POST /agents/oauth/complete, with no state and
+        the returned session reference, and the server is checked again. The account that signs in is the one
+        AgentCore uses to list the server's tools; each user's calls still use their own connection.
+      responses:
+        "200":
+          description: The sign-in link, or authorized when none is needed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [pending, authorized] }
+                  authorizationUrl: { type: string, format: uri, description: "Present when status is pending." }
+                  expiresAt: { type: string, format: date-time }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /agents/mcp-servers/{serverId}/approve:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServerApproval' } } } }, responses: { '200': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/mcp-servers/{serverId}/suspend:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    post: { description: Enforced at the next tool call., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SuspendRequest' } } } }, responses: { '200': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/mcp-servers/{serverId}/resume:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], responses: { '200': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/mcp-servers/{serverId}/sync:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    post: { description: Re-synchronize; changed tools are quarantined., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], responses: { '202': { $ref: '#/components/responses/McpServer' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/mcp-servers/{serverId}/activity:
+    parameters: [{ $ref: '#/components/parameters/ServerId' }]
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/ServerActivityList' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/tools:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }, { name: serverId, in: query, schema: { type: string } }, { name: status, in: query, description: "Defaults to active, the tools a picker may offer. 'all' lists every row, for naming a tool an existing version still refers to.", schema: { type: string, enum: [active, quarantined, retired, all], default: active } }], responses: { '200': { $ref: '#/components/responses/ToolDefinitionList' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/tools/{toolId}:
+    parameters: [{ $ref: '#/components/parameters/ToolId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/ToolDefinition' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { description: "Stricter-only override; a looser one is 422.", requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ToolClassificationPatch' } } } }, responses: { '200': { $ref: '#/components/responses/ToolDefinition' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/tools/{toolId}/approve:
+    parameters: [{ $ref: '#/components/parameters/ToolId' }]
+    post: { description: Release a quarantined tool., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], responses: { '200': { $ref: '#/components/responses/ToolDefinition' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/assignments:
+    get: { description: "An agent's assignments (agentId), or one item's (itemType and itemId), the ones retiring that skill or server removes. One of the two is required.", parameters: [{ name: agentId, in: query, schema: { type: string } }, { name: itemType, in: query, schema: { type: string, enum: [server, tool, skill] } }, { name: itemId, in: query, schema: { type: string } }, { $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/AssignmentList' }, '400': { $ref: '#/components/responses/BadRequest' } } }
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Assignment' } } } }, responses: { '201': { $ref: '#/components/responses/Assignment' }, '403': { $ref: '#/components/responses/Forbidden' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/assignments/{assignmentId}:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    delete: { responses: { '204': { $ref: '#/components/responses/NoContent' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/models:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/ModelProfileList' } } }
+    post: { description: Operator only., parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModelProfile' } } } }, responses: { '201': { $ref: '#/components/responses/ModelProfile' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/models/{modelProfileId}:
+    parameters: [{ $ref: '#/components/parameters/ModelProfileId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/ModelProfile' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    patch: { requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModelProfilePatch' } } } }, responses: { '200': { $ref: '#/components/responses/ModelProfile' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+    delete: { description: Retire; pinned runs keep their profile., responses: { '204': { $ref: '#/components/responses/NoContent' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/policy:
+    get: { responses: { '200': { $ref: '#/components/responses/TenantAgentPolicy' } } }
+    put: { description: Tenant admin only., parameters: [{ $ref: '#/components/parameters/IfMatch' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TenantAgentPolicy' } } } }, responses: { '200': { $ref: '#/components/responses/TenantAgentPolicy' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Unprocessable' } } }
+  /agents/policy/restrictions:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/EntitlementRestrictionList' } } }
+    put: { description: Replaces the restriction for one item (idempotent by item)., requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EntitlementRestriction' } } } }, responses: { '200': { $ref: '#/components/responses/EntitlementRestriction' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/connections:
+    get: { parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/ConnectionList' } } }
+    post: { description: "On an AgentCore Identity outage the start answers 503 with Retry-After.", parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectionCreate' } } } }, responses: { '201': { $ref: '#/components/responses/OAuthAttemptStart' }, '403': { $ref: '#/components/responses/Forbidden' }, '503': { $ref: '#/components/responses/Unavailable' } } }
+  /agents/connections/{connectionId}:
+    parameters: [{ $ref: '#/components/parameters/ConnectionId' }]
+    get: { responses: { '200': { $ref: '#/components/responses/Connection' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    delete: { description: "Disconnect. AgentCore Identity has no revoke operation, so the connection is marked revoked and its next authorization uses forceAuthentication, which clears the stored refresh token.", responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /agents/connections/{connectionId}/reconnect:
+    parameters: [{ $ref: '#/components/parameters/ConnectionId' }]
+    post: { parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], responses: { '201': { $ref: '#/components/responses/OAuthAttemptStart' } } }
+  /agents/oauth/attempts/{attemptId}:
+    parameters: [{ $ref: '#/components/parameters/AttemptId' }]
+    get: { description: "The attempt's status. authorizationUrl appears once any oauth-scope approval is granted. Only the user who started the attempt can read it.", responses: { '200': { $ref: '#/components/responses/OAuthAttemptStart' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/oauth/complete:
+    post: { description: "The landing route completes an attempt. The attempt comes from state, or from sessionReference under the session-reference fallback, so no attempt id is needed in the URL.", parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OAuthComplete' } } } }, responses: { '200': { $ref: '#/components/responses/Connection' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/runs/{runId}/interrupts:
+    parameters: [{ $ref: '#/components/parameters/RunId' }]
+    get: { description: "The run's interrupts, newest first.", parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/RunInterruptList' } } }
+  /agents/interrupts/{interruptId}:
+    parameters: [{ $ref: '#/components/parameters/InterruptId' }]
+    get: { description: "Backs the interrupt page (Pause and resume). Readable by anyone who satisfies the interrupt's approverRule.", responses: { '200': { $ref: '#/components/responses/RunInterrupt' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/delegations:
+    post: { description: "Fabric delegation tool target, and start_agent_run for external clients. Called only by a gateway's Media Lake target. For a gateway caller a refusal (DELEGATION_DENIED, LIMIT_EXCEEDED) answers 200 with data { status: refused, error { code, message } }, which the interceptor turns into the delegation tool's MCP error result; the gateway would reduce a 4xx to a generic error.", security: [{ gatewayToken: [] }], parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DelegationRequest' } } } }, responses: { '202': { $ref: '#/components/responses/Delegation' }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' } } }
+  /agents/delegations/{delegationId}:
+    parameters: [{ $ref: '#/components/parameters/DelegationId' }]
+    get: { description: "get_delegation_result and get_agent_run target, for the gateways only. Users see a delegation as a child run through GET /agents/runs/{runId}/children and GET /agents/runs/{runId}.", security: [{ gatewayToken: [] }], responses: { '200': { $ref: '#/components/responses/Delegation' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/model-defaults:
+    get: { description: "The caller's own saved defaults, agents:invoke.", parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/ModelDefaultList' } } }
+  /agents/model-defaults/{agentId}:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    delete: { description: "Clear the caller's saved default for one agent.", responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /agents/runtime-profiles:
+    get: { description: "Operators only.", parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/RuntimeProfileList' }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /agents/ui-actions:
+    get: { description: "agents:read.", parameters: [{ $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/PageSize' }], responses: { '200': { $ref: '#/components/responses/UiActionList' } } }
+  /agents/cost:
+    get: { parameters: [{ $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }], responses: { '200': { $ref: '#/components/responses/CostReport' } } }
+  /agents/tasks:
+    post: { description: Start a pipeline task run., security: [{ serviceSigV4: [] }], parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }], requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TaskRunRequest' } } } }, responses: { '201': { $ref: '#/components/responses/TaskRunStart' }, '403': { $ref: '#/components/responses/Forbidden' }, '422': { $ref: '#/components/responses/Unprocessable' }, '503': { $ref: '#/components/responses/Unavailable' } } }
+  /agents/health:
+    get: { description: "The domain self-test that make post-deploy-check calls (SigV4 through the observability Lambda).", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } } } }
+  /agents/{agentId}/chat-capabilities:
+    parameters: [{ $ref: '#/components/parameters/AgentId' }]
+    get: { description: "Kept from today: the chat's capabilities document for one agent (mentions, actions).", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /agents/interface-agent/overlay:
+    get: { description: "Kept from today: the tenant's interface-agent overlay.", responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } } } }
+    post: { description: "Kept from today: add or remove skills on the tenant's interface-agent overlay.", requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { addSkillIds: { type: array, items: { type: string } }, removeSkillIds: { type: array, items: { type: string } } } } } } }, responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } } } }
+  /agents/skills/update-availability:
+    post: { description: "Kept from today: compare pinned skill versions with each skill's default version (update-availability).", requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { refs: { type: array, items: { type: object, properties: { skillId: { type: string }, version: { type: [string, "null"] } } } } } } } } }, responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } } } }

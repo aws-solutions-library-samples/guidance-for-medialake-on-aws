@@ -1,0 +1,136 @@
+{
+  "node_id": "face-resolve",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Face Resolve",
+  "description": "The synchronous identity write path: match before minting, mint, classify, attach faces — one governed route call per step, chunked.",
+  "icon": "user-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "VCPU_1",
+    "timeout_seconds": 120
+  },
+  "max_retries": 3,
+  "deterministic": false,
+  "write_scope": "aggregate_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "candidates",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_candidates",
+        "label": "Candidates",
+        "description": "face-suggest's output — the candidate artifact reference plus the asset id and review mode. Under map-items each chunk additionally names the cluster ids it is responsible for, which fixes the per-invocation budget regardless of how crowded the asset is and makes the chunk boundary the retry boundary."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "resolutions",
+        "kinds": [
+          "data"
+        ],
+        "shape": "identity_overlay",
+        "label": "Resolutions",
+        "description": "resolutions is the reference to this chunk's identity-overlay artifact — one row per resolved cluster carrying its personId, whether the identity was minted or reused, the match evidence, the stored face id (empty when enrollment is off), the policyRef and the run id. resolved_count, minted_count, reused_count, attached_count and skipped_count report the outcome; the artifact doubles as the progress record a retry reads."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Falls back to the asset id on face-suggest's output.",
+      "face": true
+    },
+    {
+      "name": "reviewMode",
+      "type": "select",
+      "label": "Review Mode",
+      "description": "Must match the pipeline's review policy. 'required' is deliberately not an option here: it means every resolution is a review, so this node would have nothing to do, and a pipeline that deploys it anyway is misconfigured. Both permitted values additionally require the deployment's faces.unattended_identities flag, which is checked at pipeline deploy AND again here — and independently refused by the transition routes.",
+      "default": "confidence",
+      "face": true,
+      "options": [
+        {
+          "value": "confidence",
+          "label": "Confidence-routed"
+        },
+        {
+          "value": "off",
+          "label": "Off (no reviews created)"
+        }
+      ]
+    },
+    {
+      "name": "identityKind",
+      "type": "text",
+      "label": "Identity Kind",
+      "description": "The kind an unattended resolution classifies the identity as. Defaults to unknown_recurring_identity — a recurring face with no name yet, which is what a pipeline is entitled to assert. Naming it a human_person is a claim only a human or a collection match can support.",
+      "default": "unknown_recurring_identity",
+      "face": false
+    },
+    {
+      "name": "identityAutoAccept",
+      "type": "number",
+      "label": "Identity Auto-Accept",
+      "description": "Similarity at which the pre-mint re-check reuses an existing identity instead of minting. Keep it equal to face-suggest's identityAutoAccept; floored at 95.",
+      "default": 99,
+      "min": 95.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "faceIndex",
+      "type": "text",
+      "label": "Face Index (for new enrollments)",
+      "description": "Slug of the CUSTOM face index an identity's FIRST stored face is enrolled into (tenant-face-indexes): a newly minted identity, or a matched one that has no stored face yet. Empty (default) lets the Entity Service decide: the entity type's routing, then the tenant default. An identity that already has a home index keeps it — no request can move it. The route validates the slug (must exist, be active and searchable) and FAILS the attachment rather than falling back, so a mistyped slug is loud, not a silent enrollment into the default.",
+      "default": "",
+      "face": true,
+      "max_length": 64
+    },
+    {
+      "name": "clusterIds",
+      "type": "text",
+      "label": "Cluster IDs",
+      "description": "Comma-separated cluster ids this invocation is responsible for. Normally supplied per chunk by map-items. Empty means all clusters, which is the single-invocation case.",
+      "face": false
+    },
+    {
+      "name": "candidatesArtifact",
+      "type": "json",
+      "label": "Candidates Artifact",
+      "description": "Explicit candidate-artifact reference.",
+      "face": false
+    },
+    {
+      "name": "progressArtifact",
+      "type": "json",
+      "label": "Progress Artifact",
+      "description": "A previous attempt's resolutions artifact. Optional: without it the routes still converge, because every write is idempotent — but the retry pays for the work again, and on a crowded asset that is what pushes a chunk past its own timeout.",
+      "face": false
+    },
+    {
+      "name": "cropKey",
+      "type": "text",
+      "label": "Crop Key Override",
+      "description": "Explicit derived-bucket key for the crop to index. Normally taken from the candidate's published best frames. A crop that has not been published somewhere durable is skipped rather than indexed from the execution prefix, because a vector must outlive its source image.",
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "resolution",
+    "mint",
+    "governed",
+    "idempotent",
+    "analysis"
+  ]
+}

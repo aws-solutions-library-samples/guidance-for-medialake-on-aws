@@ -1,0 +1,139 @@
+{
+  "description": "Product Shot Enrichment golden path: manual-trigger (image, per-asset fan-out) fans out to image-metadata-extract (deterministic image analysis via Sharp) and to analyze-text (generates the product description/tags via Models Service + Prompts Service prompt-compile-by-prompt_id), then analyze-text -> update-asset-metadata. The image-analysis branch is parallel (not in-line) because image-metadata-extract emits 'image_metadata' which analyze-text's 'text'/'data' input does not accept (PIPE_007); analyze-text draws its inputs from prompt variables. Base template is TMDB-free by design (AR-12): configure the TMDB integration to activate the optional TMDB-enriched variant.",
+  "nodes": [
+    {
+      "instanceId": "n_a1b2c3d4",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Manual Trigger (Images)",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "image"
+        ],
+        "trigger_form": [
+          {
+            "name": "instructions",
+            "type": "text",
+            "label": "Enrichment Instructions",
+            "required": false,
+            "description": "Optional guidance passed to the description prompt (tone, focus, locale)."
+          }
+        ],
+        "payload": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_b2c3d4e5",
+      "nodeType": "image-metadata",
+      "alias": "image_metadata",
+      "label": "Analyze Image",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "include_gps": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_c3d4e5f6",
+      "nodeType": "analyze-text",
+      "alias": "generate_description",
+      "label": "Generate Description and Tags",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "anthropic.claude-haiku-5-5"
+        },
+        "reasoningEffort": "low",
+        "prompt": {
+          "promptId": "product-shot-description",
+          "alias": "latest"
+        },
+        "slots": {
+          "asset_name": "{{nodes.manual_trigger.output.asset_id}}",
+          "instructions": "{{nodes.manual_trigger.output.params.instructions}}"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_d4e5f6a7",
+      "nodeType": "update-asset-metadata",
+      "alias": "update_asset_metadata",
+      "label": "Write Enriched Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 840,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "fail_on_invalid": true,
+        "grain": "asset",
+        "namespace": "descriptive",
+        "metadata": {
+          "product_description": "{{nodes.generate_description.output.analysis}}"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_imgmeta",
+      "source": "n_a1b2c3d4",
+      "sourceHandle": "trigger",
+      "target": "n_b2c3d4e5",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_trigger_describe",
+      "source": "n_a1b2c3d4",
+      "sourceHandle": "trigger",
+      "target": "n_c3d4e5f6",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_describe_update",
+      "source": "n_c3d4e5f6",
+      "sourceHandle": "analysis",
+      "target": "n_d4e5f6a7",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 900,
+    "maxConcurrentExecutions": 40
+  },
+  "variables": null
+}

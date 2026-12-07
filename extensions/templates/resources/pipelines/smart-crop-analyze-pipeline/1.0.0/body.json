@@ -1,0 +1,295 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Run from the Bin",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "video"
+        ],
+        "subjectKinds": [
+          "asset",
+          "asset_segment"
+        ],
+        "trigger_form": [
+          {
+            "name": "aspect_ratios",
+            "type": "multiselect",
+            "label": "Aspect ratios",
+            "required": false,
+            "default": [
+              "9x16"
+            ],
+            "description": "Draft a crop plan for each ratio selected. Smart crop supports vertical and square ratios; draft custom ratios in Reframe mode.",
+            "options": [
+              {
+                "value": "9x16",
+                "label": "9:16 vertical (Reels, Shorts, TikTok, Stories)"
+              },
+              {
+                "value": "4x5",
+                "label": "4:5 portrait (Instagram/Facebook feed)"
+              },
+              {
+                "value": "3x4",
+                "label": "3:4 portrait (Instagram grid)"
+              },
+              {
+                "value": "1x1",
+                "label": "1:1 square (feeds)"
+              },
+              {
+                "value": "2x3",
+                "label": "2:3 portrait (Pinterest)"
+              }
+            ]
+          }
+        ],
+        "payload": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_media_info",
+      "nodeType": "source-media-info",
+      "alias": "source_media_info",
+      "label": "Media Info",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 280,
+        "y": 220
+      },
+      "configuration": {
+        "write_back": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_analyze",
+      "nodeType": "smart-crop-analyze",
+      "alias": "smart_crop_analyze",
+      "label": "Smart Crop Analyze",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 220
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "aspect_ratios": "{{nodes.manual_trigger.output.params.aspect_ratios ?? null}}",
+        "use_shots": true,
+        "clip_to_subject_segment": true
+      },
+      "retryPolicy": null
+    },
+    {
+      "instanceId": "n_write_9x16",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_crop_9x16",
+      "label": "Draft 9:16 crop plan",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 40
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.smart_crop_analyze.output.asset_id}}",
+        "segmentsNamespace": "reframe.crop.9x16",
+        "itemsSourcePath": "lanes.9x16",
+        "publishMode": "propose",
+        "producerLabel": "Elemental Inference smart crop",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null
+    },
+    {
+      "instanceId": "n_write_4x5",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_crop_4x5",
+      "label": "Draft 4:5 crop plan",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 180
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.smart_crop_analyze.output.asset_id}}",
+        "segmentsNamespace": "reframe.crop.4x5",
+        "itemsSourcePath": "lanes.4x5",
+        "publishMode": "propose",
+        "producerLabel": "Elemental Inference smart crop",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null
+    },
+    {
+      "instanceId": "n_write_3x4",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_crop_3x4",
+      "label": "Draft 3:4 crop plan",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 320
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.smart_crop_analyze.output.asset_id}}",
+        "segmentsNamespace": "reframe.crop.3x4",
+        "itemsSourcePath": "lanes.3x4",
+        "publishMode": "propose",
+        "producerLabel": "Elemental Inference smart crop",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null
+    },
+    {
+      "instanceId": "n_write_1x1",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_crop_1x1",
+      "label": "Draft 1:1 crop plan",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 460
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.smart_crop_analyze.output.asset_id}}",
+        "segmentsNamespace": "reframe.crop.1x1",
+        "itemsSourcePath": "lanes.1x1",
+        "publishMode": "propose",
+        "producerLabel": "Elemental Inference smart crop",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null
+    },
+    {
+      "instanceId": "n_write_2x3",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_crop_2x3",
+      "label": "Draft 2:3 crop plan",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 880,
+        "y": 600
+      },
+      "version": "1.0.0",
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.smart_crop_analyze.output.asset_id}}",
+        "segmentsNamespace": "reframe.crop.2x3",
+        "itemsSourcePath": "lanes.2x3",
+        "publishMode": "propose",
+        "producerLabel": "Elemental Inference smart crop",
+        "skipIfEmpty": true
+      },
+      "retryPolicy": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_mediainfo",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_media_info",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_mediainfo_analyze",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_analyze",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_analyze_n_write_9x16",
+      "source": "n_analyze",
+      "sourceHandle": "drafts",
+      "target": "n_write_9x16",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_analyze_n_write_4x5",
+      "source": "n_analyze",
+      "sourceHandle": "drafts",
+      "target": "n_write_4x5",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_analyze_n_write_3x4",
+      "source": "n_analyze",
+      "sourceHandle": "drafts",
+      "target": "n_write_3x4",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_analyze_n_write_1x1",
+      "source": "n_analyze",
+      "sourceHandle": "drafts",
+      "target": "n_write_1x1",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_analyze_n_write_2x3",
+      "source": "n_analyze",
+      "sourceHandle": "drafts",
+      "target": "n_write_2x3",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 1800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

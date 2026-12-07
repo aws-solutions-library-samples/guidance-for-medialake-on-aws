@@ -1,0 +1,179 @@
+{
+  "node_id": "fan-out-events",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Publish Event per Item",
+  "description": "Announces each item of a list as its own event, so another pipeline runs once per item. Does not wait: the run continues without knowing how the item pipelines end.",
+  "icon": "git-branch-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 3,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data holding the list to announce."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "announced",
+        "kinds": [
+          "data"
+        ],
+        "label": "Announced",
+        "description": "What was published. Not a result: the item pipelines have not run yet.",
+        "output_schema": [
+          {
+            "path": "fan_out_group_id",
+            "type": "string",
+            "description": "Shared by every event this step published, and stamped on each child run's trigger params."
+          },
+          {
+            "path": "topic",
+            "type": "string",
+            "description": "The topic consuming triggers filter on."
+          },
+          {
+            "path": "source",
+            "type": "string",
+            "description": "Always media-lake.fanout.",
+            "example": "media-lake.fanout"
+          },
+          {
+            "path": "detail_type",
+            "type": "string",
+            "description": "Always FanOutItem.",
+            "example": "FanOutItem"
+          },
+          {
+            "path": "items_total",
+            "type": "number",
+            "description": "Items in the list."
+          },
+          {
+            "path": "emitted",
+            "type": "number",
+            "description": "Events published; equals items_total on success."
+          },
+          {
+            "path": "failed",
+            "type": "number",
+            "description": "Always 0 on this output: a partial publish fails the step."
+          },
+          {
+            "path": "executions_path",
+            "type": "string",
+            "description": "Path in Media Lake that lists the runs this step started, e.g. /workflows/executions?fanOutGroupId=fo_…",
+            "example": "/workflows/executions?fanOutGroupId=fo_3b1f"
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "topic",
+      "type": "text",
+      "label": "Topic",
+      "description": "Names this stream of items. A consuming pipeline's Service Event Trigger (service Fan-out Items) filters on it: {\"topic\": [\"<topic>\"]}.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "max_length": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "placeholder": "speaker-clips"
+    },
+    {
+      "name": "itemsSourcePath",
+      "type": "text",
+      "label": "List Path",
+      "description": "Where the list is in the upstream data, e.g. speakers or result.segments. Leave empty when the upstream data is the list.",
+      "default": "",
+      "face": true,
+      "max_length": 256
+    },
+    {
+      "name": "itemsUri",
+      "type": "text",
+      "label": "Items URI",
+      "description": "An S3 URI of a list this run wrote, such as {{nodes.<step>.output.items_uri}} from HTTP Request or List Operations: a JSON list, or {items: [...]}. Takes precedence over List Path. Only this run's objects can be read.",
+      "default": "",
+      "face": false,
+      "max_length": 2048,
+      "allow_expression": true
+    },
+    {
+      "name": "subjectKind",
+      "type": "select",
+      "label": "Item Subject",
+      "description": "What each child run is about. Every item must name one.",
+      "default": "asset",
+      "required": true,
+      "face": false,
+      "options": [
+        {
+          "value": "asset",
+          "label": "An asset"
+        },
+        {
+          "value": "entity",
+          "label": "An entity"
+        }
+      ]
+    },
+    {
+      "name": "subjectId",
+      "type": "text",
+      "label": "Subject ID",
+      "description": "The asset or entity id for each item. Use {{item.<field>}} to read it from the item, or a fixed id or {{nodes...}} reference when every item concerns the same one.",
+      "default": "{{item.asset_id}}",
+      "required": true,
+      "face": false,
+      "max_length": 256,
+      "allow_expression": true
+    },
+    {
+      "name": "detailTemplate",
+      "type": "json",
+      "label": "Item Data",
+      "description": "What each child run receives as params.item. {{item.<field>}} reads from the item; leave empty to send the item as it is. Send ids and S3 URIs, not content: an item's event is capped at 64 KB.",
+      "input_mode": "either",
+      "default": {},
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "maxItems",
+      "type": "number",
+      "label": "Max Items",
+      "description": "A longer list fails the step with nothing published. 1–1000.",
+      "default": 100,
+      "integer": true,
+      "min": 1,
+      "max": 1000,
+      "face": false
+    }
+  ],
+  "tags": [
+    "fan-out",
+    "publish",
+    "event",
+    "split",
+    "per-item",
+    "flow"
+  ]
+}

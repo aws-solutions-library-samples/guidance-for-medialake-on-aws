@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Shapes labelled sentence voiceprints into the envelope Store Embeddings
+  consumes, so they land in the speaker voiceprint index through the route layer.

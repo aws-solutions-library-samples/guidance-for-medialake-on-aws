@@ -1,0 +1,134 @@
+{
+  "node_id": "agent-task",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Agent Task",
+  "description": "Execute an AI agent task \u2014 the agent evaluates content, produces structured output or verdicts, and returns results downstream. Supports Prompts Service integration or inline instructions.",
+  "icon": "bot",
+  "execution_pattern": "agentcore",
+  "compute": {
+    "type": "agentcore",
+    "timeout_seconds": 300
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "context",
+        "kinds": [
+          "any"
+        ],
+        "label": "Context",
+        "description": "Upstream data and asset context passed to the agent as untrusted content"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Result",
+        "description": "Structured agent result (output or verdict) flowing downstream"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "agent_reference",
+      "type": "agent_reference",
+      "label": "Agent",
+      "description": "The deployed agent to execute this task",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "task_prompt_source",
+      "type": "select",
+      "label": "Task Instructions Source",
+      "description": "Where the agent's task instructions come from",
+      "required": true,
+      "default": "inline",
+      "options": [
+        {
+          "value": "inline",
+          "label": "Write inline"
+        },
+        {
+          "value": "prompt_service",
+          "label": "From Prompts Service"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "task_prompt",
+      "type": "textarea",
+      "label": "Task Instructions",
+      "description": "Instructions for what the agent should do. Supports {{variables}}. Used when source is 'inline'.",
+      "placeholder": "Review this content for compliance with brand guidelines. Evaluate: 1) proper tagging, 2) title convention, 3) resolution quality.",
+      "visible_when": {
+        "field": "task_prompt_source",
+        "equals": "inline"
+      },
+      "face": false
+    },
+    {
+      "name": "prompt_reference",
+      "type": "prompt_reference",
+      "label": "Prompt",
+      "description": "Reference to a Prompts Service prompt. Used when source is 'prompt_service'.",
+      "visible_when": {
+        "field": "task_prompt_source",
+        "equals": "prompt_service"
+      },
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "description": "Prompts Service prompt ID"
+          },
+          "alias": {
+            "type": "string",
+            "description": "Prompt alias/variant to compile"
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "face": false
+    },
+    {
+      "name": "tools_allowed",
+      "type": "multiselect",
+      "label": "Allowed Tools",
+      "description": "Constrain the agent to a subset of its configured tools. Leave empty to allow all of the agent's tools.",
+      "options_source": "api:/agents/tools?fields=tool_id,name",
+      "face": false
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "Maximum execution time before timeout (1-3600). Default: 300.",
+      "default": 300,
+      "integer": true,
+      "min": 1.0,
+      "max": 3600.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "agent",
+    "ai",
+    "review",
+    "content-analysis"
+  ]
+}

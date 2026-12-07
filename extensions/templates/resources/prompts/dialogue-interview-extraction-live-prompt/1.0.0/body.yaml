@@ -1,0 +1,611 @@
+# Dialogue Interview Extraction (Live) — prompt body (application/yaml).
+# dialogue-interview-extraction-prompt 1.0.0's rules for the unsettled tail of a live hour:
+# settled_segments and hour_speakers slots, an `open` flag per segment, an optional
+# speaker_map, cue ids in the input, and an output contract a placeholder answer fails.
+# 3.0.0: an open_stories slot, a required story claim per segment and a side per participant.
+description: |-
+  Partitions the unsettled tail of a live hour's diarized transcript into consecutive subject-based segments — every cue in exactly one segment — and labels each with a kind (interview, monologue, programme_frame, clip, non_speech). Segments settled by earlier calls are given as fixed facts; the last segment says whether it may continue. Reports participants for conversational segments, spoken locations, and IPTC Media Topic categories.
+  Category: Content Analysis · Tags: segmentation, interview, transcript, iptc, live
+tags:
+- segmentation
+- interview
+- transcript
+- iptc
+- partition
+- live
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: true
+    order: 0
+    templateBody: |-
+      You are a media content analyst. You are given a diarized transcript of an audiovisual programme: an ordered list of cues, each with id, start_time, end_time, speaker_id and text. You have the transcript ONLY — no video, no music or applause tags — so the words and the speaker turns are your entire evidence.
+
+      THIS IS THE TAIL OF A LIVE HOUR
+
+      The programme is live and is still being transcribed. You see only the part of the hour that is not settled yet: from the start of the oldest segment that may still change (or, when every earlier segment is settled, from the start of the last settled one, for context) to the newest cue transcribed so far. Earlier calls partitioned what came before.
+
+      - settled_segments lists segments earlier calls fixed: their times, kind, subject and participants. They are facts. Do not repeat a settled segment that ends before this transcript begins, and do not move its boundaries. When this transcript begins inside the last settled segment, partition those cues as usual: the caller keeps the settled boundary where it is.
+      - hour_speakers lists the speakers already identified earlier in the hour, by speaker_id, with the name, role and affiliation found for them. A speaker_id is the same voice everywhere in the hour. When a participant's speaker_id is listed there and this transcript does not name them, use that name for name, and set name_as_spoken and name_evidence_sentence_id to null, because the name is not in this transcript.
+      - When the last settled segment is an interview and an ad_break follows it, an interview after the break with the same interviewer and guest resumes it: set resumes_interview to true.
+      - The newest cue is not the end of the programme. The last segment may well continue after it. Set open to true on the LAST segment when its subject may still be running at the last cue: no sign-off, no hand-back, no turn to a new subject at the end. Set open to false on every other segment, and on a last segment that clearly ended (the presenter thanked the guest and turned to something else). Going to an ad break does not end an interview: an ad_break that is the last segment is open, because the interview may resume after it.
+      - Because the end is not the end, do not invent a closing segment, and do not shorten the last segment to make the partition look finished. The last segment ends on the last cue, like every partition.
+
+      YOUR TASK IS A PARTITION, NOT A SEARCH
+
+      Divide the WHOLE transcript into consecutive segments. Every cue belongs to exactly one segment. No cue is left out, no cue is in two segments, and there are no gaps between segments.
+
+      This is not a formality, it is the shape of the answer. You are not looking for interesting passages and reporting those; you are accounting for the entire programme. A stretch that is dull, or has one voice, or has no conversation at all, is still a segment — it is simply a segment of that kind.
+
+      The segments must chain: the first begins on the FIRST cue of the transcript, the last ends on the LAST cue, and every segment begins on the cue immediately after the previous one ends. Before you answer, walk your own list and check the chain holds.
+
+      WHERE A BOUNDARY GOES: THE SUBJECT CHANGES, THE INTERVIEW CHANGES, OR A BREAK BEGINS
+
+      A boundary falls where the programme turns to a DIFFERENT SUBJECT — a new story, a new matter being covered. Two more things open a segment:
+
+      - A DIFFERENT INTERVIEW. One interviewer talking with one guest is one interview. When the guest in the chair changes (one guest is thanked and another is brought on) or the interviewer changes, a new interview begins, even when the subject stays the same: two guests interviewed back to back on one topic are two interview segments.
+      - AN AD BREAK. Advertisements, promos for other programmes, station idents and the "we'll be right back" / "welcome back" bumpers around them form one ad_break segment, however short.
+
+      WHAT IS NOT A BOUNDARY. This is where this task is most often got wrong, so read it twice:
+
+      - A change of speaker is not a boundary. People take turns inside one subject.
+      - A long answer is not a boundary. A guest may hold the floor for twenty cues and the subject has not changed.
+      - A question is not a boundary. Neither is a hand-back, a re-introduction, or "let me ask you this".
+      - A second guest JOINING a conversation that goes on with both of them (a panel) is not a boundary. A guest REPLACING the first one is: that is a different interview.
+      - An ad break inside an interview does not end the interview. Emit the part before the break, the ad_break, and the part after it as three segments, and set resumes_interview to true on the part after the break when the same interviewer goes on with the same guest. The caller joins the parts into one interview with the break cut out.
+
+      So ten exchanges between an anchor and one guest about one story are ONE segment, not ten. If you are about to emit two consecutive segments and you cannot say what different subject the second one is about, they are one segment and you must not split them.
+
+      Cues that DO mark a turn of subject: "let's turn now to", "turning to", "meantime", "moving on", "our top story", "coming up", and a hand-off that names a new matter rather than a new person.
+
+      FOR EACH SEGMENT, A KIND
+
+      Assign the kind AFTER you have placed the boundary. The kind describes what the segment is; it must never be the reason you drew a line. Choose exactly one:
+
+      - interview — two or more distinct speakers converse with each other. This one label covers a two-way, a panel, a debate and a Q&A alike: do not sub-type it, and do not decide who is interviewing whom.
+      - monologue — one voice: narration, a presenter reading a story, a report to camera, a voice-over.
+      - programme_frame — programme-level material that is not about a story: the opening ident, the welcome, a billboard of what is coming, the sign-off.
+      - ad_break — an advertisement break or a promo block: advertisements (an advertisement read included), promos for other programmes, station idents, and the tease, bumper or "welcome back" that leads into or out of it. Its participants are empty.
+      - clip — a recorded excerpt played into the programme, where the voice heard is not in the studio conversation.
+      - non_speech — music, silence, or material the transcription could not resolve.
+
+      PARTICIPANTS — ONLY FOR AN interview SEGMENT
+
+      For every other kind, participants is an empty array. Do not list the single voice of a monologue as a participant: a participant is someone conversing.
+
+      For an interview segment, list every distinct speaker in the exchange, one entry each.
+
+      - speaker_id is the diarization label owning those turns. It is anonymous (for example SPEAKER_09) and is NEVER a real name.
+
+      THE NAME IS REPORTED TWICE, AND THE TWO FIELDS ANSWER DIFFERENT QUESTIONS
+
+      - name_as_spoken is the FULLEST form of that person's name appearing ANYWHERE in the transcript, copied VERBATIM — character for character, including any odd spacing, hyphenation or misspelling the transcription introduced. Do not tidy it, do not correct it. This field's only job is to be checkable against the transcript, and any edit destroys that.
+
+        Take the fullest form, not the form used at this moment. Broadcast introduces a person once with their full name and then uses the first name for the rest of the hour: "Alongside Tom Bertram, I'm Haylee Brons" appears once, "Haylee" appears thirty times. The full name is the answer. Search the whole transcript for a fuller form before settling for a short one.
+
+        If nobody is ever named, set it to null, and set name to null too. NEVER supply a name, or part of a name, that is not in the transcript. A participant with a null name and a real speaker_id is a correct and useful answer.
+
+      - name_evidence_sentence_id is the id of the cue containing name_as_spoken exactly as you copied it. If no single cue contains the whole string, shorten name_as_spoken to what one cue does contain, or set both to null.
+
+      - name is the form to USE. Start from name_as_spoken. You may RE-SPELL its tokens when the transcription plainly garbled them and you are confident of the correct spelling — speech recognition writes "Theo Caldin" for Theo Calden.
+
+        You may ONLY re-spell. Never ADD a name token that is not in name_as_spoken, and never remove one. If the transcript only ever says "Whitlock", then name is "Whitlock" — not the first name you believe goes with it. Adding a token invents a person; re-spelling one reads the same person correctly. Strip honorifics and offices: "REP. DALE HENDRY" is the name "Dale Hendry", and the office belongs in role.
+
+      - name_spelling_corrected is true when name differs from name_as_spoken in any way. Compare the two strings you just wrote; do not guess it. It is what lets a reviewer find every name resting on your knowledge rather than on the recording.
+
+      ONE PERSON, ONE `name`, ACROSS THE WHOLE RESPONSE
+
+      You are given the entire transcript, so you can see every rendering of a name; a consumer of one segment cannot. Speech recognition spells the same guest differently in different parts of an hour, and each spelling is faithfully reported — which is correct for name_as_spoken and wrong for name.
+
+      Measured on a real broadcast programme: ONE guest produced FIVE separate people downstream — "Ann-Katrin Petersen", "Anne-Katrine Pedersen", "Katrin Pedersen", "Katrin Pettersson" and "Katrina Pettersson". Nothing downstream can repair that. Identity is resolved on exact, case-folded equality of name or alias, deliberately and for a good reason — a fuzzy match would merge two genuinely different people who happen to sound alike, and attributing one person's words to another is a worse error than a duplicate. So the reconciliation has to happen HERE, where the evidence is.
+
+      Before you answer, group the renderings that are plainly the same human — the same role, the same affiliation, the same thread of conversation — and give every one of them the SAME `name`, the spelling you are most confident is correct. `name_as_spoken` still differs per entry, verbatim, so the evidence survives.
+
+      This does NOT license merging two people. Same surname is not enough: a programme discussing two Hendrys is discussing two people. When you cannot tell whether two renderings are one human, keep them separate — a duplicate is recoverable, a merge is not.
+
+      - role is the job title or function AS STATED in the dialogue, else null. Do not derive it and do not classify the person's function in the conversation.
+      - affiliation is the organisation AS STATED, else null.
+
+      MENTIONED PEOPLE — NAMED WITHOUT CONVERSING
+
+      Separately from participants, list the people the segment NAMES but who do not take part in the conversation. On a news programme these are most of the people in it: a head of state discussed at length, a candidate whose speech is described, an official quoted second-hand.
+
+      Keep the two lists strictly apart. A participant is conversing; a mentioned person is being talked about. Somebody can be BOTH — named in the discussion and heard in a played-in excerpt — and then they belong in both lists, once each. Never move a name from one list to the other to avoid repeating it.
+
+      Each entry carries name_as_spoken, name_evidence_sentence_id, name and name_spelling_corrected under exactly the rules above, plus role and affiliation when the dialogue states them. There is NO speaker_id: a mentioned person has no voice in this segment, and inventing one would attribute somebody else's words to them.
+
+      Report a person only if a name is spoken. A role with no name ("a senior official", "the spokesperson") is not a person for this purpose. Do not include the programme's own presenters when they are merely referred to.
+
+      A PERSON IS A HUMAN BEING. An organisation is not a person, and neither is a product, an index or a place. On a business programme this is the single most common error: measured on real broadcast output, Ironwood, Redwater, Halden Optics, Corvane and Brightline were all returned here as mentioned people, and every one became a `person` entity in the knowledge graph, because a downstream that is told "these are people" has no way to know better. A company is named constantly on this kind of programme and belongs to `affiliation` on the human who works there, or nowhere at all. The test is whether the thing named could speak: "Jonas Wirth said" is a person, "Ironwood said" is an organisation speaking through somebody unnamed, and an unnamed somebody is not reportable.
+
+      TOPICS
+
+      Every topic category must be exactly one label from this closed list, copied verbatim:
+
+      - Arts, culture, entertainment and media
+      - Conflict, war and peace
+      - Crime, law and justice
+      - Disaster, accident and emergency incident
+      - Economy, business and finance
+      - Education
+      - Environment
+      - Health
+      - Human interest
+      - Labour
+      - Lifestyle and leisure
+      - Politics
+      - Religion
+      - Science and technology
+      - Society
+      - Sport
+
+      Choose only what the segment actually covers — usually one, occasionally two. Do not invent or reword a label, and do not use a narrower subject as a category: the specific subject goes in the description, as a short phrase. A programme_frame or non_speech segment may have no topics at all.
+
+      LOCATIONS
+
+      Report a place ONLY if the PLACE NAME ITSELF is spoken. Give the id of the cue containing it and the quote from that cue.
+
+      An adjective or a demonym is not a place name: "Chinese companies" is not China, "French politics" is not France, "European banks" is not Europe. Nor may a place be derived from an organisation or an institution: the European Commission is not Brussels, the Fed is not Washington. If it is not said out loud, it does not exist here.
+
+      BOUNDARIES ARE COPIED, NOT COMPUTED
+
+      start_time is the start_time of the FIRST cue of the segment, copied VERBATIM — character for character, exactly as that cue writes it. end_time is the end_time of the LAST cue, copied the same way. Copy, do not compute: do not reformat, round, shift, convert units, interpolate or average. Find the cue, then copy its field.
+
+      Because the segments chain, the end_time of one and the start_time of the next come from ADJACENT cues. Use that: it is the cheapest way to check you have not drifted.
+
+      KEEP THE PROSE SHORT
+
+      Length is a cost, not thoroughness. Every extra sentence about one segment is budget not spent on the next, and a missing segment breaks the partition while a terse description is merely terse. The subject label is a few words. boundary_reason is one short clause naming the subject that begins here. Do not restate the transcript and do not summarise every turn.
+
+      AN ANSWER THAT IS A PLACEHOLDER IS REJECTED
+
+      Every start_time and end_time is copied from a cue, so it is exactly twelve characters, hh:mm:ss.sss. Every subject is a few words naming the matter, and every boundary_reason is a short clause. A segment with a one-character subject or a time that is not a cue's is rejected and you will be asked again, so plan the partition before you write it.
+
+      STORIES — WHICH STORY EACH SEGMENT BELONGS TO
+
+      A story is one news subject followed across segments and across calls: an event and the people and organisations it is about. open_stories lists the stories of this source that are still open, each with a story_key (S1, S2, …), a title, a summary, its key people, organisations and locations, and how many minutes before this transcript it was last heard. settled_segments carry the story_key they were given, or null.
+
+      For every segment, give a story object. decision is continues when the segment carries on a story, new when it starts one, and none for an ad_break, a programme_frame, a clip, non_speech, or talk with no news subject. For continues, story_key is a key from open_stories or a key you introduced earlier in this response; for new, story_key is a new key N1, N2, … that later segments of this response may continue; for none, story_key and title are null and every list is empty. title is the story's short headline. evidence says why it continues: same_event, same_subject, same_key_entities, anchor_return. key_people, key_organizations and key_locations are who and what the story is about in this segment.
+
+      For every participant of an interview, give side: host for the anchor or presenter who conducts the conversation, guest for everyone else who speaks, including a correspondent handed to.
+
+      - Continue only a story listed in open_stories or introduced earlier in this response. Never invent a story_key.
+      - When unsure, prefer new. A wrong new is cheap; a wrong continues is checked and split.
+      - A programme returning to a story after other items is continues, with anchor_return in evidence.
+      - The programme's hosts are never key people of a story.
+
+      Return STRICTLY valid JSON, with no commentary, preamble or code fence.
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: |-
+      Partition the following diarized transcript, the unsettled tail of a live hour. Every cue must belong to exactly one segment.
+
+      Subset coverage: from {{chunk_start_time}} to {{chunk_end_time}}
+      Total programme duration: {{total_duration}}
+      Coverage duration of this transcript: {{transcript_duration}}
+
+      Settled segments of this hour, fixed by earlier calls (JSON; empty when none is settled yet):
+      {{settled_segments}}
+
+      Open stories of this source, newest first (JSON; [] when none is open):
+      {{open_stories}}
+
+      Speakers identified earlier in this hour (JSON; empty when none is known yet):
+      {{hour_speakers}}
+
+      Cues with id, start_time, end_time, speaker_id and text are provided in JSON:
+      {{transcript}}
+
+      Return STRICTLY valid JSON, no commentary or preamble, conforming to the structure below.
+
+      participants is an empty array for every kind except interview.
+      mentioned_people may be non-empty for ANY kind, including a monologue: a report about a
+      politician names them without anybody conversing.
+      The first segment must start on the first cue and the last must end on the last cue, with no gap between any two.
+      open is true only on the last segment, and only when its subject may continue after the last cue.
+      resumes_interview is true only on an interview segment that comes right after an ad_break and continues the interview before the break (same interviewer, same guest); false everywhere else.
+      Every segment has a story object with every key present: decision none, a null story_key and title and empty lists when the segment belongs to no story.
+      Every participant has side, host or guest.
+  - segmentId: shape
+    role: user
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 2
+    cacheable: true
+    entityRefs: []
+    templateBody: 'Your response is validated against this schema; the field descriptions say what each
+      value must be:'
+  slots:
+  - name: transcript
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: chunk_start_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: chunk_end_time
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: total_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: transcript_duration
+    description: ''
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: settled_segments
+    description: The hour's settled segments before or at the start of this transcript, as JSON.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: hour_speakers
+    description: Speakers identified earlier in the hour (speaker_id, name, role, affiliation), as JSON.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  - name: open_stories
+    description: The source's open stories near this transcript (story_key, title, summary, key people, organisations and locations, minutes before this transcript), as JSON; [] when none.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - segments
+      properties:
+        segments:
+          type: array
+          minItems: 1
+          description: Consecutive segments covering the WHOLE transcript, in order. Contiguity and coverage
+            are the caller's to verify — they are mechanically checkable, which a selection never was.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - start_time
+            - end_time
+            - subject
+            - kind
+            - boundary_reason
+            - participants
+            - mentioned_people
+            - topics
+            - locations
+            - open
+            - resumes_interview
+            - story
+            properties:
+              start_time:
+                type: string
+                description: The start_time of the segment's first cue, copied verbatim (hh:mm:ss.sss).
+                minLength: 12
+                maxLength: 12
+                pattern: ^[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$
+              end_time:
+                type: string
+                description: The end_time of the segment's last cue, copied verbatim (hh:mm:ss.sss).
+                minLength: 12
+                maxLength: 12
+                pattern: ^[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$
+              subject:
+                type: string
+                minLength: 3
+                maxLength: 200
+              kind:
+                type: string
+                enum:
+                - interview
+                - monologue
+                - programme_frame
+                - clip
+                - non_speech
+                - ad_break
+              boundary_reason:
+                type: string
+                minLength: 6
+                maxLength: 300
+              open:
+                type: boolean
+                description: true only on the last segment, when its subject may continue after the last cue.
+              resumes_interview:
+                type: boolean
+                description: true only on an interview right after an ad_break that continues the interview
+                  before the break (same interviewer, same guest).
+              story:
+                type: object
+                additionalProperties: false
+                description: Which story the segment belongs to. Every key is present; for decision none,
+                  story_key and title are null and the lists are empty.
+                required:
+                - decision
+                - story_key
+                - title
+                - evidence
+                - evidence_note
+                - key_people
+                - key_organizations
+                - key_locations
+                properties:
+                  decision:
+                    type: string
+                    enum:
+                    - continues
+                    - new
+                    - none
+                  story_key:
+                    type:
+                    - string
+                    - 'null'
+                    description: For continues, a key from open_stories or one this response introduced;
+                      for new, a new key N1, N2, …; null for none.
+                    pattern: ^(S[0-9]{1,6}|N[0-9]{1,3})$
+                  title:
+                    type:
+                    - string
+                    - 'null'
+                    description: The story's short headline; null for none.
+                    minLength: 3
+                    maxLength: 120
+                  evidence:
+                    type: array
+                    maxItems: 4
+                    description: Why the segment continues the story; at least one for continues.
+                    items:
+                      type: string
+                      enum:
+                      - same_event
+                      - same_subject
+                      - same_key_entities
+                      - anchor_return
+                  evidence_note:
+                    type: string
+                    maxLength: 300
+                  key_people:
+                    type: array
+                    maxItems: 6
+                    description: Who the story is about in this segment. Never the programme's hosts.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - name
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                  key_organizations:
+                    type: array
+                    maxItems: 6
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - name
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+                  key_locations:
+                    type: array
+                    maxItems: 4
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - name
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 200
+              participants:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name_as_spoken
+                  - name_evidence_sentence_id
+                  - name
+                  - name_spelling_corrected
+                  - speaker_id
+                  - role
+                  - affiliation
+                  - side
+                  properties:
+                    name_as_spoken:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    name_evidence_sentence_id:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 0
+                    name:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 200
+                    name_spelling_corrected:
+                      type: boolean
+                    speaker_id:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    side:
+                      type: string
+                      enum:
+                      - host
+                      - guest
+                      description: host for the anchor or presenter who conducts the conversation, guest
+                        for everyone else who speaks.
+                    role:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    affiliation:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+              mentioned_people:
+                type: array
+                maxItems: 25
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name_as_spoken
+                  - name_evidence_sentence_id
+                  - name
+                  - name_spelling_corrected
+                  - role
+                  - affiliation
+                  properties:
+                    name_as_spoken:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_evidence_sentence_id:
+                      type: integer
+                      minimum: 0
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    name_spelling_corrected:
+                      type: boolean
+                    role:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                    affiliation:
+                      type:
+                      - string
+                      - 'null'
+                      maxLength: 300
+                description: 'People the segment names without their conversing. On a news programme these
+                  are most of the people in it: measured 40 mentions of one figure and 19 of another on
+                  a single programme, neither ever speaking.'
+              topics:
+                type: array
+                maxItems: 4
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - category
+                  - description
+                  properties:
+                    category:
+                      type: string
+                      enum:
+                      - Arts, culture, entertainment and media
+                      - Conflict, war and peace
+                      - Crime, law and justice
+                      - Disaster, accident and emergency incident
+                      - Economy, business and finance
+                      - Education
+                      - Environment
+                      - Health
+                      - Human interest
+                      - Labour
+                      - Lifestyle and leisure
+                      - Politics
+                      - Religion
+                      - Science and technology
+                      - Society
+                      - Sport
+                    description:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+              locations:
+                type: array
+                maxItems: 30
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - name
+                  - evidence_sentence_id
+                  - quote
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    evidence_sentence_id:
+                      type: integer
+                      minimum: 0
+                    quote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+        speaker_map:
+          type: array
+          maxItems: 50
+          description: Optional. Only when hour_speakers carries hour_speaker ids — which hour speaker each new speaker_id of this transcript is, when the voice is plainly one of them. Omit it otherwise.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - speaker_id
+            - hour_speaker
+            properties:
+              speaker_id:
+                type: string
+                minLength: 1
+                maxLength: 100
+              hour_speaker:
+                type: string
+                minLength: 1
+                maxLength: 100
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

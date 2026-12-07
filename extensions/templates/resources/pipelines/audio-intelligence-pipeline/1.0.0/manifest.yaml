@@ -1,0 +1,65 @@
+# Standalone resource: Audio Intelligence Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: audio-intelligence-pipeline
+  name: Audio Intelligence Pipeline
+  kind: pipeline
+  description: >-
+    Separates an asset's analysis WAV into stems through the Models Service (Demucs, or
+    AudioShake via separation_model) and registers each stem on the asset.
+  category: audio
+  tags: [audio, audio-intelligence, music, separation, stems, demucs, audioshake, models,
+         sagemaker, async, task-token, on-demand, metadata]
+spec:
+  # NOT auto-hydrated, and the reason is the rule the marker gates: hydration
+  # instantiates content with nobody present, and this pipeline's separation half
+  # needs something a deploy does not supply. The default `separation_model` is an
+  # alias (`audio-separation-default`) that an operator creates and points at a model
+  # enabled in `config.audio_models`; pointed at AudioShake instead, it needs the
+  # AudioShake provider onboarded with its API key. On a deployment without either the
+  # separation submit fails to resolve its model, so an auto-hydrated copy would be a
+  # broken pipeline in every environment that has not opted in.
+  #
+  # Its sibling `aws-transcribe-pipeline` IS auto-hydrated because `aws-transcribe` is
+  # seeded by the Models Service and reached with IAM — nothing waits on an operator.
+  # That is the distinction, not a difference in maturity.
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/audio-intelligence-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Audio-Intelligence-Pipeline" when omitted.
+      default: Audio-Intelligence-Pipeline
+    - name: separation_model
+      type: string
+      required: false
+      default: audio-separation-default
+      description: >-
+        The separation model, as an alias id or providerId/providerModelId. The default is
+        the audio-separation-default alias, which an operator points at a separation model
+        enabled in config.audio_models (internal/demucs-htdemucs names Demucs directly). An
+        AudioShake model such as audioshake/vocals runs the separation on AudioShake: it
+        needs the AudioShake provider onboarded with its API key, and AudioShake bills
+        credits per minute of audio for each stem requested.
+    - name: separation_stems
+      type: string
+      required: false
+      default: four
+      description: >-
+        Which stems to separate: a preset (two, four, six or dme) or a comma-separated list
+        of stem ids, such as vocals,instrumental. Sent to the model with the request, so
+        change it together with separation_model; on AudioShake every stem is billed.

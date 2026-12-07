@@ -1,0 +1,217 @@
+{
+  "node_id": "normalize-partition",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Normalize Partition",
+  "description": "Turns a claimed partition into an actual one, deterministically.",
+  "icon": "ruler",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "analysis",
+        "kinds": [
+          "any"
+        ],
+        "label": "Analysis",
+        "description": "Upstream output holding the claimed partition (resolved via sourcePath + listPath). A verbatim JSON string is parsed automatically."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "normalized",
+        "kinds": [
+          "data"
+        ],
+        "label": "Normalized Partition",
+        "description": "{items, gaps[{start_cue, end_cue, cue_count, start_time, end_time}], items_in, items_out, boundaries_snapped, overlaps_trimmed, gaps_filled, gap_cue_count, absorbed_speakers[{item_index, speaker_id, cue_count, start_cue, end_cue, declared_speakers}], absorbed_count, cue_count, coverage}. The list is also emitted under its original key so a downstream step wired to that path keeps working. With `segmentItems` configured it also carries `segment_items` (write-ready {timeRange, payload} rows for a timeline lane, built from the SNAPPED boundaries so a lane marker and the entity minted on the same start cannot disagree) and `segment_item_count`.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the cue list or the item list cannot be resolved, or when a cue reference is still unresolved.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "cues",
+      "type": "text",
+      "label": "Cue List",
+      "description": "Reference to the cue list the boundaries are snapped against, e.g. {{nodes.load_output.output.transcript}}. Accepts a JSON string. Use this when the cue list belongs to a node that is not this node's immediate upstream — nothing validates alias references at deploy time, so an unresolved reference fails loudly here rather than silently snapping against nothing.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "cuesSourcePath",
+      "type": "text",
+      "label": "Cue List Path",
+      "description": "Alternative to 'cues': a dot path into this node's own input holding the cue list.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "sourcePath",
+      "type": "text",
+      "label": "Source Path",
+      "description": "Dot-path to the object holding the item list (e.g. 'analysis'). Empty means the whole payload.",
+      "default": "analysis",
+      "face": true
+    },
+    {
+      "name": "listPath",
+      "type": "text",
+      "label": "List Path",
+      "description": "Dot-path, relative to the source, resolving to the item array (e.g. 'segments').",
+      "required": true,
+      "default": "segments",
+      "face": true,
+      "min_length": 1
+    },
+    {
+      "name": "allowEmpty",
+      "type": "boolean",
+      "label": "Allow Empty List",
+      "description": "When on, a list that is empty or absent (the model found nothing of this kind, for example no songs in a cooking demo) is an empty partition: items and segment_items come back as [] and the run continues. Pair the writing step with skipIfEmpty. Off (default), an empty or absent list fails the step, as before. A value that is present but not a list always fails.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "allowNoCues",
+      "type": "boolean",
+      "label": "Allow No Cues",
+      "description": "When on, an EMPTY cue list (a clip with no speech, so the transcript has no cues) passes the items through as claimed: ordered by start, with no snapping, gap filling or overlap trimming, and cue_count 0. Off (default), an empty cue list fails the step. A cue list whose rows cannot be read always fails.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "startField",
+      "type": "text",
+      "label": "Start Field",
+      "description": "Field on each item holding its start boundary.",
+      "default": "start_time",
+      "face": false
+    },
+    {
+      "name": "endField",
+      "type": "text",
+      "label": "End Field",
+      "description": "Field on each item holding its end boundary.",
+      "default": "end_time",
+      "face": false
+    },
+    {
+      "name": "cueStartField",
+      "type": "text",
+      "label": "Cue Start Field",
+      "description": "Field on each CUE holding its start. Defaults to startField.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "cueEndField",
+      "type": "text",
+      "label": "Cue End Field",
+      "description": "Field on each CUE holding its end. Defaults to endField.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "fillWith",
+      "type": "json",
+      "label": "Filler Template",
+      "description": "Fields applied to every inserted item, e.g. {\"kind\": \"untyped\", \"participants\": [], \"topics\": [], \"locations\": []}. Give it whatever shape the downstream step requires, so a filler is a well-formed item rather than a special case nothing can read.",
+      "default": {},
+      "face": false
+    },
+    {
+      "name": "speakerField",
+      "type": "text",
+      "label": "Cue Speaker Field",
+      "description": "Field on each CUE holding the voice label. Used only to compare against the participants an item declares.",
+      "default": "speaker_id",
+      "face": false
+    },
+    {
+      "name": "participantsPath",
+      "type": "text",
+      "label": "Participants Path",
+      "description": "Path within each item to its declared participants. An item declaring none is never flagged: it is not a conversation, and flagging every monologue would bury the real finding.",
+      "default": "participants",
+      "face": false
+    },
+    {
+      "name": "participantSpeakerField",
+      "type": "text",
+      "label": "Participant Speaker Field",
+      "description": "Field on each declared participant holding its voice label. Defaults to speakerField.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "segmentItems",
+      "type": "json",
+      "label": "Segment Items",
+      "description": "When present, also emit write-ready timeline rows under `segment_items` ({timeRange:{start_time,duration} as OTIO RationalTime pairs in SECONDS, payload}). Absent, nothing is emitted. Pair the consuming update-asset-metadata step with skipIfEmpty: a partition with no matching item is a legitimate outcome, not a failure. Keys: onlyWhen {path, equals[]}; labelPath (dot path copied to payload.label); payloadPaths {laneField: dotPath}; payloadPath (a dot path to an OBJECT copied whole into the payload, e.g. 'metadata' for a segment answer whose keys are the lane's field names); skipInserted (leave out the fillers this node inserted — for a sparse timeline).",
+      "input_mode": "wired",
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "onlyWhen": {
+            "type": "object",
+            "description": "Restrict the rows to items whose value at `path` is in `equals`. Omit to project every item.",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "equals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "labelPath": {
+            "type": "string",
+            "description": "Dot-path whose value becomes the row's `label` — the marker text."
+          },
+          "payloadPaths": {
+            "type": "object",
+            "description": "Extra payload fields as {targetField: sourceDotPath}. Empty and null values are dropped rather than written.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "face": false
+    }
+  ],
+  "tags": [
+    "partition",
+    "segmentation",
+    "coverage",
+    "normalize",
+    "deterministic"
+  ]
+}

@@ -1,0 +1,24 @@
+# Standalone resource: Story (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: story-segment-schema
+  name: Story
+  kind: schema
+  # Addressed at POST /schemas/segment-schemas. This is the ONLY record of the
+  description: >-
+    Story segments over the timeline, each pointing at the story entity it belongs to.
+  category: ontology
+  tags: [segment, ontology, timeline, editorial]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/story-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

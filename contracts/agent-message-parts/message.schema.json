@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-message-parts/message.schema.json",
+  "title": "Message",
+  "description": "A canonical-history message: a role plus an ordered list of part envelopes. A user message is text parts plus attached media parts; an assistant message is text, tool.call and media parts; a tool message is tool.result parts. These rebuild framework context on context fetch. Open-content.",
+  "type": "object",
+  "required": ["role", "parts"],
+  "properties": {
+    "sequence": { "type": "integer" },
+    "role": { "type": "string", "enum": ["user", "assistant", "tool"] },
+    "parts": {
+      "type": "array",
+      "items": { "$ref": "envelope.schema.json" }
+    },
+    "modelProfileId": { "type": ["string", "null"] },
+    "createdAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "node_id": "finalize-embedding-set",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "media_processing",
+  "title": "Finalize Embedding Set",
+  "description": "Writes an EmbeddingSet's single readiness transition (Playback spec section 7.1) after a Map/Reduce embedding run.",
+  "icon": "check",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Map result",
+        "description": "The map-items finalize output (outcome, chunk_count, failed_chunk_count, ...)"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Readiness",
+        "description": "The written readiness (embedding_set_id, status, vector_count, already_finalized)"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset id",
+      "description": "The source asset \u2014 usually {{nodes.<prepare alias>.output.asset_id}}",
+      "input_mode": "wired",
+      "required": true,
+      "face": false
+    },
+    {
+      "name": "embedding_set_id",
+      "type": "text",
+      "label": "Embedding set id",
+      "description": "The set to finalize \u2014 usually {{nodes.<prepare alias>.output.embedding_set_id}}",
+      "input_mode": "wired",
+      "required": true,
+      "face": false
+    },
+    {
+      "name": "vector_count_path",
+      "type": "text",
+      "label": "Vector count path",
+      "description": "Dot path to the upserted vector count in the input payload (0 when absent)",
+      "input_mode": "wired",
+      "default": "vector_count",
+      "face": false
+    }
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "vector_set"
+    ]
+  }
+}

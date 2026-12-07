@@ -1,0 +1,32 @@
+# Standalone resource: Story Summary (Live) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The summary of one live story. summarize-live-interview 1.1.0
+# calls it when a story gains parts and when it goes final, with the story's parts in time
+# order and its key entities. Every segment is cacheable: false, as in
+# interview-summary-live-prompt 1.0.1: no later call reads a cached prefix back.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: story-summary-live-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name`. `DELETE /prompts/{id}` archives WITHOUT freeing the name, so it is
+  # single-use per tenant.
+  name: Story Summary (Live)
+  kind: prompt
+  description: >-
+    Writes the summary of one live news story from its interviews and monologues in time
+    order: two to five sentences on what the story is, who it is about and how it developed.
+  category: interview-extraction
+  tags: [story, prompt, summary, description, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/story-summary-live-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Looks up a movie or TV show on The Movie Database (TMDB) by title/year and
+  emits structured metadata (synopsis, genres, cast, artwork URLs) shaped for the
+  update-asset-metadata node.

@@ -1,0 +1,63 @@
+# Template package: Music Compliance Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: music-compliance-suite
+  name: Music Compliance Suite
+  description: >-
+    Finds where music plays in an asset and which recording it is (AudioShake by
+    default): the music compliance pipeline plus the two timeline lanes it writes.
+  category: audio
+  tags: [audio, music, compliance, rights, clearance, music-detection, music-identification,
+         audioshake, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/music-compliance-suite/1.0.0
+  availability:
+    # `schema` owns the two lane namespaces, `pipelines` the graph; both must be
+    # deployed for the import to have anywhere to land.
+    required_capabilities: [pipelines, schema]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # `none`: no resource declares an integration binding. The AudioShake provider is
+    # a Models Service reference resolved when the pipeline RUNS, not an import-time
+    # binding, so the pipeline imports and enables before the provider is onboarded,
+    # and its first run fails naming the model if it never is.
+    activation: none
+  resources:
+    # The two lanes first: the pipeline writes into both, and a standalone import of
+    # the pipeline brings neither (the planner keeps only dependencies inside the
+    # import), which is why this package exists.
+    - logical_id: schema.music.detection
+      kind: schema
+      resource_ref: music-detection-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.music.identification
+      kind: schema
+      resource_ref: music-identification-segment-schema
+      version_range: "^1.0.0"
+    # The analysis WAV producer. Every new audio or video asset gets its 48 kHz WAV once,
+    # after the default pipeline registers the audio proxy, and
+    # the music compliance pipeline reads it. Resources are shared across packages, so a
+    # tenant that installs several gets one copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.music.compliance
+      kind: pipeline
+      resource_ref: music-compliance-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+        - type: references
+          target: schema.music.detection
+        - type: references
+          target: schema.music.identification

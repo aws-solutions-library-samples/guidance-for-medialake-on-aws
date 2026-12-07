@@ -1,0 +1,16 @@
+{
+  "preset_id": "interview-diarized",
+  "name": "Interview, speaker-labelled",
+  "description": "Verbatim transcription with speaker labels, sized for a two-to-four person interview. Diarization support is per-endpoint — check output.diarized before relying on the labels.",
+  "version": "1.0.0",
+  "partial": true,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "icon": "users",
+  "tags": ["transcription", "diarization", "interview"],
+  "configuration": {
+    "language": "",
+    "translate": false,
+    "diarize": true,
+    "maxSpeakers": "4"
+  }
+}

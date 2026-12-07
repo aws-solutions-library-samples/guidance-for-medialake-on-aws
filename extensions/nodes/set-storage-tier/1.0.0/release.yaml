@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Moves the run's assets or representations to a storage tier (online,
+  nearline, offline) or an exact S3 class through the asset service's bulk placement request.

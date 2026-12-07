@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Generates CLIP-scoped semantic embeddings for an audio asset and stores them
+  in the tenant's audio vector index, so a natural-language search lands on the passage that
+  matches rather than on the…

@@ -1,0 +1,198 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "window",
+      "label": "Window Ready",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "MediaWindowReady"
+        ],
+        "detail_filter": {}
+      },
+      "eventParams": {
+        "asset_id": "asset_id",
+        "source_asset_id": "source_asset_id",
+        "connector_id": "connector_id",
+        "source_ref": "source_ref",
+        "range": "range",
+        "window_id": "window_id",
+        "media_type": "media_type",
+        "first_window": "first_window",
+        "timeline_start": "timeline_start",
+        "live": "live",
+        "derived": "derived",
+        "rule_id": "rule_id"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_fetch",
+      "nodeType": "stage-media-range",
+      "alias": "fetch",
+      "label": "Stage Range",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "stage": "audio"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_submit",
+      "nodeType": "transcribe-submit",
+      "alias": "submit",
+      "label": "Start Transcription",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "model": "aws-transcribe/batch",
+        "audioS3Uri": "{{nodes.fetch.output.audio.uri}}",
+        "assetId": "{{nodes.fetch.output.asset_id}}",
+        "language": "${transcribe_language}",
+        "translate": false,
+        "diarize": true,
+        "maxSpeakers": "6"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait",
+      "label": "Await Transcription",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 3600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_read",
+      "nodeType": "transcribe-collect",
+      "alias": "transcribe",
+      "label": "Read Transcript",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1280,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.fetch.output.asset_id}}",
+        "durationSeconds": "{{nodes.fetch.output.audio.duration_seconds}}",
+        "failOnEmpty": false,
+        "timeOffsetSeconds": "{{nodes.fetch.output.audio.offset_seconds}}",
+        "sliceStartSeconds": "{{nodes.fetch.output.slice.start_seconds}}",
+        "sliceEndSeconds": "{{nodes.fetch.output.slice.end_seconds}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_segments",
+      "nodeType": "update-asset-metadata",
+      "alias": "transcript_segments",
+      "label": "Publish Window Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1600,
+        "y": 200
+      },
+      "configuration": {
+        "assetId": "{{nodes.fetch.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "audio.transcript",
+        "itemsSourcePath": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "timeOffsetSeconds": "{{nodes.fetch.output.audio.offset_seconds}}",
+        "sliceStartSeconds": "{{nodes.fetch.output.slice.start_seconds}}",
+        "sliceEndSeconds": "{{nodes.fetch.output.slice.end_seconds}}",
+        "producerLabel": "Live source window transcript"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_fetch",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_fetch",
+      "targetHandle": "trigger",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_fetch_submit",
+      "source": "n_fetch",
+      "sourceHandle": "staged",
+      "target": "n_submit",
+      "targetHandle": "source",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_submit_wait",
+      "source": "n_submit",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_read",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_read",
+      "targetHandle": "completion",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_read_segments",
+      "source": "n_read",
+      "sourceHandle": "transcript",
+      "target": "n_segments",
+      "targetHandle": "upstream_result",
+      "dataType": "data",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 3600,
+    "maxConcurrentExecutions": 10
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "STATE": {
+    "EMPTY": "Aucun résultat",
+    "LOADING": "Chargement…",
+    "LOAD_ERROR": "Échec du chargement des résultats"
+  },
+  "ACTIONS": {
+    "MENU_LABEL": "Actions de la ligne"
+  },
+  "SORT": {
+    "ASCENDING": "Trié par ordre croissant",
+    "DESCENDING": "Trié par ordre décroissant",
+    "NONE": "Non trié"
+  },
+  "SELECTION": {
+    "SELECT_ROW": "Sélectionner la ligne",
+    "SELECT_ALL": "Tout sélectionner",
+    "N_SELECTED_one": "{{count}} sélectionné",
+    "N_SELECTED_other": "{{count}} sélectionnés",
+    "CLEAR": "Effacer la sélection",
+    "CAP_EXCEEDED": "Sélectionnez au maximum {{max}} lignes pour les actions groupées",
+    "COLUMN": "Sélection"
+  },
+  "SEARCH": {
+    "PLACEHOLDER": "Rechercher…"
+  },
+  "FILTER": {
+    "LABEL": "Filtrer",
+    "CLEAR": "Effacer les filtres",
+    "N_ACTIVE": "{{count}} actif(s)",
+    "APPLY": "Appliquer"
+  },
+  "COLUMN": {
+    "MANAGE": "Colonnes",
+    "RESET": "Réinitialiser les colonnes",
+    "REORDER": "Réorganiser {{column}}",
+    "TOGGLE": "Afficher/masquer {{column}}"
+  },
+  "EXPANSION": {
+    "EXPAND_ROW": "Développer la ligne",
+    "COLLAPSE_ROW": "Réduire la ligne",
+    "DETAILS": "Détails de la ligne"
+  },
+  "DENSITY": {
+    "LABEL": "Densité des lignes",
+    "COMFORTABLE": "Confortable",
+    "COMPACT": "Compact"
+  },
+  "EDIT": {
+    "TITLE": "Modifier",
+    "DISCARD_MESSAGE": "Abandonner vos modifications non enregistrées ?",
+    "DISCARD_CONFIRM": "Abandonner"
+  }
+}

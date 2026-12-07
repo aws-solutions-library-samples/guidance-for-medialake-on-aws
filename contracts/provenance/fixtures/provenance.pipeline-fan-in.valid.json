@@ -1,0 +1,78 @@
+{
+  "contractVersion": 1,
+  "origin": "pipeline",
+  "actor": { "kind": "pipeline", "id": "pip_01M3Q1A0B4C8D2E6F0G4H8J2K6" },
+  "writerRun": {
+    "executionId": "exec-0f6e9b2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+    "nodeRunId": "nr-7d1f3c9e-2b4a-4c6d-9e8f-1a2b3c4d5e6f",
+    "nodeInstanceId": "interview_segments",
+    "manifestDigest": "sha256:9f2c1a447b1e4d8a9c3f1a2b3c4d5e6f9f2c1a447b1e4d8a9c3f1a2b3c4d5e6f",
+    "pipeline": {
+      "kind": "pipeline",
+      "id": "pip_01M3Q1A0B4C8D2E6F0G4H8J2K6",
+      "version": 3,
+      "nameAtWrite": "News Interview Lower Third"
+    },
+    "node": {
+      "kind": "node",
+      "id": "nod_01M3Q1C2D6E0F4G8H2J6K0L4M8",
+      "version": "3.0.0",
+      "coordinate": "update-asset-metadata@3.0.0",
+      "nameAtWrite": "Update Asset Metadata"
+    },
+    "isTest": false,
+    "isDraft": false
+  },
+  "producerLabel": "transcript",
+  "contributions": [
+    {
+      "role": "interview-extraction",
+      "invocationId": "inv-01M3Q1E4F8G2H6J0K4L8M2N6P0",
+      "assurance": "asserted",
+      "hops": 2,
+      "sourceNodeRunId": "nr-3c9e7d1f-4a2b-4d6c-8f9e-2b1a4c3d6e5f",
+      "enforcementMode": "segment_definition_array",
+      "invokedAt": "2026-10-02T21:20:10.000Z",
+      "prompt": {
+        "kind": "prompt",
+        "id": "01M3PPVAXFVHQ7FSFF63G1QP4R",
+        "version": 1,
+        "coordinate": "dialogue-interview-extraction",
+        "nameAtWrite": "Dialogue Interview Extraction"
+      },
+      "model": {
+        "kind": "model",
+        "id": "mdl_01M3Q1G6H0J4K8L2M6N0P4Q8R2",
+        "coordinate": "bedrock/anthropic.claude-sonnet-4-5",
+        "nameAtWrite": "Claude Sonnet 4.5"
+      }
+    },
+    {
+      "role": "on-screen-text",
+      "invocationId": "inv-01M3Q1H8J2K6L0M4N8P2Q6R0S4",
+      "assurance": "asserted",
+      "hops": 3,
+      "sourceNodeRunId": "nr-9e7d1f3c-2b4a-4c6d-8f9e-3c2b1a4d6e5f",
+      "invokedAt": "2026-10-02T21:19:40.000Z",
+      "prompt": {
+        "kind": "prompt",
+        "id": "01M3PPVAHXZKHSG8T28C3P53RG",
+        "version": 1,
+        "coordinate": "lower-third-extraction",
+        "nameAtWrite": "Lower Third Extraction"
+      },
+      "model": {
+        "kind": "model",
+        "id": "mdl_01M3Q1G6H0J4K8L2M6N0P4Q8R2",
+        "coordinate": "bedrock/anthropic.claude-sonnet-4-5",
+        "nameAtWrite": "Claude Sonnet 4.5"
+      }
+    }
+  ],
+  "derivedFrom": [
+    { "kind": "segment_version", "id": "01a0df59eef2_bb44a9ac10f0", "namespace": "audio.transcript", "version": 4 },
+    { "kind": "representation", "id": "rep-2b4a4c6d-9e8f-1a2b-3c4d-5e6f7d1f3c9e" }
+  ],
+  "writtenAt": "2026-10-02T21:20:30.000Z",
+  "x_extension_field": "unknown fields must pass validation (open-content contract)"
+}

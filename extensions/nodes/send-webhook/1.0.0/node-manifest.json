@@ -1,0 +1,189 @@
+{
+  "node_id": "send-webhook",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Send Webhook",
+  "summary": "Posts a JSON event to an HTTPS URL, optionally signed.",
+  "description": "POSTs a JSON event to an external HTTPS URL, optionally signed with a Standard Webhooks signature. Retries reuse the same webhook-id so the receiver can deduplicate.",
+  "icon": "webhook",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 30
+  },
+  "max_retries": 3,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. Sent as the event's data when Payload is empty."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "delivered",
+        "kinds": [
+          "data"
+        ],
+        "label": "Delivered",
+        "description": "The receiver answered 2xx.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'delivered'.",
+            "example": "delivered"
+          },
+          {
+            "path": "status_code",
+            "type": "number",
+            "description": "The receiver's HTTP status."
+          },
+          {
+            "path": "webhook_id",
+            "type": "string",
+            "description": "The webhook-id header sent — stable across retries of this step."
+          },
+          {
+            "path": "host",
+            "type": "string",
+            "description": "The receiving host (never the full URL)."
+          },
+          {
+            "path": "signed",
+            "type": "boolean",
+            "description": "Whether a webhook-signature header was sent."
+          }
+        ]
+      },
+      {
+        "name": "rejected",
+        "kinds": [
+          "data"
+        ],
+        "label": "Rejected",
+        "description": "The receiver refused the event (4xx) and Fail on Error is off.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "outcome",
+            "type": "string",
+            "description": "Always 'rejected'.",
+            "example": "rejected"
+          },
+          {
+            "path": "status_code",
+            "type": "number",
+            "description": "The receiver's HTTP status."
+          },
+          {
+            "path": "webhook_id",
+            "type": "string",
+            "description": "The webhook-id header sent."
+          },
+          {
+            "path": "host",
+            "type": "string",
+            "description": "The receiving host."
+          }
+        ],
+        "fires_when": {
+          "field": "fail_on_error",
+          "equals": false
+        }
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "url",
+      "type": "text",
+      "label": "URL",
+      "description": "HTTPS endpoint to POST to. Private, loopback and link-local addresses are refused.",
+      "required": true,
+      "face": true,
+      "min_length": 9,
+      "max_length": 2048,
+      "pattern": "^https://",
+      "placeholder": "https://example.com/hooks/medialake",
+      "help": "The HTTPS endpoint to post to. Private and loopback addresses are refused."
+    },
+    {
+      "name": "event_type",
+      "type": "text",
+      "label": "Event type",
+      "description": "The 'type' field of the sent event, e.g. medialake.asset.processed.",
+      "default": "medialake.pipeline.event",
+      "face": true,
+      "min_length": 1,
+      "max_length": 128,
+      "help": "The event's `type` field, for example `medialake.asset.processed`."
+    },
+    {
+      "name": "payload",
+      "type": "json",
+      "label": "Payload",
+      "description": "The event's data. Leave empty to send the upstream data. Supports {{...}} references.",
+      "input_mode": "either",
+      "default": {},
+      "allow_expression": true,
+      "face": false,
+      "help": "The event's data. Empty: the upstream data is sent."
+    },
+    {
+      "name": "signing",
+      "type": "integration_reference",
+      "label": "Signing secret",
+      "description": "Optional secure value holding a Standard Webhooks secret (whsec_…). When set, every request carries webhook-signature. The secret itself is never sent.",
+      "required": false,
+      "face": false,
+      "source": "integrations-service",
+      "integration_type": "secure_value",
+      "auth_methods": [
+        "opaque"
+      ],
+      "local_only": true,
+      "help": "A secure value holding a Standard Webhooks secret. Set, every request is signed."
+    },
+    {
+      "name": "headers",
+      "type": "keyvalue",
+      "label": "Extra headers",
+      "description": "Additional request headers. The webhook-* and Content-Type headers are set by the node and cannot be overridden.",
+      "default": {},
+      "face": false,
+      "help": "Extra request headers. The `webhook-*` and Content-Type headers cannot be set."
+    },
+    {
+      "name": "fail_on_error",
+      "type": "boolean",
+      "label": "Fail on error",
+      "description": "Fail the step when the receiver answers 4xx. When off, a 4xx routes to the Rejected output instead. 429 and 5xx are always retried.",
+      "default": true,
+      "face": false,
+      "help": "Whether a 4xx answer fails the step or goes to Rejected.",
+      "decides_failure": {
+        "when_true": "This node also fails on a 4xx answer",
+        "when_false": "A 4xx goes to Rejected instead of failing this node"
+      }
+    }
+  ],
+  "tags": [
+    "webhook",
+    "http",
+    "notify",
+    "egress",
+    "external"
+  ]
+}

@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Starts the pipeline when a user runs it from the Asset Bin, on the selected
+  assets, segments or entities, with the parameters the trigger form asks for.

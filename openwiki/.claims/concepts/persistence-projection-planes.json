@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4378aa17bd531b715cab6195565a8664e7be23447bc4ffac8227e431f336729f",
+  "claims": [
+    {
+      "id": "claim_984df8a1592f4c94b794803195163fec",
+      "statement": "Entity browse (GET /entities without q) reads entity documents from the tenant's entities content index with every filter applied before paging, sorted by default by updated_at descending then entity_id ascending (or by the requested sort, always ending in entity_id), and pages with a search_after cursor encoded and decoded against a binding of tenant, caller, filters, field filters and sort. Deleted and purging documents are excluded unless a status is requested.",
+      "evidence": [
+        {
+          "resource": "repo://backend/src/entities/api/routes/list_entities.py#L202-L280",
+          "version": "repo-lines-v1:sha256:4c7b3b438d6f22098a9761e8af67c4c42ed1a74ec971d4e5281b43cd25f91a1c:eyJzZWxlY3RlZExpbmVDb3VudCI6NzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5MDM3NmJmMzU1MGE2ZGQ1NzQ1ZTNiZWQxOGQ2NDY4MjA3ODFiZjJjN2Y0MWU2ZTIxNzY3ZDQyOGIyNWEwMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhZGI2ZjBmMTFmZmNjYzBmODNlYTQ2YmQ0ZDQzM2I2YWI4MzFiNGI2NjVlMTQzZjU3NDI0MmQyNjg3MmFkMmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzZGYyYWNmMDZlOGMzZjAzYzcxMzVjNmU4YWM1YTljYTU0MzJhYmUwNmE3NGFjYTBmZGQ5YTUzYTAwOGY5ODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM1YzdmOTcyZTYxYzlhMjM4MWE3NWE5YzU2MTI1OWJjZmM0MTQ0ZTAyYzRmMTE1NjBkYzFjNTQxZWYzMWFkNGUifQ"
+        },
+        {
+          "resource": "repo://backend/src/entities/infra/search_gateway.py#L143-L167",
+          "version": "repo-lines-v1:sha256:46cb53f6b7682292fad834f50f448061491b84e900d0813756a2c2c0517e129e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxNDA5ZTA3ZDdhMmVkMzEzZDE3NWYwOWQyZTI3YTllYWI3NWI1MDZjMDMyNjJmNWRmM2IxMTA1YmMyZjM3MjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyMDg1MzI5MTBjZmNlZmU1ODcwM2Q0MzQ0NWE5YzIwMmIxMjQ4NzcyZjE2ZWY1YTE2MzBlNjJmMjVkZjAyNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVlYzQ2ODNiNmJiNTU2NzFkYTU5MjJkMmFiMDY4ZTVjOWZmMGY3Nzk2NjM2MzNkYmZkMDdhOTUzZWE4NDRmOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxMTJiNzQwZmQ0ZmM4YzE2ODI1NjBiZWMzNGI2ZTYzZjUxYzNjNjRlZjZkNWVkYjk0YTUwNzliYWIyNjNhYjcifQ"
+        },
+        {
+          "resource": "repo://backend/src/entities/infra/search_gateway.py#L175-L250",
+          "version": "repo-lines-v1:sha256:1b711b6bad67500b01d578eb1365e932f4201f0cca8d37160f6f41ae17c7a8e6:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhOTVkZDQwMGUxODRmZDg1OTJjMWIwMjIzMmNjODE0ODM4YzE2Y2ZjZjA3Y2Q3NjEyYWIyZjdiNzQxMDlmZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNjNmI1YjhiYTExNTgyYTZiNTM5NjBiNzMyNTRjYjY2YmJlZWEyNThmYjI5NDQ4MzBhYjY4YjZjMWU1MzRlNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhiZjk5NWE0MGU2MGQ5ZGEyNTMzODc0OGU2ODUyMDRkMmI4ODhiMWM1YzViNTczMDBmMzA2ZTZjNjVkYmMwZGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_946d484d29ac4b0c90b7a32fe7d10608",
+      "statement": "Entity heading totals are derived from entity documents in the tenant's entities content index rather than the DynamoDB card stream. The facet query excludes deleted, draft, and merged records, includes records without lifecycle state, tracks exact totals, and raises an unavailable result for timed-out, partial, malformed, or unaccounted responses.",
+      "evidence": [
+        {
+          "resource": "repo://backend/src/entities/api/routes/entity_facets.py#L44-L106",
+          "version": "repo-lines-v1:sha256:72c2fcc4b78f03691bbe95682c70435c284df222bde019091add2b6847817bfc:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlN2NmMTk3ZjZmZmZiZDZjNGIxM2VkZjg2MzcxZTE0ODc4Y2YxMWZlNzFmZWZlYWU2YTY3M2NkNWQ2Mzk2ZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmNzNiMTY5NDFmM2Q5YjEzNzA1MGU5ODE0NWFmZjI3MTk3N2U5Yzk5OTU1NzcxMmFkZWRkMzQ3ZWI0MTAwN2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1ZTUzYzZlMWViNjVhMTBkNGVjZmYxYmJmN2VhNjQ3MmQ2ZjM1NTk0Nzg3OWQwNzZmNDc5NWZlYmIwNGNiMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://backend/src/entities/infra/search_gateway.py#L375-L452",
+          "version": "repo-lines-v1:sha256:6061f44663ac0899034b3536e913479f20ddb71cc57282879a0d57f0d24a5c0b:eyJzZWxlY3RlZExpbmVDb3VudCI6NzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3N2JjNGU0Y2RjZTYwMDVmMzA2MmY5ZTA4ZGE1MzUzMDBjNDM1NjkzMTA0N2RjYjk2Y2IxNGFlMjU3ZTQzNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhNTMwMmMxOTVkZGQyNjhhY2RlMWI0NGVhN2I3MmE4NDAyMzQxMzhkMDYwZTRjNDg2NGE4ODdmMTNkNGRjYzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI5MjdjYTllNTY0MDMwNWI1NjIxZWIyNTg5N2ZhMjFhOTg3M2M5NzcyZjY1NTI5ZDBiM2E1OWEyNWMzNTkzM2YifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.1",
+    "at": "2026-12-05T16:04:41.430Z"
+  }
+}

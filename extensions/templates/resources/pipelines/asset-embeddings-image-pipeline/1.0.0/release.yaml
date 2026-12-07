@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Generates a semantic embedding for an image asset and stores it in the
+  tenant's image vector index, making the asset findable by natural-language search rather than
+  only by filename and metadata.

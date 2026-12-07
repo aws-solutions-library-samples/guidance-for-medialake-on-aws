@@ -1,0 +1,13 @@
+{
+  "batchSequence": 0,
+  "events": [
+    { "sequence": 0, "type": "RunStarted", "occurredAt": "2026-08-25T10:15:00Z" }
+  ],
+  "messages": [
+    { "role": "assistant", "parts": [ { "id": "p1", "type": "text", "version": "1.0.0", "payload": { "text": "hi" } } ] }
+  ],
+  "usage": [
+    { "providerModelId": "anthropic.claude", "inputTokens": 120, "outputTokens": 45, "occurredAt": "2026-08-25T10:15:01Z" }
+  ],
+  "x_extension_field": "ignored"
+}

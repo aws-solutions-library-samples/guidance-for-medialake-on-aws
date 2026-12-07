@@ -1,0 +1,28 @@
+{
+  "namespace": "entity.review-subject",
+  "scope": "entity",
+  "plane": "asset",
+  "displayName": "Review Subject",
+  "description": "A person or team a sports review is about — the entity reviews and highlights attach to.",
+  "fields": [
+    {
+      "fieldId": "fld-b8b6f76e-cc8f-4e63-9e62-a3762c53af6a",
+      "name": "fullName",
+      "required": true
+    },
+    {
+      "fieldId": "fld-dd4f0046-dc2f-4453-a32a-b0f0cef8975c",
+      "name": "reviewRole"
+    },
+    {
+      "fieldId": "fld-74a64af9-7d37-4ca2-bf23-13fe54c461d1",
+      "name": "squadNumber"
+    }
+  ],
+  "keyPolicy": [
+    "fullName"
+  ],
+  "presentation": {
+    "titleField": "fullName"
+  }
+}

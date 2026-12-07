@@ -1,0 +1,369 @@
+{
+  "profiles": [
+    {
+      "profile_id": "prf-0870e15c-2fcd-41b5-924b-ace4307bf326",
+      "name": "audio",
+      "axis": "mediaType",
+      "axis_value": "audio",
+      "mounts": [
+        {
+          "mount_id": "mnt-bfd91ffe-87ec-40c4-8e58-35a5062a9204",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-ee9a9f20-71df-4293-8733-a9cb83a85a39",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-1cff2ef0-2efc-40cb-831a-c81db5d59dff",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-bb5b5a26-ecba-4f65-89a5-e074eb3869b4",
+          "block_id": "blk-1775336d-71ea-4d05-89a3-e80e966e1277",
+          "path": "technical.audio"
+        },
+        {
+          "mount_id": "mnt-b3f6aa81-e814-4d5a-822a-4129c5a28485",
+          "block_id": "blk-e43807dd-a265-4f53-97eb-07d02dceb7dd",
+          "path": "segmentation.objects"
+        },
+        {
+          "mount_id": "mnt-33659413-18d3-4fc9-8255-aa771250848b",
+          "block_id": "blk-5e7fd636-bc2e-49aa-a5d6-f1cb397cce59",
+          "path": "segmentation.concepts"
+        },
+        {
+          "mount_id": "mnt-0cba020b-5f5a-4df2-8a4d-67c44cc58740",
+          "block_id": "blk-556f338c-691b-4de8-94bc-4a401fce3589",
+          "path": "embedded.id3"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-42930b33-a81a-4477-bb36-75b89cdeb3e6",
+      "name": "video",
+      "axis": "mediaType",
+      "axis_value": "video",
+      "mounts": [
+        {
+          "mount_id": "mnt-da47b19c-77bd-4798-8442-2668477b2270",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-143cfdf2-f983-4328-819b-3d5ace18f467",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-081e5466-7ec7-4adf-8083-a51ba35c12a6",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-052af5b7-0754-49df-8349-7b0b74aa47b4",
+          "block_id": "blk-5129fb7c-6288-41a5-8c45-782198a6416d",
+          "path": "technical.video"
+        },
+        {
+          "mount_id": "mnt-c95b0947-72f7-4aa4-8780-99732df58546",
+          "block_id": "blk-1775336d-71ea-4d05-89a3-e80e966e1277",
+          "path": "technical.audio"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-adc0da7a-16fe-4aa0-91af-923d79fdef7c",
+      "name": "image",
+      "axis": "mediaType",
+      "axis_value": "image",
+      "mounts": [
+        {
+          "mount_id": "mnt-5d364bf7-8b9f-4a59-8da0-4055eb96139e",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-84361516-81b4-4408-874c-372472c2500e",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-dc30f7b0-5300-4077-8423-2763020b542e",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-ea152946-e6fb-470a-8793-52a16f784b5b",
+          "block_id": "blk-2f120554-4a53-48cc-bdfa-bc08935ddd72",
+          "path": "technical.image"
+        },
+        {
+          "mount_id": "mnt-e4c54370-3583-4994-8a64-82c7f2b29eff",
+          "block_id": "blk-e43807dd-a265-4f53-97eb-07d02dceb7dd",
+          "path": "segmentation.objects"
+        },
+        {
+          "mount_id": "mnt-0eb15f10-619d-42cc-8277-ac29f4bcf59b",
+          "block_id": "blk-5e7fd636-bc2e-49aa-a5d6-f1cb397cce59",
+          "path": "segmentation.concepts"
+        },
+        {
+          "mount_id": "mnt-52bc930b-0796-43e7-81fc-204c9f5e8ea8",
+          "block_id": "blk-f3e5be0c-fcf3-4400-abe8-1f2f08e32d09",
+          "path": "embedded.exif"
+        },
+        {
+          "mount_id": "mnt-97814400-7720-4692-8961-07ae0f8c837e",
+          "block_id": "blk-2301eb7c-5161-46ff-aab9-865c01d99e8b",
+          "path": "embedded.iptc"
+        },
+        {
+          "mount_id": "mnt-438a1dbb-3531-4019-8423-bf8a7a6adecf",
+          "block_id": "blk-1a868c0c-868e-4b37-a073-92c37f3775e6",
+          "path": "embedded.xmp"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-2648ee38-e074-45eb-a156-63abc1f254b8",
+      "name": "document",
+      "axis": "mediaType",
+      "axis_value": "document",
+      "mounts": [
+        {
+          "mount_id": "mnt-9a72ee51-1d45-447f-8f8f-03dd7c230308",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-97b079d2-0dc2-4c29-860c-c13d03f4db06",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-c2dd50d2-8a77-4a58-8b24-036e2381d550",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-9df1a0bc-315b-4d5d-876d-4124d0e71294",
+          "block_id": "blk-1a868c0c-868e-4b37-a073-92c37f3775e6",
+          "path": "embedded.xmp"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-4b8e2d6f-9a1c-4f3e-b57d-0c2a6e8f4d1b",
+      "name": "timed_text",
+      "axis": "mediaType",
+      "axis_value": "timed_text",
+      "mounts": [
+        {
+          "mount_id": "mnt-8f303b7b-cbb6-4eed-8d27-01217a2fbd92",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-e5ae590d-f88e-414c-8ddf-fdff9d2c2c8b",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-3bcb9194-2f48-42e8-87fe-76863d13379f",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-3cd5082f-418f-4cf0-8e8b-2bf5593b0bbc",
+          "block_id": "blk-29d4f6a8-1b3c-4e5d-8f7a-6c0e2b4d8f1a",
+          "path": "subtitle.summary"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-dd77b5c1-4c24-4bb7-a476-ac37d721f6da",
+      "name": "model",
+      "axis": "mediaType",
+      "axis_value": "model",
+      "mounts": [
+        {
+          "mount_id": "mnt-14a1733c-d75a-446b-8ccf-b261bfaadb77",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-538bb4fa-b187-4731-8fed-0d78c2a8d08e",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-474ae993-c0e2-4d2f-8b2e-c9e07be2b023",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-f37d56cb-5614-4d40-802f-409e75b28f3a",
+          "block_id": "blk-0f39a6d5-947d-437a-98b3-885383aa3b08",
+          "path": "technical.model"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-f9a31cca-4648-4584-83ec-33d0c414f1a5",
+      "name": "project",
+      "axis": "mediaType",
+      "axis_value": "project",
+      "mounts": [
+        {
+          "mount_id": "mnt-38ecd6c0-398b-4f93-8237-5645df58d534",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-4675d6c8-f08f-4ae0-84ae-b08e2d94722b",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-1804cc9a-31a3-4778-8260-c381dc2a58da",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        },
+        {
+          "mount_id": "mnt-7f50681e-5a7b-4ee6-85fe-b28827581e5c",
+          "block_id": "blk-0f39a6d5-947d-437a-98b3-885383aa3b08",
+          "path": "technical.model"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-148b2758-d7ab-4928-89e4-69e6ec62b2c8",
+      "name": "archive",
+      "axis": "mediaType",
+      "axis_value": "archive",
+      "mounts": [
+        {
+          "mount_id": "mnt-4a633a24-9e3e-48dd-8669-c4efda6a274b",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-84381c00-d627-4e0d-87f4-faebacdc23d2",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-123af1c5-5d52-48f8-81b7-7416acd34cae",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-85940927-468f-453d-864a-7a50b48d73f1",
+      "name": "data",
+      "axis": "mediaType",
+      "axis_value": "data",
+      "mounts": [
+        {
+          "mount_id": "mnt-3dfbc015-496d-4983-8634-7360c28fd730",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-d30eb882-1f8b-4f37-89d2-397763b55128",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-d4012ddc-eb53-43c7-80f3-8e744cd4a690",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        }
+      ]
+    },
+    {
+      "profile_id": "prf-37176e84-d977-4993-bc49-d76fcfc6e625",
+      "name": "other",
+      "axis": "mediaType",
+      "axis_value": "other",
+      "mounts": [
+        {
+          "mount_id": "mnt-b60cd59e-e453-4894-88a4-309b77a84c27",
+          "block_id": "blk-552f233a-8c25-466a-9ff3-9849b4e1357d",
+          "path": ""
+        },
+        {
+          "mount_id": "mnt-2ea74adc-8e0e-44f4-8706-603f4e1e4464",
+          "block_id": "blk-3405095c-8a50-46c1-ac18-8efbd080e66e",
+          "path": "technical.general"
+        },
+        {
+          "mount_id": "mnt-fc139875-a974-4817-8b52-2be2f2fada73",
+          "block_id": "blk-8c1745a7-9a6a-4f92-8ca7-4147f6be1f72",
+          "path": "provenance.probe"
+        }
+      ]
+    }
+  ],
+  "segment_lanes": {
+    "audio.transcript": {
+      "audio": "mnt-2c1a4298-d743-4dbb-84eb-b5553ff9d4e9",
+      "video": "mnt-4f63e97f-ddaf-48a6-86d1-7479ca194fa3"
+    },
+    "audio.speaker-turns": {
+      "audio": "mnt-b0abe7f8-7b12-475d-89ba-edf281b0a73f",
+      "video": "mnt-70d459ef-3657-4c20-823a-f5f2133aa1e5"
+    },
+    "appearances.people": {
+      "video": "mnt-65b917c3-1735-4d83-8ef6-cb827eb9ef11"
+    },
+    "video.shots": {
+      "video": "mnt-1aff0a30-fefc-4693-8bdd-d24ab23d8c3a"
+    },
+    "text.subtitles": {
+      "timed_text": "mnt-efbb327a-a286-4d3a-833d-b2e9c8c704ff",
+      "video": "mnt-76f87257-8cc2-4a7a-847c-3a1b5db225e3"
+    },
+    "reframe.crop.9x16": {
+      "video": "mnt-c694dd33-ba12-4127-83b4-5bbd41396160"
+    },
+    "reframe.crop.4x5": {
+      "video": "mnt-b1213fbd-f803-440f-865e-88f1ba4ec3a7"
+    },
+    "reframe.crop.3x4": {
+      "video": "mnt-e2dc5c74-59a7-4ad7-829a-a384c0ee80ab"
+    },
+    "reframe.crop.1x1": {
+      "video": "mnt-dca3f4a1-5aca-422a-80ed-cb0169b9b06c"
+    },
+    "reframe.crop.2x3": {
+      "video": "mnt-1916749f-881f-4f40-84bd-2fc64e058ead"
+    },
+    "reframe.crop.16x9": {
+      "video": "mnt-791c9b0b-9fbb-4dd3-8c29-9157e3c68514"
+    },
+    "reframe.crop.1_91x1": {
+      "video": "mnt-dacd61ba-d5c2-48ae-8108-2e6308915898"
+    }
+  },
+  "retired": [
+    {
+      "profile_id": "prf-d450fe4a-ec4f-417b-b306-d1a8e5eeac76",
+      "name": "design",
+      "retired_on": "2026-09-25",
+      "reason": "Pre-media-type-migration name; not a value of the asset MediaType enum, so no asset could resolve to it. Design files classify as image (.psd), document (.ai) or project (.indd)."
+    },
+    {
+      "profile_id": "prf-d67e55fd-642b-4a42-aef9-c00b8a64c1b9",
+      "name": "code",
+      "retired_on": "2026-09-25",
+      "reason": "Pre-media-type-migration name; not a value of the asset MediaType enum, so no asset could resolve to it. Source files sniff as text/* and classify as document."
+    }
+  ]
+}

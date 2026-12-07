@@ -1,0 +1,35 @@
+# Standalone resource: Social Reframe (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: social-reframe-pipeline
+  name: Social Reframe
+  kind: pipeline
+  description: >-
+    Run from the Asset Bin on videos or segments: pick social aspect ratios, a framing and a
+    resolution; MediaConvert renders each and registers it on the asset as proxy/reframe.
+  category: social
+  tags: [video, social, reframe, mediaconvert, vertical, bin, manual]
+spec:
+  hydration:
+    # Fit to hydrate unattended (no bindings, every variable has a default) and part of
+    # every deployment: the Bin offers it for any video selection.
+    auto: true
+    platform: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/social-reframe-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline. Defaults to "Social-Reframe" when omitted.
+      default: Social-Reframe
+  dependencies: []

@@ -1,0 +1,48 @@
+# Demucs HTDemucs. Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: demucs-htdemucs
+  version: 1.0.0
+  name: Demucs HTDemucs
+  description: Hybrid Transformer Demucs four-stem music source separation (vocals, drums, bass, other)
+    on a scale-to-zero GPU SageMaker async endpoint.
+  capability: audio
+  license: MIT
+  source:
+    type: https
+    url: https://github.com/adefossez/demucs
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: sagemaker-async
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: sagemaker-serving-v1
+      architectures:
+      - amd64
+      config:
+        instance_types:
+        - ml.g4dn.xlarge
+        provision_timeout_seconds: 1200
+        max_capacity: 2
+        scale_in_idle_minutes: 15
+        invocation_timeout_seconds: 900
+  images:
+  - contract: sagemaker-serving-v1
+    architecture: amd64
+    ref: extensions/images/demucs-serving/1.0.0
+  weights:
+  - path: htdemucs.th
+    upstream:
+      type: https
+      url: https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th
+    member: ''
+    sha256: 8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 7200
+  billing:
+    basis: instance_hour

@@ -1,0 +1,51 @@
+{
+  "node_id": "agent-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Agent Trigger",
+  "description": "Allows the interface agent to launch this pipeline on an asset from chat.",
+  "icon": "sparkles",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Emitted when the interface agent launches this pipeline on an asset"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "allowedTeams",
+      "type": "multiselect",
+      "label": "Allowed Teams",
+      "description": "Restrict launching to members of these teams. Leave empty to not filter by team.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=teams"
+    },
+    {
+      "name": "allowedUsers",
+      "type": "multiselect",
+      "label": "Allowed Users",
+      "description": "Restrict launching to these specific users. Leave empty to not filter by user.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/nodes/field-options?source=users"
+    }
+  ],
+  "tags": [
+    "trigger",
+    "agent",
+    "interface-agent",
+    "on-demand"
+  ]
+}

@@ -1,0 +1,205 @@
+# S3 Connector Configuration Template (version: see `version` below and release.yaml)
+#
+# Watches one bucket (or a prefix of it) and registers every object it is told about
+# through the Assets API (POST /assets, PATCH /assets/{id}/locations/{locationId},
+# GET /assets/by-location). The worker writes no asset table.
+
+name: s3-connector
+version: 1.0.0
+# What the wizard shows for this type: the catalog is the only source of a type's label.
+display_name: Amazon S3
+description: Connect to an Amazon S3 bucket
+
+# BREAKING: the connector's settings are declared below and arrive as one validated
+# CONNECTOR_CONFIG instead of PREFIX_FILTER / DEDUP_CONFIG, and the key filter is
+# include/exclude pattern lists instead of a whitelist/blacklist mode.
+breaking: true
+
+# The connector's settings, in the platform's parameter
+# language. The connectors service validates them, stores them verbatim as the
+# connector's `config` and gives them to the worker as CONNECTOR_CONFIG.
+parameters:
+  - name: bucketName
+    type: select
+    label: Bucket
+    description: The bucket this connector watches.
+    required: true
+    # Choosing a bucket also fills its region and account from the listing.
+    options_source: "api:/connectors/available-buckets?fields=name,name&sets=bucketRegion:region,bucketAccountId:accountId"
+    options_strict: false
+    min_length: 3
+    max_length: 63
+    pattern: "^[a-z0-9][a-z0-9.\\-]{1,61}[a-z0-9]$"
+  - name: bucketRegion
+    type: text
+    label: Region
+    description: The bucket's region. Detected from the bucket when left empty.
+    max_length: 25
+    pattern: "^[a-z]{2}(-[a-z]+)+-[0-9]+$"
+  - name: bucketAccountId
+    type: text
+    label: Account
+    description: The AWS account that owns the bucket. Empty means this deployment's account.
+    pattern: "^[0-9]{12}$"
+  - name: prefix
+    type: text
+    label: Prefix
+    description: Watch only keys under this prefix. Empty watches the whole bucket.
+    max_length: 1024
+  - name: iamRoleArn
+    type: text
+    label: Access role
+    description: >-
+      A role in the bucket's account that Media Lake assumes to read the bucket.
+      Empty uses this deployment's own access.
+    max_length: 2048
+    pattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$"
+  - name: uploadPermission
+    type: select
+    label: Uploads
+    description: Read and write lets people upload into this bucket through Media Lake.
+    default: read_only
+    options:
+      - value: read_only
+        label: Read only
+      - value: read_write
+        label: Read and write
+  - name: partIngest
+    type: boolean
+    label: First-part intake
+    description: >-
+      Register an object from the first part of its multipart upload, before the upload
+      completes. Fixed at creation: it decides the worker's access and the event types
+      its route carries. Off unless set.
+  - name: prefixFilter
+    type: group
+    label: Key filter
+    description: >-
+      An object is ingested when its key matches an include pattern (or include is
+      empty) and no exclude pattern. A pattern without *, ? or [ is a key prefix.
+    children:
+      - name: include
+        type: array
+        items: text
+        label: Include
+        default: []
+        max_items: 100
+      - name: exclude
+        type: array
+        items: text
+        label: Exclude
+        default: []
+        max_items: 100
+  - name: dedupStrategy
+    type: select
+    label: Duplicate handling
+    description: What happens when an object's content matches an asset Media Lake already has.
+    default: link_and_review
+    options:
+      - value: link_and_review
+        label: Link and send for review
+      - value: link_auto_accept
+        label: Link automatically
+      - value: independent_copy
+        label: Keep an independent copy
+      - value: merge
+        label: Merge into the existing asset
+      - value: prevent
+        label: Refuse the duplicate
+  - name: maxConcurrency
+    type: number
+    label: Maximum concurrency
+    description: The most batches processed at once. Empty leaves it to Lambda.
+    integer: true
+    min: 2
+    max: 100
+  - name: fullSyncSchedule
+    type: text
+    label: Full sync schedule
+    description: >-
+      Six cron fields in UTC, such as 0 3 * * ? * for every day at 03:00. Empty runs
+      no scheduled full sync.
+    max_length: 256
+    pattern: "^\\S+( \\S+){5}$"
+
+# Fixed when the connector is created: a different bucket, prefix, role or upload
+# permission is a different connector (its role, event rule and CORS are built from them).
+immutable_parameters:
+  - bucketName
+  - bucketRegion
+  - bucketAccountId
+  - prefix
+  - iamRoleArn
+  - uploadPermission
+  - partIngest
+
+# What the worker answers (the closed list in backend/src/connectors/domain/declaration.py).
+capabilities:
+  - browse
+  - sync
+  - upload
+
+# Lambda configuration
+lambda:
+  runtime: python3.13
+  architecture: arm64
+  # 1024 MB: the classifier buffers objects up to 10 MB in memory for accurate
+  # ffprobe analysis and shells out to ffprobe alongside it — 256 MB left no room
+  # for either. Matches the provisioner's MemorySize.
+  memory_mb: 1024
+  # 300s: handler.py sizes ASSET_SERVICE_TIMEOUT against this, and it matches the
+  # provisioner's lambda_timeout_seconds.
+  timeout_seconds: 300
+  reserved_concurrency: null
+
+# Required environment variables
+environment:
+  required:
+    - CONNECTOR_ID
+    - TENANT_ID
+    # Read at import time (os.environ[...]) — a missing bus is an import error.
+    - EVENT_BUS_NAME
+    # handler() fails the whole batch fast when unset; nothing can be registered.
+    - ASSET_SERVICE_URL
+    # The validated settings above, as JSON. handler() fails the batch fast when unset.
+    - CONNECTOR_CONFIG
+  optional:
+    - ASSET_SERVICE_TIMEOUT
+    - CHECKSUM_COMPUTE_QUEUE_URL
+    - HUMAN_REVIEW_TABLE
+    - SIDECAR_DETECTION
+    - FFPROBE_PATH
+    - DEPLOYED_VERSION
+    # Effective version retention ({max_versions, source}); absent = deploy default.
+    - VERSION_RETENTION
+
+# IAM permissions the connector's role grants for ingestion (api/provisioner.py builds
+# the role): the object, its versions, their attributes (the native CRC64NVME checksum)
+# and tags.
+permissions:
+  - s3:GetObject
+  - s3:GetObjectVersion
+  - s3:GetObjectAttributes
+  - s3:GetObjectVersionAttributes
+  - s3:GetObjectTagging
+  - s3:GetObjectVersionTagging
+  # Asset versions: read the medialake.version-of annotation
+  # (backend/src/connectors/domain/s3_grants.py).
+  - s3:ListObjectAnnotations
+  - s3:GetObjectAnnotation
+  - s3:ListObjectVersionAnnotations
+  - s3:GetObjectVersionAnnotation
+  # Lets HeadObject answer an honest 404 instead of a masked 403 (the delete-marker
+  # visibility check), and lets the classifier find the glTF document that owns a
+  # sibling .bin buffer (a bare .bin is otherwise indistinguishable from firmware).
+  - s3:ListBucket
+  # Used only on an SSE-KMS bucket, whose objects cannot be read without their key
+  # (scoped to requests S3 makes for this bucket).
+  - kms:Decrypt
+  - sqs:ReceiveMessage
+  - sqs:DeleteMessage
+  - sqs:GetQueueAttributes
+  # partIngest only (granted by the provisioner when the connector opts in):
+  # GetPart on an in-progress upload needs s3:GetIncompleteUpload alongside
+  # s3:GetObject.
+  - s3:GetIncompleteUpload

@@ -1,0 +1,537 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-view-definition/view-definition.schema.json",
+  "title": "EntityViewDefinition",
+  "description": "A View Definition: the versioned, schema-validated document that drives the entity-page runtime renderer. Producer = the entity-view-builder editor / wizard / template import; consumers = views_api structural validation (every write), the frontend runtime renderer + component registry, and the revalidation worker. This is a WRITE-VALIDATION contract, not an event contract: the shape is deliberately CLOSED (additionalProperties: false) so no definition can carry configuration the runtime ignores and no field can smuggle raw style values. Reserved-not-evaluated fields (visibilityRules, action confirmation/parameterFormRef) exist in the schema but are never authorable in v1. Wizard answers are NOT part of the definition (they live on a separate WIZARD row).",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "entityTypeId"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "1",
+      "description": "Definition-schema version stamp. Every stored definition carries it; v1 is exactly \"1\"."
+    },
+    "entityTypeId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The entity type this view renders (the type-catalog slug, e.g. \"person\"). One view per (scope, entityTypeId)."
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "platform",
+        "tenant"
+      ],
+      "default": "tenant",
+      "description": "Wire scope vocabulary (PRD). \"platform\" maps to the service-write-only TENANT#SYSTEM partition (installer only); \"tenant\" to the caller's tenant. Store vocabulary never appears on the wire."
+    },
+    "arrangement": {
+      "type": "string",
+      "enum": [
+        "rail",
+        "stacked"
+      ],
+      "default": "rail",
+      "description": "Page arrangement: identity rail + content region, or single stacked column."
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Header configuration. The header is NOT a section — it is configured here, never placed.",
+      "properties": {
+        "titleBinding": {
+          "type": "string",
+          "description": "Schema field binding rendered as the page title."
+        },
+        "subtitleBindings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ordered field bindings composed into the subtitle (composite subtitle)."
+        },
+        "thumbnailBinding": {
+          "type": "string",
+          "description": "Field binding for the header thumbnail image."
+        },
+        "badgeBindings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Field bindings rendered as header badges."
+        },
+        "keyArt": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the header renders the EDITABLE key-art treatment. The identity image itself always renders (monogram when no thumbnail resolves) — this is the author half of the two-key rule that gates the '✎ Change key art' affordance, the other half being the caller's server-evaluated capability."
+        },
+        "aspect": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "16:10",
+            "4:5",
+            "2:3"
+          ],
+          "default": "16:10",
+          "description": "Aspect preset for the header's identity image (rail key art / stacked-header photo). Same closed preset list as section style.aspect: the shape is the enforcement, so no raw ratio can be smuggled in. The Person reference rail authors 4:5 through this field rather than the renderer hardcoding a per-type aspect."
+        },
+        "breadcrumb": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether the hierarchy breadcrumb renders in the header."
+        },
+        "mediaSize": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "feature"
+          ],
+          "default": "compact",
+          "description": "How much of the header the identity image claims, as a closed preset. \"compact\" is the 190px stacked-header photo / the rail card. \"feature\" makes the stacked header's identity media a feature block of roughly half the header width — the Interview page's primary video, cued to the interview's start — with title and description beside it. Read by the stacked arrangement; a rail view ignores it (the rail's width is fixed by design)."
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "description": "Content-region groups sections can be placed into (ordered).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable group id referenced by section placements."
+          },
+          "label": {
+            "type": "string",
+            "description": "Group label."
+          },
+          "chipLabel": {
+            "type": "string",
+            "description": "Short label for the group jump chip. Author-entered; escaped at the component boundary."
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "Ordered sections. Section IDs are stable addressing handles.",
+      "items": {
+        "$ref": "#/$defs/section"
+      }
+    },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Graph Modal configuration (presentation constraints only — never access control).",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "defaultDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "allowedDepths": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "description": "Depth subset the modal offers; defaultDepth membership is a semantic rule (validated at the semantic stage)."
+        },
+        "relationshipTypeAllowList": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Relationship types the modal may traverse (presentation constraint)."
+        },
+        "launchPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "headerAction": {
+              "type": "boolean",
+              "default": false,
+              "description": "Launch the Graph Modal from a header action."
+            },
+            "launcherSection": {
+              "type": "boolean",
+              "default": false,
+              "description": "Launch from a graph-launcher section."
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "description": "Action slots. v1 actionType is workflow-trigger only; the caller's effective action set is server-evaluated at render, never authored here. Capped at 60 (`maxItems`): the runtime resolves each DISTINCT bound workflowId against the deletion projection on every page open, so an uncapped array makes the page-open cost a function of how many slots an author added. 60 is far past useful — the visible-section budget is 30 and each section can hold at most a section, a row and a selection slot — and far under anything that costs a second round trip (BatchGetItem takes 100 keys).",
+      "maxItems": 60,
+      "items": {
+        "$ref": "#/$defs/actionSlot"
+      }
+    }
+  },
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "component"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable section id — the addressing handle for placement, drift findings, and per-section subtree generation."
+        },
+        "component": {
+          "type": "string",
+          "enum": [
+            "metadata-table",
+            "field-group",
+            "asset-gallery",
+            "asset-table",
+            "relationship-list",
+            "relationship-table",
+            "sequence-strip",
+            "timeline",
+            "hierarchy-cards",
+            "map",
+            "graph-launcher",
+            "entity-graph",
+            "help-block"
+          ],
+          "description": "Closed v1 component catalog. One source of truth: the runtime registry keys must equal this enum (enforced in CI). The header is not a section. \"entity-graph\" is the INLINE neighbourhood surface — it renders the related entities as a table OR as a graph behind one toggle, on the page; \"graph-launcher\" is the button that opens the same surface in a modal, and a view may carry either or both."
+        },
+        "label": {
+          "type": "string",
+          "description": "Section label. Author-entered; escaped at the component boundary."
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true
+        },
+        "placement": {
+          "description": "Where the section renders: the identity rail, or a zone/span in the content region — inside a group when one is named, otherwise in the page-level zone grid a groupless view renders.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rail"
+              ],
+              "properties": {
+                "rail": {
+                  "const": true,
+                  "description": "Placed in the identity rail."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Target group id (all-or-nothing grouping is a semantic rule). OMIT it to place the section in the page-level zone grid of a groupless view."
+                },
+                "zone": {
+                  "type": "string",
+                  "enum": [
+                    "a",
+                    "b"
+                  ],
+                  "description": "Zone within the group, or within the page-level zone grid when no group is named."
+                },
+                "span": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    2
+                  ],
+                  "description": "Column span preset."
+                }
+              }
+            }
+          ]
+        },
+        "bindings": {
+          "type": "object",
+          "description": "Component-appropriate field bindings. Permissive at the structural stage; binding resolution is the semantic validator's job."
+        },
+        "relationshipProfile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "relationshipType"
+          ],
+          "description": "Relationship rendering profile for relationship-driven components.",
+          "properties": {
+            "relationshipType": {
+              "type": "string",
+              "minLength": 1
+            },
+            "renderer": {
+              "type": "string",
+              "enum": [
+                "list",
+                "table",
+                "cards",
+                "chips",
+                "sequence-strip",
+                "timeline",
+                "map-linked-cards",
+                "parts",
+                "proposals"
+              ],
+              "description": "How relationship rows draw. \"chips\" is the compact type-tinted pill row for counterparts that have no art of their own (topics): a 2:3 poster card for an assetless entity is a monogram in a tall frame. \"parts\" lists a story's parts in time order with a play link and is legal only on a relationship-list bound to part-of-story; \"proposals\" lists possibly-same-story review proposals in both directions, deduped by counterpart, and is legal only on possibly-same-story (ENTITYVIEW-046)."
+            },
+            "counterpartTypes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Restrict the section to rows whose COUNTERPART is one of these entity types. A relationship type may legally target several types (mentions -> person | organization | location | topic); without this a section bound to it renders them all mixed. Presentation constraint only — never access control. Membership in the relationship's endpoint set is a semantic rule (ENTITYVIEW-045)."
+            },
+            "targetFields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "edgeFields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sort": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "default": "asc"
+                }
+              }
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "description": "Rows per page (default 25, max 100). previewSize ≤ pageSize is a semantic rule."
+            },
+            "previewSize": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Rows shown in the collapsed preview."
+            }
+          }
+        },
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Design-system presets ONLY. The closed shape is the enforcement: no property here can carry a raw style value.",
+          "properties": {
+            "density": {
+              "type": "string",
+              "enum": [
+                "compact",
+                "comfortable"
+              ]
+            },
+            "aspect": {
+              "type": "string",
+              "enum": [
+                "16:9",
+                "16:10",
+                "4:5",
+                "2:3"
+              ]
+            },
+            "span": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        "inlineEditing": {
+          "type": "boolean",
+          "default": false
+        },
+        "helpText": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "body"
+          ],
+          "description": "help-block content (help-block sections only). Author-entered; escaped at the component boundary.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        },
+        "savedFilters": {
+          "type": "array",
+          "description": "Configured saved-filter chips for asset sections. Predicate fields must be projected + queryable (semantic rule).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "predicate"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assetType": {
+                "type": "string"
+              },
+              "predicate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "description": "Predicate value (any JSON type)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "visibilityRules": {
+          "type": "array",
+          "description": "RESERVED — not evaluated in v1. Exists so future definitions parse; never authorable from the editor.",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "component": {
+            "not": {
+              "const": "help-block"
+            }
+          }
+        },
+        "required": [
+          "component"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "helpText"
+          ]
+        }
+      }
+    },
+    "actionSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "placement",
+        "actionType",
+        "workflowId"
+      ],
+      "properties": {
+        "placement": {
+          "type": "string",
+          "enum": [
+            "header",
+            "section",
+            "row",
+            "selection",
+            "relationship-contextual"
+          ],
+          "description": "Slot placement. relationship-contextual is RESERVED (not evaluated in v1)."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "workflow-trigger"
+          ],
+          "description": "v1 supports workflow triggers only."
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pipelines-domain workflow id. Publish-time resolution against the local workflow projection is a semantic rule."
+        },
+        "label": {
+          "type": "string",
+          "description": "Action label. Author-entered; escaped at the component boundary."
+        },
+        "sectionId": {
+          "type": "string",
+          "description": "Owning section id for section/row/selection placements."
+        },
+        "visibilityRules": {
+          "type": "array",
+          "description": "RESERVED — not evaluated in v1.",
+          "items": {
+            "type": "object"
+          }
+        },
+        "confirmation": {
+          "type": "object",
+          "description": "RESERVED — not evaluated in v1."
+        },
+        "parameterFormRef": {
+          "type": "string",
+          "description": "RESERVED — not evaluated in v1."
+        }
+      }
+    }
+  }
+}

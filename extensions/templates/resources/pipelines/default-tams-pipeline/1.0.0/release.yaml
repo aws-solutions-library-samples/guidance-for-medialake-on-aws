@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Keeps a watched TAMS source's timeline at the live edge, mints its
+  derived assets, writes their own store Sources when the connector asks, and deletes those
+  Sources on purge.

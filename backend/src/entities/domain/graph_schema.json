@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-graph/graph.schema.json",
+  "title": "EntityGraphNeighborhood",
+  "description": "The `data` body of GET /v1/entities/{id}/graph — one entity's bounded graph neighborhood. Produced by the entities domain (backend/src/entities/api/routes/get_entity_graph.py) from a Neptune openCypher traversal, shaped by domain/graph_contract.py. This is a READ-PAYLOAD contract, so the open-content rule of contracts/events/ does NOT apply: the shape is closed. It is deliberately ONE shape serving BOTH the visual graph and the accessible list rendering, so switching between them never refetches. Every id on this contract is a DOMAIN id, never a Neptune-internal vertex id, and no raw vertex property bag is forwarded — a node that did not survive tenant filtering leaks neither its existence nor its title.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "focus",
+    "nodes",
+    "edges",
+    "truncation"
+  ],
+  "properties": {
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The page entity the neighborhood is centred on. Echoed so the renderer can size the focus differently from its neighbours without a second read.",
+      "required": [
+        "entityId",
+        "subtype",
+        "title",
+        "present"
+      ],
+      "properties": {
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The requested entity id, echoed verbatim."
+        },
+        "subtype": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The focus subject's type slug — an entity type, or a media type when the focus is an asset. Null when the traversal returned no vertex for it."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The focus entity's human title, or null when the traversal returned no vertex for it."
+        },
+        "present": {
+          "type": "boolean",
+          "description": "Whether the focus vertex was present in the traversal. false is the honest empty-neighborhood signal — an entity that exists but has never been projected into the graph — and is NOT an error: the route still answers 200."
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "description": "The surviving neighborhood, focus included, in deterministic (sorted-by-id) order. Ordering is explicit rather than traversal order because the node cap makes it load-bearing: which nodes survive must not depend on how Neptune happened to return them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "subtype",
+          "title",
+          "tombstone",
+          "undisplayedEdgeCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The DOMAIN id — navigable directly (entity view for kind=entity, asset detail for kind=asset). A vertex carrying no domain id is not representable on this contract and is dropped."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "entity",
+              "asset"
+            ],
+            "description": "Which surface this node deep-links to. Asset vertices reach this graph through the same vertex-generic traversal, so the distinction has to survive onto the wire."
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type WITHIN `kind`: an entity type slug for kind=entity, a media type for kind=asset. Named `subtype` rather than `entityType` because half its values were never entity types. Null when the vertex carries none — rendered as an unknown-type node, never invented."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human title. null when the vertex carries none; the renderer supplies its untitled-entity string rather than the server inventing one."
+          },
+          "tombstone": {
+            "type": "boolean",
+            "description": "Whether the node is soft-deleted. Tombstones are RETAINED, matching the section reads: a tombstoned node renders as a tombstone, never as a live link and never as a silent absence."
+          },
+          "undisplayedEdgeCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Incident edges NOT included in this response because the node exceeded the platform edge page. Always present — an absent count would read as the claim 'none undisplayed' rather than as a gap. This is what the modal's per-node +N truncation chip renders."
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Edges whose BOTH endpoints are present in `nodes`, in deterministic (sorted-by-id) order. Referential integrity is guaranteed: there is never an edge referencing an id absent from `nodes`.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "target",
+          "relationshipType",
+          "startDate",
+          "endDate"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable edge id. Falls back to a composed source:type:target key when the traversal returned no edge id."
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Source node's DOMAIN id. Always present in `nodes`."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target node's DOMAIN id. Always present in `nodes`."
+          },
+          "relationshipType": {
+            "type": "string",
+            "description": "The relationship type id — the same vocabulary the relationship-type registry and the section reads use, so the modal's filter chips and a section's rows cannot disagree about what a type is called."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Time-anchored range start, verbatim as stored. Present on this contract because the visual graph draws time-anchored edges dashed and the list rendering prints the range: one shape serves both."
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Time-anchored range end, verbatim as stored."
+          }
+        }
+      }
+    },
+    "truncation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Truncation is never silent. This block is what the modal's footer cap indicator renders.",
+      "required": [
+        "nodes",
+        "edgePageSize"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "loaded",
+            "total",
+            "cap",
+            "truncated"
+          ],
+          "properties": {
+            "loaded": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Nodes in this response."
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Representable nodes the walk found, before the node cap. The walk reads one page of edges per node and follows only the relationshipTypes asked for, so a node reachable only through a withheld edge is not counted here: it shows as its neighbour's undisplayedEdgeCount. An exact neighbourhood count is not affordable at depth on a densely linked graph (test deployment: 15,576 paths at depth 2)."
+            },
+            "cap": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The server's node cap in force. Echoed rather than assumed by the client, because it is server policy the client cannot set."
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Whether `loaded` is short of `total`: the node cap withheld nodes the walk found, or per-node paging withheld the edge that reached them. Edges withheld by paging are also reported per node as undisplayedEdgeCount. The focus is the walk's root, so it is never the node that is dropped: a neighborhood whose centre was capped away is not a neighborhood."
+            }
+          }
+        },
+        "edgePageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The per-node edge page size in force (platform constant, not authorable). Paired with each node's undisplayedEdgeCount it gives the client the whole arithmetic without a second read."
+        }
+      }
+    }
+  }
+}

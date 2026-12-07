@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/node-run-completed.schema.json",
+  "title": "NodeRunCompleted",
+  "description": "Emitted by the node middleware when a middleware-wrapped node invocation finishes (succeeded, failed, or reused). A reused run still emits this event with reused=true so the Entity Service projects a NodeRun into the graph. Consumers: Entity Service graph projector, Activity. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "NodeRunCompleted" },
+    "source": { "const": "media-lake.pipelines" },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "node_run_id",
+        "node_instance_id",
+        "pipeline_run_id",
+        "node_id",
+        "node_version",
+        "pipeline",
+        "status",
+        "completed_at"
+      ],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "node_run_id": {
+          "$ref": "common.defs.schema.json#/$defs/runId",
+          "description": "Identity of this NodeRun; equals the node_run_id of the matching NodeRunStarted. Join invariant: created_by_run_id on scope-owner metadata events and produced_by.nodeRunId on RepresentationRegistered equal this value."
+        },
+        "node_instance_id": { "type": "string", "minLength": 1 },
+        "pipeline_run_id": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "node_id": { "type": "string", "minLength": 1 },
+        "node_version": { "type": "string", "minLength": 1 },
+        "pipeline": { "$ref": "common.defs.schema.json#/$defs/pipelineIdentity" },
+        "iteration_key": { "type": "string" },
+        "parent_node_run_id": { "$ref": "common.defs.schema.json#/$defs/runId" },
+        "status": {
+          "type": "string",
+          "enum": ["succeeded", "failed", "reused"],
+          "description": "Terminal status of the run. reused = replay/reuse short-circuit; the run projects into the graph but did no new work."
+        },
+        "error": {
+          "$ref": "common.defs.schema.json#/$defs/nodeError",
+          "description": "Required semantics when status=failed: the structured error with one of the six canonical error classes."
+        },
+        "reused": {
+          "type": "boolean",
+          "description": "True when the run was satisfied from a prior execution's outputs."
+        },
+        "replay_decision": {
+          "type": "string",
+          "enum": [
+            "EXECUTED",
+            "STEP_REUSED",
+            "PIPELINE_REUSED",
+            "PIPELINE_REUSED_STEP_EMITTED"
+          ],
+          "description": "Replay/reuse decision for this run. Vocabulary from the replay/reuse model (openwiki/concepts/pipeline-replay-playback.md): STEP_REUSED = this step short-circuited to a prior run's outputs; PIPELINE_REUSED = the whole execution was satisfied from a prior one; PIPELINE_REUSED_STEP_EMITTED = a synthetic per-step completion emitted during whole-pipeline reuse. (The previous NODE_REUSED value existed only in this schema — no producer, consumer, or design document ever used it.)"
+        },
+        "side_effects_suppression_recommended": {
+          "type": "boolean",
+          "description": "True when downstream side-effecting consumers should treat this completion as a replayed signal."
+        },
+        "reused_from_execution_id": {
+          "type": "string",
+          "description": "Source execution when reused=true."
+        },
+        "outputs_digest": {
+          "type": "string",
+          "description": "Digest over the run's output manifest, for reuse-cache joins."
+        },
+        "step_effects_recorded_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Exact UTC moment the middleware recorded this run's step effects (documents, artifacts, metered units). Playback timestamp policy: middleware_recorded provenance — never reconstructed from stream-approximate time."
+        },
+        "reused_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Exact UTC moment the reuse decision was taken. Present only on reused completions. Playback timestamp policy: middleware_recorded provenance."
+        },
+        "generated": {
+          "type": "array",
+          "description": "Lineage summary of what this run generated. Each item joins back via created_by_run_id / produced_by.nodeRunId == node_run_id.",
+          "items": {
+            "type": "object",
+            "required": ["kind", "id"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["representation", "component", "meta_version", "asset", "entity"]
+              },
+              "id": { "type": "string", "minLength": 1 },
+              "asset_id": { "type": "string" },
+              "namespace": { "type": "string" }
+            }
+          }
+        },
+        "step_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Step Functions state name this run executes ($$.State.Name). The execution step projection is keyed by (execution, step_name, attempt)."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Redrive epoch (0 on a first run, $$.Execution.RedriveCount) — the step-row attempt discriminator, not the in-state retry counter."
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "In-state Step Functions retry counter ($$.State.RetryCount), 0 on the first try."
+        },
+        "log_group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CloudWatch log group this invocation wrote to."
+        },
+        "log_stream": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CloudWatch log stream for this invocation."
+        },
+        "lambda_request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lambda request id of this invocation."
+        },
+        "document_uris": {
+          "type": "object",
+          "description": "Documents this run persisted, keyed by role -> s3:// URI. Only roles actually written appear, so a consumer never probes for absent keys. Known roles: input, output, metadata, config, error.",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "artifacts": {
+          "type": "array",
+          "description": "Output artifacts this run recorded. content_type/size_bytes are present for artifacts the middleware wrote itself; by-reference artifacts carry the URI only and are typed by the reader.",
+          "items": {
+            "type": "object",
+            "required": ["name", "s3_uri"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "role": { "type": "string", "minLength": 1 },
+              "s3_uri": { "type": "string", "minLength": 1 },
+              "content_type": { "type": "string", "minLength": 1 },
+              "size_bytes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "metered_units": {
+          "type": "array",
+          "description": "Billable units this run consumed. UNITS, not money: quantities are facts that belong on an immutable row, while prices are versioned policy applied on the read path. `source` distinguishes a middleware observation (`measured`, e.g. compute derived from handler wall time) from a figure the service itself reported (`reported`, e.g. Bedrock token counts). `resource` scopes a price that depends on a sub-identity such as a model id.",
+          "items": {
+            "type": "object",
+            "required": ["service", "unit", "quantity"],
+            "properties": {
+              "service": { "type": "string", "minLength": 1 },
+              "unit": { "type": "string", "minLength": 1 },
+              "quantity": { "type": "number", "exclusiveMinimum": 0 },
+              "source": { "type": "string", "enum": ["measured", "reported"] },
+              "resource": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "model_invocations": {
+          "type": "array",
+          "description": "Generation contributions for this run: one entry per Models Service call the node made, in the provenance contract's shape (provenance.defs.schema.json generationContribution) — the service's snapshot of what was called (prompt id/version/slug/name, model id/coordinate/name) plus the node's role for it. Provenance, not cost (see metered_units): the lineage projector materialises ModelInvocation vertices from these and from ModelInvoked, and a value written downstream carries the same contributions.",
+          "items": { "$ref": "provenance.defs.schema.json#/$defs/generationContribution" }
+        },
+        "integrations_used": {
+          "type": "array",
+          "description": "Integrations whose credential this run read (node-credentials): the node's field, the integration id and the Secrets Manager version id. Identifiers only, never a value: they say which key, and which rotation of it, a run used.",
+          "items": {
+            "type": "object",
+            "required": ["field", "integration_id"],
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "integration_id": { "type": "string", "minLength": 1 },
+              "version_id": { "type": "string" }
+            }
+          }
+        },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "state_writes": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Pipeline-state writes this run made through ctx.state (spec pipeline-state-live-entities): one entry per put, delete or increment, at most 20 (then state_writes_truncated). Addresses and sizes only, never a document value. revision 0 records a delete.",
+          "items": {
+            "type": "object",
+            "required": ["scope", "name", "revision"],
+            "properties": {
+              "scope": { "enum": ["pipeline", "step", "execution"] },
+              "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "group": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 0 },
+              "size_bytes": { "type": "integer", "minimum": 0 },
+              "overflow": { "type": "boolean" }
+            }
+          }
+        },
+        "state_writes_truncated": { "type": "boolean" },
+        "started_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "completed_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "failed" } },
+            "required": ["status"]
+          },
+          "then": { "required": ["error"] }
+        }
+      ]
+    }
+  }
+}

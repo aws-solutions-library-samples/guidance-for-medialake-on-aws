@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Encodes a video while its multipart upload is still arriving: MP4 analysis
+  clips announced as each closes, then a full MP4 viewing proxy once the upload completes.

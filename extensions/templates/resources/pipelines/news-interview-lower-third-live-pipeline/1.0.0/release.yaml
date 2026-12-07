@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Once per completed live hour: waits for the hour's transcript lane, then
+  extracts its interviews, people, organizations and topics, reading name cards from the
+  hour's filmstrip.

@@ -1,0 +1,17 @@
+{
+  "error": {
+    "code": "SCHEMA-056",
+    "message": "mount conflict on block blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42: technical.audio and technical.audio-2. Asset metadata is keyed by namespace, never by path, so these two mounts share one storage row (class 9, SCHEMA-056).",
+    "field": "path",
+    "details": {
+      "blockId": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+      "plane": "asset",
+      "existingMountId": "mnt-7b1e4d92-0a3c-4e58-9f26-8c5d1b7a3e04",
+      "purposes": []
+    }
+  },
+  "meta": {
+    "requestId": "req-01J8Z4K2QW",
+    "timestamp": "2026-08-25T10:15:00Z"
+  }
+}

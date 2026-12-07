@@ -1,0 +1,44 @@
+# Standalone resource: News Interview Extraction Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: news-interview-extraction-pipeline
+  name: News Interview Extraction Pipeline
+  kind: pipeline
+  description: >-
+    Consumer of the native speech diarization producer: once an asset has both its viewing proxy and the speech.diarization namespace, reads the pinned diarization transcript, partitions it into…
+  category: news-persona
+  tags:
+    [news, persona, interview, transcript, knowledge-graph, entities, consumer, native, async]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/news-interview-extraction-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: interview_pipeline_name
+      # Sent verbatim as the pipeline's name; `POST /pipelines` accepts only
+      # `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`, so it must stay hyphenated.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: News-Interview-Extraction
+      description: Display name for the instantiated pipeline.
+  dependencies:
+    - type: references
+      target: dialogue-interview-extraction-prompt
+      ref: prompt.dialogue.extraction
+    - type: references
+      target: interview-entity-type
+    - type: references
+      target: topic-entity-type
+    - type: references
+      target: organization-entity-type
+    - type: references
+      target: features-organization-relationship-type
+    - type: depends_on
+      target: native-diarization-pipeline

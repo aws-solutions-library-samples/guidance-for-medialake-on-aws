@@ -1,0 +1,32 @@
+# Standalone resource: Interview Summary And Title (Live) (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# The description and the title of one finished live interview. interview-summary-live-prompt
+# 1.0.1's text, slots and contract with a required title that covers the whole interview.
+# summarize-live-interview 1.3.0 reads the title; 1.2.0 refuses the extra key, so this is a
+# prompt of its own rather than a new version of that one, which other pipelines still use.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: interview-summary-titled-live-prompt
+  # THIS is the created tenant prompt's name: the `prompts` destination declares
+  # `name_field: name`. `DELETE /prompts/{id}` archives WITHOUT freeing the name, so it is
+  # single-use per tenant.
+  name: Interview Summary And Title (Live)
+  kind: prompt
+  description: >-
+    Writes the description, a title covering the whole interview, and one sentence per named
+    participant for one finished live interview, from its whole transcript.
+  category: interview-extraction
+  tags: [interview, prompt, summary, description, title, transcript, participants, live]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/interview-summary-titled-live-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

@@ -1,0 +1,107 @@
+{
+  "node_id": "derived-source-write",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Derived Source Write",
+  "description": "Gives each derived asset with write-back its own TAMS Source and Flows and registers its range's segments by reference, in batches.",
+  "icon": "upload",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "service_identity": "live-source-node",
+  "connections": {
+    "inputs": [
+      {
+        "name": "timeline",
+        "kinds": [
+          "any"
+        ],
+        "label": "Timeline",
+        "required": true,
+        "description": "live-source-timeline's output."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "written",
+        "label": "Written",
+        "kinds": [
+          "data"
+        ],
+        "description": "Each derived asset's outcome; any_covered says whether one is ready to attach.",
+        "output_schema": [
+          {
+            "path": "connector_id",
+            "type": "string",
+            "description": "The connector."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The source asset."
+          },
+          {
+            "path": "append_batch_segments",
+            "type": "number",
+            "description": "The batch size this run applied."
+          },
+          {
+            "path": "assets",
+            "type": "array",
+            "description": "Per derived asset: written (derived_source_id, root_flow_id, segments, posts, closed, covered, recovered), deferred (a recovered range a transient failure stopped, including one before any write: reason; the next recovery check resumes it), failed (a recovered range a permanent fault stopped: reason; logged at WARNING and counted in DerivedSourceRecoveriesUnwritten) or skipped (batching | no_write_back). A recovered range (live-source-timeline 1.0.1 and later) gets up to 8 posts in the run instead of 4, after every live item."
+          },
+          {
+            "path": "segments",
+            "type": "number",
+            "description": "Segments registered this run."
+          },
+          {
+            "path": "any_covered",
+            "type": "boolean",
+            "description": "Whether any derived asset's own Source now covers its range (branch on it)."
+          },
+          {
+            "path": "source_ref",
+            "type": "string",
+            "description": "The watched source the derived assets were cut from."
+          },
+          {
+            "path": "origin_external_id",
+            "type": "string",
+            "description": "The playing rendition the derived assets were cut from."
+          }
+        ],
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "appendBatchSegments",
+      "type": "number",
+      "label": "Append in batches of (segments)",
+      "description": "1 appends on every run, so the derived asset's own store Source stays at the live edge. A higher value appends only when the source head has advanced by this many segments since the last batch point, when the derived range opens, and always when it closes; the Source then lags its origin by up to this many segments.",
+      "default": 1,
+      "integer": true,
+      "min": 1,
+      "max": 25,
+      "face": true
+    }
+  ],
+  "tags": [
+    "tams",
+    "live",
+    "derived-asset",
+    "write-back",
+    "batch"
+  ]
+}

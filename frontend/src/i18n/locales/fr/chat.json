@@ -1,0 +1,357 @@
+{
+  "TITLE": "Assistant IA",
+  "SUBTITLE": "Discutez avec votre bibliothèque média",
+  "PLACEHOLDER": "Tapez un message...",
+  "SEND": "Envoyer",
+  "LOADING": "Chargement...",
+  "THINKING": "Réflexion en cours...",
+  "TYPING": "L'IA écrit...",
+  "MESSAGE": {
+    "YOU": "Vous",
+    "ASSISTANT": "Assistant IA",
+    "EDIT": "Modifier le message",
+    "PLACEHOLDER": "Écrivez un message, ou @ pour mentionner…"
+  },
+  "PANEL": {
+    "OPEN": "Ouvrir le chat",
+    "CLOSE": "Fermer le chat",
+    "MINIMIZE": "Minimiser",
+    "MAXIMIZE": "Maximiser",
+    "TITLE": "Chat",
+    "COLLAPSE": "Réduire dans le panneau",
+    "EXPAND": "Agrandir la conversation"
+  },
+  "MESSAGES": {
+    "EMPTY": "Démarrer une conversation",
+    "WELCOME_HINT": "Demandez à l'assistant de vous aider avec vos ressources médias, workflows ou contenus.",
+    "WELCOME": "Bonjour ! Je peux vous aider à trouver et gérer vos ressources médias. Que souhaitez-vous faire ?",
+    "ERROR": "Une erreur s'est produite. Veuillez réessayer.",
+    "RETRY": "Réessayer",
+    "COPY": "Copier le message",
+    "COPIED": "Copié !",
+    "LOADING": "Chargement de l’assistant…"
+  },
+  "SESSIONS": {
+    "TITLE": "Conversations",
+    "HEADER": "Sessions de chat",
+    "NONE_FOUND": "Aucune session trouvée",
+    "NEW": "Nouvelle session",
+    "DELETE": "Supprimer la session",
+    "DELETE_CONFIRM": "Êtes-vous sûr de vouloir supprimer cette conversation ? Cette action est irréversible.",
+    "CLEAR": "Effacer l'historique",
+    "RENAME": "Renommer la session",
+    "EMPTY": "Aucune conversation",
+    "START_NEW": "Démarrez une nouvelle conversation ci-dessus",
+    "LOADING": "Chargement des conversations...",
+    "SEARCH_PLACEHOLDER": "Rechercher des sessions...",
+    "NO_MESSAGES": "Aucun message pour le moment",
+    "DEFAULT_TITLE": "Nouvelle conversation",
+    "PREVIEW_UNAVAILABLE": "Ouvrir pour afficher les messages"
+  },
+  "DATE_GROUPS": {
+    "TODAY": "Aujourd'hui",
+    "YESTERDAY": "Hier",
+    "THIS_WEEK": "Cette semaine",
+    "OLDER": "Plus ancien"
+  },
+  "SESSION": {
+    "MESSAGES": "messages",
+    "MESSAGES_COUNT": "{{count}} messages",
+    "CREATED": "· Créé {{date}}"
+  },
+  "MEDIA": {
+    "TITLE": "Ressources médias",
+    "ITEMS_COUNT": "{{count}} éléments",
+    "EMPTY": "Aucun média dans cette session",
+    "COUNT": "{{count}} médias",
+    "GENERATED_ALT": "Média généré"
+  },
+  "INPUT": {
+    "HINT": "Appuyez sur Entrée pour envoyer, Maj+Entrée pour nouvelle ligne",
+    "PLACEHOLDER": "Tapez un message...",
+    "LABEL": "L'assistant a besoin d'une réponse",
+    "EXPIRED": "Cette demande a expiré.",
+    "ANSWER": "Votre réponse",
+    "SEND": "Envoyer la réponse"
+  },
+  "MENTIONS": {
+    "PLACEHOLDER": "Tapez un message, ou # pour mentionner…",
+    "INPUT_LABEL": "Message",
+    "SEND": "Envoyer le message",
+    "SUGGESTIONS_LABEL": "Suggestions de mention",
+    "GROUP_ENTITY_TYPES": "Types d'entités",
+    "GROUP_RESOURCES": "Ressources",
+    "DEPRECATED": "Obsolète",
+    "DORMANT": "Bientôt disponible",
+    "DEFAULT_BADGE": "par défaut",
+    "DEFAULT_KEY_HINT": "Omettre la clé la résout via : {{keys}}",
+    "RESOLVING": "Recherche…",
+    "NO_MATCHES": "Aucun résultat trouvé",
+    "NO_TYPES": "Aucun type correspondant",
+    "UNKNOWN_TYPE": "Type inconnu « {{type}} » — corrigez ou supprimez pour envoyer",
+    "UNKNOWN_KEY": "Clé inconnue « {{key}} » pour {{type}} — corrigez ou supprimez pour envoyer",
+    "DEGRADE_TO_TEXT": "Utiliser comme texte",
+    "GRAMMAR_ERROR_BLOCKS_SEND": "Résolvez les mentions signalées avant d'envoyer."
+  },
+  "WELCOME": {
+    "TITLE": "Bienvenue sur MediaLake AI",
+    "START": "Démarrer la conversation",
+    "DESCRIPTION": "Posez-moi des questions sur vos ressources, workflows ou l'utilisation de MediaLake.",
+    "POWERED_BY": "Propulsé par l'agent d'interface"
+  },
+  "ATTACHMENTS": {
+    "ADD": "Ajouter une pièce jointe",
+    "REMOVE": "Supprimer la pièce jointe",
+    "UPLOADING": "Téléversement...",
+    "PREVIEW": "Aperçu",
+    "ASSET": "Ressource jointe"
+  },
+  "SUGGESTIONS": {
+    "TITLE": "Suggestions",
+    "FIND_ASSETS": "Trouver les ressources de la semaine dernière",
+    "SUMMARIZE": "Résumer cette vidéo",
+    "CREATE_COLLECTION": "Créer une collection d'images",
+    "DESCRIBE": "Décrire le contenu de cette image"
+  },
+  "ACTIONS": {
+    "STOP": "Arrêter la génération",
+    "REGENERATE": "Régénérer la réponse",
+    "SHARE": "Partager la conversation",
+    "EXPORT": "Exporter la conversation",
+    "CLEAR_CONTEXT": "Effacer le contexte",
+    "NEW_CONVERSATION": "Nouvelle conversation",
+    "SEND_MESSAGE": "Envoyer le message",
+    "DELETE_SESSION": "Supprimer la session",
+    "APPLIED": "Appliqué",
+    "APPLY": "Appliquer",
+    "APPLYING": "Application automatique…",
+    "APPLY_NOW": "Appliquer maintenant",
+    "APPROVE": "Approuver",
+    "CANCEL": "Annuler",
+    "DISMISS": "Ignorer la proposition",
+    "SEND": "Envoyer"
+  },
+  "FEEDBACK": {
+    "HELPFUL": "C'était utile",
+    "NOT_HELPFUL": "Ce n'était pas utile",
+    "THANKS": "Merci pour votre retour !"
+  },
+  "AGENTS": {
+    "SELECT": "Sélectionner un agent",
+    "DEFAULT": "Assistant par défaut",
+    "CHANGE": "Changer d'agent",
+    "CAPABILITIES": "Capacités"
+  },
+  "TOOLS": {
+    "USING": "Utilisation des outils...",
+    "SEARCHING": "Recherche de ressources...",
+    "ANALYZING": "Analyse du contenu...",
+    "CREATING": "Création...",
+    "WORKING": "En cours...",
+    "RUNNING": "en cours…",
+    "FAILED": "échec",
+    "ARGUMENTS": "Arguments",
+    "RESULT": "Résultat",
+    "ERROR": "Erreur",
+    "REASONING": "Raisonnement",
+    "SKILL_LOADED": "Compétence {{name}} utilisée",
+    "SKILL_REFERENCE_READ": "{{path}} lu dans la compétence {{name}}"
+  },
+  "ERRORS": {
+    "CONNECTION": "Connexion perdue. Reconnexion...",
+    "RATE_LIMIT": "Limite de requêtes atteinte. Veuillez patienter.",
+    "CONTEXT_TOO_LONG": "Conversation trop longue. Nouveau départ.",
+    "NOT_CONFIGURED": "L'assistant n'est pas encore disponible dans cet environnement.",
+    "SEND_FAILED": "Impossible de joindre l'assistant. Veuillez réessayer.",
+    "DELETE_FAILED": "Échec de la suppression de la session. Veuillez réessayer.",
+    "RENAME_FAILED": "Échec du renommage de la session. Veuillez réessayer."
+  },
+  "WORKFLOW_LAUNCH": {
+    "STARTED": "Lancement de {{name}} — je vous préviendrai quand ce sera terminé.",
+    "FINISHED": "✅ {{name}} est terminé — les résultats ont été enregistrés sur la ressource.",
+    "FAILED": "⚠️ {{name}} a échoué. Consultez l'exécution du flux de travail pour plus de détails."
+  },
+  "SAVE_RESULT": {
+    "SAVED": "Enregistré comme nouvel élément : {{fileName}}. Il apparaîtra dans Éléments une fois l’ingestion terminée.",
+    "FAILED": "Je n’ai pas pu enregistrer ce résultat comme élément. Le résultat reste disponible ci-dessus."
+  },
+  "NOTIFY": {
+    "COMPLETED_TITLE": "L’assistant a terminé sa réponse",
+    "COMPLETED_BODY": "« {{title}} » a une nouvelle réponse.",
+    "VIEW": "Afficher"
+  },
+  "APPROVAL": {
+    "LABEL": "Approbation requise",
+    "TITLE": "Approbation requise",
+    "BODY": "L’assistant souhaite exécuter",
+    "NOTHING_YET": "Aucune modification n’a encore été effectuée.",
+    "WORKING": "En cours…",
+    "NOT_APPROVER": "Vous ne pouvez pas approuver cette demande.",
+    "EXPIRED": "Cette demande a expiré. Redemandez pour réessayer.",
+    "FAILED": "La décision n'a pas été enregistrée. Réessayez.",
+    "EXPIRES": "Expire {{when}}",
+    "DENIED": "Refusé",
+    "APPROVED": "Approuvé",
+    "REVIEW": "Voir le détail",
+    "DENY": "Refuser",
+    "APPROVE": "Approuver",
+    "RESOURCES": "Ce que cela modifie"
+  },
+  "HISTORY": {
+    "MEDIA_UNAVAILABLE": "Ce média généré n'est plus disponible — il n'a pas été enregistré dans la bibliothèque.",
+    "RESTORING_PREVIEW": "Restauration de l'aperçu…",
+    "ASSET_LOAD_FAILED": "Impossible de charger l'actif {{assetId}}.",
+    "GENERATING_MEDIA": "Génération du média…",
+    "LOADING_PREVIEW": "Chargement de l'aperçu…",
+    "GENERATION_FAILED": "La génération a échoué."
+  },
+  "SAVE": {
+    "AS_DERIVATIVE_HINT": "Enregistrer comme nouvel asset lié à celui dont il est issu",
+    "AS_REPRESENTATION": "Ajouter comme représentation",
+    "AS_REPRESENTATION_HINT": "Même contenu dans un autre conteneur — ajouté à l’asset existant, et non comme nouvel asset",
+    "AS_VERSION": "Enregistrer comme version",
+    "AS_VERSION_HINT": "Une nouvelle version d’une représentation — la précédente est conservée",
+    "CANCEL": "Annuler",
+    "FAILED": "L’enregistrement a échoué.",
+    "KEEP": "Enregistrer dans la bibliothèque",
+    "KEEP_LINKED": "Enregistrer dans la bibliothèque (lié)",
+    "KEEP_LINKED_MANY": "Enregistrer dans la bibliothèque (lié à {{count}})",
+    "LOADING_REPRESENTATIONS": "Lecture des représentations…",
+    "NO_LOCATION": "Enregistré, mais la destination n’a pas été signalée.",
+    "NO_REPRESENTATIONS": "Cet asset n’a aucune représentation à versionner.",
+    "OPEN_ASSET": "Enregistré — ouvrir l’asset",
+    "OPEN_LINKED_ASSET": "Enregistré et lié — ouvrir l’asset",
+    "PENDING_REVIEW": "Enregistré — en attente de revue des doublons.",
+    "PICK_REPRESENTATION": "Quelle représentation versionner ?",
+    "REGISTERING": "Enregistrement en cours…",
+    "REPRESENTATIONS_FAILED": "Impossible de lire les représentations de cet asset.",
+    "REPRESENTATION_OPTION": "{{label}} → nouvelle version",
+    "SAVING": "Enregistrement…",
+    "STILL_REGISTERING": "Enregistré. L’enregistrement est encore en cours — l’élément apparaîtra bientôt dans la bibliothèque.",
+    "UNLINKED": "Enregistrer sans lien",
+    "UNLINKED_HINT": "Enregistrer sans consigner l’origine"
+  },
+  "PARTS": {
+    "UNSUPPORTED": "Ce contenu ne peut pas encore être affiché ici ({{type}}).",
+    "NOT_RECORDED": "Le contenu n'a pas été enregistré.",
+    "ASSET_COUNT": "{{count}} ressources",
+    "SEARCH_RESULTS": "{{total}} résultats pour « {{query}} »"
+  },
+  "MODEL": {
+    "APPLIES_NEXT_STREAMING": "S'appliquera à votre prochain message.",
+    "APPLIES_NEXT": "S'applique à partir de votre prochain message.",
+    "UNAVAILABLE": "Ce modèle n'est plus disponible.",
+    "CHIP_LABEL": "Modèle : {{name}}",
+    "PICKER": "Choisir un modèle",
+    "ONLY_ONE": "Aucun autre modèle n'est disponible pour cet agent.",
+    "SAVE_DEFAULT": "En faire mon modèle par défaut pour {{agent}}"
+  },
+  "RUN": {
+    "FAILED": "La réponse n'a pas pu aboutir. Utilisez Réessayer sur le message.",
+    "STILL_WORKING": "Toujours en cours…",
+    "STALLED": "Cette réponse est bloquée."
+  },
+  "INTERRUPT": {
+    "TITLE": "Demande d'un agent",
+    "LOADING": "Chargement",
+    "UNAVAILABLE": "Cette demande ne vous est pas accessible.",
+    "LOAD_FAILED": "Impossible de charger cette demande.",
+    "OPEN_CHAT": "Ouvrir la conversation",
+    "SAVED_CONTINUES": "Décision enregistrée. L'exécution continue.",
+    "SAVED_CHAT": "Décision enregistrée. La conversation reprendra quand son propriétaire l'ouvrira.",
+    "ANSWERED": "Cette demande a reçu une réponse.",
+    "EXPIRED": "Cette demande a expiré.",
+    "ABANDONED": "Cette demande a été retirée.",
+    "CLOSED": "Cette demande est close.",
+    "ANSWER_IN_CHAT": "Répondez dans la conversation.",
+    "SEND_FAILED": "La réponse n'a pas été envoyée. Réessayez.",
+    "SIGN_IN_ELSEWHERE": "Terminez cette connexion depuis la conversation ou depuis Mes agents."
+  },
+  "STEPS": {
+    "RUNNING": "en cours",
+    "FAILED": "{{count}} en échec",
+    "DELEGATED": "Délégué à {{capability}}",
+    "DELEGATION_CHECK": "Tâche déléguée vérifiée",
+    "OPEN_CHILD": "Ouvrir l'exécution déléguée",
+    "CHILD_STARTED": "démarrée",
+    "CHILD_RUNNING": "en cours",
+    "CHILD_AWAITING_APPROVAL": "en attente d'approbation",
+    "CHILD_AWAITING_INPUT": "en attente d'une réponse",
+    "CHILD_AWAITING_AUTHORIZATION": "en attente de connexion",
+    "CHILD_COMPLETED": "terminée",
+    "CHILD_FAILED": "en échec",
+    "CHILD_CANCELLED": "annulée",
+    "CHILD_PARTIAL": "partiellement terminée",
+    "CHILD_OUTCOME_UNKNOWN": "résultat inconnu",
+    "SUMMARY_one": "{{count}} étape",
+    "SUMMARY_other": "{{count}} étapes"
+  },
+  "CONSENT": {
+    "ACCESS": "Accès demandé : {{scopes}}",
+    "CONNECT": "Connecter",
+    "LABEL": "Connexion requise",
+    "NOT_NOW": "Plus tard",
+    "PAUSED": "La réponse attend votre connexion.",
+    "PROVIDER": "le service",
+    "TITLE": "Connectez votre compte {{provider}} pour continuer"
+  },
+  "TOOLS_PICKER": {
+    "APPLIES_NEXT": "Les changements s'appliquent à partir de votre prochain message.",
+    "APPLY_AGAIN": "Réappliquer mon changement",
+    "BUTTON": "Outils",
+    "BUTTON_LABEL": "Outils : {{count}} activés",
+    "CLEAR_SEARCH": "Effacer la recherche",
+    "CONFLICT": "Les réglages des outils ont changé ailleurs. Affichage de la dernière version.",
+    "EMPTY": "Aucun outil n'est disponible pour cet agent.",
+    "GROUP_PERSONAL": "Personnel",
+    "GROUP_PLATFORM": "Plateforme",
+    "GROUP_TEAM": "Équipe",
+    "GROUP_TEAM_NAMED": "ÉQUIPE · {{name}}",
+    "GROUP_TENANT": "Locataire",
+    "LOAD_FAILED": "Les outils n'ont pas pu être chargés",
+    "NEEDS_SIGN_IN": "Connexion requise",
+    "NO_MATCH": "Aucun outil ne correspond",
+    "RETRY": "Réessayer",
+    "SAVE_FAILED": "Le changement n'a pas été enregistré.",
+    "SAVING": "Enregistrement…",
+    "SEARCH": "Rechercher des outils",
+    "SUSPENDED": "Suspendu",
+    "TOO_MANY": "Au plus {{max}} outils peuvent être activés dans une conversation ({{count}} le seraient). Désactivez une partie de : {{servers}}.",
+    "UNAVAILABLE": "Indisponible",
+    "EFFECT": {
+      "READ": "lecture",
+      "WRITE": "écriture",
+      "DESTRUCTIVE": "destructif",
+      "EXTERNAL_PUBLISH": "publication externe",
+      "COST_INCURRING": "payant",
+      "EXTERNAL_MESSAGE": "message externe"
+    }
+  },
+  "COMPOSER": {
+    "NO_MODEL": "Aucun modèle n'est disponible pour cet assistant. Demandez à un administrateur d'en autoriser un."
+  },
+  "DOCK": {
+    "LABEL": "Demander à l'assistant",
+    "PLACEHOLDER": "Demandez à l'assistant, ou # pour mentionner…",
+    "SHORTCUT": "Raccourci {{shortcut}}",
+    "HIDE": "Masquer la zone de l'assistant",
+    "HIDE_HINT": "Masquer cette zone. Réaffichez-la depuis votre menu utilisateur ou {{palette}} ; {{shortcut}} ouvre toujours l'assistant.",
+    "CONTEXT_NAMED": "À propos de {{name}}",
+    "CONTEXT_ASSET": "À propos de cette ressource",
+    "CONTEXT_PIPELINE": "À propos de ce pipeline",
+    "CONTEXT_COLLECTION": "À propos de cette collection",
+    "CONTEXT_SEARCH": "À propos de la recherche « {{query}} »",
+    "CONTEXT_REMOVE": "Ne pas inclure cette page",
+    "START_FAILED": "Impossible de démarrer une conversation. Réessayez.",
+    "HIDDEN_TITLE": "Zone de l'assistant masquée",
+    "HIDDEN_BODY": "Réaffichez-la depuis votre menu utilisateur, ou appuyez sur {{palette}} et choisissez « Afficher la zone de l'assistant ». {{shortcut}} ouvre toujours l'assistant.",
+    "UNDO": "Annuler",
+    "SHOW_ACTION": "Afficher la zone de l'assistant",
+    "HIDE_ACTION": "Masquer la zone de l'assistant",
+    "TOGGLE_DESC": "La zone « Demander à l'assistant » en bas de la page"
+  },
+  "CONFIRM": {
+    "REMEMBER": "Ne plus demander dans cette conversation",
+    "DECLINE": "Refuser"
+  }
+}

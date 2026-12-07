@@ -1,0 +1,16 @@
+{
+  "detail-type": "AssetPermanentlyDeleted",
+  "source": "media-lake.assets",
+  "detail": {
+    "event_id": "6f0c2b1e-3d4a-4e5f-8a9b-0c1d2e3f4a5b",
+    "timestamp": "2026-11-13T04:00:00.000Z",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "asset_id": "01a170d2c02f_774549794d1d",
+    "purge_type": "automatic",
+    "rows_purged": 4,
+    "connector_id": "f1c931fc-ba7d-43be-8202-22343df5ff26",
+    "connector_type": "tams",
+    "source_asset_id": "01a170d2c29c_969b46229897",
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

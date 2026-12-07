@@ -1,0 +1,6 @@
+# The HF tokenizers library, and ONLY it (onnxruntime, numpy, Pillow come from the base).
+# Qwen's tokenizer is byte-level BPE with a pre-tokenizer regex and 20+ added special
+# tokens (the vision placeholders among them); re-implementing it would risk a one-token
+# shift that moves every option position the pointer head reads. Pinned exactly: a
+# tokenisation change is a parity change (the export spike parity run).
+tokenizers==0.23.2

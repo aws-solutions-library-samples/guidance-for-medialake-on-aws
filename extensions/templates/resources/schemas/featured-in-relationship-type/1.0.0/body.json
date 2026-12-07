@@ -1,0 +1,30 @@
+{
+  "namespace": "relationship.featured-in",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Featured In",
+  "description": "Editorial contract — the source is featured in the target production. Reverse is what a production features.",
+  "fields": [
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "location",
+      "person",
+      "organization"
+    ],
+    "targetTypes": [
+      "series",
+      "season",
+      "episode",
+      "event"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Features",
+    "allowCircular": false,
+    "hierarchy": false
+  }
+}

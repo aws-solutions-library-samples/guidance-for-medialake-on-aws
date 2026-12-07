@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Names the speakers in an asset from evidence in its own transcript and
+  publishes 'audio.speaker-turns' with a canonical personId on each turn.

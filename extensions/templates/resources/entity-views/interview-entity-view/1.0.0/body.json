@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "interview",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "format",
+      "recordedDate"
+    ],
+    "badgeBindings": [],
+    "keyArt": true,
+    "aspect": "16:9",
+    "mediaSize": "feature",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "people",
+      "label": "People",
+      "chipLabel": "People"
+    },
+    {
+      "id": "context",
+      "label": "Organizations & topics",
+      "chipLabel": "Context"
+    },
+    {
+      "id": "assets",
+      "label": "Related assets",
+      "chipLabel": "Assets"
+    },
+    {
+      "id": "related",
+      "label": "Related entities",
+      "chipLabel": "Graph"
+    }
+  ],
+  "sections": [
+    {
+      "id": "participants",
+      "component": "relationship-list",
+      "label": "Participants",
+      "placement": {
+        "group": "people",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-participant",
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "mentions",
+      "component": "relationship-list",
+      "label": "Mentions",
+      "placement": {
+        "group": "people",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "person"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "story",
+      "component": "relationship-list",
+      "placement": {
+        "group": "context",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-story",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 5,
+        "previewSize": 1
+      }
+    },
+    {
+      "id": "organizations",
+      "component": "relationship-list",
+      "label": "Organizations",
+      "placement": {
+        "group": "context",
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "features-organization",
+        "renderer": "cards",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "role"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "topics",
+      "component": "relationship-list",
+      "label": "Topics",
+      "placement": {
+        "group": "context",
+        "zone": "b"
+      },
+      "relationshipProfile": {
+        "relationshipType": "about-topic",
+        "renderer": "chips",
+        "targetFields": [
+          "name"
+        ],
+        "edgeFields": [
+          "note"
+        ],
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "locations",
+      "component": "relationship-list",
+      "label": "Locations",
+      "placement": {
+        "group": "context",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "chips",
+        "counterpartTypes": [
+          "location"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 50,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Related assets",
+      "placement": {
+        "group": "assets",
+        "span": 2
+      },
+      "style": {
+        "aspect": "16:9",
+        "density": "comfortable"
+      }
+    },
+    {
+      "id": "entities",
+      "component": "entity-graph",
+      "label": "Entities",
+      "placement": {
+        "group": "related",
+        "span": 2
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "related",
+        "span": 2
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

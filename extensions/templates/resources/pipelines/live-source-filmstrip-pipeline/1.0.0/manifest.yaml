@@ -1,0 +1,117 @@
+# Standalone resource: Live Source Filmstrip (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: live-source-filmstrip-pipeline
+  name: Live Source Filmstrip
+  kind: pipeline
+  description: >-
+    One run per video window of a live hour: stages the clip and appends its frames to the
+    hour's still/filmstrip in Media Lake's managed S3, for the player's scrub and name cards.
+  category: live
+  tags: [live, live-source, window, filmstrip, frames, thumbnails, scrub, derived-asset, event-driven]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/live-source-filmstrip-pipeline/1.0.0
+  declared_version: 1.0.0
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: filmstrip_pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Live-Source-Filmstrip" when omitted.
+      default: Live-Source-Filmstrip
+    - name: filmstrip_interval_seconds
+      substitute_into: body
+      type: number
+      required: false
+      default: 2
+      validation:
+        minimum: 1
+        maximum: 10
+      description: >-
+        Seconds between captured frames, on a grid aligned to the hour's time 0. Fixed for an
+        hour's life: the capture step refuses a window whose interval differs from the one the
+        hour's filmstrip was started with, because its frames would not line up.
+    - name: filmstrip_frame_sizes
+      substitute_into: body
+      type: json
+      required: false
+      description: >-
+        The sizes captured at every grid time, 1 to 4 entries of {name, width, crop,
+        crop_fraction?, role?}. name matches ^[a-z][a-z0-9_]{0,15}$ and is unique; width is
+        160-1920 px; crop is full or bottom (bottom needs crop_fraction in (0, 1]); exactly one
+        entry has role scrub, and its frames are the player's hover thumbnails. The default is a
+        320-px scrub frame and a 960-px crop of the bottom third, the size name cards are read
+        at. Fixed for an hour's life, like the interval.
+      default:
+        - name: scrub
+          role: scrub
+          width: 320
+          crop: full
+        - name: ocr
+          width: 960
+          crop: bottom
+          crop_fraction: 0.33
+    - name: filmstrip_ephemeral_frame_sizes
+      substitute_into: body
+      type: json
+      required: false
+      description: >-
+        1.1.0: sizes captured at every grid time for the hour pipeline's face detection only,
+        0 to 2 entries of {name, width, crop, crop_fraction?} with the frame-size rules but no
+        role, names unique across both lists. They are never in the scrub index or a
+        registered component and are deleted 7 days after capture (the Derived bucket's
+        ExpireEphemeralFrames rule). The default is one full-frame 1280-px faces size, about
+        1,800 frames and 150-250 MB per source-hour. A new variable, not a new
+        filmstrip_frame_sizes default, so an upgrade applies it to every installation. An
+        hour opened before the upgrade keeps its stored sizes and captures no faces frames.
+      default:
+        - name: faces
+          width: 1280
+          crop: full
+    - name: filmstrip_ocr_crop_fraction
+      substitute_into: body
+      type: number
+      required: false
+      default: 0.33
+      validation:
+        minimum: 0.05
+        maximum: 1
+      description: >-
+        1.2.0: the bottom fraction of the frame the ocr size keeps, the frames name cards are
+        read from; 1 keeps the full frame. The default is the bottom third. A channel whose
+        name card sits higher (a squeeze-back or multi-panel layout) needs more, for example
+        0.66. It replaces the crop of the ocr entry of filmstrip_frame_sizes, so an
+        installation that set a custom ocr crop there supplies the same value here. A change
+        applies from the next hour; an open hour keeps the crop it was opened with.
+    - name: filmstrip_ocr_crop_by_source
+      substitute_into: body
+      type: json
+      required: false
+      default: {}
+      description: >-
+        1.2.0: a live source's own ocr crop, as a map of live source asset id to fraction in
+        (0, 1], for the sources whose layout differs from the rest. A source listed here uses
+        its value instead of filmstrip_ocr_crop_fraction.
+    - name: filmstrip_max_concurrent_executions
+      substitute_into: body
+      type: number
+      required: false
+      default: 10
+      validation:
+        minimum: 1
+        maximum: 50
+      description: >-
+        Window runs in flight at once. Each video source produces about one window a minute,
+        so this supports roughly maxConcurrentExecutions x 60 / (seconds per window run) video
+        sources; past that, windows queue and are eventually dead-lettered.
+  dependencies: []

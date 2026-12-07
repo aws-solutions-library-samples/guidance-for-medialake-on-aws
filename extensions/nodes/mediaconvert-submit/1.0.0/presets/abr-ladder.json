@@ -1,0 +1,59 @@
+{
+  "preset_id": "abr-ladder",
+  "description": "Three-rung adaptive bitrate ladder: H.264 MP4 renditions at 1080p (5000 kbps), 720p (2500 kbps), and 480p (1200 kbps). Each rung registers as its own Representation.",
+  "version": "1.0.0",
+  "partial": false,
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "name": "ABR Ladder (1080p / 720p / 480p)",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "abr_1080p",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 8,
+        "max_height": 1080,
+        "max_bitrate_kbps": 5000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      },
+      {
+        "kind": "proxy_video",
+        "name": "abr_720p",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 7,
+        "max_height": 720,
+        "max_bitrate_kbps": 2500,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      },
+      {
+        "kind": "proxy_video",
+        "name": "abr_480p",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 6,
+        "max_height": 480,
+        "max_bitrate_kbps": 1200,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 96,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

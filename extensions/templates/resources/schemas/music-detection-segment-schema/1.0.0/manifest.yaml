@@ -1,0 +1,25 @@
+# Standalone resource: Music Detection (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: music-detection-segment-schema
+  name: Music Detection
+  kind: schema
+  description: >-
+    Where music plays — one span per detected stretch of music, on the asset's timeline.
+    The lane the Music Compliance Pipeline's detection step writes. Import this before
+    importing it.
+  category: ontology
+  tags: [segment, ontology, audio, music, music-detection, compliance, timeline]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/music-detection-segment-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

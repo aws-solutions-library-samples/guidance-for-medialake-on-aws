@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/storage-tier-changed.schema.json",
+  "title": "StorageTierChanged",
+  "description": "A placement request completed: every current Location of the representation reports the target storage class. Derived from the connector Worker's Location PATCHes, never written by the request itself.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "StorageTierChanged"
+    },
+    "source": {
+      "const": "media-lake.assets"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "asset_id",
+        "representation_id",
+        "request_id",
+        "storage_class",
+        "storage_tier"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "representation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from_storage_class": {
+          "type": "string"
+        },
+        "storage_class": {
+          "type": "string",
+          "enum": [
+            "STANDARD",
+            "INTELLIGENT_TIERING",
+            "STANDARD_IA",
+            "ONEZONE_IA",
+            "GLACIER_IR",
+            "GLACIER",
+            "DEEP_ARCHIVE"
+          ],
+          "description": "The class the bytes now sit in."
+        },
+        "storage_tier": {
+          "type": "string",
+          "enum": [
+            "online",
+            "nearline",
+            "offline"
+          ],
+          "description": "The storage tier the class is read as."
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "bulk_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

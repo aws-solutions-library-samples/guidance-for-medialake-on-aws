@@ -1,0 +1,251 @@
+{
+  "node_id": "batch-settled-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Batch Settled Trigger",
+  "description": "Starts the pipeline once when every run of a batch (an Asset Bin action) has finished, on all its members, with everything those runs produced and the creator as the initiator.",
+  "icon": "layers",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Emitted when the batch settles",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset \u2014 the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every member of the batch, in manifest order: whole assets, segments and entities as the bin selected them."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "{batch: the settled batch} \u2014 see params.batch."
+          },
+          {
+            "path": "params.*",
+            "type": "any",
+            "description": "One key of params; today only 'batch'."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "Always 'batch'.",
+            "example": "batch"
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The user who started the batch (the run group's creator); the run acts on their behalf."
+          },
+          {
+            "path": "params.batch",
+            "type": "object",
+            "description": "The settled batch: id, kind, state, counts, members and what the runs produced."
+          },
+          {
+            "path": "params.batch.batch_id",
+            "type": "string",
+            "description": "The batch (run group) id."
+          },
+          {
+            "path": "params.batch.kind",
+            "type": "string",
+            "description": "run_group today; upload_batch is reserved.",
+            "example": "run_group"
+          },
+          {
+            "path": "params.batch.state",
+            "type": "string",
+            "description": "settled when every member succeeded, settled_with_failures otherwise."
+          },
+          {
+            "path": "params.batch.counts",
+            "type": "object",
+            "description": "{total, succeeded, failed, failed_start}."
+          },
+          {
+            "path": "params.batch.members",
+            "type": "array",
+            "description": "Every member with its ref, outcome and execution id."
+          },
+          {
+            "path": "params.batch.produced",
+            "type": "array",
+            "description": "What the member runs produced: {asset_id, representation_id, version, purposes, kind, execution_id}. Feed to request-download."
+          },
+          {
+            "path": "params.batch.trigger_form_values",
+            "type": "object",
+            "description": "The trigger-form values the batch's runs were started with."
+          },
+          {
+            "path": "params.batch.permissions_snapshot",
+            "type": "array",
+            "description": "The creator's permission scopes when the batch was created. request-download asserts exactly these on the creator's behalf; the authorizer intersects them with the service ceiling."
+          },
+          {
+            "path": "params.batch.batch_source",
+            "type": "object",
+            "description": "The pipeline the members ran: {pipeline_id, pipeline_name, pipeline_version_id, environment_id}."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "batch_kinds",
+      "type": "multiselect",
+      "label": "Batch Kinds",
+      "description": "Which batches start this pipeline. run_group: an Asset Bin action (one run per selected asset, segment or entity). upload_batch is reserved for a set of uploads. Leave empty for any kind.",
+      "default": [
+        "run_group"
+      ],
+      "face": true,
+      "options": [
+        {
+          "value": "run_group",
+          "label": "Bin run group"
+        },
+        {
+          "value": "upload_batch",
+          "label": "Upload batch (reserved)"
+        }
+      ]
+    },
+    {
+      "name": "source_pipelines",
+      "type": "multiselect",
+      "label": "Source Pipelines",
+      "description": "Only batches whose runs were THIS pipeline (or these). Leave empty for every pipeline's batches \u2014 careful: that includes this pipeline's own batches if it is itself run from the Bin.",
+      "default": [],
+      "face": true,
+      "options_source": "api:/pipelines?fields=pipeline_id,name",
+      "options_strict": false
+    },
+    {
+      "name": "produced_purposes",
+      "type": "multiselect",
+      "label": "Produced Purposes",
+      "description": "Start only for batches whose runs produced a representation with one of these purposes (a batch of reframed social renditions: proxy/reframe). Leave empty to start for every batch of the selected pipelines, whatever they made. With source_pipelines empty, this is what keeps the trigger from reacting to every Bin action in the tenant.",
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing Proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web Preview"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Audio Proxy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Audio Stem"
+        },
+        {
+          "value": "still/thumbnail",
+          "label": "Thumbnail"
+        },
+        {
+          "value": "still/filmstrip",
+          "label": "Scrub Filmstrip"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        }
+      ],
+      "options_strict": false
+    },
+    {
+      "name": "states",
+      "type": "multiselect",
+      "label": "Batch States",
+      "description": "Start only for batches that settled in these states. 'settled' means every run succeeded; 'settled_with_failures' means at least one run failed or never started.",
+      "default": [
+        "settled",
+        "settled_with_failures"
+      ],
+      "face": false,
+      "options": [
+        {
+          "value": "settled",
+          "label": "Every run succeeded"
+        },
+        {
+          "value": "settled_with_failures",
+          "label": "Some runs failed"
+        }
+      ]
+    },
+    {
+      "name": "min_members",
+      "type": "number",
+      "label": "Minimum Members",
+      "description": "Start only for batches with at least this many members. 1 starts for every batch, single-asset actions included.",
+      "default": 1,
+      "integer": true,
+      "min": 1,
+      "max": 500,
+      "face": false
+    }
+  ],
+  "tags": [
+    "trigger",
+    "batch",
+    "run-group",
+    "bin",
+    "settled",
+    "download"
+  ]
+}

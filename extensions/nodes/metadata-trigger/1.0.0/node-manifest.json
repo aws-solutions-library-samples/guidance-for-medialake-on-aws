@@ -1,0 +1,223 @@
+{
+  "node_id": "metadata-trigger",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "trigger",
+  "title": "Metadata Trigger",
+  "description": "Starts the pipeline when an asset's governed metadata namespace reaches production with values that match — e.g. editorialDomain in [news]. Runs once per asset, or on change.",
+  "icon": "filter",
+  "execution_pattern": "eventbridge",
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "label": "Metadata matched",
+        "description": "Emitted when the namespace's production value satisfies 'where' and the re-run policy allows a start. Carries assetId, the pinned metaVersion, current and previous watched values, and the list of changed fields.",
+        "output_schema": [
+          {
+            "path": "schema",
+            "type": "string",
+            "description": "Envelope schema marker.",
+            "example": "trigger-output/2"
+          },
+          {
+            "path": "assetId",
+            "type": "string",
+            "description": "The subject asset — the field almost every downstream config reads. Also resolves as asset_id: trigger output answers the snake_case spelling of every key.",
+            "example": "0a1b2c3d4e5f_0123456789ab"
+          },
+          {
+            "path": "subject",
+            "type": "object",
+            "description": "The first subject, {assetId}."
+          },
+          {
+            "path": "subject.assetId",
+            "type": "string",
+            "description": "The first subject's asset id (same as assetId)."
+          },
+          {
+            "path": "subjects",
+            "type": "array",
+            "description": "Every subject, in order — one per asset the run acts on."
+          },
+          {
+            "path": "subjects[].assetId",
+            "type": "string",
+            "description": "A subject's asset id."
+          },
+          {
+            "path": "origin",
+            "type": "object",
+            "description": "Which producer started the run."
+          },
+          {
+            "path": "origin.kind",
+            "type": "string",
+            "description": "The producer: 'service-event' (the asset event that completed the join)."
+          },
+          {
+            "path": "origin.triggeredBy",
+            "type": "string",
+            "description": "The event that completed the join, as '<source>/<detail-type>'."
+          },
+          {
+            "path": "params",
+            "type": "object",
+            "description": "Always empty: a domain event carries no trigger-form values."
+          },
+          {
+            "path": "namespace",
+            "type": "string",
+            "description": "The watched namespace (the schema block id once imported)."
+          },
+          {
+            "path": "metaVersion",
+            "type": "number",
+            "description": "The production version this start was decided on. Pin reads to it."
+          },
+          {
+            "path": "current",
+            "type": "object",
+            "description": "The watched and predicated field values at metaVersion, e.g. current.editorialDomain."
+          },
+          {
+            "path": "previous",
+            "type": "object",
+            "description": "The same fields as this trigger last saw them for the asset (null on the first observation)."
+          },
+          {
+            "path": "previousVersion",
+            "type": "number",
+            "description": "The version 'previous' was read at (null on the first observation)."
+          },
+          {
+            "path": "changed",
+            "type": "array",
+            "description": "Watched fields whose value differs from 'previous' — what a cleanup step should undo."
+          },
+          {
+            "path": "rerun",
+            "type": "string",
+            "description": "The re-run policy in force: once | on_change.",
+            "example": "once"
+          },
+          {
+            "path": "conditions",
+            "type": "object",
+            "description": "The same facts under conditions.metadata (the compound-trigger shape)."
+          },
+          {
+            "path": "generation",
+            "type": "string",
+            "description": "The start's generation digest (dedup identity)."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "namespace",
+      "type": "text",
+      "label": "Namespace",
+      "description": "The governed namespace to watch, e.g. {{ref:schema.content.routing}} in a template (the schema block id). Fires on production alias moves of this namespace only.",
+      "required": true,
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "where",
+      "type": "json",
+      "label": "Where",
+      "description": "Predicates ALL of which must hold on the production value: [{field, op, value|values}]. ops: eq, ne, in, not_in, gt, gte, lt, lte, exists, absent. Non-numbers fail numeric ops closed.",
+      "required": false,
+      "default": [],
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "field",
+            "op"
+          ],
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "ne",
+                "in",
+                "not_in",
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "exists",
+                "absent"
+              ]
+            },
+            "value": {},
+            "values": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "watchFields",
+      "type": "json",
+      "label": "Watched Fields",
+      "description": "Fields whose change counts (for on_change, and for 'changed'/'previous' in the output). Empty: the predicated fields. List only the labels — a confidence or model id moving is not a change.",
+      "required": false,
+      "default": [],
+      "face": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "name": "rerun",
+      "type": "select",
+      "label": "Re-run",
+      "description": "once: one start per asset, ever — later writes never start it again. on_change: start again when a write changes a watched field, or makes 'where' hold again.",
+      "required": false,
+      "default": "once",
+      "face": true,
+      "options": [
+        {
+          "value": "once",
+          "label": "Once per asset"
+        },
+        {
+          "value": "on_change",
+          "label": "On change"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "trigger",
+    "metadata",
+    "namespace",
+    "filter",
+    "conditional"
+  ]
+}

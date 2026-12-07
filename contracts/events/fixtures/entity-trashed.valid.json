@@ -1,0 +1,12 @@
+{
+  "detail-type": "EntityTrashed",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "event_id": "op-5d1c0a7e9b3f4c2d8a6e1f0b3c5d7e9a",
+    "entity_id": "entity-02cff130-5427-4e5b-97e3-271937c68496",
+    "performed_by": "user-7f3a2b1c",
+    "purge_at": "2026-12-17T10:15:00.000000Z",
+    "x_future_field": "consumers must ignore fields they do not know"
+  }
+}

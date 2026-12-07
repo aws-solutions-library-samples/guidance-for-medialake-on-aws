@@ -1,0 +1,19 @@
+# Reference Rust pipeline node (zip / provided.al2023).
+#
+# The binary name is the crate name and MUST equal the node_id ("echo-rs")
+# because the zip buildspec's Rust branch copies target/.../release/<node_id>
+# to `bootstrap`. Depends on the shared middleware crate by path.
+[package]
+name = "echo-rs"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "echo-rs"
+path = "src/main.rs"
+
+[dependencies]
+lambda_runtime = "0.13"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"
+medialake-node-middleware = { path = "../../../../layers/node-middleware-rust", features = ["lambda"] }

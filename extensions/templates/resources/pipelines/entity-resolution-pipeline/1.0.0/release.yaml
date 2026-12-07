@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Turns a list of mentions into entities of one type, step by step: dedupe,
+  score against existing entities, then link, send to review or create once per identity.

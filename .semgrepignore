@@ -1,0 +1,30 @@
+# Paths excluded from Semgrep scans.
+#
+# Semgrep reads this file automatically. Keep it to build/vendor/test noise;
+# per-finding false positives are marked inline with
+# `# nosemgrep: <rule-id> -- <reason>` (see extensions/connectors/s3/*/src/
+# classifier.py for the ffprobe example) so a genuinely new finding on the same
+# file still surfaces.
+
+# Python / virtualenvs
+.venv/
+**/.venv/
+__pycache__/
+*.pyc
+
+# Node / frontend build output (scanned separately if needed)
+node_modules/
+**/node_modules/
+frontend/dist/
+frontend/build/
+
+# CDK / build artifacts
+cdk.out/
+**/build/
+**/.ruff_cache/
+**/.pytest_cache/
+
+# Tests are not part of the production attack surface
+**/tests/
+**/tests_e2e/
+**/test/

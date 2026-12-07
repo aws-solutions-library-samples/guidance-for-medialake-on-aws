@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/schema-profile-updated.schema.json",
+  "title": "SchemaProfileUpdated",
+  "description": "A schema profile was edited. This is the invalidation signal the compilation cache needs: profile ids and block majors do NOT change when a mount is edited, so a cache keyed only on those would keep serving the pre-edit artifact. Consumers apply `revision` monotonically. Open-content.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "SchemaProfileUpdated"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "profile_id",
+        "revision"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "$ref": "common.defs.schema.json#/$defs/revision",
+          "description": "Monotonic, bumped on ANY edit. Consumers apply monotonically and drop a revision <= the one they hold."
+        },
+        "mount_table_digest": {
+          "$ref": "common.defs.schema.json#/$defs/contentHash",
+          "description": "Canonical digest of the effective mount table AFTER the edit \u2014 part of the compilation cache key."
+        },
+        "change": {
+          "type": "string",
+          "enum": [
+            "mount_added",
+            "mount_removed",
+            "mount_updated",
+            "profile_updated"
+          ]
+        }
+      }
+    }
+  }
+}

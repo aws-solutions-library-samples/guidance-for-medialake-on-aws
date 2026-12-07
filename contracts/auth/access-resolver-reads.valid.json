@@ -1,0 +1,4 @@
+{
+  "x_note": "access-resolver-reads is a $defs bundle for the two resolver row shapes",
+  "exampleRow": "resolved_permissions_row"
+}

@@ -1,0 +1,66 @@
+version: 0.2
+
+# Builds and publishes the Python node-middleware Lambda layer.
+#
+# The node-middleware Python package is PURE SOURCE — its runtime deps
+# (boto3, aws-lambda-powertools, requests) are AWS-provided or supplied by the
+# separately-attached shared-utilities layer. So this build just copies the
+# package into the Lambda layer structure (python/node_middleware/...), zips,
+# publishes, and overwrites the placeholder SSM ARN with the real one.
+#
+# Env vars (set by NodeMiddlewarePythonLayerBuild construct):
+#   SOURCE_DIR      - path under the source bundle, e.g. node-middleware-python/python
+#   PYTHON_VERSION  - e.g. 3.13
+#   ARCHITECTURE    - e.g. arm64
+#   SSM_PARAM_NAME  - terminal SSM param, e.g. /ml2/dev/pipelines/node-middleware-python-layer-arn
+#   LAYER_FULL_NAME - published layer name
+
+phases:
+  build:
+    commands:
+      - echo "Building node-middleware-python layer from $SOURCE_DIR"
+      - rm -rf /tmp/python-layer && mkdir -p /tmp/python-layer
+      - cp -r "$CODEBUILD_SRC_DIR/$SOURCE_DIR" /tmp/python-layer/python
+      - find /tmp/python-layer -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer -name '*.pyc' -delete 2>/dev/null || true
+      # Drop test-only files that ship in the source tree but aren't runtime deps.
+      - rm -rf /tmp/python-layer/python/tests /tmp/python-layer/python/*/tests 2>/dev/null || true
+      - rm -f /tmp/python-layer/python/requirements-test.txt 2>/dev/null || true
+      # Ship bytecode — see layers/buildspecs/build-layer.yml. This project builds on
+      # the general AL2023 image, so the interpreter check matters here: a .pyc only
+      # loads under the version that wrote it, and on a mismatch the layer ships
+      # source-only, exactly as before.
+      - |
+        BUILD_PY=$(command -v "python${PYTHON_VERSION}" || command -v python3)
+        BUILD_PY_VERSION=$("$BUILD_PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+        if [ "$BUILD_PY_VERSION" = "$PYTHON_VERSION" ]; then
+          "$BUILD_PY" -m compileall -q -j 0 --invalidation-mode unchecked-hash \
+            -s /tmp/python-layer -p /opt /tmp/python-layer/python \
+            || echo "WARNING: some modules did not precompile; they compile at import as before"
+          echo "Precompiled with Python ${BUILD_PY_VERSION}: $(find /tmp/python-layer -name '*.pyc' | wc -l) files"
+        else
+          echo "WARNING: build Python is ${BUILD_PY_VERSION}, layer targets ${PYTHON_VERSION} - shipping source only"
+        fi
+      - cd /tmp/python-layer && zip -r /tmp/layer.zip python -q
+      - echo "Zip size:" && du -h /tmp/layer.zip
+  post_build:
+    commands:
+      # CodeBuild runs post_build even when build failed (probed in a dev account,
+      # 2026-11-10: BUILD:FAILED then POST_BUILD:SUCCEEDED). Publish nothing then.
+      - |
+        if [ "$CODEBUILD_BUILD_SUCCEEDING" != "1" ]; then
+          echo "ERROR: the build phase failed; not publishing"
+          exit 1
+        fi
+      - |
+        LAYER_ARN=$(aws lambda publish-layer-version \
+          --layer-name "$LAYER_FULL_NAME" \
+          --zip-file fileb:///tmp/layer.zip \
+          --compatible-runtimes "python${PYTHON_VERSION}" \
+          --compatible-architectures "$ARCHITECTURE" \
+          --description "node-middleware-python layer - $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          --query 'LayerVersionArn' \
+          --output text)
+      - echo "Published $LAYER_ARN"
+      - aws ssm put-parameter --name "$SSM_PARAM_NAME" --value "$LAYER_ARN" --type String --overwrite
+      - echo "Wrote $LAYER_ARN -> $SSM_PARAM_NAME"

@@ -1,0 +1,226 @@
+{
+  "node_id": "request-download",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Request Download",
+  "description": "Requests a download of the run's assets or representations on behalf of the user who started the run: one file direct, several zipped, shown on their Activity panel.",
+  "icon": "download",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "A batch-settled-trigger output (params.batch.produced) or a representations[] output naming the assets/representations to download.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "download",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Download Job",
+        "description": "The download job the service created for the user, or the restore decision it asked for.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "mode",
+            "type": "string",
+            "description": "job (a job row the user mints from), direct (URLs returned, only when always_job is off), restore_required (archived items; the user confirms from Activity) or none.",
+            "example": "job"
+          },
+          {
+            "path": "download_job_id",
+            "type": "string",
+            "description": "The download job id; empty for direct/restore_required/none."
+          },
+          {
+            "path": "job_state",
+            "type": "string",
+            "description": "The job's state when created: ready, queued, restoring, rendering."
+          },
+          {
+            "path": "job_name",
+            "type": "string",
+            "description": "The name the user sees in Activity."
+          },
+          {
+            "path": "reused",
+            "type": "boolean",
+            "description": "True when an identical live job already existed and was handed back."
+          },
+          {
+            "path": "item_count",
+            "type": "number",
+            "description": "Items requested after purpose filtering."
+          },
+          {
+            "path": "file_count",
+            "type": "number",
+            "description": "Files the job holds, as the service resolved them."
+          },
+          {
+            "path": "rejected",
+            "type": "array",
+            "description": "Items the service could not download, each with a reason."
+          },
+          {
+            "path": "rejected_count",
+            "type": "number",
+            "description": "How many items were rejected."
+          },
+          {
+            "path": "on_behalf_of",
+            "type": "string",
+            "description": "The user the download was requested for."
+          },
+          {
+            "path": "restore_required",
+            "type": "boolean",
+            "description": "True when archived items need a restore the user must confirm."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the request is refused or fails",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "What to download: a {{...}} reference to a batch's produced list ({{nodes.<batch trigger>.output.params.batch.produced}}) or a representations[] output. Leave empty to read params.batch.produced (then representations) from the upstream payload.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, version_id?, purposes?} entries, or an object carrying one under produced/representations."
+      }
+    },
+    {
+      "name": "purposes",
+      "type": "multiselect",
+      "label": "Purposes",
+      "description": "Keep only items carrying one of these purposes (entries without purposes are kept). Default: the reframed social renditions.",
+      "default": [
+        "proxy/reframe"
+      ],
+      "face": true,
+      "options": [
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing Proxy"
+        },
+        {
+          "value": "proxy/web",
+          "label": "Web Preview"
+        },
+        {
+          "value": "proxy/audio",
+          "label": "Audio Proxy"
+        },
+        {
+          "value": "stem/audio",
+          "label": "Audio Stem"
+        },
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        }
+      ],
+      "options_strict": false
+    },
+    {
+      "name": "archive_name",
+      "type": "text",
+      "label": "Archive Name",
+      "description": "Name of the zip (and of the Activity entry). Placeholders: {batch_id}, {pipeline_name}, {count}, {asset_id}.",
+      "default": "social-renditions-{batch_id}",
+      "face": false,
+      "max_length": 180
+    },
+    {
+      "name": "quality",
+      "type": "select",
+      "label": "Quality",
+      "description": "For items that name only an asset: the viewing copy or the original.",
+      "default": "viewing",
+      "face": false,
+      "options": [
+        {
+          "value": "viewing",
+          "label": "Viewing copy"
+        },
+        {
+          "value": "original",
+          "label": "Original"
+        }
+      ]
+    },
+    {
+      "name": "include_metadata",
+      "type": "boolean",
+      "label": "Include Metadata Sidecars",
+      "description": "Add one JSON metadata file per asset to the zip.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "always_job",
+      "type": "boolean",
+      "label": "Always Create a Job",
+      "description": "Create a job row even for a single file, so the download appears on the user's Activity panel. Off returns presigned URLs in the run output instead, which expire.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When Nothing Matches",
+      "description": "Fail the step when no item matches the purposes (the default); off returns mode 'none'.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "download",
+    "zip",
+    "batch",
+    "on-behalf-of",
+    "social"
+  ]
+}

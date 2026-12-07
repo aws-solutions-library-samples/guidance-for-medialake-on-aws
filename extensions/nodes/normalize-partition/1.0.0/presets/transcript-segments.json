@@ -1,0 +1,33 @@
+{
+    "preset_id": "transcript-segments",
+    "name": "Transcript Segments (snap and close)",
+    "description": "Normalizes the segments[] a transcript-partition Analyze Text step produced, against the cue list the Load Output step emitted. Snaps every boundary to a real cue, orders the segments, and inserts an untyped segment over every hole so the partition is actually total. Fillers are shaped like a real segment — kind 'untyped' with empty participants, topics and locations — so the downstream collection step reads them without a special case and simply finds nothing in them. Wire 'cues' to the Load Output node's transcript output: that node emits the cue list as a JSON string with hh:mm:ss.sss times, which is exactly what the partition prompt was shown and therefore the only list its boundaries can be checked against. Why the fillers matter: on a real 215-cue programme the model left a 34-cue hole that contained a named guest's entire clip AND the presenter introducing him by name, with valid JSON and no signal — reading gaps[] is how a repair pass finds those without re-reading the whole programme. Reads absorbed_speakers[] to find clips the segmentation swallowed: on the two reference programmes it found exactly two, each a 4-cue excerpt inside a declared interview — a guest's convention speech and a candidate's complaint about being stuck in court — with no false positives.",
+    "icon": "ruler",
+    "tags": [
+        "partition",
+        "transcript",
+        "coverage",
+        "segments",
+        "diarization"
+    ],
+    "version": "1.0.0",
+    "node_version_range": "^1.0.0",
+    "partial": true,
+    "configuration": {
+        "cues": "{{nodes.load_output.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "segments",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {
+            "kind": "untyped",
+            "subject": "",
+            "boundary_reason": "Inserted to close a hole the partition left; nothing was extracted here.",
+            "participants": [],
+            "topics": [],
+            "locations": []
+        },
+        "speakerField": "speaker_id",
+        "participantsPath": "participants"
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "image_id": "audio-stub-lambda",
+  "version": "1.0.0",
+  "name": "Audio stub (Lambda)",
+  "description": "The audio.model-request.v1 echo stub on the Lambda runtime, for the lambda-container driver; replaces the SageMaker Serverless stub.",
+  "runtime": "python3.13",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/arm64"
+  }
+}

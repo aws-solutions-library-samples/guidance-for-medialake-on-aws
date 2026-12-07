@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "topic",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "category"
+    ],
+    "badgeBindings": [
+      "category"
+    ],
+    "keyArt": false,
+    "aspect": "16:10",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "details",
+      "component": "metadata-table",
+      "label": "Details",
+      "placement": {
+        "zone": "a"
+      }
+    },
+    {
+      "id": "mentions",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "about",
+      "component": "relationship-list",
+      "label": "About",
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "about-topic",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

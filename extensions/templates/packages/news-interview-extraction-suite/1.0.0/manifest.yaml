@@ -1,0 +1,259 @@
+# Package: News Interview Extraction Suite — the native diarization PRODUCER plus its consumer.
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+#
+# WHAT THIS REPLACES
+#
+# `news-persona-diarization-lower-third-suite` bundled ONE pipeline that diarized through an
+# external Media2Cloud V6 state machine (three account-specific variables to supply at
+# import) and then extracted interviews. This suite bundles TWO pipelines that chain
+# through durable asset state instead:
+#
+#   native-diarization-pipeline 1.7.0   PRODUCER — diarizes once per asset, registers the
+#                                       analysis/speech representation, writes the
+#                                       audio.speaker-turns lane and the speech.diarization
+#                                       namespace (last, so its event means "all here").
+#   news-interview-extraction-pipeline  CONSUMER — starts when speech.diarization AND the viewing
+#                                       proxy exist (asset-conditions-trigger, one start per
+#                                       generation), reads them PINNED, and populates the
+#                                       interview knowledge graph.
+#
+# No external state machine, no import-time variables beyond display names, and the
+# diarization is shared with anything else that triggers on speech.diarization.
+#
+# THE THREE SUITES ARE MUTUALLY EXCLUSIVE — install ONE
+#
+#   native-diarization-suite               producer only
+#   news-interview-extraction-suite        producer + interview extraction consumer
+#   news-persona-package                   producer + interview + lower-third consumer
+#
+# Each carries the producer. Two suites in one tenant would import it twice — a second
+# instance under another display name, diarizing every asset twice — because template
+# adoption is keyed by the package's entry, not by the resource it resolves to. Moving
+# between suites is an uninstall and an install.
+#
+# INSTALL ORDER
+#
+# The consumer `depends_on` the producer, so the producer is instantiated first. A
+# consumer that exists before its producer merely waits — nothing writes
+# speech.diarization yet — but the order is declared so the import is deterministic.
+#
+# DISPLAY-NAME VARIABLES ARE PER RESOURCE
+#
+# `diarization_pipeline_name` and `interview_pipeline_name` rather than one
+# `pipeline_name`: variables are package-scoped at import, so two pipelines sharing a
+# display-name variable would be created under one name and the second would fail on the
+# duplicate (TEMPLATE-004, found live on marengo-embeddings-suite).
+#
+# The knowledge-graph resources (three entity types, the interview SEGMENT lane, six
+# relationship types, the prompt(s) and the Interview Entity Page) are the legacy suite's,
+# by resource_ref + version_range, unchanged.
+#
+# `node_requirements` is empty: the models come from this deployment's catalog.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: news-interview-extraction-suite
+  name: News Interview Extraction Suite
+  description: Diarizes every ingested audio or video asset inside Media Lake (the native producer), then
+    — once an asset has both its viewing proxy and the diarization — partitions the transcript into interviews…
+  category: news-persona
+  tags:
+  - news
+  - persona
+  - interview
+  - diarization
+  - knowledge-graph
+  - entities
+  - suite
+  - native
+  - producer
+  - consumer
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/news-interview-extraction-suite/1.0.0
+  availability:
+    allowed_regions:
+    - us-east-1
+    - us-west-2
+    - eu-west-1
+    required_capabilities:
+    - pipelines
+    - entities
+    min_platform_version: 2.0.0
+  import_policy:
+    mode: whole-package-only
+    activation: require-bindings
+  resources:
+    # Level 0 — the entity types. `person` and `location` are seeded and NOT declared.
+    - logical_id: schema.interview.entity
+      kind: schema
+      resource_ref: interview-entity-type
+      version_range: "^1.0.0"
+    # The timeline lane. A SECOND projection of the interview, not a replacement for
+    # `schema.interview.entity`: the entity carries the graph, this carries the span the
+    # asset's player renders as a selectable marker. Declared here rather than left as a
+    # standalone import because the pipeline WRITES to this namespace — an unimported lane
+    # makes the write fail its own validation, so the dependency is real.
+    - logical_id: schema.interview.segment
+      kind: schema
+      resource_ref: interview-segment-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.topic.entity
+      kind: schema
+      resource_ref: topic-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.organization.entity
+      kind: schema
+      resource_ref: organization-entity-type
+      version_range: "^1.0.0"
+
+    # Level 1 — the six typed edges.
+    - logical_id: schema.rel.containsInterview
+      kind: schema
+      resource_ref: contains-interview-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+    - logical_id: schema.rel.aboutTopic
+      kind: schema
+      resource_ref: about-topic-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+    - logical_id: schema.rel.affiliatedWith
+      kind: schema
+      resource_ref: affiliated-with-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.organization.entity
+    - logical_id: schema.rel.mentions
+      kind: schema
+      resource_ref: mentions-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+    # interview -> organization, so the interview page's Organizations section has a
+    # one-hop edge to bind. Emitted by the extraction pipeline.
+    - logical_id: schema.rel.featuresOrganization
+      kind: schema
+      resource_ref: features-organization-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.organization.entity
+
+    # Level 2 — the two prompts.
+    - logical_id: prompt.dialogue.extraction
+      kind: prompt
+      resource_ref: dialogue-interview-extraction-prompt
+      version_range: "^1.0.0"
+
+    # Level 3 — the lower-third pipeline. `^1.0.0` resolves to 1.10.0 at this publish.
+    # The analysis WAV producer. Every new audio or video asset gets its 48 kHz WAV once,
+    # after the default pipeline registers the audio proxy, and
+    # Transcription & Diarization reads it. Resources are shared across packages, so a
+    # tenant that installs several gets one copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.diarization.native
+      kind: pipeline
+      resource_ref: native-diarization-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+
+    - logical_id: pipeline.news.interview.extraction
+      kind: pipeline
+      resource_ref: news-interview-extraction-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.diarization.native
+        - type: references
+          target: prompt.dialogue.extraction
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.topic.entity
+        - type: references
+          target: schema.organization.entity
+        - type: references
+          target: schema.rel.containsInterview
+        - type: references
+          target: schema.rel.hasParticipant
+        - type: references
+          target: schema.rel.aboutTopic
+        - type: references
+          target: schema.rel.affiliatedWith
+        - type: references
+          target: schema.rel.mentions
+        - type: references
+          target: schema.rel.featuresOrganization
+
+    - logical_id: view.interview
+      kind: entity-view
+      resource_ref: interview-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.news.interview.extraction
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.rel.hasParticipant
+        - type: references
+          target: schema.rel.mentions
+        - type: references
+          target: schema.rel.featuresOrganization
+        - type: references
+          target: schema.rel.aboutTopic
+    - logical_id: schema.story.entity
+      kind: schema
+      resource_ref: story-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.rel.partOfStory
+      kind: schema
+      resource_ref: part-of-story-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.interview.entity
+        - type: references
+          target: schema.story.entity
+  node_requirements: []
+  model_requirements:
+    - model_id: pyannote-segmentation-3-0-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: sat-3l-sm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wav2vec2-align-en-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: whisper-large-v3-turbo-ct2
+      version_range: ">=1.0.0 <2.0.0"

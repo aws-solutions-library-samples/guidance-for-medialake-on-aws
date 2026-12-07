@@ -1,0 +1,48 @@
+{
+ "_fixture_note": "NOT captured live: Flickr issues API keys to account holders only. Shaped from the published API reference for flickr.photos.licenses.getInfo and flickr.photos.search with extras. The licence URLs mirror Flickr's own licence pages.",
+ "licenses": {
+  "stat": "ok",
+  "licenses": {
+   "license": [
+    {"id": 0, "name": "All Rights Reserved", "url": ""},
+    {"id": 1, "name": "Attribution-NonCommercial-ShareAlike License", "url": "https://creativecommons.org/licenses/by-nc-sa/2.0/"},
+    {"id": 4, "name": "Attribution License", "url": "https://creativecommons.org/licenses/by/2.0/"},
+    {"id": 5, "name": "Attribution-ShareAlike License", "url": "https://creativecommons.org/licenses/by-sa/2.0/"},
+    {"id": 7, "name": "No known copyright restrictions", "url": "https://www.flickr.com/commons/usage/"},
+    {"id": 8, "name": "United States Government Work", "url": "http://www.usa.gov/copyright.shtml"},
+    {"id": 9, "name": "Public Domain Dedication (CC0)", "url": "https://creativecommons.org/publicdomain/zero/1.0/"},
+    {"id": 10, "name": "Public Domain Mark", "url": "https://creativecommons.org/publicdomain/mark/1.0/"}
+   ]
+  }
+ },
+ "search": {
+  "stat": "ok",
+  "photos": {
+   "page": 1, "pages": 1, "perpage": 20, "total": 3,
+   "photo": [
+    {
+     "id": "2236111019", "owner": "51035608727@N01", "secret": "x", "server": "2117", "farm": 3,
+     "title": "Linus Torvalds", "ispublic": 1, "license": "5",
+     "description": {"_content": "Linus at linux.conf.au, keynote"},
+     "datetaken": "2008-01-31 10:15:00", "ownername": "theducks",
+     "tags": "linux lca2008 keynote",
+     "url_b": "https://live.staticflickr.com/2117/2236111019_73244ced95_b.jpg",
+     "url_c": "https://live.staticflickr.com/2117/2236111019_73244ced95_c.jpg"
+    },
+    {
+     "id": "999", "owner": "1@N01", "title": "Linus Torvalds and Arthur Moreland", "license": "4",
+     "description": {"_content": ""}, "datetaken": "2005-06-01 00:00:00", "ownername": "someone",
+     "tags": "linux kernel",
+     "url_b": "https://live.staticflickr.com/1/999_b.jpg"
+    },
+    {
+     "id": "1000", "owner": "2@N01", "title": "Linus Torvalds", "license": "1",
+     "description": {"_content": "linux"}, "datetaken": "2009-01-01 00:00:00", "ownername": "nc-person",
+     "tags": "linux",
+     "url_b": "https://live.staticflickr.com/1/1000_b.jpg"
+    }
+   ]
+  }
+ },
+ "invalid_key": {"stat": "fail", "code": 100, "message": "Invalid API Key (Key has invalid format)"}
+}

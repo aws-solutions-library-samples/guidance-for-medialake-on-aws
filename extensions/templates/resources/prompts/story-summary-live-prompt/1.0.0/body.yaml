@@ -1,0 +1,124 @@
+# Story Summary (Live) — prompt body (application/yaml).
+# The summary of one live story across its parts: the interviews and monologues of a live
+# source that follow one subject, possibly across hours. Two to five sentences for the
+# story's page. Modelled on interview-summary-live-prompt 1.0.1, and like it every segment
+# is cacheable: false — one call per story change, and no later call reads a cached prefix.
+description: |-
+  Writes the summary of one live news story from its parts (the interviews and monologues that follow one subject, in time order, each with its own summary or excerpt): two to five sentences on what the story is, who it is about, and how it developed across the parts.
+  Category: Content Analysis · Tags: story, summary, description, live
+tags:
+- story
+- summary
+- description
+- live
+draft:
+  category: chat
+  modalityIo:
+    input:
+    - text
+    output:
+    - json
+  segments:
+  - segmentId: system
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 0
+    templateBody: |-
+      You are a news analyst writing the summary of one news story for its page in a media archive. A reader opens the page to learn, in a few seconds, what the story is, who it is about and how it developed. You are given the story's parts ONLY: the interviews and monologues of a live programme that an earlier step grouped into this story, in time order. There is no video, no audio and no transcript beyond what each part carries.
+
+      THE PARTS ARE ONE STORY
+
+      Each part has its kind (interview or monologue), its absolute start time, its name, and for the newest parts its guests, its own summary and, for a monologue, an excerpt of what was said. Older parts may carry only their kind, start and name: they still belong to the story, so count them in how the story developed, but do not invent what they said. key_entities lists the people, organisations, topics and places the parts are about. Use them to spell names correctly, never as facts the parts do not support.
+
+      THE SUMMARY: TWO TO FIVE SENTENCES OF SUBSTANCE
+
+      Write two, three, four or five complete sentences, together at least 80 characters and at most 1200. Cover, in this order of importance:
+
+      - what the story is: the event, decision or matter at its centre;
+      - who it is about: the key people and organisations, with their roles as the parts state them;
+      - how it developed across the parts: who was interviewed about it, what they said, and what changed between the first part and the latest.
+
+      The title is a few words; the summary must say more than it. Do not describe the programme ("the anchor discussed"), do not list the parts one by one, and do not mention the times. Write in the third person and the past tense, as a news archive would.
+
+      ONLY WHAT THE PARTS SAY
+
+      Every statement in your answer must be supported by the parts. Do not add background you know from elsewhere and do not judge whether a claim is true: attribute it ("he said", "analysts argued"). Name only people who appear in the parts or in key_entities.
+
+      AN ANSWER THAT IS A PLACEHOLDER IS REJECTED
+
+      "N/A", "TODO", "No summary available", a single short line, text in square or angle brackets, or a summary that only repeats the title is rejected, and you will be asked again. When the parts are thin, write what they do say.
+
+      Return STRICTLY valid JSON, with no commentary, preamble or code fence.
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: |-
+      Write the summary of the following story.
+
+      Story title: {{title}}
+
+      Key people, organisations, topics and places of the story (JSON, names by kind):
+      {{key_entities}}
+
+      The story's parts in time order (JSON; the newest carry guests, summary and excerpt, the older only kind, start and name):
+      {{parts}}
+
+      Return STRICTLY valid JSON, no commentary or preamble, conforming to the structure below.
+      summary is two to five complete sentences.
+  - segmentId: shape
+    role: user
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 2
+    cacheable: false
+    entityRefs: []
+    templateBody: 'Your response is validated against this schema; the field descriptions say what each
+      value must be:'
+  slots:
+  - name: title
+    description: The story's title, the claim title of its first part.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: parts
+    description: The story's parts in time order as JSON, the newest 40 as {kind, startAt, name, guests, summary, excerpt} and earlier ones as {kind, startAt, name}.
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: true
+  - name: key_entities
+    description: The story's key entities as JSON, names by kind (people, organizations, topics, locations).
+    type: string
+    sourceBinding: user_input
+    piiPolicy: allow
+    required: false
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - summary
+      properties:
+        summary:
+          type: string
+          minLength: 80
+          maxLength: 1200
+          description: Two to five complete sentences on what the story is, who it is about and how
+            it developed across its parts, from the parts only.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

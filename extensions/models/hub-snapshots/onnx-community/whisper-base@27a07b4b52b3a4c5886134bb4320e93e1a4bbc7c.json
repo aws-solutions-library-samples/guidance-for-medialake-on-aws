@@ -1,0 +1,405 @@
+{
+  "api": {
+    "cardData": {
+      "base_model": "openai/whisper-base",
+      "library_name": "transformers.js",
+      "license": "apache-2.0"
+    },
+    "config": {
+      "architectures": [
+        "WhisperForConditionalGeneration"
+      ],
+      "model_type": "whisper",
+      "tokenizer_config": {
+        "bos_token": "<|endoftext|>",
+        "eos_token": "<|endoftext|>",
+        "pad_token": "<|endoftext|>",
+        "unk_token": "<|endoftext|>"
+      }
+    },
+    "gated": false,
+    "id": "onnx-community/whisper-base",
+    "library_name": "transformers.js",
+    "pipeline_tag": "automatic-speech-recognition",
+    "private": false,
+    "securityRepoStatus": {
+      "filesWithIssues": [],
+      "scansDone": true
+    },
+    "sha": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+    "siblings": [
+      {
+        "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+        "rfilename": ".gitattributes",
+        "size": 1519
+      },
+      {
+        "blobId": "3b2f5452b3d04cd4fd27f7ab2bc1c1a43934870c",
+        "rfilename": "README.md",
+        "size": 551
+      },
+      {
+        "blobId": "e3d256c988462aa153dcabe2aa38b8e9b436c06f",
+        "rfilename": "added_tokens.json",
+        "size": 34604
+      },
+      {
+        "blobId": "ce7faf5d5e56e82d4800e55f524582a525639ff7",
+        "rfilename": "config.json",
+        "size": 2243
+      },
+      {
+        "blobId": "a57cdbf036979f80bb7ff092a0fee6256a81d329",
+        "rfilename": "generation_config.json",
+        "size": 3832
+      },
+      {
+        "blobId": "6038932a2a1f09a66991b1c2adae0d14066fa29e",
+        "rfilename": "merges.txt",
+        "size": 493869
+      },
+      {
+        "blobId": "dd6ae819ad738ac1a546e9f9282ef325c33b9ea0",
+        "rfilename": "normalizer.json",
+        "size": 52666
+      },
+      {
+        "blobId": "563bddee6c3cfa7f560a928b2b164f65b562a4e9",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "70d26763610c0d6bb407373b7f30d415252ee470e62a0f816c8a46b2caca7326",
+          "size": 208289724
+        },
+        "rfilename": "onnx/decoder_model.onnx",
+        "size": 208289724
+      },
+      {
+        "blobId": "e573809db62fbfcd82117abd42a0954191a4c1ba",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "da5b3d1df90c8a1493570969d00d7cac6c7eb3607c1fbdad6473ea81c8fad065",
+          "size": 121791631
+        },
+        "rfilename": "onnx/decoder_model_bnb4.onnx",
+        "size": 121791631
+      },
+      {
+        "blobId": "8f2a4b21bc2badc5fe226bcca5b73bae04e9f10f",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "8acaa9ed6e16d309df746b097a2ea1363bf90ceeee51813b8aa67aca289ba3fc",
+          "size": 104396174
+        },
+        "rfilename": "onnx/decoder_model_fp16.onnx",
+        "size": 104396174
+      },
+      {
+        "blobId": "a9e56a1809e19c7f2aa98bb1d07a26971c224e20",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "c859636f4463dd5a9ea752546c6c7badeb48ab3e22b340cafef08a15552fcb2e",
+          "size": 53310178
+        },
+        "rfilename": "onnx/decoder_model_int8.onnx",
+        "size": 53310178
+      },
+      {
+        "blobId": "7d34ea71b97ad6685dd4d6f2e5521ec7628da56c",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "514903744bb1b45803ec571af99b31110491c6f77b0a154825866995fb124b73",
+          "size": 208521528
+        },
+        "rfilename": "onnx/decoder_model_merged.onnx",
+        "size": 208521528
+      },
+      {
+        "blobId": "4e13c23ddf5761378d20e2c60cd0c97900eaa615",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "c89adc212fe988bec3013348e6e78c0b9d587177ae67de583f24d751924cb613",
+          "size": 122030467
+        },
+        "rfilename": "onnx/decoder_model_merged_bnb4.onnx",
+        "size": 122030467
+      },
+      {
+        "blobId": "affa0e9a4ad0719e4ac33873f826d3c6d107095d",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "2078fb08b753e3a74120e6a52446eef1b98f6152d1da43658731367a93fd71a4",
+          "size": 104727818
+        },
+        "rfilename": "onnx/decoder_model_merged_fp16.onnx",
+        "size": 104727818
+      },
+      {
+        "blobId": "292f1541d8234f2343023bc5c18063d33686f5e2",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+          "size": 53693315
+        },
+        "rfilename": "onnx/decoder_model_merged_int8.onnx",
+        "size": 53693315
+      },
+      {
+        "blobId": "db5a70f09f4fe8c99757c02837237e8cd3cf1bcc",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "09f83b71ceedc97dab1d90b914715dc532a646a147abda11d83c64867b7c319c",
+          "size": 123602419
+        },
+        "rfilename": "onnx/decoder_model_merged_q4.onnx",
+        "size": 123602419
+      },
+      {
+        "blobId": "292f1541d8234f2343023bc5c18063d33686f5e2",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+          "size": 53693315
+        },
+        "rfilename": "onnx/decoder_model_merged_quantized.onnx",
+        "size": 53693315
+      },
+      {
+        "blobId": "d98c4d38b4e9acc04121241949e4beba3e1c0825",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "cd342d30d837133239a83d66b70dc080b474a1a730b5a858e96c00eb8ba87c01",
+          "size": 53693343
+        },
+        "rfilename": "onnx/decoder_model_merged_uint8.onnx",
+        "size": 53693343
+      },
+      {
+        "blobId": "08fa3112b5ee2f9a2f2b5ed460d14d4292f3d827",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "97f93efe026e2bb174aa418d0b0c8650d4d09865da83d613c63ef1a73d89ac9f",
+          "size": 123364015
+        },
+        "rfilename": "onnx/decoder_model_q4.onnx",
+        "size": 123364015
+      },
+      {
+        "blobId": "a9e56a1809e19c7f2aa98bb1d07a26971c224e20",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "c859636f4463dd5a9ea752546c6c7badeb48ab3e22b340cafef08a15552fcb2e",
+          "size": 53310178
+        },
+        "rfilename": "onnx/decoder_model_quantized.onnx",
+        "size": 53310178
+      },
+      {
+        "blobId": "e7517469d48066a352ebda5c001eee8aa4573e17",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "b11bd42fa4fa1a7c2ffdeab12d7b1546449d6c537286c180e5e7e0ab14012f3a",
+          "size": 53310206
+        },
+        "rfilename": "onnx/decoder_model_uint8.onnx",
+        "size": 53310206
+      },
+      {
+        "blobId": "be81fa89e63c122d6bfe469e27c9073f05831530",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "d777189c817e42824edb6a97bc613b37d824e0b2cfce06a41374a03cc54498c5",
+          "size": 195647494
+        },
+        "rfilename": "onnx/decoder_with_past_model.onnx",
+        "size": 195647494
+      },
+      {
+        "blobId": "9872a78232a11ccb644ab015af854b6c0f7ea585",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "84925e5cce2b4de1d544fd71201344118e58662073c2c56991c017b7b9979413",
+          "size": 119960957
+        },
+        "rfilename": "onnx/decoder_with_past_model_bnb4.onnx",
+        "size": 119960957
+      },
+      {
+        "blobId": "49b59bfd4e295e6c209d21c83f12053c7a76b52c",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "a80df24ce32fef82b8415dce6e37c09e958004b4a5a9170b4628a5cfddd82e3d",
+          "size": 98035209
+        },
+        "rfilename": "onnx/decoder_with_past_model_fp16.onnx",
+        "size": 98035209
+      },
+      {
+        "blobId": "c1a3aa0bec41b6d7848e3a3d8a6ed356f702b3a2",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "dd0d9ff1c066992aa8db6ff1944b5fd5660e95ecbbc86e0da158300c23e52232",
+          "size": 50075136
+        },
+        "rfilename": "onnx/decoder_with_past_model_int8.onnx",
+        "size": 50075136
+      },
+      {
+        "blobId": "d33f4a5b675cd60672298933cc261d1d007d6c5a",
+        "lfs": {
+          "pointerSize": 134,
+          "sha256": "7388e6102d651274656b05f0d094233e300db742b3cc22da83432fd4fee755a1",
+          "size": 121336829
+        },
+        "rfilename": "onnx/decoder_with_past_model_q4.onnx",
+        "size": 121336829
+      },
+      {
+        "blobId": "c1a3aa0bec41b6d7848e3a3d8a6ed356f702b3a2",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "dd0d9ff1c066992aa8db6ff1944b5fd5660e95ecbbc86e0da158300c23e52232",
+          "size": 50075136
+        },
+        "rfilename": "onnx/decoder_with_past_model_quantized.onnx",
+        "size": 50075136
+      },
+      {
+        "blobId": "ee90b204e7534eadfe2286cb422b11462c3f87b4",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "966eaa585477bdf294e99d432dcb5be247408c6b56d4ec51a51bb63846cafaf2",
+          "size": 50075159
+        },
+        "rfilename": "onnx/decoder_with_past_model_uint8.onnx",
+        "size": 50075159
+      },
+      {
+        "blobId": "f53792414c78b260e95a4190771ef030f3ea7846",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "a9f3b752833b49e880dec91ee5b6d936112be7c3ea07c221024ba493439f46fe",
+          "size": 82468078
+        },
+        "rfilename": "onnx/encoder_model.onnx",
+        "size": 82468078
+      },
+      {
+        "blobId": "9247012f0754ba3ea5271e1ee1b4381d192f2105",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "e85d47267b8a146e3d7b8fdceae5cf8081e3e9b1e5e66afb7de50e40481096b8",
+          "size": 17593091
+        },
+        "rfilename": "onnx/encoder_model_bnb4.onnx",
+        "size": 17593091
+      },
+      {
+        "blobId": "97a486ace0eae0c973f429f2d6654551fdb8b55f",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "ffba51b20185377c1b89362b1128148d0132de936a32b200af973da2a11a5369",
+          "size": 41332612
+        },
+        "rfilename": "onnx/encoder_model_fp16.onnx",
+        "size": 41332612
+      },
+      {
+        "blobId": "03753dc9c4ff41e6ddc861983973eca7dc00c16e",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "ca6177401f86a2c6b4dc5f7fc02fbca680678906bd0c22f6d89f0b80f124253f",
+          "size": 23201297
+        },
+        "rfilename": "onnx/encoder_model_int8.onnx",
+        "size": 23201297
+      },
+      {
+        "blobId": "87950f133315ffb96481283d61e86e8ce8ec157f",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "9d4e9c31e8559e71de3e0e49d60b830951484699ef53747a4a06261bbbc8cb88",
+          "size": 18772451
+        },
+        "rfilename": "onnx/encoder_model_q4.onnx",
+        "size": 18772451
+      },
+      {
+        "blobId": "176c6da9f79a5c0c49b8c662afcc7627a96173a5",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+          "size": 23201314
+        },
+        "rfilename": "onnx/encoder_model_quantized.onnx",
+        "size": 23201314
+      },
+      {
+        "blobId": "176c6da9f79a5c0c49b8c662afcc7627a96173a5",
+        "lfs": {
+          "pointerSize": 133,
+          "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+          "size": 23201314
+        },
+        "rfilename": "onnx/encoder_model_uint8.onnx",
+        "size": 23201314
+      },
+      {
+        "blobId": "91876762a536a746d268353c5cba57286e76b058",
+        "rfilename": "preprocessor_config.json",
+        "size": 339
+      },
+      {
+        "blobId": "dce20a7a4c0260823a4ee78104e723ebbe1b474b",
+        "rfilename": "quantize_config.json",
+        "size": 10126
+      },
+      {
+        "blobId": "bf69932dca4b3719b59fdd8f6cc1978109509f6c",
+        "rfilename": "special_tokens_map.json",
+        "size": 2194
+      },
+      {
+        "blobId": "1e95340ff836fad1b5932e800fb7b8c5e6d78a74",
+        "rfilename": "tokenizer.json",
+        "size": 2480466
+      },
+      {
+        "blobId": "25be523be5ac50a7671a77f55acba082459d6314",
+        "rfilename": "tokenizer_config.json",
+        "size": 282682
+      },
+      {
+        "blobId": "90e797dd4fd05d9dea443d702ca06be2463c5f2f",
+        "rfilename": "vocab.json",
+        "size": 1036584
+      }
+    ]
+  },
+  "api_version": "medialake.hub-snapshot/v1",
+  "files": {
+    "config.json": {
+      "content": "{\n  \"_name_or_path\": \"openai/whisper-base\",\n  \"activation_dropout\": 0.0,\n  \"activation_function\": \"gelu\",\n  \"apply_spec_augment\": false,\n  \"architectures\": [\n    \"WhisperForConditionalGeneration\"\n  ],\n  \"attention_dropout\": 0.0,\n  \"begin_suppress_tokens\": [\n    220,\n    50257\n  ],\n  \"bos_token_id\": 50257,\n  \"classifier_proj_size\": 256,\n  \"d_model\": 512,\n  \"decoder_attention_heads\": 8,\n  \"decoder_ffn_dim\": 2048,\n  \"decoder_layerdrop\": 0.0,\n  \"decoder_layers\": 6,\n  \"decoder_start_token_id\": 50258,\n  \"dropout\": 0.0,\n  \"encoder_attention_heads\": 8,\n  \"encoder_ffn_dim\": 2048,\n  \"encoder_layerdrop\": 0.0,\n  \"encoder_layers\": 6,\n  \"eos_token_id\": 50257,\n  \"forced_decoder_ids\": [\n    [\n      1,\n      50259\n    ],\n    [\n      2,\n      50359\n    ],\n    [\n      3,\n      50363\n    ]\n  ],\n  \"init_std\": 0.02,\n  \"is_encoder_decoder\": true,\n  \"mask_feature_length\": 10,\n  \"mask_feature_min_masks\": 0,\n  \"mask_feature_prob\": 0.0,\n  \"mask_time_length\": 10,\n  \"mask_time_min_masks\": 2,\n  \"mask_time_prob\": 0.05,\n  \"max_length\": 448,\n  \"max_source_positions\": 1500,\n  \"max_target_positions\": 448,\n  \"median_filter_width\": 7,\n  \"model_type\": \"whisper\",\n  \"num_hidden_layers\": 6,\n  \"num_mel_bins\": 80,\n  \"pad_token_id\": 50257,\n  \"scale_embedding\": false,\n  \"suppress_tokens\": [\n    1,\n    2,\n    7,\n    8,\n    9,\n    10,\n    14,\n    25,\n    26,\n    27,\n    28,\n    29,\n    31,\n    58,\n    59,\n    60,\n    61,\n    62,\n    63,\n    90,\n    91,\n    92,\n    93,\n    359,\n    503,\n    522,\n    542,\n    873,\n    893,\n    902,\n    918,\n    922,\n    931,\n    1350,\n    1853,\n    1982,\n    2460,\n    2627,\n    3246,\n    3253,\n    3268,\n    3536,\n    3846,\n    3961,\n    4183,\n    4667,\n    6585,\n    6647,\n    7273,\n    9061,\n    9383,\n    10428,\n    10929,\n    11938,\n    12033,\n    12331,\n    12562,\n    13793,\n    14157,\n    14635,\n    15265,\n    15618,\n    16553,\n    16604,\n    18362,\n    18956,\n    20075,\n    21675,\n    22520,\n    26130,\n    26161,\n    26435,\n    28279,\n    29464,\n    31650,\n    32302,\n    32470,\n    36865,\n    42863,\n    47425,\n    49870,\n    50254,\n    50258,\n    50358,\n    50359,\n    50360,\n    50361,\n    50362\n  ],\n  \"transformers_version\": \"4.38.2\",\n  \"use_cache\": true,\n  \"use_weighted_layer_sum\": false,\n  \"vocab_size\": 51865\n}\n",
+      "git_sha1": "ce7faf5d5e56e82d4800e55f524582a525639ff7",
+      "sha256": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b"
+    },
+    "generation_config.json": {
+      "content": "{\n  \"alignment_heads\": [\n    [\n      3,\n      1\n    ],\n    [\n      4,\n      2\n    ],\n    [\n      4,\n      3\n    ],\n    [\n      4,\n      7\n    ],\n    [\n      5,\n      1\n    ],\n    [\n      5,\n      2\n    ],\n    [\n      5,\n      4\n    ],\n    [\n      5,\n      6\n    ]\n  ],\n  \"begin_suppress_tokens\": [\n    220,\n    50257\n  ],\n  \"bos_token_id\": 50257,\n  \"decoder_start_token_id\": 50258,\n  \"eos_token_id\": 50257,\n  \"forced_decoder_ids\": [\n    [\n      1,\n      null\n    ],\n    [\n      2,\n      50359\n    ]\n  ],\n  \"is_multilingual\": true,\n  \"lang_to_id\": {\n    \"<|af|>\": 50327,\n    \"<|am|>\": 50334,\n    \"<|ar|>\": 50272,\n    \"<|as|>\": 50350,\n    \"<|az|>\": 50304,\n    \"<|ba|>\": 50355,\n    \"<|be|>\": 50330,\n    \"<|bg|>\": 50292,\n    \"<|bn|>\": 50302,\n    \"<|bo|>\": 50347,\n    \"<|br|>\": 50309,\n    \"<|bs|>\": 50315,\n    \"<|ca|>\": 50270,\n    \"<|cs|>\": 50283,\n    \"<|cy|>\": 50297,\n    \"<|da|>\": 50285,\n    \"<|de|>\": 50261,\n    \"<|el|>\": 50281,\n    \"<|en|>\": 50259,\n    \"<|es|>\": 50262,\n    \"<|et|>\": 50307,\n    \"<|eu|>\": 50310,\n    \"<|fa|>\": 50300,\n    \"<|fi|>\": 50277,\n    \"<|fo|>\": 50338,\n    \"<|fr|>\": 50265,\n    \"<|gl|>\": 50319,\n    \"<|gu|>\": 50333,\n    \"<|haw|>\": 50352,\n    \"<|ha|>\": 50354,\n    \"<|he|>\": 50279,\n    \"<|hi|>\": 50276,\n    \"<|hr|>\": 50291,\n    \"<|ht|>\": 50339,\n    \"<|hu|>\": 50286,\n    \"<|hy|>\": 50312,\n    \"<|id|>\": 50275,\n    \"<|is|>\": 50311,\n    \"<|it|>\": 50274,\n    \"<|ja|>\": 50266,\n    \"<|jw|>\": 50356,\n    \"<|ka|>\": 50329,\n    \"<|kk|>\": 50316,\n    \"<|km|>\": 50323,\n    \"<|kn|>\": 50306,\n    \"<|ko|>\": 50264,\n    \"<|la|>\": 50294,\n    \"<|lb|>\": 50345,\n    \"<|ln|>\": 50353,\n    \"<|lo|>\": 50336,\n    \"<|lt|>\": 50293,\n    \"<|lv|>\": 50301,\n    \"<|mg|>\": 50349,\n    \"<|mi|>\": 50295,\n    \"<|mk|>\": 50308,\n    \"<|ml|>\": 50296,\n    \"<|mn|>\": 50314,\n    \"<|mr|>\": 50320,\n    \"<|ms|>\": 50282,\n    \"<|mt|>\": 50343,\n    \"<|my|>\": 50346,\n    \"<|ne|>\": 50313,\n    \"<|nl|>\": 50271,\n    \"<|nn|>\": 50342,\n    \"<|no|>\": 50288,\n    \"<|oc|>\": 50328,\n    \"<|pa|>\": 50321,\n    \"<|pl|>\": 50269,\n    \"<|ps|>\": 50340,\n    \"<|pt|>\": 50267,\n    \"<|ro|>\": 50284,\n    \"<|ru|>\": 50263,\n    \"<|sa|>\": 50344,\n    \"<|sd|>\": 50332,\n    \"<|si|>\": 50322,\n    \"<|sk|>\": 50298,\n    \"<|sl|>\": 50305,\n    \"<|sn|>\": 50324,\n    \"<|so|>\": 50326,\n    \"<|sq|>\": 50317,\n    \"<|sr|>\": 50303,\n    \"<|su|>\": 50357,\n    \"<|sv|>\": 50273,\n    \"<|sw|>\": 50318,\n    \"<|ta|>\": 50287,\n    \"<|te|>\": 50299,\n    \"<|tg|>\": 50331,\n    \"<|th|>\": 50289,\n    \"<|tk|>\": 50341,\n    \"<|tl|>\": 50348,\n    \"<|tr|>\": 50268,\n    \"<|tt|>\": 50351,\n    \"<|uk|>\": 50280,\n    \"<|ur|>\": 50290,\n    \"<|uz|>\": 50337,\n    \"<|vi|>\": 50278,\n    \"<|yi|>\": 50335,\n    \"<|yo|>\": 50325,\n    \"<|zh|>\": 50260\n  },\n  \"max_initial_timestamp_index\": 50,\n  \"max_length\": 448,\n  \"no_timestamps_token_id\": 50363,\n  \"pad_token_id\": 50257,\n  \"prev_sot_token_id\": 50361,\n  \"return_timestamps\": false,\n  \"suppress_tokens\": [\n    1,\n    2,\n    7,\n    8,\n    9,\n    10,\n    14,\n    25,\n    26,\n    27,\n    28,\n    29,\n    31,\n    58,\n    59,\n    60,\n    61,\n    62,\n    63,\n    90,\n    91,\n    92,\n    93,\n    359,\n    503,\n    522,\n    542,\n    873,\n    893,\n    902,\n    918,\n    922,\n    931,\n    1350,\n    1853,\n    1982,\n    2460,\n    2627,\n    3246,\n    3253,\n    3268,\n    3536,\n    3846,\n    3961,\n    4183,\n    4667,\n    6585,\n    6647,\n    7273,\n    9061,\n    9383,\n    10428,\n    10929,\n    11938,\n    12033,\n    12331,\n    12562,\n    13793,\n    14157,\n    14635,\n    15265,\n    15618,\n    16553,\n    16604,\n    18362,\n    18956,\n    20075,\n    21675,\n    22520,\n    26130,\n    26161,\n    26435,\n    28279,\n    29464,\n    31650,\n    32302,\n    32470,\n    36865,\n    42863,\n    47425,\n    49870,\n    50254,\n    50258,\n    50358,\n    50359,\n    50360,\n    50361,\n    50362\n  ],\n  \"task_to_id\": {\n    \"transcribe\": 50359,\n    \"translate\": 50358\n  },\n  \"transformers_version\": \"4.38.2\",\n  \"trust_remote_code\": false\n}\n",
+      "git_sha1": "a57cdbf036979f80bb7ff092a0fee6256a81d329",
+      "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0"
+    },
+    "preprocessor_config.json": {
+      "content": "{\n  \"chunk_length\": 30,\n  \"feature_extractor_type\": \"WhisperFeatureExtractor\",\n  \"feature_size\": 80,\n  \"hop_length\": 160,\n  \"n_fft\": 400,\n  \"n_samples\": 480000,\n  \"nb_max_frames\": 3000,\n  \"padding_side\": \"right\",\n  \"padding_value\": 0.0,\n  \"processor_class\": \"WhisperProcessor\",\n  \"return_attention_mask\": false,\n  \"sampling_rate\": 16000\n}\n",
+      "git_sha1": "91876762a536a746d268353c5cba57286e76b058",
+      "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+    },
+    "tokenizer.json": {
+      "git_sha1": "1e95340ff836fad1b5932e800fb7b8c5e6d78a74",
+      "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+    }
+  },
+  "recorded_at": "2026-11-18",
+  "request": {
+    "repo": "onnx-community/whisper-base",
+    "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c"
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "TITLE": "Upload",
+  "SUBTITLE": "Upload files to your library",
+  "EMPTY": "No files selected",
+  "LOADING": "Preparing upload...",
+  "DROPZONE": {
+    "TITLE": "Drop files here",
+    "SUBTITLE": "or click to browse",
+    "DRAG_ACTIVE": "Drop files to upload",
+    "BROWSE": "Browse Files",
+    "SUPPORTED": "Supported formats: {{formats}}",
+    "MAX_SIZE": "Maximum file size: {{size}}",
+    "DROP_HERE": "Drop files here",
+    "DRAG_DROP": "Drag & drop files here",
+    "OR_CLICK": "or click to browse"
+  },
+  "FILE": {
+    "NAME": "File Name",
+    "SIZE": "Size",
+    "TYPE": "Type",
+    "STATUS": "Status",
+    "PROGRESS": "Progress",
+    "REMOVE": "Remove",
+    "RETRY": "Retry",
+    "CANCEL": "Cancel"
+  },
+  "STATUS": {
+    "PENDING": "Pending",
+    "UPLOADING": "Uploading",
+    "PROCESSING": "Processing",
+    "COMPLETE": "Complete",
+    "FAILED": "Failed",
+    "CANCELLED": "Cancelled",
+    "PAUSED": "Paused"
+  },
+  "PROGRESS": {
+    "UPLOADING": "Uploading {{current}} of {{total}} files",
+    "PERCENT": "{{percent}}% complete",
+    "SPEED": "{{speed}}/s",
+    "TIME_REMAINING": "{{time}} remaining",
+    "PROCESSING": "Processing uploaded files..."
+  },
+  "ACTIONS": {
+    "START": "Start Upload",
+    "PAUSE": "Pause",
+    "RESUME": "Resume",
+    "CANCEL_ALL": "Cancel All",
+    "RETRY_FAILED": "Retry Failed",
+    "CLEAR_COMPLETED": "Clear Completed",
+    "ADD_MORE": "Add More Files"
+  },
+  "MODAL": {
+    "TITLE": "Upload Files",
+    "CLOSE": "Close",
+    "MINIMIZE": "Minimize",
+    "MAXIMIZED_TITLE": "Upload in Progress",
+    "SUBTITLE": "Drag and drop files or click to browse"
+  },
+  "DESTINATION": {
+    "WITH_KIND": "{{base}} ({{kind}})",
+    "KIND_ALIAS": "upload alias",
+    "KIND_CONNECTOR": "connector",
+    "TITLE": "Upload Destination",
+    "ROOT": "Root",
+    "COLLECTION": "Collection",
+    "FOLDER": "Folder",
+    "SELECT": "Select destination",
+    "CONNECTOR_FALLBACK": "Connector {{id}}",
+    "FAVORITES": "Favorites",
+    "LABEL": "Upload to",
+    "NONE_AVAILABLE": "No upload destinations available. Ask an administrator for access to a connector or an upload alias.",
+    "RECENT": "Recent",
+    "TARGETS": "Upload targets",
+    "WITH_FOLDER": "{{base}} — {{folder}}"
+  },
+  "METADATA": {
+    "TITLE": "Metadata",
+    "ADD_TAGS": "Add Tags",
+    "ADD_TO_COLLECTION": "Add to Collection",
+    "APPLY_TO_ALL": "Apply to All Files"
+  },
+  "ERRORS": {
+    "FILE_TOO_LARGE": "File exceeds maximum size of {{maxSize}}",
+    "INVALID_TYPE": "File type not supported",
+    "UPLOAD_FAILED": "Upload failed: {{error}}",
+    "NETWORK": "Network error. Please check your connection.",
+    "QUOTA_EXCEEDED": "Storage quota exceeded",
+    "PERMISSION_DENIED": "Permission denied"
+  },
+  "SUCCESS": {
+    "SINGLE": "File uploaded successfully",
+    "MULTIPLE": "{{count}} files uploaded successfully"
+  },
+  "COUNTS": {
+    "FILES_one": "{{count}} file",
+    "FILES_other": "{{count}} files",
+    "SELECTED_one": "{{count}} file selected",
+    "SELECTED_other": "{{count}} files selected"
+  },
+  "TRAY": {
+    "COMPLETE": "{{count}} upload(s) complete",
+    "UPLOADING": "Uploading {{count}} file(s)… {{progress}}%",
+    "VIEW": "View"
+  }
+}

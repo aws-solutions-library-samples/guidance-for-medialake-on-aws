@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/face-purge-requested.schema.json",
+  "title": "FacePurgeRequested",
+  "description": "Published by PUT /entities/settings/faces when a tenant's face switch leaves persistent, before the new value is stored (person-faces spec section 3). Consumed by the entities identity erasure worker, which deletes the tenant's enrolled faces (vectors first, then rows and crops) and writes a FACEPURGE# completion row. A replay deletes nothing more. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "FacePurgeRequested"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "requested_by": {
+          "type": "string",
+          "description": "The user who changed the switch; empty for a system caller."
+        },
+        "requested_at": {
+          "type": "string",
+          "description": "ISO 8601 time of the request; keys the FACEPURGE# completion row."
+        }
+      }
+    }
+  }
+}

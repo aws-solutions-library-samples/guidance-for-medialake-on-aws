@@ -1,0 +1,14 @@
+{
+  "image_id": "sam-serving",
+  "version": "1.0.0",
+  "name": "Segment Anything Serving",
+  "description": "Meta Segment Anything (sam-async profile): SAM 2 and SAM 3 image segmentation on a SageMaker async GPU endpoint, one PNG mask per instance.",
+  "runtime": "python3.12",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "platform": "linux/amd64",
+    "base_registries": [
+      "763104351884.dkr.ecr.us-east-1.amazonaws.com"
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+ "editorial_domain": {
+  "type": "choice",
+  "instructions": "What kind of content is this?",
+  "criteria": {
+   "news": "presenters, studio desk, tickers, field reports",
+   "sports": "a sporting event or sports coverage",
+   "music": "a concert, performance or music video",
+   "scripted": "a drama, comedy or film with actors",
+   "unknown": "cannot tell from these frames"
+  }
+ },
+ "program_form": {
+  "type": "choice",
+  "instructions": "What form is this programme?",
+  "criteria": {
+   "long_form": "an episode or feature-length programme",
+   "news_form": "a bulletin, package or interview",
+   "music_form": "a concert, festival set or music video",
+   "promotional": "a trailer, promo or commercial",
+   "unknown": ""
+  }
+ },
+ "production_stage": {
+  "type": "choice",
+  "instructions": "What production stage is this?",
+  "criteria": {
+   "finished_program": "graded, with graphics or titles",
+   "raw_footage": "an unedited camera feed or b-roll",
+   "test_signal": "colour bars, slates or tone",
+   "unknown": ""
+  }
+ },
+ "opening_titles": {
+  "type": "choice",
+  "instructions": "Are opening titles visible?",
+  "criteria": {
+   "visible": "",
+   "not_visible": "",
+   "unclear": ""
+  }
+ },
+ "is_live": {
+  "type": "noul",
+  "instructions": "Does this look like a live broadcast?"
+ }
+}

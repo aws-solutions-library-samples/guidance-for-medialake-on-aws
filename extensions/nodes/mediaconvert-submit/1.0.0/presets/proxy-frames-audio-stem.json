@@ -1,0 +1,47 @@
+{
+  "preset_id": "proxy-frames-audio-stem",
+  "description": "The proxy-plus-frames default plus an AAC audio-only stem rendition produced in the same MediaConvert job. The proxy is H.264 for universal browser playback (Firefox anywhere, Chrome/Edge on Windows without hardware HEVC). Note: every output of the job is conformed to the job's video timeline, so audio that outlives the video track is truncated in the stem too \u2014 for guaranteed full-length audio use the ffmpeg audio-proxy node instead.",
+  "partial": false,
+  "version": "1.0.0",
+  "node_version_range": ">=1.0.0 <2.0.0",
+  "name": "Proxy + Frames + Audio Stem",
+  "configuration": {
+    "input": {
+      "source_mode": "upstream"
+    },
+    "outputs": [
+      {
+        "kind": "proxy_video",
+        "name": "proxy",
+        "codec": "H264",
+        "rate_control": "QVBR",
+        "quality_level": 7,
+        "max_height": 1080,
+        "max_bitrate_kbps": 8000,
+        "container": "MP4",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      },
+      {
+        "kind": "frame_sequence",
+        "name": "frames",
+        "format": "JPEG",
+        "interval_seconds": 1,
+        "width": 320,
+        "name_modifier": "frame_"
+      },
+      {
+        "kind": "audio_stem",
+        "name": "stem",
+        "audio_codec": "AAC",
+        "audio_bitrate_kbps": 128,
+        "audio_channels": 2,
+        "audio_sample_rate": 48000
+      }
+    ],
+    "acceleration_mode": "PREFERRED",
+    "dry_run": false
+  }
+}

@@ -1,0 +1,37 @@
+[project]
+name = "websocket-transport"
+version = "1.0.0"
+description = "Shared domain-agnostic realtime WebSocket transport for Media Lake"
+requires-python = ">=3.13"
+
+# Runtime dependencies (aws-lambda-powertools provided via managed layer;
+# shared_utilities via the shared-utilities layer)
+dependencies = [
+    "boto3>=1.35.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "aws-lambda-powertools[all]>=3.0.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "moto>=5.0.0",
+    "hypothesis>=6.100.0",
+    "mypy>=1.8.0",
+    "boto3-stubs[dynamodb,apigatewaymanagementapi]>=1.35.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]

@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Labels every video's content type, programme form and production stage with
+  Claude Sonnet 5.5 once its filmstrip and analysis WAV exist, escalating unsure ones to contact
+  sheets plus audio.

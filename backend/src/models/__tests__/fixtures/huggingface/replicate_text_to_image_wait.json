@@ -1,0 +1,79 @@
+{
+ "probe": "replicate_text_to_image_wait",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"input\": {\"prompt\": \"a red bicycle against a white wall\"}}",
+   "request_headers": {
+    "Content-Type": "application/json",
+    "Prefer": "wait"
+   },
+   "response_body": {
+    "data_removed": false,
+    "error": null,
+    "id": "7mrsg5wkvnrmt0d1rgj8rzaad8",
+    "input": {
+     "prompt": "a red bicycle against a white wall"
+    },
+    "model": "stability-ai/stable-diffusion-3.5-large-turbo",
+    "output": "https://replicate.delivery/generated/output",
+    "source": "api",
+    "status": "succeeded",
+    "urls": {
+     "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+     "get": "https://api.replicate.com/v1/predictions/prediction-id",
+     "stream": "https://stream.replicate.com/v1/files/generated-stream",
+     "web": "https://replicate.com/p/prediction-id"
+    },
+    "version": "hidden"
+   },
+   "response_headers": {
+    "content-length": "1024",
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "replicate"
+   },
+   "status": 201,
+   "url": "https://router.huggingface.co/replicate/v1/models/stability-ai/stable-diffusion-3.5-large-turbo/predictions"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": "<281098 bytes image/webp>",
+   "response_headers": {
+    "content-length": "281098",
+    "content-type": "image/webp"
+   },
+   "status": 200,
+   "url": "https://replicate.delivery/generated/output"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 281098,
+    "content_type": "image/webp",
+    "host": "replicate.delivery",
+    "status": 200
+   }
+  ],
+  "keys": [
+   "completed_at",
+   "created_at",
+   "data_removed",
+   "error",
+   "id",
+   "input"
+  ],
+  "output": "https://replicate.delivery/generated/output",
+  "prediction_status": "succeeded",
+  "status": 201,
+  "time_to_response_s": 3.66,
+  "urls": {
+   "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+   "get": "https://api.replicate.com/v1/predictions/prediction-id",
+   "stream": "https://stream.replicate.com/v1/files/generated-stream",
+   "web": "https://replicate.com/p/prediction-id"
+  }
+ }
+}

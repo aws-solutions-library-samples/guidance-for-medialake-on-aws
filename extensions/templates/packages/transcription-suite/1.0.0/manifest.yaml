@@ -1,0 +1,47 @@
+# Template package: Transcription Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: transcription-suite
+  name: Transcription Suite
+  description: >-
+    On-demand speech-to-text for any asset carrying audio: the transcription pipeline
+    plus the governed asset-whole namespace it records each run into.
+  category: audio
+  tags: [audio, speech, transcript, transcription, segments, governed, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/transcription-suite/1.0.0
+  availability:
+    # The domains this package's resources are created in. `schema` owns the
+    # namespace, `pipelines` the graph; both must be deployed for the import to
+    # have anywhere to land.
+    required_capabilities: [pipelines, schema]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # `none` rather than `require-bindings`: no resource here declares an
+    # integration binding, so there is nothing for an activation gate to wait on.
+    # The transcription PROVIDER is a Models Service alias resolved at execution
+    # time, not an import-time binding — which is why the pipeline can be created
+    # and enabled before a provider exists, and fails on its first run instead if
+    # one never does.
+    activation: none
+  resources:
+    # Ordered deliberately: the schema is created first so its minted id exists
+    # to rebind into the pipeline's `transcript_meta` node.
+    - logical_id: schema.transcript.summary
+      kind: schema
+      resource_ref: transcript-summary-schema
+      version_range: "^1.0.0"
+    - logical_id: pipeline.transcription.default
+      kind: pipeline
+      resource_ref: default-transcription-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.transcript.summary

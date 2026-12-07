@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/agent-runtime/ingest-accepted.schema.json",
+  "title": "IngestAccepted",
+  "description": "Ingest response. runStatus is how a cancel reaches the runtime (the adapter stops at the first response that says cancelled). It carries no interrupt id. Referenced by docs/api/agents.yaml. Open-content.",
+  "type": "object",
+  "required": ["acceptedThroughSequence", "runStatus"],
+  "properties": {
+    "acceptedThroughSequence": { "type": "integer" },
+    "runStatus": { "$ref": "../agent-fabric/vocabulary.schema.json#/$defs/RunStatus" }
+  }
+}

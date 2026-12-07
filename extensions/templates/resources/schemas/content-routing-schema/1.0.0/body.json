@@ -1,0 +1,61 @@
+{
+  "namespace": "analysis.content-routing",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Content Routing",
+  "description": "Content routing labels for a video \u2014 content type, programme form and production stage with the model's confidence, how the label was reached (first pass or second tier) and the evidence it saw.",
+  "fields": [
+    {
+      "fieldId": "fld-11e12421-4eb1-4e13-b92a-a03bef992684",
+      "name": "routingStatus"
+    },
+    {
+      "fieldId": "fld-8383889a-f437-4dc8-b12f-624ccf57dfdb",
+      "name": "editorialDomain"
+    },
+    {
+      "fieldId": "fld-c72613c1-c3b7-485b-aeae-55f658338d72",
+      "name": "editorialDomainConfidence"
+    },
+    {
+      "fieldId": "fld-0568f0a9-537b-4380-ac73-8cc25f21021a",
+      "name": "programForm"
+    },
+    {
+      "fieldId": "fld-ec7bdc68-aaa2-4aff-a726-23efee7a5504",
+      "name": "programFormConfidence"
+    },
+    {
+      "fieldId": "fld-7c6efe62-5543-42be-a200-205deca5e5f5",
+      "name": "productionStage"
+    },
+    {
+      "fieldId": "fld-1f5abf87-81ee-4b54-8dcd-f4d71e17bd13",
+      "name": "productionStageConfidence"
+    },
+    {
+      "fieldId": "fld-7123148c-fc5f-41c1-bef3-3727fdaccad8",
+      "name": "routingTier"
+    },
+    {
+      "fieldId": "fld-e89ffa43-052d-4b5f-bc0c-ba9912834fbc",
+      "name": "routingModel"
+    },
+    {
+      "fieldId": "fld-c8223b19-4be4-4455-9ad5-a00c14ba0fad",
+      "name": "routingQuestionSet"
+    },
+    {
+      "fieldId": "fld-9aaf236a-3bd5-49cc-ac57-c5d606acb35e",
+      "name": "routingPolicy"
+    },
+    {
+      "fieldId": "fld-f67a3727-436c-4861-b8f9-3e7a2eba1ab1",
+      "name": "routingEvidence"
+    },
+    {
+      "fieldId": "fld-9e6b2ad7-b7ef-47ff-b518-7834b23339bd",
+      "name": "routingAudioLanguage"
+    }
+  ]
+}

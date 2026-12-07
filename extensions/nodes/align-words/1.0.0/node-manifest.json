@@ -1,0 +1,121 @@
+{
+  "node_id": "align-words",
+  "version": "1.0.0",
+  "title": "Align Words",
+  "description": "Collects a finished wav2vec2 forced-alignment job and emits the timed WORD LIST the sentence splitter consumes. Pair it with Submit Word Alignment across a Wait For Async Job step.",
+  "category": "content_analysis",
+  "icon": "align-left",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "alignment",
+    "words",
+    "transcript",
+    "wav2vec2",
+    "ctc",
+    "async"
+  ],
+  "parameters": [
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail when nothing aligned",
+      "description": "Fail rather than emit an empty word list. On by default: an empty list is indistinguishable from silence downstream, and the sentence splitter would refuse anyway with a message about words rather than about alignment.",
+      "default": true,
+      "face": true
+    },
+    {
+      "name": "asrWordsArtifact",
+      "type": "json",
+      "label": "Asr Words Artifact",
+      "description": "The ASR's [{word, probability}] rows as an artifact reference \u2014 normally {{nodes.transcribe.output.asr_words_artifact}}. When present, WHISPER's per-word confidence replaces the wav2vec2 aligner's CTC posterior on every globally aligned word. Split or merged tokens remain unmeasured instead of causing a greedy jump to an unrelated repeated word.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "minimumAsrProbabilityCoverage",
+      "type": "number",
+      "label": "Minimum ASR probability coverage",
+      "description": "Minimum share of joinable aligned words that must receive Whisper probability before output is accepted. Defaults to 0.9.",
+      "default": 0.9
+    },
+    {
+      "name": "failOnSparseAsrProbabilityCoverage",
+      "type": "boolean",
+      "label": "Fail on sparse ASR probability coverage",
+      "description": "Refuse output below the configured coverage floor instead of publishing zero or biased sentence confidence.",
+      "default": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completed Job",
+        "description": "Output of the upstream Wait For Async Job node. Supplies the alignment job id and, from the job handle's metadata, the digest of the transcript that was submitted."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "words",
+        "kinds": [
+          "any"
+        ],
+        "label": "Timed words",
+        "description": "words_artifact points to globally aligned timed words. asr_probability_coverage and asr_probability_matches report how much Whisper confidence landed; sparse coverage is refused by default.",
+        "output_schema": [
+          {
+            "path": "words_artifact",
+            "type": "object",
+            "description": "Artifact reference for globally aligned timed words."
+          },
+          {
+            "path": "word_count",
+            "type": "number",
+            "description": "Number of aligned words."
+          },
+          {
+            "path": "asr_probability_coverage",
+            "type": "number",
+            "description": "Share of joinable aligned words carrying measured Whisper probability; null when no ASR artifact was supplied."
+          },
+          {
+            "path": "asr_probability_matches",
+            "type": "number",
+            "description": "Aligned words carrying measured Whisper probability."
+          },
+          {
+            "path": "output",
+            "type": "object",
+            "description": "Compatibility envelope containing the same diagnostics and job facts."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when no job id can be resolved, the job did not succeed, the job returned no words list, a word row has no usable start/end, or nothing aligned while failOnEmpty is on."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

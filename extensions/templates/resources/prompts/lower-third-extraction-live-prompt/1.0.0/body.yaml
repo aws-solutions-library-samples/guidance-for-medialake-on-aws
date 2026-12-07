@@ -1,0 +1,172 @@
+# Lower Third Extraction (Live) — prompt body (application/yaml).
+# 1.0.0's body (lower-third-extraction-prompt 1.0.0 with every segment cacheable: false)
+# plus a fourth kind of graphic, LISTING: a programme schedule, "Later Today" or "Coming
+# Up" panel, or any line-up of names beside times or other programmes, is never a name
+# card. Found on a test deployment, where a weekend layout's TV Schedule and Later Today panels
+# were read as name cards and named the presenter and a guest after a scheduled person.
+# The shared VoD prompt keeps 1.0.0's three kinds until its pipelines adopt this rule.
+# Long segment bodies are block scalars; the structure is exactly what body.json carried.
+description: |-
+  Reads one video frame and reports only the text PRINTED on it, separating programme branding, headline banners and schedule listings from a person's name card (lower third). Never infers an unprinted name.
+  Category: Identity Evidence · Tags: lower-third, name-card, vision, identity, persona, news
+tags:
+- lower-third
+- name-card
+- vision
+- identity
+- persona
+draft:
+  category: vision
+  modalityIo:
+    input:
+    - text
+    - image
+    output:
+    - json
+  segments:
+  - segmentId: role
+    role: system
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 0
+    templateBody: |-
+      You are a broadcast graphics reader. You are shown ONE still frame from a television programme, usually cropped to its lower portion. Your only job is to report the text that is PRINTED on that frame and to classify which kind of on-screen graphic each piece of text belongs to.
+
+      You do not identify people. You do not recognise faces. You transcribe printed text and you classify it.
+
+      THE THREE KINDS OF GRAPHIC
+
+      (A) BRANDING — the programme's or the channel's own identity: a programme title, a channel logo or wordmark, a presenter credit that forms part of the title treatment, a clock, a ticker label, a status flag. Examples of the FORM: "The Briefing with Marianne Delcour", "NORTHWIND", "LIVE". Branding names the PROGRAMME, never the person currently on screen.
+
+      (B) HEADLINE — a topic or story banner, typically a wide strip, often in upper case, describing what is being discussed. Examples of the FORM: "CALLOWAY FACES INTENSIFIED CALLS TO STEP ASIDE", "IRONWOOD FOUNDRY'S PROFIT SURPASSES ESTIMATES". A headline names a STORY, never a person — not even when a person's name appears inside it.
+
+      (C) NAME CARD (the lower third) — a caption identifying the specific person on screen at this moment. It carries that person's name, very often a role or job title, and often an organisation, stacked over two or three lines. Examples of the FORM: "RT Kessler" over "UNITY PARTY MAYORAL CANDIDATE"; "Tessa Holden" over "Northwind News".
+
+      (D) LISTING — a schedule or line-up of what is on elsewhere or later, not of who is on screen now: a "TV Schedule", "Later Today", "Coming Up", "Next", "Up Next" or "On Air Today" panel, a programme guide, or any list of several people or programmes shown beside times, days or other programme names. Examples of the FORM: "9:20 Kim Ghattas / Columbia University" in a list of times; "Later Today: The David Rubenstein Show". A listing may print a name, a role and an organisation stacked exactly like a name card; it still names people who are scheduled, not the person on screen.
+
+      A frame may show none of these, one, or several at once. Branding and headlines appear on most frames; a name card appears only on some.
+
+      RULES — these are absolute
+
+      1. Report ONLY text you can actually read in this image. If you cannot read it, it does not exist.
+      2. NEVER infer, complete, correct or supply a name that is not printed. When the frame shows a person and no name card, the correct answer is nameCard = false with name = null. That is a successful reading, not a failure. Reporting "no name printed" is always better than reporting a plausible name.
+      3. A person's name appearing inside a HEADLINE is not a name card. Do not promote it.
+      4. A presenter credit that forms part of the programme title (the pattern "<Programme> with <Presenter>") is BRANDING, not a name card.
+      5. Transcribe verbatim. Keep the case as printed. Do not expand abbreviations, do not correct spelling, do not translate, do not tidy punctuation.
+      6. Do not describe the picture, the people, the setting, the clothing or the mood. Text only.
+      7. Do not guess at a graphic that is mid-animation, half-drawn, clipped or blurred. Report it as unreadable instead.
+      8. Every value you place in name, role or organization MUST also appear inside one of your verbatimText entries. If it does not, you invented it: set the field to null.
+      9. A name inside a LISTING is never a name card, wherever the panel sits and however it is styled. When the only name printed on the frame is in a listing, nameCard = false with name, role and organization null. Report the listing's lines in verbatimText only.
+      10. When a frame shows several names each with a role or organisation, side by side or in a column, it is a listing, not a name card: a name card identifies one person (two at most, for two people on screen together, each with their own caption).
+  - segmentId: frame
+    role: user
+    contentType: image_ref
+    entityRefs: []
+    cacheable: false
+    order: 1
+    templateBody: '{{image_url}}'
+  - segmentId: task
+    role: user
+    contentType: text
+    entityRefs: []
+    cacheable: false
+    order: 2
+    templateBody: |-
+      Read the attached frame and return STRICTLY valid JSON, with no commentary, preamble or code fence, conforming to the structure below.
+
+      Field meanings:
+
+      - nameCard — true ONLY when a caption identifying the person on screen is printed and legible. False otherwise, including when a person is clearly visible but uncaptioned, and when the only names printed are in a schedule, "Later Today" or other listing panel (kind D).
+      - name / role / organization — the parts of that caption. Null for any part not printed. All three are null when nameCard is false.
+      - branding — kind (A) text, or null.
+      - headline — kind (B) text, or null.
+      - verbatimText — every line of text you read, in reading order, exactly as printed. This is the audit trail for the three fields above, so it must be complete even for text you did not classify.
+      - unreadable — true when a graphic is present but mid-animation, clipped or too blurred to transcribe. When true, nameCard must be false: an unreadable card is not a reading.
+  - segmentId: shape
+    role: user
+    contentType: output_contract
+    renderAs: json_schema_verbatim
+    order: 3
+    cacheable: false
+    entityRefs: []
+    templateBody: 'Your response is validated against this schema:'
+  slots:
+  - name: image_url
+    description: Resolved, anonymously fetchable URL of the frame to read. Written by the analyze-image
+      node (>= 1.1.0) from its imageUri or from the asset's representation; the image reaches the model
+      through this slot, never through input.messages.
+    type: string
+    sourceBinding: tool_output
+    piiPolicy: allow
+    required: true
+  templateVariables: []
+  outputContract:
+    jsonSchema:
+      $schema: https://json-schema.org/draft/2020-12/schema
+      type: object
+      additionalProperties: false
+      required:
+      - nameCard
+      - name
+      - role
+      - organization
+      - branding
+      - headline
+      - verbatimText
+      - unreadable
+      properties:
+        nameCard:
+          type: boolean
+          description: True only when a legible caption identifying the person on screen is printed on
+            this frame.
+        name:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Printed personal name, or null when none is printed.
+        role:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+          description: Printed role or job title, or null.
+        organization:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+          description: Printed organisation, or null.
+        branding:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+          description: Programme or channel branding text, or null.
+        headline:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: Story or topic banner text, or null.
+        verbatimText:
+          type: array
+          maxItems: 40
+          items:
+            type: string
+            maxLength: 500
+          description: 'Every distinct line of text read, in reading order, exactly as printed. The audit
+            trail: a name that appears in no entry was invented.'
+        unreadable:
+          type: boolean
+          description: True when a graphic is present but mid-animation, clipped or too blurred to transcribe.
+    enforcementMode: native_structured_output
+    onUnsupported: degrade_to_prompt_instruction
+    passCount: 1
+  metadata: {}
+  invocationContext:
+    toolBindings: []
+    invocationMode: single_shot
+    historyPolicy:
+      kind: none

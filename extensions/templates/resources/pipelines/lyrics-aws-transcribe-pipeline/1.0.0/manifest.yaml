@@ -1,0 +1,46 @@
+# Standalone resource: Lyrics — Amazon Transcribe on the Vocal Stem (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: lyrics-aws-transcribe-pipeline
+  name: Lyrics — Amazon Transcribe on the Vocal Stem
+  kind: pipeline
+  description: >-
+    Lyrics transcription with Amazon Transcribe (batch) instead of Whisper, reading the
+    separated vocal stem.
+
+  category: audio
+  tags: [audio, music, lyrics, transcription, aws-transcribe, amazon-transcribe, async, task-token, separation, demucs]
+spec:
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/lyrics-aws-transcribe-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body.
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >
+        Display name for the instantiated pipeline.
+        Defaults to "Lyrics-Amazon-Transcribe" when omitted.
+      default: Lyrics-Amazon-Transcribe
+  # A standalone import plans these too (the lanes it writes and the analysis WAV it
+  # reads with no fallback), so the pipeline runs without its suite.
+  dependencies:
+    - type: depends_on
+      target: lyric-segment-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: song-section-segment-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: analysis-audio-pipeline
+      version_range: ^1.0.0

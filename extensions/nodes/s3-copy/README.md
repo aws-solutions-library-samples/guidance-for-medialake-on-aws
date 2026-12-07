@@ -1,0 +1,3 @@
+# S3 Copy
+
+Copies an upstream S3 object — or, in prefix mode, every object under an S3 prefix (e.g. a frame sequence plus its WebVTT scrub index) — into the managed Derived bucket and emits ready-to-register managed components. Prefix mode preserves relative keys under the destination, so a WebVTT track's prefix-relative cue URLs stay resolvable after the copy, and orders the synthesized components VTT-first so the resolver's primary component is the playable track. Object mode also takes destFilename, componentKind (video|audio|image), componentFormat, and technicalRef, so non-proxy artifacts like the full-length audio stem can be copied and registered under their own name and media kind.

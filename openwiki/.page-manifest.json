@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/concepts/frontend-architecture.md": {
+      "pageVersion": "sha256:cea00317747b4190b44ddec100df7227cb85a31441ccc67a5b505f4fa8b0dcfc",
+      "completedBy": "kiro",
+      "completedRunId": "f70bb2b3-8de9-42b8-b462-791c2e39cfc8",
+      "gitHead": "e33979362a1edfcd409c4613ecd108641bd3d34a",
+      "sourceFingerprint": "sha256:42104af42755afa2d2199075e8afda09137a4463164997c3d874b1f4eb6cfd03"
+    },
+    "/openwiki/concepts/infrastructure-architecture.md": {
+      "pageVersion": "sha256:a3405507de59fc035a3aa857e8059ede4638c5fc4b2124bbc3916c3195ba306a",
+      "gitHead": "2b2d0e37d2ebfd9357d515aa52f40c4ef59cf96f",
+      "sourceFingerprint": "sha256:74f3455360e788647d4918fc6c96ae5a7614ee23f3a2d0fa644442144efef012"
+    },
+    "/openwiki/concepts/node-middleware.md": {
+      "gitHead": "513f906ba642f6deea538c070e5f36a1a14dc37a",
+      "sourceFingerprint": "sha256:347b47cc6aded8bd71f8477cbe0c250b16a74bc33cac9595d8cf5ec2c9fb0905",
+      "pageVersion": "sha256:1c86b763bb9e33052c6d6f433ee6509de2e13826be0c4791e6a29036f3a03024",
+      "completedBy": "kiro",
+      "completedRunId": "9015c7aa-988e-4779-8292-db6dc2802624"
+    },
+    "/openwiki/concepts/persistence-projection-planes.md": {
+      "gitHead": "bd6a3a49097adb1b1198dbb236f92e63eeeb9969",
+      "sourceFingerprint": "sha256:cc6a99aa2d3c4878205836f18d4570b248fe067201fdf44f8afd9f36bcaff537",
+      "pageVersion": "sha256:4378aa17bd531b715cab6195565a8664e7be23447bc4ffac8227e431f336729f",
+      "completedBy": "kiro",
+      "completedRunId": "5491d950-d454-4937-bb9c-32b24535ebe5"
+    },
+    "/openwiki/quickstart.md": {
+      "gitHead": "53d0493e38c034ab1fc0e44e62ef40b514779ff2",
+      "sourceFingerprint": "sha256:8b33c48b1084bda19d0cb186c33577cb640e5d8da742deeafc9901345a2ccbfb",
+      "pageVersion": "sha256:2995f7f8d4cea6d2a5b5cc02e703bb674bab2501acbfd86f0359a83245cbd38d",
+      "completedBy": "kiro",
+      "completedRunId": "a5ab2c54-e2b9-44b3-ba25-4738f972e4b7"
+    }
+  }
+}

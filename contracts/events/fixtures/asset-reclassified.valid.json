@@ -1,0 +1,19 @@
+{
+  "detail-type": "AssetReclassified",
+  "source": "media-lake.assets",
+  "detail": {
+    "tenant_id": "t-acme",
+    "asset_id": "ast-01J8Z4K2QW3RS",
+    "before": "video",
+    "after": "audio",
+    "classification_revision": 4,
+    "axis_id": "mediaType",
+    "reason": "audio-only MXF; probe found no video track",
+    "confidence": 0.98,
+    "reclassified_by": "pipeline-triage",
+    "event_id": "evt-01J8Z4K2R1",
+    "correlation_id": "corr-7f3a",
+    "at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected"
+  }
+}

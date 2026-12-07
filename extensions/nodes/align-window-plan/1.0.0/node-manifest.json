@@ -1,0 +1,117 @@
+{
+  "node_id": "align-window-plan",
+  "version": "1.0.0",
+  "title": "Plan Alignment Windows",
+  "description": "Plans a transcript's word alignment into bounded batches of spans and emits them as 'items' for a Map Items fan-out, so no single alignment job covers a whole long programme.",
+  "category": "content_analysis",
+  "icon": "align-left",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 60
+  },
+  "tags": [
+    "diarization",
+    "alignment",
+    "words",
+    "transcript",
+    "windows",
+    "map",
+    "fan-out"
+  ],
+  "parameters": [
+    {
+      "name": "transcriptPath",
+      "type": "text",
+      "label": "Transcript path",
+      "description": "Dotted path to the transcript text within the upstream payload. Defaults to 'text', which is what the transcription collect step emits.",
+      "default": "text",
+      "placeholder": "text"
+    },
+    {
+      "name": "spanSeconds",
+      "type": "number",
+      "label": "Alignment span budget (seconds)",
+      "description": "Only used when the audio is longer than 120 s, the longest audio the aligner can encode in one forward pass. Above that the transcript is split into spans of roughly this length, cut at ASR cue boundaries so each crop lands in a pause. Same planning as Submit Word Alignment.",
+      "default": 60,
+      "placeholder": "60"
+    },
+    {
+      "name": "batchSeconds",
+      "type": "number",
+      "label": "Audio per alignment job (seconds)",
+      "description": "Most audio seconds one alignment job covers, gaps included. Consecutive spans are grouped into batches up to this extent, and each batch is one job. 120 to 3000: each job runs in a Lambda worker with a ~840 s ceiling, and the measured worst case is 0.21 s of model time per audio second, so the default of 1200 costs at most ~252 s.",
+      "default": 1200,
+      "placeholder": "1200",
+      "face": true
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Transcript",
+        "description": "The transcription step's output: the text to place in time, its segment-plane cues, and duration_seconds."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Alignment batches",
+        "description": "items: [{index, start, end, spans, transcript}] for Map Items, plus item_count, span_count and the digest of the whole transcript. Audio of 120 s or less is one item with spans null (the whole-buffer path).",
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "One batch per alignment job: {index, start, end, spans, transcript}. spans is null on the whole-buffer path."
+          },
+          {
+            "path": "item_count",
+            "type": "number",
+            "description": "Number of batches."
+          },
+          {
+            "path": "span_count",
+            "type": "number",
+            "description": "Spans across all batches; 0 on the whole-buffer path."
+          },
+          {
+            "path": "oversized_cues_skipped",
+            "type": "number",
+            "description": "Cues longer than one encoder pass, left out of alignment (their words keep the ASR's cue timing)."
+          },
+          {
+            "path": "transcript_sha256",
+            "type": "string",
+            "description": "SHA-256 of the whole transcript."
+          },
+          {
+            "path": "audio_seconds",
+            "type": "number",
+            "description": "Audio duration the plan was made for, or null when unknown."
+          },
+          {
+            "path": "batch_seconds",
+            "type": "number",
+            "description": "The batch budget used."
+          }
+        ]
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

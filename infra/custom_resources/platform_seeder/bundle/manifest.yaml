@@ -1,0 +1,76 @@
+# The platform seed bundle's source. bundle.py builds the JSON the
+# PlatformSeeder reads from SeedBundleS3Uri; the tool catalogue comes from the
+# medialake-api gateway target's OpenAPI spec, so it cannot drift from it.
+schemaVersion: 1
+
+interfaceAgent:
+  displayName: Interface Agent
+  # The published version. A content change is a new version: versions are
+  # immutable (ENT-028), and the digest tells CloudFormation to re-run.
+  version: "3.12.0"
+  instructionsFile: interface-instructions.md
+  supportedModels: { rule: all-active-chat-profiles }
+  acceptsUserSuppliedTools: true
+  defaultModelProfileId: sonnet-5-5
+  limits: { maxInvocations: 25, maxDurationSeconds: 900, maxDelegationDepth: 2 }
+  skills: [asset-discovery, graph-search, pipeline-authoring, pipeline-troubleshooting]
+  # Every medialake-api tool is a direct tool of the interface agent.
+  directTools: all-medialake-api
+
+# Platform specialists on other runtimes. Each is seeded with one
+# deployment on its runtime profile, and is created when that runtime's ARN is set.
+specialists:
+  - key: langgraph-specialist
+    agentIdEnv: LANGGRAPH_AGENT_ID
+    displayName: LangGraph Summariser
+    runtimeProfile: langgraph-task
+    capabilities: [text.summarise]
+    version: "1.0.0"
+    instructionsFile: langgraph-specialist-instructions.md
+    supportedModels: { rule: all-active-chat-profiles }
+    defaultModelProfileId: sonnet-5-5
+    limits: { maxInvocations: 5, maxDurationSeconds: 300, maxDelegationDepth: 0 }
+
+gatewayTarget: medialake-api
+gatewaySpec: extensions/agents/interface-agent/gateway/medialake-openapi.json
+# Tools that pause the run for a person's approval (the runtime's HITL list).
+approvalAlways:
+  [update_asset_details, run_workflow_on_asset, save_generated_media, create_prompt, update_prompt_draft, publish_prompt, delete_pipeline]
+
+# Each platform skill is an Agent Skills directory: skills/<name>/SKILL.md (name,
+# description, allowed-tools and the body) and optional skills/<name>/references/.
+# The version is the seeded version; a content change needs a new one.
+skills:
+  - name: asset-discovery
+    version: "2.4.1"
+  - name: graph-search
+    version: "1.2.1"
+  - name: pipeline-authoring
+    version: "4.3.3"
+  - name: pipeline-troubleshooting
+    version: "1.1.2"
+# Seeded skills no longer shipped: the seeder retires them.
+retiredSkills: [collection-management]
+
+# Bare model ids: synth resolves each to the in-Region id or the geographic
+# inference profile that serves the deployment Region (constants.BedrockModels),
+# and leaves out a profile the Region has none for.
+modelProfiles:
+  - id: sonnet-5-5
+    displayName: Claude Sonnet 5.5
+    providerModelId: anthropic.claude-sonnet-5-5
+    fallbackProviderModelIds: [anthropic.claude-sonnet-5]
+    modalities: [text, image]
+  - id: sonnet-5
+    displayName: Claude Sonnet 5
+    providerModelId: anthropic.claude-sonnet-5
+    modalities: [text, image]
+  - id: haiku-5-5
+    displayName: Claude Haiku 5.5
+    providerModelId: anthropic.claude-haiku-5-5
+    modalities: [text, image]
+  - id: opus-5-5
+    displayName: Claude Opus 5.5
+    providerModelId: anthropic.claude-opus-5-5
+    modalities: [text, image]
+

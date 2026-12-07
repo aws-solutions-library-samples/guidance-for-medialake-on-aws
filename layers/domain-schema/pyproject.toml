@@ -1,0 +1,22 @@
+[project]
+name = "domain-schema"
+version = "1.0.0"
+description = "Schema domain layer"
+requires-python = ">=3.13"
+dependencies = [
+    "opensearch-py>=2.4.0",
+    "requests-aws4auth>=1.2.0",
+    # The V2 validator validates against the COMPILED Draft 2020-12
+    # artifact, so `$ref`, `$defs` and `unevaluatedProperties` are honoured by a
+    # real validator rather than approximated by a hand-rolled walk. Pinned to
+    # the SAME range the consumer side already runs (`domain-assets`,
+    # `domain-entities`) — a producer validating on a different validator
+    # version than its consumers is how a document passes here and fails there.
+    "jsonschema>=4.26,<5",
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/schema/domain", dst = "python/domain" },
+    { src = "backend/src/schema/infra", dst = "python/infra" },
+]

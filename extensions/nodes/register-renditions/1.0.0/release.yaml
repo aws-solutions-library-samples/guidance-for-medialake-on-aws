@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Copies the reframed renditions a MediaConvert completion reports into managed
+  storage and registers each as a proxy/reframe representation of the asset, or as a new asset
+  derived from it.

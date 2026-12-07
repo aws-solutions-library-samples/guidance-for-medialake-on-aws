@@ -1,0 +1,150 @@
+# Template package: Episodic Scene Extraction Suite (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+#
+# WHY THIS PACKAGE EXISTS AT ALL
+#
+# The pipeline body carries `{{ref:prompt.shot.window.enrichment}}`, and a cross-resource
+# reference resolves against the LOGICAL IDS of its own package. A standalone pipeline has
+# no siblings, so the reference can never resolve and the import records TEMPLATE-017 on
+# that resource. The package is therefore the only importable form of this pipeline, not a
+# convenience wrapper.
+#
+# WHY THERE IS A 1.0.2 AT ALL — A RANGE IS RESOLVED AT PUBLISH, NOT AT IMPORT
+#
+# This is the one thing to understand before editing any version range in this file.
+# `infra/publisher.py::_resolve` calls `resolve_range()` when the PACKAGE is published and
+# writes the winning version into the release's `resolved_resources`. The import never
+# re-resolves: `infra/plan_loader.py` reads `resolved.resource_version` straight off the
+# release. So a package release is a SNAPSHOT of its dependencies, frozen at its own
+# publish time, and a later resource version can never flow into an already-published
+# release no matter how permissive the range looks.
+#
+# Package 1.0.1 was published while `episodic-scene-extraction-pipeline` 1.0.1 was the
+# newest body, so its `^1.0.1` froze to exactly 1.0.1 — the body that fails import with
+# PROMPTS-003 (it binds the `production` alias, which import never creates). Pipeline
+# 1.0.2 fixed that and 1.0.3 fixed the slot map (PIPE_020), but importing package 1.0.1
+# would still install 1.0.1. Re-publishing the FIXED BODY was never enough; the package
+# needed its own new release. Hence this one.
+#
+# WHAT IT INSTALLS, AND WHY EACH PIECE IS REQUIRED
+#
+# The prompt is what carries the frames: its forty label/image_ref segment pairs are the
+# only route a window's images reach the model, because the Models Service ignores
+# `input.messages` when a prompt is compiled.
+#
+# The three schemas are what make the entity half writable. `scene-entity-type` is the
+# thing an edge can point at — `structure.scenes` already existed as a segment lane, and a
+# lane row is not an endpoint. `contains-scene` is the asset -> scene edge. And
+# `has-participant` is pinned at `^1.4.0` on purpose: earlier versions do not admit `scene`
+# as a source at all, and an endpoint naming a type the route does not admit is refused at
+# link time.
+#
+# `has-participant` 1.4.0 is installed even though the person edge does not fire in
+# pipeline 1.0.x (see the pipeline's release records — a node cannot read the
+# `appearances.people` lane, AR-5). It is here because the edge is already DECLARED on the
+# pipeline's materialise step, so the type has to exist for the body to be coherent, and
+# because the moment an appearances artifact is wired nothing else needs importing.
+#
+# WHOLE-PACKAGE-ONLY
+#
+# Matching every other suite: a partial install leaves the pipeline referencing a prompt
+# that was not created. `activation: none` because nothing here needs a third-party
+# credential — the vision model is resolved through the Models Service, not a tenant
+# binding, so the import must not park pretending to wait for one.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: episodic-scene-extraction-suite
+  name: Episodic Scene Extraction Suite
+  description: >-
+    Native scene extraction: the window-enrichment prompt, the Scene entity type and
+    its two relationship types, and the pipeline that reads whole windows of shots
+    with a vision model.
+  category: content-analysis
+  tags: [scenes, shots, boundaries, episodic, vision, multi-image, structure, entities]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/episodic-scene-extraction-suite/1.0.3
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    # The two domains this package writes into. Derived from the deployed domain layers
+    # (`LambdaLayers.DOMAIN_LAYER_NAMES`): a manifest requiring a capability the deployment
+    # does not declare is permanently ineligible for every tenant, and the only symptom is
+    # an eligibility banner nobody expected.
+    required_capabilities: [pipelines, entities]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    # ── The ontology the entity half writes into ─────────────────────────────
+    - logical_id: schema.scene.entity
+      kind: schema
+      resource_ref: scene-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.rel.containsScene
+      kind: schema
+      resource_ref: contains-scene-relationship-type
+      version_range: "^1.0.0"
+    # `^1.4.0`, not `^1.0.0`: 1.4.0 is the version that adds `scene` to sourceTypes, and
+    # the pipeline already declares a scene -> person edge.
+    - logical_id: schema.rel.hasParticipant
+      kind: schema
+      resource_ref: has-participant-relationship-type
+      version_range: "^1.4.0"
+    # ── What carries the frames to the model ─────────────────────────────────
+    - logical_id: prompt.shot.window.enrichment
+      kind: prompt
+      resource_ref: shot-window-enrichment-prompt
+      version_range: "^1.0.0"
+    # ── The pipeline ─────────────────────────────────────────────────────────
+    # `^1.0.4`, raised from `^1.0.3`. The floor is the level that WORKS, not the level
+    # that imports, because the range is frozen at publish (see the header) and a caret
+    # whose floor sits on a body that cannot run is how package 1.0.2 shipped a pipeline
+    # that imported cleanly and then failed three times in a deployment:
+    #
+    #   1.0.0  names the prompt by RESOURCE id, so `{{ref:}}` resolves to nothing
+    #          — TEMPLATE-017. (Also: RESOURCE_REF_PATTERN admits no hyphens, so
+    #          `{{ref:shot-window-enrichment-prompt}}` was never a reference at all.)
+    #   1.0.1  binds the `production` prompt alias; import publishes v1 and moves only
+    #          `latest` — PROMPTS-003.
+    #   1.0.2  binds `latest`, but its nodes declare no `slots` map, so the three
+    #          required prompt slots are unmapped — PIPE_020 x3.
+    #   1.0.3  imports. Then: the model reference is a serialised-JSON STRING, so the
+    #          Models Service looks it up as a model NAME; its id carries a `us.`
+    #          inference prefix the catalog does not hold; the scene Map reads
+    #          `scene_records` from `update-asset-metadata`, which does not emit it; and
+    #          the root entity's name reads `label`, a lane-payload field absent from the
+    #          record the Map iterates.
+    #   1.0.4  all four fixed, on analyze-shot-window 1.2.0 and assemble-scenes 1.1.0.
+    #
+    # The first four taught the same lesson at the import boundary; 1.0.3 taught it at the
+    # execution boundary. Keeping the floor at 1.0.4 means a future re-publish of this
+    # package can never reach back to a body that cannot be imported OR cannot run.
+    - logical_id: pipeline.episodic.scene.extraction
+      kind: pipeline
+      resource_ref: episodic-scene-extraction-pipeline
+      version_range: "^1.0.4"
+      # THE ORDERING. Declared HERE, on the package's resource entry, and targeting the
+      # LOGICAL ids above — not in the pipeline's own manifest and not by resource id.
+      # `import_plan._collect_edges` builds an edge only when the target is a logical id
+      # IN THE PLAN; anything else is dropped with a warning. Package 1.0.0 omitted this
+      # block entirely, so the planner had no reason to create the prompt first and the
+      # import failed with TEMPLATE-004 on `prompt.shot.window.enrichment`.
+      dependencies:
+        # The substituted one: the body carries `{{ref:prompt.shot.window.enrichment}}`.
+        - type: references
+          target: prompt.shot.window.enrichment
+        # The ontology the materialise step writes into. Not substituted — the body names
+        # these as plain strings (`entityTypeId: "scene"`) — but an edge whose
+        # relationship type does not exist is refused at link time, so they have to be
+        # created first regardless.
+        - type: references
+          target: schema.scene.entity
+        - type: references
+          target: schema.rel.containsScene
+        - type: references
+          target: schema.rel.hasParticipant

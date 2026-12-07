@@ -1,0 +1,2 @@
+# Teams Service Lambda dependencies
+# boto3 is provided by Lambda runtime

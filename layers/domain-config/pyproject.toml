@@ -1,0 +1,13 @@
+[project]
+name = "domain-config"
+version = "1.0.0"
+description = "Config domain layer"
+requires-python = ">=3.13"
+dependencies = [
+]
+
+[tool.domain-layer]
+sources = [
+    { src = "backend/src/config/domain", dst = "python/domain" },
+    { src = "backend/src/config/infra", dst = "python/infra" },
+]

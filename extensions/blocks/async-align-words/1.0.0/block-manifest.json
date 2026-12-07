@@ -1,0 +1,74 @@
+{
+  "block_id": "async-align-words",
+  "version": "1.0.0",
+  "name": "Align words (async)",
+  "description": "Submit a word-alignment job, wait for it, and collect the aligned words. The three nodes every async job needs, wired so the collector reads the job the submitter started.",
+  "icon": "text-select",
+  "origin": "system",
+  "category": "content_analysis",
+  "tags": [
+    "async",
+    "alignment",
+    "transcript"
+  ],
+  "members": [
+    {
+      "member_id": "m1",
+      "node_type": "align-words-submit",
+      "version": "1.0.0",
+      "alias": "align_submit",
+      "label": "Submit Word Alignment",
+      "position": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "audioUri": "{{nodes.audio_normalize.output.asr_derivative.uri}}",
+        "transcriptPath": "text"
+      }
+    },
+    {
+      "member_id": "m2",
+      "node_type": "wait-for-async-job",
+      "version": "1.0.0",
+      "alias": "wait_align",
+      "label": "Await Word Alignment",
+      "position": {
+        "x": 360.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "timeout_seconds": 10800,
+        "dry_run": false
+      }
+    },
+    {
+      "member_id": "m3",
+      "node_type": "align-words",
+      "version": "1.0.0",
+      "alias": "align_words",
+      "label": "Align Words",
+      "position": {
+        "x": 720.0,
+        "y": 0.0
+      },
+      "configuration": {
+        "failOnEmpty": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "m1",
+      "source_handle": "output",
+      "target": "m2",
+      "target_handle": "job_handle"
+    },
+    {
+      "source": "m2",
+      "source_handle": "completion_result",
+      "target": "m3",
+      "target_handle": "completion_result"
+    }
+  ]
+}

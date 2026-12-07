@@ -1,0 +1,328 @@
+{
+  "node_id": "text-proxy",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "category": "media_processing",
+  "title": "Text Proxy & Thumbnail",
+  "description": "Publishes a plain-text source (txt, markdown, csv, html, xml, json, captions) as a viewable asset: copies the source bytes verbatim to the managed Derived bucket as the viewing proxy (only managed\u2026",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "consumes": {
+    "subject": "optional",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Text",
+        "description": "The text file to proxy. Resolved from the run's subject (source/original) or an explicit Source URI.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "proxy",
+        "kinds": [
+          "text"
+        ],
+        "shape": "document",
+        "label": "Text Proxy",
+        "description": "The source text copied verbatim to the managed Derived bucket + a ready-to-register component under output.proxy (register as proxy/viewing).",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The text file the proxy was derived from."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected text format.",
+            "example": "utf-8"
+          },
+          {
+            "path": "line_count",
+            "type": "number",
+            "description": "Lines in the source text."
+          },
+          {
+            "path": "proxy",
+            "type": "object",
+            "description": "The normalised text proxy, as a registerable component."
+          },
+          {
+            "path": "proxy.uri",
+            "type": "string",
+            "description": "S3 URI of the text proxy."
+          },
+          {
+            "path": "proxy.components",
+            "type": "array",
+            "description": "Registerable components for the text proxy \u2014 hand to Representation Register."
+          },
+          {
+            "path": "proxy.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the text proxy."
+          },
+          {
+            "path": "proxy.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the text proxy in bytes."
+          },
+          {
+            "path": "proxy.bucket",
+            "type": "string",
+            "description": "Bucket holding the text proxy."
+          },
+          {
+            "path": "proxy.key",
+            "type": "string",
+            "description": "Key of the text proxy."
+          },
+          {
+            "path": "thumbnail",
+            "type": "object",
+            "description": "The rendered thumbnail of the first page."
+          },
+          {
+            "path": "thumbnail.uri",
+            "type": "string",
+            "description": "S3 URI of the thumbnail."
+          },
+          {
+            "path": "thumbnail.components",
+            "type": "array",
+            "description": "Registerable components for the thumbnail \u2014 hand to Representation Register."
+          },
+          {
+            "path": "thumbnail.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the thumbnail."
+          },
+          {
+            "path": "thumbnail.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the thumbnail in bytes."
+          },
+          {
+            "path": "thumbnail.bucket",
+            "type": "string",
+            "description": "Bucket holding the thumbnail."
+          },
+          {
+            "path": "thumbnail.key",
+            "type": "string",
+            "description": "Key of the thumbnail."
+          }
+        ]
+      },
+      {
+        "name": "thumbnail",
+        "kinds": [
+          "image"
+        ],
+        "label": "Thumbnail Image",
+        "description": "Square WebP rendering of the document's first lines (managed origin) + a ready-to-register component under output.thumbnail.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The text file the proxy was derived from."
+          },
+          {
+            "path": "format",
+            "type": "string",
+            "description": "Detected text format.",
+            "example": "utf-8"
+          },
+          {
+            "path": "line_count",
+            "type": "number",
+            "description": "Lines in the source text."
+          },
+          {
+            "path": "proxy",
+            "type": "object",
+            "description": "The normalised text proxy, as a registerable component."
+          },
+          {
+            "path": "proxy.uri",
+            "type": "string",
+            "description": "S3 URI of the text proxy."
+          },
+          {
+            "path": "proxy.components",
+            "type": "array",
+            "description": "Registerable components for the text proxy \u2014 hand to Representation Register."
+          },
+          {
+            "path": "proxy.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the text proxy."
+          },
+          {
+            "path": "proxy.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the text proxy in bytes."
+          },
+          {
+            "path": "proxy.bucket",
+            "type": "string",
+            "description": "Bucket holding the text proxy."
+          },
+          {
+            "path": "proxy.key",
+            "type": "string",
+            "description": "Key of the text proxy."
+          },
+          {
+            "path": "thumbnail",
+            "type": "object",
+            "description": "The rendered thumbnail of the first page."
+          },
+          {
+            "path": "thumbnail.uri",
+            "type": "string",
+            "description": "S3 URI of the thumbnail."
+          },
+          {
+            "path": "thumbnail.components",
+            "type": "array",
+            "description": "Registerable components for the thumbnail \u2014 hand to Representation Register."
+          },
+          {
+            "path": "thumbnail.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the thumbnail."
+          },
+          {
+            "path": "thumbnail.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the thumbnail in bytes."
+          },
+          {
+            "path": "thumbnail.bucket",
+            "type": "string",
+            "description": "Bucket holding the thumbnail."
+          },
+          {
+            "path": "thumbnail.key",
+            "type": "string",
+            "description": "Key of the thumbnail."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the source is missing, binary, oversized, or thumbnail rendering fails.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source text file. Leave blank to auto-resolve from the run's subject (source/original).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/notes.md",
+      "face": true
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the proxy and thumbnail belong to (used for the Derived key + downstream registration). Defaults to the ingest asset id resolved from the upstream payload.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "format",
+      "type": "text",
+      "label": "Format Override",
+      "description": "Optional canonical text format for the proxy component (md, txt, csv, json, vtt, ...). Defaults to the source key's extension, normalized (plain->txt, markdown->md).",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "thumbnail_dimension",
+      "type": "number",
+      "label": "Thumbnail Dimension",
+      "description": "Width and height for the square thumbnail in pixels.",
+      "default": 512,
+      "integer": true,
+      "min": 50.0,
+      "max": 2048.0,
+      "face": false
+    },
+    {
+      "name": "thumbnail_lines",
+      "type": "number",
+      "label": "Thumbnail Lines",
+      "description": "How many leading lines of the document to draw onto the thumbnail.",
+      "default": 28,
+      "integer": true,
+      "min": 4.0,
+      "max": 120.0,
+      "face": false
+    },
+    {
+      "name": "max_source_bytes",
+      "type": "number",
+      "label": "Max Source Bytes",
+      "description": "Refuse sources above this size. A text viewing proxy is fetched whole by the browser viewer, so the ceiling protects the reader, not storage.",
+      "default": 26214400,
+      "integer": true,
+      "min": 1024.0,
+      "max": 104857600.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "text",
+    "document",
+    "markdown",
+    "json",
+    "caption",
+    "proxy",
+    "thumbnail",
+    "webp"
+  ]
+}

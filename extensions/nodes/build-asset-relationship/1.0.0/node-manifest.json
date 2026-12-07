@@ -1,0 +1,117 @@
+{
+  "node_id": "build-asset-relationship",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Build Asset Relationship",
+  "description": "Links the pipeline's asset to another asset or to a canonical entity. The link carries this pipeline run, so Activity on the entity shows the run and step that made it.",
+  "icon": "link",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 35
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry the asset id (detail.asset_id / asset_id) and the target id accessible via targetIdSourcePath."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "relationship_created",
+        "kinds": [
+          "data"
+        ],
+        "shape": "asset_relationship",
+        "label": "Relationship Created",
+        "description": "targetKind=asset: {source_asset_id, target_asset_id, type}. targetKind=entity: {relationship_id, relationship_type, source_id, target_id}. asset_id passes through top-level.",
+        "required": false
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the service rejects the link (unknown type, endpoint/cardinality violation, missing target) or on transport failure.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "targetKind",
+      "type": "select",
+      "label": "Target Kind",
+      "description": "Link the asset to another asset, or to a canonical entity.",
+      "required": true,
+      "default": "entity",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Asset"
+        },
+        {
+          "value": "entity",
+          "label": "Entity"
+        }
+      ]
+    },
+    {
+      "name": "relationshipType",
+      "type": "text",
+      "label": "Relationship Type",
+      "description": "targetKind=asset: one of ATTACHES_TO, DERIVED_FROM, DUPLICATE_OF, MEMBER_OF, REFERENCES, DEPENDS_ON, GROUPED_WITH. targetKind=entity: a published scope=relationship schema id (e.g. 'depicts').",
+      "required": true,
+      "face": true
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The source asset. If absent, falls back to inputs.data.detail.asset_id then inputs.data.asset_id.",
+      "face": false
+    },
+    {
+      "name": "targetId",
+      "type": "text",
+      "label": "Target ID",
+      "description": "The target asset id (targetKind=asset) or entity id (targetKind=entity). Overridden by targetIdSourcePath when that resolves.",
+      "face": true
+    },
+    {
+      "name": "targetIdSourcePath",
+      "type": "text",
+      "label": "Target ID Source Path",
+      "description": "Dot-path into inputs.data resolving to the target id (e.g. 'entity_id' after a create-entity node).",
+      "face": false
+    },
+    {
+      "name": "metadata",
+      "type": "json",
+      "label": "Edge Metadata",
+      "description": "Typed edge metadata carried on the relationship (e.g. {\"confidence\": 0.9}).",
+      "face": false
+    }
+  ],
+  "tags": [
+    "asset",
+    "entity",
+    "relationship",
+    "link",
+    "graph"
+  ]
+}

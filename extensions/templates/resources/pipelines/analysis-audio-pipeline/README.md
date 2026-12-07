@@ -1,0 +1,9 @@
+# Analysis Audio Pipeline
+
+Makes an asset's analysis WAV — 48 kHz, 16-bit, stereo PCM — and registers it as the `analysis/audio` representation. It is the only template that makes it: music compliance, speaker turns, lyrics, dialogue/music/effects, audio intelligence and native transcription and diarization all read the WAV this pipeline made. It calls no model, so it costs AWS compute only.
+
+It starts in two ways. It runs by itself when an asset's audio proxy (`proxy/audio`) is first registered, which the default video, default audio and RED pipelines do at ingest, so every new audio or video asset gets its WAV without a manual step. It can also be started by hand — from the asset, the pipelines view or a bulk run — for assets ingested before it was installed. Installing it therefore stores a WAV for every new asset: about 0.69 GB per hour of media.
+
+Resolve Best Audio takes the first label the asset has from `master/audio`, `master/preservation`, `master/mezzanine`, `source/original`, `proxy/audio` and `proxy/viewing`; a RED asset's ProRes copy is a `master/mezzanine`, so it is decoded instead of the R3D. Audio Normalize (`audio-normalize-fargate`) decodes it on ECS Fargate at 48 kHz stereo (up to 4 hours of wall clock, so large originals are fine), and Representation Register stores it under the identity Audio Normalize derives, with the source and its version as lineage. The asset keeps one analysis WAV: a re-run registers nothing new when the bytes are unchanged, and a different source makes the next version of the same representation. A source with no audio stream produces no WAV and no error.
+
+The WAV is made once per asset. A new version of the original does not re-make it, and neither does attaching a better file later; start the pipeline by hand on the asset if you want the next analysis to read the newer audio.

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/asset-storage-class-changed.schema.json",
+  "title": "AssetStorageClassChanged",
+  "description": "The S3 connector Worker saw an object's storage class change: a lifecycle rule transitioned it (transitionSource lifecycle) or Intelligent-Tiering moved its access tier (transitionSource intelligent_tiering). The Worker has already PATCHed the Location's class (and access tier); the catalog-side result is EffectiveStorageClassChanged. camelCase: this is the connector event family's existing spelling.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "AssetStorageClassChanged"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "connectorId",
+        "tenantId",
+        "storageLocation",
+        "transitionSource"
+      ],
+      "properties": {
+        "connectorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenantId": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "storageLocation": {
+          "type": "object",
+          "required": [
+            "rootId",
+            "key",
+            "provider",
+            "uri"
+          ],
+          "properties": {
+            "rootId": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "provider": {
+              "const": "s3"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "locator": {
+              "type": "object"
+            }
+          }
+        },
+        "transitionSource": {
+          "type": "string",
+          "enum": [
+            "lifecycle",
+            "intelligent_tiering"
+          ]
+        },
+        "eventTime": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

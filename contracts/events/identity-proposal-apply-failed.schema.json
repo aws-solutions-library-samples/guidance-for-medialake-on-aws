@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/identity-proposal-apply-failed.schema.json",
+  "title": "IdentityProposalApplyFailed",
+  "description": "Published by the entities identity_review_apply worker when a reviewer's decision cannot be applied (person-faces spec section 4.4). reason proposal_gone closes the review item cancelled; any other reason re-opens it with apply_error. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "IdentityProposalApplyFailed"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "review_id",
+        "reason"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "review_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proposal_kind": {
+          "type": "string",
+          "enum": [
+            "voice.same_voice",
+            "voice.name_conflict",
+            "voice.merge_refused",
+            "voice.bind_conflict",
+            "voice.voice_tag_conflict",
+            "face.match",
+            "face.same_face",
+            "face.bind_conflict",
+            "face.name_conflict",
+            "face.voice_bind",
+            "name.variant",
+            "evidence.conflict"
+          ]
+        },
+        "proposal_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

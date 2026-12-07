@@ -1,0 +1,10 @@
+# glibc baselines a Python pipeline node's native wheels may target, one per line.
+# buildspec-pipeline-nodes.yml appends the node's architecture (_aarch64 or _x86_64) and passes
+# each as a pip --platform. pip does not widen a single --platform to older or newer glibc
+# baselines, so every baseline a pinned wheel ships for must be listed: Pillow 12+ publishes only
+# manylinux_2_28 wheels, and the Lambda python3.13 runtime (Amazon Linux 2023, glibc 2.34) can
+# load anything up to manylinux_2_34. Changing this file rebuilds every Python node that has a
+# requirements.txt, because the buildspec hashes it into those nodes' source hash.
+manylinux2014
+manylinux_2_28
+manylinux_2_34

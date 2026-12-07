@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Embeds a video with TwelveLabs Marengo 3.5 (SaaS) and stores its visual and
+  audio clip vectors in the Marengo 3.5 vector indexes for semantic search.

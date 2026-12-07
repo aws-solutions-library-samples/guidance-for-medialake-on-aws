@@ -1,0 +1,69 @@
+# Package: Native Speech Diarization Suite — the PRODUCER on its own.
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+#
+# Two resources. `analysis-audio-pipeline` makes the asset's 48 kHz analysis WAV once,
+# after the default pipeline registers the audio proxy (or on request for older assets).
+# `native-diarization-pipeline` starts when that WAV is registered, makes its 16 kHz
+# speech copy from it, and lands the result as durable asset state — the registered
+# `analysis/speech` representation, the caption and transcript, the `audio.speaker-turns`
+# lane and the `speech.diarization` namespace — that any consumer pipeline can trigger on.
+# Install this when you want speaker turns and a transcript on every asset and nothing else.
+#
+# The Audio Analysis Suite installs the same two pipelines, and the two news interview suites
+# carry them too. Installed packages share a resource (one copy per tenant, adopted by the
+# next package whose range admits it), so installing more than one does not diarize twice.
+#
+# `node_requirements` is empty: the models come from this deployment's catalog and the
+# pipeline calls no third-party API that needs a credential binding.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: native-diarization-suite
+  name: Native Speech Diarization Suite
+  description: >-
+    The speech diarization producer on its own: diarizes every ingested audio or video asset inside Media Lake — segmentation, transcription, word alignment, sentence splitting, voiceprints and speaker…
+  category: diarization
+  tags:
+    [diarization, speaker, transcript, voiceprint, audio, native, producer, suite]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/native-diarization-suite/1.0.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    required_capabilities: [pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    activation: none
+  resources:
+    # The analysis WAV producer. Every new audio or video asset gets its 48 kHz WAV once,
+    # after the default pipeline registers the audio proxy, and
+    # Transcription & Diarization reads it. Resources are shared across packages, so a
+    # tenant that installs several gets one copy.
+    - logical_id: pipeline.audio.analysis
+      kind: pipeline
+      resource_ref: analysis-audio-pipeline
+      version_range: "^1.0.0"
+
+    - logical_id: pipeline.diarization.native
+      kind: pipeline
+      resource_ref: native-diarization-pipeline
+      # The producer contract: analysis/speech + audio.speaker-turns + speech.diarization.
+      version_range: "^1.0.0"
+      dependencies:
+        - type: depends_on
+          target: pipeline.audio.analysis
+  node_requirements: []
+  model_requirements:
+    - model_id: pyannote-segmentation-3-0-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: sat-3l-sm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wav2vec2-align-en-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: wespeaker-voxceleb-resnet34-lm-onnx
+      version_range: ">=1.0.0 <2.0.0"
+    - model_id: whisper-large-v3-turbo-ct2
+      version_range: ">=1.0.0 <2.0.0"

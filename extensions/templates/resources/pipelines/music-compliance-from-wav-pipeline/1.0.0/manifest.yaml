@@ -1,0 +1,79 @@
+# Standalone resource: Music Compliance From WAV Pipeline (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: music-compliance-from-wav-pipeline
+  name: Music Compliance From WAV Pipeline
+  kind: pipeline
+  description: >-
+    Detects and identifies the music in an asset's existing analysis WAV (AudioShake by
+    default) without decoding it again, and writes the two music lanes.
+  category: audio
+  tags: [audio, music, compliance, music-detection, music-identification, audioshake,
+         analysis-audio, models, async, task-token, timeline, on-demand]
+spec:
+  # NOT auto-hydrated, and the reason is the rule the marker gates: hydration
+  # instantiates content with nobody present, and this pipeline's default detection and
+  # identification models are AudioShake's, which need the AudioShake provider onboarded
+  # with its API key — something a deploy does not supply. Same rule, and the same marker,
+  # as music-compliance-pipeline.
+  hydration:
+    auto: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/music-compliance-from-wav-pipeline/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: pipeline_name
+      # Targets the resource's display name, not its body. Hyphenated: the
+      # pipeline name must match ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
+      substitute_into: display_name
+      type: string
+      required: false
+      default: Music-Compliance-From-WAV
+      description: Display name for the instantiated pipeline.
+    - name: detection_model
+      type: string
+      required: false
+      default: audioshake/music_detection
+      description: >-
+        The music detection model, as providerId/providerModelId or an alias id. The
+        default, audioshake/music_detection, runs on AudioShake: it needs the AudioShake
+        provider onboarded with its API key, and AudioShake bills credits per minute of
+        audio analysed.
+    - name: identification_model
+      type: string
+      required: false
+      default: audioshake/music_identification
+      description: >-
+        The music identification model, as providerId/providerModelId or an alias id. The
+        default, audioshake/music_identification, runs on AudioShake: it needs the
+        AudioShake provider onboarded with its API key, and AudioShake bills credits per
+        minute of audio analysed.
+    - name: min_identification_confidence
+      type: number
+      required: false
+      default: 0
+      validation:
+        minimum: 0
+        maximum: 1
+      description: >-
+        Drop music identification matches scored below this (0 to 1). A dropped match
+        stays in the Music Identification lane as unidentified music, without the
+        recording's title, artist or album, and keeps both scores and a matchDropped
+        flag. The default, 0, keeps every match: for a rights review a weak match is a
+        lead to check.
+  dependencies:
+    # The two lanes this pipeline writes. Neither is seeded on a deployment, and a
+    # standalone import of this pipeline does NOT bring them (the planner keeps only
+    # dependencies inside the import): without them the lane writes 404 on the
+    # namespace. Install the Music Compliance Suite package, or import the two schemas
+    # first.
+    - type: references
+      target: music-detection-segment-schema
+    - type: references
+      target: music-identification-segment-schema

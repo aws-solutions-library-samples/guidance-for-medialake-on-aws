@@ -1,0 +1,57 @@
+# SaT 3-layer sentence segmentation (ONNX). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: sat-3l-sm-onnx
+  version: 1.0.0
+  name: SaT 3-layer sentence segmentation (ONNX)
+  description: Segment any Text (sat-3l-sm) sentence boundaries for transcripts, ONNX on CPU in Lambda.
+  capability: audio
+  license: MIT
+  source:
+    type: huggingface
+    repo: segment-any-text/sat-3l-sm
+    revision: 137da054051ad9f1eac42025f758db4ac9f22535
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 4096
+        timeout_seconds: 900
+        ephemeral_storage_mb: 2048
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-text-inference/1.0.0
+  weights:
+  - path: model_optimized.onnx
+    upstream:
+      type: https
+      url: https://huggingface.co/segment-any-text/sat-3l-sm/resolve/137da054051ad9f1eac42025f758db4ac9f22535/model_optimized.onnx
+    member: ''
+    sha256: 8573277b4dbea9c5fb1b4cfd8c21e5aa628069ac8258d1342ba664e1b64ada6d
+  - path: config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/segment-any-text/sat-3l-sm/resolve/137da054051ad9f1eac42025f758db4ac9f22535/config.json
+    member: ''
+    sha256: d61498bc239f773126ee794446cdcad88822967e0b02ae7bd070f725c98be791
+  - path: tokenizer.json
+    upstream:
+      type: https
+      url: https://huggingface.co/FacebookAI/xlm-roberta-base/resolve/e73636d4f797dec63c3081bb6ed5c7b0bb3f2089/tokenizer.json
+    member: ''
+    sha256: a898ea75433890f6610f4e470b8ebeb0c21dce5c8dd61f892eb09eb5919d2e2c
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 3600
+  billing:
+    basis: invocation_duration

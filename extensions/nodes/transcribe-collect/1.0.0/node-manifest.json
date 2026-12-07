@@ -1,0 +1,272 @@
+{
+  "node_id": "transcribe-collect",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Transcribe (Collect)",
+  "description": "Reads a transcript from a speech-to-text job that has ALREADY finished, and emits it as node outputs \u2014 the full text, OpenTimelineIO-timed cues ready for a timeline write, and an asset-whole summary\u2026",
+  "icon": "microphone",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "completion",
+        "kinds": [
+          "any"
+        ],
+        "label": "Completed Job",
+        "description": "Output of the upstream Wait For Async Job node. Supplies the transcription job id (inputs.data.job_handle.job_id) when 'jobId' is not configured, and the asset id and model id from the job handle's metadata block. The metadata is the only channel that survives the pause \u2014 the pipeline's trigger payload is out of scope by the time this node runs \u2014 so the asset id is read from there before any fallback."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "data"
+        ],
+        "label": "Transcript",
+        "description": "Carries output.text (the full transcript), output.language (detected or requested), output.segments (write-ready items \u2014 each {timeRange, payload} with OTIO start_time/duration in the range and label / speaker / confidence / language / translated in the payload \u2014 hand the list to an Update Asset Metadata step at grain=segments via itemsSourcePath), output.segment_count, output.character_count, output.asset_id, output.model_id, output.job_id, output.duration_seconds, output.clamped_count, output.dropped_count, output.slice_trimmed_count (cues cut to, or removed for having no, words the slice owns), output.skipped and output.status ('completed' | 'empty'). Every one of those keys is present on EVERY outcome, including an empty transcript, so a downstream step never has to know which branch produced its input. output.transcript_summary is the asset-whole report pre-shaped in the field names of the governed sch-system-asset-transcript namespace, ready to hand to an Update Asset Metadata step at grain=asset via sourcePath \u2014 reference the block, not eight separate placeholders, because an unresolved placeholder is substituted as literal '{{...}}' text that a governed namespace will either store verbatim or reject with a 422. (The summary deliberately omits transcriptLayer: a pure producer cannot know which lane the pipeline's segment-writer step targets, so supply it statically on that step's metadata.) Downstream steps reference {{nodes.<alias>.output.text}} or iterate output.segments.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset that was transcribed."
+          },
+          {
+            "path": "model_id",
+            "type": "string",
+            "description": "The model that transcribed (from the job handle, else the configuration)."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The provider transcription job this output came from."
+          },
+          {
+            "path": "text",
+            "type": "string",
+            "description": "The full transcript as one string."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Detected or requested language code.",
+            "example": "en-US"
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Write-ready timed rows \u2014 hand to Update Asset Metadata at grain=segments."
+          },
+          {
+            "path": "segments[].timeRange",
+            "type": "object",
+            "description": "OTIO range: start_time and duration."
+          },
+          {
+            "path": "segments[].payload",
+            "type": "object",
+            "description": "Row payload: label, speaker, confidence, language."
+          },
+          {
+            "path": "segments[].payload.speaker",
+            "type": "string",
+            "description": "Speaker label, when diarization ran.",
+            "example": "spk_0"
+          },
+          {
+            "path": "segment_count",
+            "type": "number",
+            "description": "How many segments were produced."
+          },
+          {
+            "path": "character_count",
+            "type": "number",
+            "description": "Length of `text`, for cost and sanity checks."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "The media duration the cues were clamped to; null when no bound was needed."
+          },
+          {
+            "path": "clamped_count",
+            "type": "number",
+            "description": "Cues whose end was pulled back to the media duration."
+          },
+          {
+            "path": "dropped_count",
+            "type": "number",
+            "description": "Cues dropped for starting at or past the media duration."
+          },
+          {
+            "path": "slice_trimmed_count",
+            "type": "number",
+            "description": "Cues cut to, or removed for having no, words the slice owns (a padded slice)."
+          },
+          {
+            "path": "skipped",
+            "type": "boolean",
+            "description": "true when the transcript was empty and the node answered status=empty."
+          },
+          {
+            "path": "skipped_reason",
+            "type": "string",
+            "description": "Why an empty transcript was skipped; only present when skipped is true."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "'completed' or 'empty'.",
+            "example": "completed"
+          },
+          {
+            "path": "transcript_summary",
+            "type": "object",
+            "description": "Asset-grain summary, pre-shaped for a metadata write."
+          },
+          {
+            "path": "transcript_summary.transcriptStatus",
+            "type": "string",
+            "description": "'completed' or 'empty'."
+          },
+          {
+            "path": "transcript_summary.transcriptLanguage",
+            "type": "string",
+            "description": "Detected or requested language code."
+          },
+          {
+            "path": "transcript_summary.transcriptModel",
+            "type": "string",
+            "description": "The model that transcribed."
+          },
+          {
+            "path": "transcript_summary.transcriptCueCount",
+            "type": "number",
+            "description": "How many cues were written."
+          },
+          {
+            "path": "transcript_summary.transcriptCharacterCount",
+            "type": "number",
+            "description": "Length of the transcript text."
+          },
+          {
+            "path": "transcript_summary.transcriptDurationSeconds",
+            "type": "number",
+            "description": "The duration the cues cover (0 when unknown)."
+          },
+          {
+            "path": "transcript_summary.transcriptClampedCount",
+            "type": "number",
+            "description": "Cues clamped to the media duration."
+          },
+          {
+            "path": "transcript_summary.transcriptDroppedCount",
+            "type": "number",
+            "description": "Cues dropped past the media duration."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when no job id can be resolved, the provider job failed (the provider's own reason is carried through), the job is somehow not yet complete \u2014 which would mean the execution was resumed too early, and is failed loudly rather than writing an empty transcript over a real one \u2014 or the transcript is empty while 'failOnEmpty' is on. This node performs no writes, so there are no write failures here: a rejected segment batch or summary write fails the downstream Update Asset Metadata step instead, where the target namespace is configured.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "jobId",
+      "type": "text",
+      "label": "Transcription Job ID",
+      "description": "The provider job to read. Leave blank to take it from the upstream Wait For Async Job node's output, which is the normal wiring. Set it only to re-read a specific job \u2014 for example to reprocess a transcript without re-running the provider, since the job's result stays readable for as long as the provider retains it.",
+      "default": "",
+      "placeholder": "{{nodes.wait_transcribe.output.job_handle.job_id}}",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The asset the audio belongs to. Optional for this node (it writes nothing); used to read the asset's probed duration for the cue-end clamp and carried on the outputs so downstream metadata steps can target it. Leave blank to take it from the job handle's metadata, which is where the submit step recorded it.",
+      "default": "",
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}",
+      "face": false
+    },
+    {
+      "name": "durationSeconds",
+      "type": "text",
+      "label": "Media Duration (seconds)",
+      "description": "Upper bound used to clamp cue ends. Models routinely report a final cue that ends a few hundredths of a second past the media, and the segment write is validated all-or-nothing, so one overshooting cue would discard the whole transcript. Leave blank and the node reads the asset's own probed duration, which is the value the write path validates against; set it (literal or an upstream reference) only to override that.",
+      "default": "",
+      "placeholder": "{{nodes.probe.output.duration_seconds}}",
+      "face": false
+    },
+    {
+      "name": "sliceStartSeconds",
+      "type": "text",
+      "label": "Slice Start (seconds)",
+      "description": "With Slice End: the slice of the asset's timeline this transcript is published as, for media staged with padding (a live-source window). A cue the model times word by word keeps only the words that start inside the slice, so a word in the padding is published once, by the slice it starts in. Leave both blank to keep every cue whole.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.slice.start_seconds}}",
+      "face": false
+    },
+    {
+      "name": "sliceEndSeconds",
+      "type": "text",
+      "label": "Slice End (seconds)",
+      "description": "With Slice Start: where the slice ends on the asset's timeline (exclusive). A word that starts at or after it belongs to the next slice.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.slice.end_seconds}}",
+      "face": false
+    },
+    {
+      "name": "timeOffsetSeconds",
+      "type": "text",
+      "label": "Media Offset (seconds)",
+      "description": "Where the transcribed media starts on the asset's timeline, so its word times can be compared with the slice. The same value the segment write takes as its time offset. Negative when the media starts before the asset (a cut's first window). Blank is 0.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.audio.offset_seconds}}",
+      "face": false
+    },
+    {
+      "name": "failOnEmpty",
+      "type": "boolean",
+      "label": "Fail On Empty Transcript",
+      "description": "Treat 'no speech found' as a failure. Off by default because silence is a legitimate answer \u2014 a music bed or room tone should not break a run that also does other work. Turn it on in a transcription-only pipeline where an empty result means something went wrong upstream.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "transcribe",
+    "transcript",
+    "speech-to-text",
+    "stt",
+    "captions",
+    "subtitles",
+    "audio",
+    "video",
+    "segments",
+    "timeline",
+    "opentimelineio",
+    "async",
+    "ai",
+    "models"
+  ]
+}

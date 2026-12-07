@@ -1,0 +1,223 @@
+# Whisper large-v3-turbo (CTranslate2). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: whisper-large-v3-turbo-ct2
+  version: 1.0.0
+  name: Whisper large-v3-turbo (CTranslate2)
+  description: Whisper large-v3-turbo with faster-whisper on CTranslate2 int8 in Lambda, exported in the
+    staging build from the pinned OpenAI weights.
+  capability: transcribe
+  license: MIT
+  source:
+    type: huggingface
+    repo: openai/whisper-large-v3-turbo
+    revision: 41f01f3fe87f28c78e2fbf8b568835947dd65ed9
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 6144
+        timeout_seconds: 900
+        ephemeral_storage_mb: 2048
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/ct2-asr/1.0.0
+  weights:
+  - path: model.bin
+    upstream:
+      type: export
+      recipe: whisper-ct2-int8@1
+      sources:
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json
+        sha256: c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a
+      - path: generation_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json
+        sha256: cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c
+      - path: model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors
+        sha256: 542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json
+        sha256: 297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd
+      - path: tokenizer_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json
+        sha256: 844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389
+      - path: added_tokens.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json
+        sha256: 3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0
+      - path: special_tokens_map.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json
+        sha256: baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74
+      - path: vocab.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json
+        sha256: e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387
+      - path: merges.txt
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt
+        sha256: 2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6
+      - path: normalizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json
+        sha256: bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd
+    member: model.bin
+    sha256: 7482f978f9493b93b3d0bf68a148a1a62ca02547e8ee981358ff8ef2de8a9418
+  - path: config.json
+    upstream:
+      type: export
+      recipe: whisper-ct2-int8@1
+      sources:
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json
+        sha256: c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a
+      - path: generation_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json
+        sha256: cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c
+      - path: model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors
+        sha256: 542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json
+        sha256: 297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd
+      - path: tokenizer_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json
+        sha256: 844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389
+      - path: added_tokens.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json
+        sha256: 3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0
+      - path: special_tokens_map.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json
+        sha256: baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74
+      - path: vocab.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json
+        sha256: e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387
+      - path: merges.txt
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt
+        sha256: 2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6
+      - path: normalizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json
+        sha256: bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd
+    member: config.json
+    sha256: b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e
+  - path: vocabulary.json
+    upstream:
+      type: export
+      recipe: whisper-ct2-int8@1
+      sources:
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json
+        sha256: c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a
+      - path: generation_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json
+        sha256: cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c
+      - path: model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors
+        sha256: 542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json
+        sha256: 297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd
+      - path: tokenizer_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json
+        sha256: 844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389
+      - path: added_tokens.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json
+        sha256: 3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0
+      - path: special_tokens_map.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json
+        sha256: baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74
+      - path: vocab.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json
+        sha256: e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387
+      - path: merges.txt
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt
+        sha256: 2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6
+      - path: normalizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json
+        sha256: bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd
+    member: vocabulary.json
+    sha256: c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1
+  - path: tokenizer.json
+    upstream:
+      type: https
+      url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json
+    member: ''
+    sha256: 297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd
+  - path: preprocessor_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/preprocessor_config.json
+    member: ''
+    sha256: 7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 300
+  billing:
+    basis: invocation_duration

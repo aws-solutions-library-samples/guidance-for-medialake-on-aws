@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Which recording plays, and when — one span per identified piece of music,
+  with its title, artist, album and both model scores. Written by the Music Compliance Pipeline;
+  import this first.

@@ -1,0 +1,2 @@
+# No additional dependencies beyond the node-middleware-python layer
+# and the Python 3.13 standard library.

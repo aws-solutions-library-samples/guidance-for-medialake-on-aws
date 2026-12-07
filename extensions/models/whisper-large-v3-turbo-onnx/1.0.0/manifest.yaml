@@ -1,0 +1,76 @@
+# Whisper large-v3-turbo (ONNX). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: whisper-large-v3-turbo-onnx
+  version: 1.0.0
+  name: Whisper large-v3-turbo (ONNX)
+  description: Whisper large-v3-turbo speech recognition, ONNX on CPU in Lambda; higher accuracy than
+    small at more memory.
+  capability: transcribe
+  license: MIT
+  source:
+    type: huggingface
+    repo: onnx-community/whisper-large-v3-turbo
+    revision: 360ebcde2559d60bb474678be3c1de9ef347d01a
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 6144
+        timeout_seconds: 900
+        ephemeral_storage_mb: 2048
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/onnx-asr/1.0.0
+  weights:
+  - path: encoder_model_int8.onnx
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_int8.onnx
+    member: ''
+    sha256: e44c0d5cfcc6ad283011602a738fa28dfa1ad7f7540c9503205479072a9cc1ef
+  - path: decoder_model_merged_int8.onnx
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/decoder_model_merged_int8.onnx
+    member: ''
+    sha256: 61481bd3be3a445d5a4b9070e8f8b2c6cc4fbbbbdc9f0e7ed048a132b8b84e0d
+  - path: preprocessor_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/preprocessor_config.json
+    member: ''
+    sha256: 7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711
+  - path: config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/config.json
+    member: ''
+    sha256: 35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1
+  - path: generation_config.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/generation_config.json
+    member: ''
+    sha256: 16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f
+  - path: tokenizer.json
+    upstream:
+      type: https
+      url: https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/tokenizer.json
+    member: ''
+    sha256: 6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca
+  reuses_outputs_from: []
+  limits:
+    max_input_duration_seconds: 300
+  billing:
+    basis: invocation_duration

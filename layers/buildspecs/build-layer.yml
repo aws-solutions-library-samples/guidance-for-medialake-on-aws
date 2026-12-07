@@ -1,0 +1,231 @@
+# Lambda Layer Build Specification
+#
+# This buildspec builds Python Lambda layers using UV package manager
+# and publishes them directly to AWS Lambda using publish-layer-version API.
+#
+#
+# Environment Variables (set by CodeBuild project):
+#   LAYER_NAME        - Name of the layer (e.g., "shared-utilities")
+#   PYTHON_VERSION    - Python version ("3.13")
+#   ARCHITECTURE      - Target architecture ("x86_64" or "arm64")
+#   ENVIRONMENT       - Deployment environment (dev, staging, prod)
+#   ARTIFACT_BUCKET   - S3 bucket for large layer artifacts
+#   SITE_PACKAGES_PATH - Path for site-packages in layer ZIP
+#   SSM_PATH_PREFIX   - SSM parameter path prefix
+#   LAYER_FULL_NAME   - Full Lambda layer name for publishing
+
+version: 0.2
+
+env:
+  variables:
+    # These are set by the CodeBuild project environment variables
+    LAYER_NAME: ""
+    PYTHON_VERSION: ""
+    ARCHITECTURE: ""
+    ENVIRONMENT: ""
+    ARTIFACT_BUCKET: ""
+    SITE_PACKAGES_PATH: ""
+    SSM_PATH_PREFIX: ""
+    LAYER_FULL_NAME: ""
+
+phases:
+  install:
+    commands:
+      - echo "=== Installing UV package manager ==="
+      - curl -LsSf https://astral.sh/uv/install.sh | sh
+      - export PATH="$HOME/.local/bin:$PATH"
+      - uv --version
+      - echo "UV installed successfully"
+
+  pre_build:
+    commands:
+      - echo "=== Layer Build Configuration ==="
+      - echo "Layer Name: $LAYER_NAME"
+      - echo "Python Version: $PYTHON_VERSION"
+      - echo "Architecture: $ARCHITECTURE"
+      - echo "Environment: $ENVIRONMENT"
+      - echo "Site Packages Path: $SITE_PACKAGES_PATH"
+      - echo "SSM Path Prefix: $SSM_PATH_PREFIX"
+      - echo "Layer Full Name: $LAYER_FULL_NAME"
+      - export PATH="$HOME/.local/bin:$PATH"
+      - echo "=== Navigating to layers directory ==="
+      - cd $CODEBUILD_SRC_DIR/layers
+      - ls -la
+
+  build:
+    commands:
+      - echo "=== Exporting requirements from pyproject.toml ==="
+      - cd $CODEBUILD_SRC_DIR/layers
+      - |
+        uv export --frozen --no-editable --no-dev --package $LAYER_NAME -o /tmp/requirements.txt || {
+          echo "ERROR: Failed to export requirements for package $LAYER_NAME"
+          echo "Make sure the package exists in the workspace pyproject.toml"
+          exit 1
+        }
+      - echo "=== Requirements exported ==="
+      - cat /tmp/requirements.txt
+
+      - echo "=== Creating layer directory structure ==="
+      - mkdir -p /tmp/python-layer/$SITE_PACKAGES_PATH
+      - echo "Created directory: /tmp/python-layer/$SITE_PACKAGES_PATH"
+
+      - echo "=== Installing dependencies ==="
+      # Retry transient PyPI failures; a single-line command already fails the build
+      # when pip fails, this only adds the retries build-domain-layer.yml has.
+      - |
+        installed=0
+        for attempt in 1 2 3; do
+          if pip install --target /tmp/python-layer/$SITE_PACKAGES_PATH -r /tmp/requirements.txt --quiet --no-cache-dir --retries 5 --timeout 60; then
+            installed=1
+            break
+          fi
+          echo "pip install failed (attempt $attempt of 3); retrying in $((attempt * 15))s"
+          sleep $((attempt * 15))
+        done
+        if [ "$installed" != "1" ]; then
+          echo "ERROR: pip install failed after 3 attempts; refusing to publish a layer without its dependencies"
+          exit 1
+        fi
+        echo "Dependencies installed"
+
+      - echo "=== Optimizing layer size ==="
+      # Remove __pycache__ directories
+      - find /tmp/python-layer -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+      # Remove .dist-info directories (metadata not needed at runtime)
+      - find /tmp/python-layer -type d -name '*.dist-info' -exec rm -rf {} + 2>/dev/null || true
+      # Remove .pyc and .pyo files
+      - find /tmp/python-layer -name '*.pyc' -delete 2>/dev/null || true
+      - find /tmp/python-layer -name '*.pyo' -delete 2>/dev/null || true
+      # Remove test directories
+      - find /tmp/python-layer -type d -name 'tests' -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer -type d -name 'test' -exec rm -rf {} + 2>/dev/null || true
+      # Remove documentation. `boto3/docs` and `botocore/docs` are EXEMPT: despite the
+      # name they are code packages that `import boto3` loads at startup, so a layer
+      # that bundles its own SDK (domain-search pins boto3 for the Bedrock managed-KB
+      # API) fails every cold start with `No module named 'boto3.docs'` otherwise.
+      - find /tmp/python-layer -type d -name 'docs' -not -path '*/botocore/docs' -not -path '*/boto3/docs' -exec rm -rf {} + 2>/dev/null || true
+      - find /tmp/python-layer -type d -name 'doc' -exec rm -rf {} + 2>/dev/null || true
+      # Remove examples
+      - find /tmp/python-layer -type d -name 'examples' -exec rm -rf {} + 2>/dev/null || true
+      - echo "Layer optimized"
+
+      # Ship bytecode. Lambda's /opt is read-only, so Python cannot write
+      # __pycache__ at run time and recompiles every imported module from source on
+      # EVERY cold start — measured ~0.5 s of media-api's ~1.5 s Init. The stale,
+      # timestamp-checked .pyc pip wrote were removed above; these are compiled with
+      # --invalidation-mode unchecked-hash, so they are never revalidated against a
+      # source mtime a zip round trip does not reliably preserve (both come from this
+      # build, so they cannot drift). A .pyc only loads under the interpreter version
+      # that wrote it, so this runs only when the build Python matches the layer's
+      # target; otherwise the layer ships source-only, exactly as before. A file that
+      # fails to compile likewise just compiles at import, as before.
+      - |
+        BUILD_PY=$(command -v "python${PYTHON_VERSION}" || command -v python3)
+        BUILD_PY_VERSION=$("$BUILD_PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+        if [ "$BUILD_PY_VERSION" = "$PYTHON_VERSION" ]; then
+          "$BUILD_PY" -m compileall -q -j 0 --invalidation-mode unchecked-hash \
+            -s /tmp/python-layer -p /opt /tmp/python-layer/python \
+            || echo "WARNING: some modules did not precompile; they compile at import as before"
+          echo "Precompiled with Python ${BUILD_PY_VERSION}: $(find /tmp/python-layer -name '*.pyc' | wc -l) files"
+        else
+          echo "WARNING: build Python is ${BUILD_PY_VERSION}, layer targets ${PYTHON_VERSION} - shipping source only"
+        fi
+
+      - echo "=== Creating layer ZIP ==="
+      - cd /tmp/python-layer && zip -r /tmp/layer.zip python -q
+      - LAYER_SIZE=$(stat -f%z /tmp/layer.zip 2>/dev/null || stat -c%s /tmp/layer.zip)
+      - LAYER_SIZE_MB=$((LAYER_SIZE / 1024 / 1024))
+      - echo "Layer ZIP size: ${LAYER_SIZE_MB}MB ($LAYER_SIZE bytes)"
+
+      - echo "=== Validating layer size ==="
+      - |
+        # Lambda layer size limit is 250MB (unzipped)
+        MAX_SIZE=$((250 * 1024 * 1024))
+        if [ $LAYER_SIZE -gt $MAX_SIZE ]; then
+          echo "ERROR: Layer ZIP exceeds 250MB limit"
+          echo "Current size: ${LAYER_SIZE_MB}MB"
+          echo "Maximum allowed: 250MB"
+          exit 1
+        fi
+        echo "Layer size validation passed"
+
+  post_build:
+    commands:
+      - echo "=== Publishing layer to Lambda ==="
+      - LAYER_SIZE=$(stat -f%z /tmp/layer.zip 2>/dev/null || stat -c%s /tmp/layer.zip)
+      - DIRECT_LIMIT=$((50 * 1024 * 1024))
+
+      - |
+        # Check if layer needs S3 upload (>50MB)
+        if [ $LAYER_SIZE -gt $DIRECT_LIMIT ]; then
+          echo "Layer exceeds 50MB ($((LAYER_SIZE / 1024 / 1024))MB), uploading to S3 first..."
+          S3_KEY="layers/${LAYER_NAME}/${PYTHON_VERSION}/${ARCHITECTURE}/layer-$(date +%Y%m%d%H%M%S).zip"
+          aws s3 cp /tmp/layer.zip "s3://${ARTIFACT_BUCKET}/${S3_KEY}"
+          echo "Uploaded to s3://${ARTIFACT_BUCKET}/${S3_KEY}"
+
+          LAYER_ARN=$(aws lambda publish-layer-version \
+            --layer-name "$LAYER_FULL_NAME" \
+            --content "S3Bucket=${ARTIFACT_BUCKET},S3Key=${S3_KEY}" \
+            --compatible-runtimes "python${PYTHON_VERSION}" \
+            --compatible-architectures "$ARCHITECTURE" \
+            --description "Built from ${LAYER_NAME} pyproject.toml - $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --query 'LayerVersionArn' \
+            --output text)
+        else
+          echo "Publishing layer directly (${LAYER_SIZE} bytes)..."
+          LAYER_ARN=$(aws lambda publish-layer-version \
+            --layer-name "$LAYER_FULL_NAME" \
+            --zip-file fileb:///tmp/layer.zip \
+            --compatible-runtimes "python${PYTHON_VERSION}" \
+            --compatible-architectures "$ARCHITECTURE" \
+            --description "Built from ${LAYER_NAME} pyproject.toml - $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --query 'LayerVersionArn' \
+            --output text)
+        fi
+
+      - echo "Published layer ARN: $LAYER_ARN"
+
+      - echo "=== Storing layer metadata in SSM ==="
+      - LAYER_VERSION=$(echo $LAYER_ARN | rev | cut -d: -f1 | rev)
+      - BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+      - |
+        # Store layer ARN
+        aws ssm put-parameter \
+          --name "${SSM_PATH_PREFIX}/arn" \
+          --value "$LAYER_ARN" \
+          --type String \
+          --overwrite
+        echo "Stored ARN at ${SSM_PATH_PREFIX}/arn"
+
+      - |
+        # Store layer version
+        aws ssm put-parameter \
+          --name "${SSM_PATH_PREFIX}/version" \
+          --value "$LAYER_VERSION" \
+          --type String \
+          --overwrite
+        echo "Stored version at ${SSM_PATH_PREFIX}/version"
+
+      - |
+        # Store build timestamp
+        aws ssm put-parameter \
+          --name "${SSM_PATH_PREFIX}/built-at" \
+          --value "$BUILD_TIMESTAMP" \
+          --type String \
+          --overwrite
+        echo "Stored timestamp at ${SSM_PATH_PREFIX}/built-at"
+
+      - echo "=== Build Complete ==="
+      - echo "Layer ARN: $LAYER_ARN"
+      - echo "Layer Version: $LAYER_VERSION"
+      - echo "Build Timestamp: $BUILD_TIMESTAMP"
+      - echo "SSM Parameters:"
+      - echo "  - ${SSM_PATH_PREFIX}/arn"
+      - echo "  - ${SSM_PATH_PREFIX}/version"
+      - echo "  - ${SSM_PATH_PREFIX}/built-at"
+
+cache:
+  paths:
+    - "/root/.cache/uv/**/*"
+    - "/root/.cache/pip/**/*"

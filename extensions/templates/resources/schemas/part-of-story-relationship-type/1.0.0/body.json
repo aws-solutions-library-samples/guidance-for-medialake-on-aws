@@ -1,0 +1,45 @@
+{
+  "namespace": "relationship.part-of-story",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Story",
+  "description": "An interview or monologue is a part of a given story.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-e052f63d-59e1-4f81-badf-522300c20878",
+      "name": "partKind"
+    },
+    {
+      "fieldId": "fld-55c5bc22-3141-4132-8832-4fa378fe7404",
+      "name": "startAt"
+    },
+    {
+      "fieldId": "fld-07a928f7-337a-4e85-bf88-48018ff40a61",
+      "name": "hourAssetId"
+    },
+    {
+      "fieldId": "fld-08c31f3b-d66a-4d57-aea7-2ffc1f782a37",
+      "name": "sourceAssetId"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "interview",
+      "monologue"
+    ],
+    "targetTypes": [
+      "story"
+    ],
+    "cardinality": "many_to_one",
+    "reverseLabel": "Parts",
+    "allowCircular": false
+  }
+}

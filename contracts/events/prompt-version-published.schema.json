@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/prompt-version-published.schema.json",
+  "title": "PromptVersionPublished",
+  "description": "A prompt version was published. The agents SkillRegistry adds a selectable PromptTemplateRef version for pickers and publish validation. name and content_digest are additive in schema version 2; content_digest is sha256 over the version's canonical content, which the copy made at agent and skill publish is checked against. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PromptVersionPublished"
+    },
+    "source": {
+      "const": "media-lake.prompts"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "prompt_id",
+        "version",
+        "name",
+        "content_digest",
+        "published_by"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "content_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "category": {
+          "type": "string"
+        },
+        "input_modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output_modalities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "published_by": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

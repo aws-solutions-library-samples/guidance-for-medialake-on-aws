@@ -1,0 +1,1207 @@
+{
+  "_generatedBy": "backend/tests/models/runtime/test_runtime_descriptor_fixture.py",
+  "_regenerate": "UPDATE_RUNTIME_DESCRIPTOR_FIXTURE=1 pytest tests/models/runtime/test_runtime_descriptor_fixture.py",
+  "deploymentId": "01JC8ZK0000000000000000002",
+  "installationId": "01JC8ZK0000000000000000001",
+  "items": {
+    "locationIndexHomeDeployments": [
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "DEPLOYMENT#01JC8ZK0000000000000000002",
+        "current_version": "1.0.0",
+        "deployment_id": "01JC8ZK0000000000000000002",
+        "desired_version": "1.0.0",
+        "driver_id": "sagemaker-async",
+        "driver_version": "1.0.0",
+        "image_key": "sagemaker-serving-v1#amd64",
+        "installation_id": "01JC8ZK0000000000000000001",
+        "item_kind": "deployment",
+        "location_id": "home",
+        "physical_names": {
+          "backlogPolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-backlog",
+          "endpointConfigName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-ceb741d0461",
+          "endpointName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90",
+          "idleAlarmName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idlealarm",
+          "idlePolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idle",
+          "modelName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-mbbb51d05ac",
+          "scalableTargetName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-scaling",
+          "wakeAlarmName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wakealarm",
+          "wakePolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wake"
+        },
+        "profile": "package",
+        "registry_refs": [],
+        "status": "ready",
+        "updated_at": "2026-11-07T12:14:00.000000Z"
+      }
+    ],
+    "partition": [
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "ARTSET#1.0.0#package",
+        "bundle": {
+          "build_receipt": null,
+          "bundle_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "bundle_prefix": "models/01JC8ZK0000000000000000001/1.0.0/bundles/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+          "files": [
+            {
+              "part_count": 1,
+              "path": "config.json",
+              "s3_version_id": null,
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "size": 1024,
+              "stored_checksum": null
+            }
+          ],
+          "manifest_version_id": null
+        },
+        "images": {
+          "sagemaker-serving-v1#amd64": {
+            "build_receipt": null,
+            "image_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "image_uri": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/ml-dev-modelctl-images@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "source_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "status": "ready"
+          }
+        },
+        "installation_id": "01JC8ZK0000000000000000001",
+        "item_kind": "artifact_set",
+        "profile": "package",
+        "registry_refs": [],
+        "status": "ready",
+        "status_key": "artifact_set#ready",
+        "version": "1.0.0"
+      },
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "DEPLOYMENT#01JC8ZK0000000000000000002",
+        "alarms": {},
+        "capacity_attempts": 0,
+        "created_by_rollout_id": "01JC8ZK0000000000000000003",
+        "current_version": "1.0.0",
+        "deferred_cleanup": [],
+        "deployment_id": "01JC8ZK0000000000000000002",
+        "desired_version": "1.0.0",
+        "driver_config": {
+          "instance_types": [
+            "ml.g5.xlarge",
+            "ml.g6.xlarge"
+          ],
+          "invocation_timeout_seconds": 3600,
+          "max_capacity": 1,
+          "provision_timeout_seconds": 1200,
+          "scale_in_idle_minutes": 5
+        },
+        "driver_id": "sagemaker-async",
+        "driver_version": "1.0.0",
+        "endpoint_name": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90",
+        "image_key": "sagemaker-serving-v1#amd64",
+        "installation_id": "01JC8ZK0000000000000000001",
+        "installed_at": "2026-11-07T12:00:00.000000Z",
+        "installed_by": "user-1",
+        "item_kind": "deployment",
+        "location_id": "home",
+        "physical_names": {
+          "backlogPolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-backlog",
+          "endpointConfigName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-ceb741d0461",
+          "endpointName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90",
+          "idleAlarmName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idlealarm",
+          "idlePolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idle",
+          "modelName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-mbbb51d05ac",
+          "scalableTargetName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-scaling",
+          "wakeAlarmName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wakealarm",
+          "wakePolicyName": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wake"
+        },
+        "priority": 0,
+        "profile": "package",
+        "registry_refs": [],
+        "role": "active",
+        "scaling": {},
+        "status": "ready",
+        "status_key": "deployment#ready",
+        "status_since": "2026-11-07T12:14:00.000000Z",
+        "target_descriptor": {
+          "billing": {
+            "accountId": "123456789012",
+            "basis": "instance_hour",
+            "instanceType": "ml.g5.xlarge",
+            "region": "eu-west-1"
+          },
+          "deployment_id": "01JC8ZK0000000000000000002",
+          "driver_id": "sagemaker-async",
+          "driver_version": "1.0.0",
+          "endpoint_name": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90",
+          "function_alias_arn": null,
+          "gateway": null,
+          "image_key": {
+            "architecture": "amd64",
+            "contract": "sagemaker-serving-v1"
+          },
+          "invocation_timeout_seconds": 3600,
+          "io": {
+            "bucket": "ml-dev-pipeline-data",
+            "failurePrefix": "audio-models/moss-transcribe-diarize-0-9b/async-failure",
+            "inputPrefix": "audio-models/moss-transcribe-diarize-0-9b/async-input",
+            "outputPrefix": "audio-models/moss-transcribe-diarize-0-9b/async-output"
+          },
+          "location_id": "home",
+          "mode": "async",
+          "profile": "package",
+          "version": "1.0.0"
+        },
+        "updated_at": "2026-11-07T12:14:00.000000Z",
+        "wave": "all",
+        "weight": 1
+      },
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "MODEL",
+        "aggregate_status": "ready",
+        "canonical_model_id": "moss-transcribe-diarize-0-9b",
+        "descriptor": {
+          "capability": "transcribe",
+          "catalog": {
+            "billing": {
+              "basis": "instance_hour"
+            },
+            "display_name": "MOSS-Transcribe-Diarize 0.9B",
+            "embedding": null,
+            "license": "Apache-2.0",
+            "limits": {
+              "max_input_duration_seconds": 21600
+            },
+            "locations": [
+              "home"
+            ],
+            "modalities": {
+              "in": [
+                "audio"
+              ],
+              "out": [
+                "text"
+              ]
+            },
+            "segmentation": null,
+            "source": null,
+            "speech": {
+              "diarization": "native",
+              "languages": [
+                "en"
+              ],
+              "max_single_pass_seconds": 1800,
+              "max_speakers": null,
+              "segment_timestamps": true,
+              "word_timestamps": false
+            },
+            "text": null,
+            "trust": "tested",
+            "trust_evidence": null,
+            "vision": null
+          },
+          "desired_version": "1.0.0",
+          "installation_id": "01JC8ZK0000000000000000001",
+          "model_id": "moss-transcribe-diarize-0-9b",
+          "placement": {
+            "min_ready": 1,
+            "strategy": "single"
+          },
+          "platform_binding": null,
+          "provider_model_id": "moss-transcribe-diarize-0-9b",
+          "reuses_outputs_from": [],
+          "source_key": "package:moss-transcribe-diarize-0-9b#default"
+        },
+        "desired_version": "1.0.0",
+        "display_slug": "moss-transcribe-diarize-0-9b",
+        "installation_id": "01JC8ZK0000000000000000001",
+        "installed_at": "2026-11-07T12:00:00.000000Z",
+        "installed_by": "user-1",
+        "item_kind": "model",
+        "placement": {
+          "constraints": {
+            "allowed_jurisdictions": null,
+            "allowed_residency_tags": null,
+            "max_added_latency_ms": null,
+            "max_cross_region_transfer_gb_per_day": null,
+            "max_monthly_cost_usd": null
+          },
+          "failover": {
+            "mode": "none",
+            "unhealthy_for": null
+          },
+          "follow_location_set": false,
+          "members": [
+            {
+              "driver": "sagemaker-async",
+              "image_key": "sagemaker-serving-v1#amd64",
+              "location_id": "home",
+              "priority": 0,
+              "profile": "package",
+              "role": "active",
+              "weight": 1
+            }
+          ],
+          "min_ready": 1,
+          "on_partial_failure": "keep-successful",
+          "policy_version": 1,
+          "resolved_at": null,
+          "rollout": {
+            "abort": {
+              "max_error_rate_pct": 5,
+              "max_failed_deployments": 1,
+              "window": "PT15M"
+            },
+            "plan_deadline": "PT8H",
+            "waves": [
+              {
+                "bake": null,
+                "deadline": "PT8H",
+                "members": "*",
+                "name": "all"
+              }
+            ]
+          },
+          "selector": null,
+          "strategy": "single"
+        },
+        "provider_model_id": "moss-transcribe-diarize-0-9b",
+        "source_key": "package:moss-transcribe-diarize-0-9b#default",
+        "source_repo": "moss-transcribe-diarize-0-9b",
+        "status": "ready",
+        "status_key": "model#ready",
+        "updated_at": "2026-11-07T12:14:00.000000Z",
+        "variant": "default",
+        "version_token": "01JC8ZK0000000000000000005"
+      },
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "ROLLOUT#01JC8ZK0000000000000000003",
+        "abort": {
+          "max_error_rate_pct": 5,
+          "max_failed_deployments": 1,
+          "window": "PT15M"
+        },
+        "current_wave": 0,
+        "deadline_at": "2026-11-07T20:00:00.000000Z",
+        "installation_id": "01JC8ZK0000000000000000001",
+        "item_kind": "rollout",
+        "observed_metrics": {},
+        "on_partial_failure": "keep-successful",
+        "operation": "install",
+        "plan_deadline": "PT8H",
+        "preview_id": "01JC8ZK0000000000000000004",
+        "remove_deployment_ids": [],
+        "rollout_id": "01JC8ZK0000000000000000003",
+        "started_at": "2026-11-07T12:00:00.000000Z",
+        "status": "running",
+        "status_key": "rollout#running",
+        "to_version": "1.0.0",
+        "waves": [
+          {
+            "bake": null,
+            "bake_started_at": null,
+            "deadline": "PT8H",
+            "members": [
+              "home"
+            ],
+            "name": "all",
+            "started_at": null,
+            "state": "pending"
+          }
+        ]
+      },
+      {
+        "PK": "MODEL#01JC8ZK0000000000000000001",
+        "SK": "VERSION#1.0.0",
+        "driver_configs": {},
+        "installation_id": "01JC8ZK0000000000000000001",
+        "item_kind": "version",
+        "license": "Apache-2.0",
+        "record_version": 1,
+        "status": "available",
+        "status_key": "version#available",
+        "trust": "tested",
+        "trust_evidence": {},
+        "version": "1.0.0"
+      }
+    ],
+    "source": {
+      "PK": "SOURCE#17752ed3e9c9d27a5d76226fdee2bd266202fae9e0376bb363a28ef4fd201ae3",
+      "SK": "INSTALLATION",
+      "installation_id": "01JC8ZK0000000000000000001",
+      "item_kind": "source_uniqueness",
+      "source_key": "package:moss-transcribe-diarize-0-9b#default"
+    }
+  },
+  "providerModelId": "moss-transcribe-diarize-0-9b",
+  "raw": {
+    "locationIndexHomeDeployments": [
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "DEPLOYMENT#01JC8ZK0000000000000000002"
+        },
+        "current_version": {
+          "S": "1.0.0"
+        },
+        "deployment_id": {
+          "S": "01JC8ZK0000000000000000002"
+        },
+        "desired_version": {
+          "S": "1.0.0"
+        },
+        "driver_id": {
+          "S": "sagemaker-async"
+        },
+        "driver_version": {
+          "S": "1.0.0"
+        },
+        "image_key": {
+          "S": "sagemaker-serving-v1#amd64"
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "item_kind": {
+          "S": "deployment"
+        },
+        "location_id": {
+          "S": "home"
+        },
+        "physical_names": {
+          "M": {
+            "backlogPolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-backlog"
+            },
+            "endpointConfigName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-ceb741d0461"
+            },
+            "endpointName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90"
+            },
+            "idleAlarmName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idlealarm"
+            },
+            "idlePolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idle"
+            },
+            "modelName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-mbbb51d05ac"
+            },
+            "scalableTargetName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-scaling"
+            },
+            "wakeAlarmName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wakealarm"
+            },
+            "wakePolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wake"
+            }
+          }
+        },
+        "profile": {
+          "S": "package"
+        },
+        "registry_refs": {
+          "L": []
+        },
+        "status": {
+          "S": "ready"
+        },
+        "updated_at": {
+          "S": "2026-11-07T12:14:00.000000Z"
+        }
+      }
+    ],
+    "partition": [
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "ARTSET#1.0.0#package"
+        },
+        "bundle": {
+          "M": {
+            "build_receipt": {
+              "NULL": true
+            },
+            "bundle_digest": {
+              "S": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "bundle_prefix": {
+              "S": "models/01JC8ZK0000000000000000001/1.0.0/bundles/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+            },
+            "files": {
+              "L": [
+                {
+                  "M": {
+                    "part_count": {
+                      "N": "1"
+                    },
+                    "path": {
+                      "S": "config.json"
+                    },
+                    "s3_version_id": {
+                      "NULL": true
+                    },
+                    "sha256": {
+                      "S": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    },
+                    "size": {
+                      "N": "1024"
+                    },
+                    "stored_checksum": {
+                      "NULL": true
+                    }
+                  }
+                }
+              ]
+            },
+            "manifest_version_id": {
+              "NULL": true
+            }
+          }
+        },
+        "images": {
+          "M": {
+            "sagemaker-serving-v1#amd64": {
+              "M": {
+                "build_receipt": {
+                  "NULL": true
+                },
+                "image_digest": {
+                  "S": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "image_uri": {
+                  "S": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/ml-dev-modelctl-images@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "source_hash": {
+                  "S": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "status": {
+                  "S": "ready"
+                }
+              }
+            }
+          }
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "item_kind": {
+          "S": "artifact_set"
+        },
+        "profile": {
+          "S": "package"
+        },
+        "registry_refs": {
+          "L": []
+        },
+        "status": {
+          "S": "ready"
+        },
+        "status_key": {
+          "S": "artifact_set#ready"
+        },
+        "version": {
+          "S": "1.0.0"
+        }
+      },
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "DEPLOYMENT#01JC8ZK0000000000000000002"
+        },
+        "alarms": {
+          "M": {}
+        },
+        "capacity_attempts": {
+          "N": "0"
+        },
+        "created_by_rollout_id": {
+          "S": "01JC8ZK0000000000000000003"
+        },
+        "current_version": {
+          "S": "1.0.0"
+        },
+        "deferred_cleanup": {
+          "L": []
+        },
+        "deployment_id": {
+          "S": "01JC8ZK0000000000000000002"
+        },
+        "desired_version": {
+          "S": "1.0.0"
+        },
+        "driver_config": {
+          "M": {
+            "instance_types": {
+              "L": [
+                {
+                  "S": "ml.g5.xlarge"
+                },
+                {
+                  "S": "ml.g6.xlarge"
+                }
+              ]
+            },
+            "invocation_timeout_seconds": {
+              "N": "3600"
+            },
+            "max_capacity": {
+              "N": "1"
+            },
+            "provision_timeout_seconds": {
+              "N": "1200"
+            },
+            "scale_in_idle_minutes": {
+              "N": "5"
+            }
+          }
+        },
+        "driver_id": {
+          "S": "sagemaker-async"
+        },
+        "driver_version": {
+          "S": "1.0.0"
+        },
+        "endpoint_name": {
+          "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90"
+        },
+        "image_key": {
+          "S": "sagemaker-serving-v1#amd64"
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "installed_at": {
+          "S": "2026-11-07T12:00:00.000000Z"
+        },
+        "installed_by": {
+          "S": "user-1"
+        },
+        "item_kind": {
+          "S": "deployment"
+        },
+        "location_id": {
+          "S": "home"
+        },
+        "physical_names": {
+          "M": {
+            "backlogPolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-backlog"
+            },
+            "endpointConfigName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-ceb741d0461"
+            },
+            "endpointName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90"
+            },
+            "idleAlarmName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idlealarm"
+            },
+            "idlePolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-idle"
+            },
+            "modelName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-mbbb51d05ac"
+            },
+            "scalableTargetName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-scaling"
+            },
+            "wakeAlarmName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wakealarm"
+            },
+            "wakePolicyName": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90-wake"
+            }
+          }
+        },
+        "priority": {
+          "N": "0"
+        },
+        "profile": {
+          "S": "package"
+        },
+        "registry_refs": {
+          "L": []
+        },
+        "role": {
+          "S": "active"
+        },
+        "scaling": {
+          "M": {}
+        },
+        "status": {
+          "S": "ready"
+        },
+        "status_key": {
+          "S": "deployment#ready"
+        },
+        "status_since": {
+          "S": "2026-11-07T12:14:00.000000Z"
+        },
+        "target_descriptor": {
+          "M": {
+            "billing": {
+              "M": {
+                "accountId": {
+                  "S": "123456789012"
+                },
+                "basis": {
+                  "S": "instance_hour"
+                },
+                "instanceType": {
+                  "S": "ml.g5.xlarge"
+                },
+                "region": {
+                  "S": "eu-west-1"
+                }
+              }
+            },
+            "deployment_id": {
+              "S": "01JC8ZK0000000000000000002"
+            },
+            "driver_id": {
+              "S": "sagemaker-async"
+            },
+            "driver_version": {
+              "S": "1.0.0"
+            },
+            "endpoint_name": {
+              "S": "ml-dev-model-moss-transcribe-diariz-aa7eedbc90"
+            },
+            "function_alias_arn": {
+              "NULL": true
+            },
+            "gateway": {
+              "NULL": true
+            },
+            "image_key": {
+              "M": {
+                "architecture": {
+                  "S": "amd64"
+                },
+                "contract": {
+                  "S": "sagemaker-serving-v1"
+                }
+              }
+            },
+            "invocation_timeout_seconds": {
+              "N": "3600"
+            },
+            "io": {
+              "M": {
+                "bucket": {
+                  "S": "ml-dev-pipeline-data"
+                },
+                "failurePrefix": {
+                  "S": "audio-models/moss-transcribe-diarize-0-9b/async-failure"
+                },
+                "inputPrefix": {
+                  "S": "audio-models/moss-transcribe-diarize-0-9b/async-input"
+                },
+                "outputPrefix": {
+                  "S": "audio-models/moss-transcribe-diarize-0-9b/async-output"
+                }
+              }
+            },
+            "location_id": {
+              "S": "home"
+            },
+            "mode": {
+              "S": "async"
+            },
+            "profile": {
+              "S": "package"
+            },
+            "version": {
+              "S": "1.0.0"
+            }
+          }
+        },
+        "updated_at": {
+          "S": "2026-11-07T12:14:00.000000Z"
+        },
+        "wave": {
+          "S": "all"
+        },
+        "weight": {
+          "N": "1"
+        }
+      },
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "MODEL"
+        },
+        "aggregate_status": {
+          "S": "ready"
+        },
+        "canonical_model_id": {
+          "S": "moss-transcribe-diarize-0-9b"
+        },
+        "descriptor": {
+          "M": {
+            "capability": {
+              "S": "transcribe"
+            },
+            "catalog": {
+              "M": {
+                "billing": {
+                  "M": {
+                    "basis": {
+                      "S": "instance_hour"
+                    }
+                  }
+                },
+                "display_name": {
+                  "S": "MOSS-Transcribe-Diarize 0.9B"
+                },
+                "embedding": {
+                  "NULL": true
+                },
+                "license": {
+                  "S": "Apache-2.0"
+                },
+                "limits": {
+                  "M": {
+                    "max_input_duration_seconds": {
+                      "N": "21600"
+                    }
+                  }
+                },
+                "locations": {
+                  "L": [
+                    {
+                      "S": "home"
+                    }
+                  ]
+                },
+                "modalities": {
+                  "M": {
+                    "in": {
+                      "L": [
+                        {
+                          "S": "audio"
+                        }
+                      ]
+                    },
+                    "out": {
+                      "L": [
+                        {
+                          "S": "text"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "segmentation": {
+                  "NULL": true
+                },
+                "source": {
+                  "NULL": true
+                },
+                "speech": {
+                  "M": {
+                    "diarization": {
+                      "S": "native"
+                    },
+                    "languages": {
+                      "L": [
+                        {
+                          "S": "en"
+                        }
+                      ]
+                    },
+                    "max_single_pass_seconds": {
+                      "N": "1800"
+                    },
+                    "max_speakers": {
+                      "NULL": true
+                    },
+                    "segment_timestamps": {
+                      "BOOL": true
+                    },
+                    "word_timestamps": {
+                      "BOOL": false
+                    }
+                  }
+                },
+                "text": {
+                  "NULL": true
+                },
+                "trust": {
+                  "S": "tested"
+                },
+                "trust_evidence": {
+                  "NULL": true
+                },
+                "vision": {
+                  "NULL": true
+                }
+              }
+            },
+            "desired_version": {
+              "S": "1.0.0"
+            },
+            "installation_id": {
+              "S": "01JC8ZK0000000000000000001"
+            },
+            "model_id": {
+              "S": "moss-transcribe-diarize-0-9b"
+            },
+            "placement": {
+              "M": {
+                "min_ready": {
+                  "N": "1"
+                },
+                "strategy": {
+                  "S": "single"
+                }
+              }
+            },
+            "platform_binding": {
+              "NULL": true
+            },
+            "provider_model_id": {
+              "S": "moss-transcribe-diarize-0-9b"
+            },
+            "reuses_outputs_from": {
+              "L": []
+            },
+            "source_key": {
+              "S": "package:moss-transcribe-diarize-0-9b#default"
+            }
+          }
+        },
+        "desired_version": {
+          "S": "1.0.0"
+        },
+        "display_slug": {
+          "S": "moss-transcribe-diarize-0-9b"
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "installed_at": {
+          "S": "2026-11-07T12:00:00.000000Z"
+        },
+        "installed_by": {
+          "S": "user-1"
+        },
+        "item_kind": {
+          "S": "model"
+        },
+        "placement": {
+          "M": {
+            "constraints": {
+              "M": {
+                "allowed_jurisdictions": {
+                  "NULL": true
+                },
+                "allowed_residency_tags": {
+                  "NULL": true
+                },
+                "max_added_latency_ms": {
+                  "NULL": true
+                },
+                "max_cross_region_transfer_gb_per_day": {
+                  "NULL": true
+                },
+                "max_monthly_cost_usd": {
+                  "NULL": true
+                }
+              }
+            },
+            "failover": {
+              "M": {
+                "mode": {
+                  "S": "none"
+                },
+                "unhealthy_for": {
+                  "NULL": true
+                }
+              }
+            },
+            "follow_location_set": {
+              "BOOL": false
+            },
+            "members": {
+              "L": [
+                {
+                  "M": {
+                    "driver": {
+                      "S": "sagemaker-async"
+                    },
+                    "image_key": {
+                      "S": "sagemaker-serving-v1#amd64"
+                    },
+                    "location_id": {
+                      "S": "home"
+                    },
+                    "priority": {
+                      "N": "0"
+                    },
+                    "profile": {
+                      "S": "package"
+                    },
+                    "role": {
+                      "S": "active"
+                    },
+                    "weight": {
+                      "N": "1"
+                    }
+                  }
+                }
+              ]
+            },
+            "min_ready": {
+              "N": "1"
+            },
+            "on_partial_failure": {
+              "S": "keep-successful"
+            },
+            "policy_version": {
+              "N": "1"
+            },
+            "resolved_at": {
+              "NULL": true
+            },
+            "rollout": {
+              "M": {
+                "abort": {
+                  "M": {
+                    "max_error_rate_pct": {
+                      "N": "5.0"
+                    },
+                    "max_failed_deployments": {
+                      "N": "1"
+                    },
+                    "window": {
+                      "S": "PT15M"
+                    }
+                  }
+                },
+                "plan_deadline": {
+                  "S": "PT8H"
+                },
+                "waves": {
+                  "L": [
+                    {
+                      "M": {
+                        "bake": {
+                          "NULL": true
+                        },
+                        "deadline": {
+                          "S": "PT8H"
+                        },
+                        "members": {
+                          "S": "*"
+                        },
+                        "name": {
+                          "S": "all"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "selector": {
+              "NULL": true
+            },
+            "strategy": {
+              "S": "single"
+            }
+          }
+        },
+        "provider_model_id": {
+          "S": "moss-transcribe-diarize-0-9b"
+        },
+        "source_key": {
+          "S": "package:moss-transcribe-diarize-0-9b#default"
+        },
+        "source_repo": {
+          "S": "moss-transcribe-diarize-0-9b"
+        },
+        "status": {
+          "S": "ready"
+        },
+        "status_key": {
+          "S": "model#ready"
+        },
+        "updated_at": {
+          "S": "2026-11-07T12:14:00.000000Z"
+        },
+        "variant": {
+          "S": "default"
+        },
+        "version_token": {
+          "S": "01JC8ZK0000000000000000005"
+        }
+      },
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "ROLLOUT#01JC8ZK0000000000000000003"
+        },
+        "abort": {
+          "M": {
+            "max_error_rate_pct": {
+              "N": "5.0"
+            },
+            "max_failed_deployments": {
+              "N": "1"
+            },
+            "window": {
+              "S": "PT15M"
+            }
+          }
+        },
+        "current_wave": {
+          "N": "0"
+        },
+        "deadline_at": {
+          "S": "2026-11-07T20:00:00.000000Z"
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "item_kind": {
+          "S": "rollout"
+        },
+        "observed_metrics": {
+          "M": {}
+        },
+        "on_partial_failure": {
+          "S": "keep-successful"
+        },
+        "operation": {
+          "S": "install"
+        },
+        "plan_deadline": {
+          "S": "PT8H"
+        },
+        "preview_id": {
+          "S": "01JC8ZK0000000000000000004"
+        },
+        "remove_deployment_ids": {
+          "L": []
+        },
+        "rollout_id": {
+          "S": "01JC8ZK0000000000000000003"
+        },
+        "started_at": {
+          "S": "2026-11-07T12:00:00.000000Z"
+        },
+        "status": {
+          "S": "running"
+        },
+        "status_key": {
+          "S": "rollout#running"
+        },
+        "to_version": {
+          "S": "1.0.0"
+        },
+        "waves": {
+          "L": [
+            {
+              "M": {
+                "bake": {
+                  "NULL": true
+                },
+                "bake_started_at": {
+                  "NULL": true
+                },
+                "deadline": {
+                  "S": "PT8H"
+                },
+                "members": {
+                  "L": [
+                    {
+                      "S": "home"
+                    }
+                  ]
+                },
+                "name": {
+                  "S": "all"
+                },
+                "started_at": {
+                  "NULL": true
+                },
+                "state": {
+                  "S": "pending"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "PK": {
+          "S": "MODEL#01JC8ZK0000000000000000001"
+        },
+        "SK": {
+          "S": "VERSION#1.0.0"
+        },
+        "driver_configs": {
+          "M": {}
+        },
+        "installation_id": {
+          "S": "01JC8ZK0000000000000000001"
+        },
+        "item_kind": {
+          "S": "version"
+        },
+        "license": {
+          "S": "Apache-2.0"
+        },
+        "record_version": {
+          "N": "1"
+        },
+        "status": {
+          "S": "available"
+        },
+        "status_key": {
+          "S": "version#available"
+        },
+        "trust": {
+          "S": "tested"
+        },
+        "trust_evidence": {
+          "M": {}
+        },
+        "version": {
+          "S": "1.0.0"
+        }
+      }
+    ],
+    "source": {
+      "PK": {
+        "S": "SOURCE#17752ed3e9c9d27a5d76226fdee2bd266202fae9e0376bb363a28ef4fd201ae3"
+      },
+      "SK": {
+        "S": "INSTALLATION"
+      },
+      "installation_id": {
+        "S": "01JC8ZK0000000000000000001"
+      },
+      "item_kind": {
+        "S": "source_uniqueness"
+      },
+      "source_key": {
+        "S": "package:moss-transcribe-diarize-0-9b#default"
+      }
+    }
+  },
+  "sourceKey": "package:moss-transcribe-diarize-0-9b#default",
+  "tableName": "ml-dev-models-runtime"
+}

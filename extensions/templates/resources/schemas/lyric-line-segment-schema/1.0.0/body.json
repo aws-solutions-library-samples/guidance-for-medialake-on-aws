@@ -1,0 +1,33 @@
+{
+  "namespace": "audio.music.lyrics",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Lyric Line",
+  "description": "Time-aligned lyric lines under the audio.music section.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-c04983bc-5611-4661-9d30-d81d0e5696ea",
+      "name": "text"
+    },
+    {
+      "fieldId": "fld-2d1d9557-7e79-4da0-a395-38135284f97a",
+      "name": "lineNumber"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  }
+}

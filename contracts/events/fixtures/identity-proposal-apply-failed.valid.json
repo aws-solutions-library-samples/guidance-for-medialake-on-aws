@@ -1,0 +1,12 @@
+{
+  "detail-type": "IdentityProposalApplyFailed",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "review_id": "rev-1",
+    "proposal_kind": "name.variant",
+    "proposal_id": "entity-a~entity-b",
+    "reason": "proposal_gone",
+    "message": "the proposal row no longer exists"
+  }
+}

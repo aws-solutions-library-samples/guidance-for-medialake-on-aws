@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/identity-name-scan-requested.schema.json",
+  "title": "IdentityNameScanRequested",
+  "description": "Published by POST /entities/identity/name-variant-scan (person-faces spec section 4.6). The identity resolution worker pages the tenant's persons and sends every name-variant pair scoring at least 0.60 to the review queue; it never merges. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "IdentityNameScanRequested"
+    },
+    "source": {
+      "const": "media-lake.entities"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "entity_type_id": {
+          "const": "person"
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "requested_at": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

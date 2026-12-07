@@ -1,0 +1,100 @@
+{
+    "preset_id": "news-interview",
+    "name": "News Interview (Root + Typed Edges)",
+    "description": "Materialises one interview from a normalised transcript partition, wiring it to endpoints a preceding collect-entities step already resolved. Run it as the map-items processor with items_path on that step's items and chunk_size 1. Only segments whose kind is 'interview' become entities: the partition covers the whole programme, so studio links, monologues, clips and silence are walked past rather than failed on.\n\nThe interview is keyed on {assetId}:{start_time}, so a redrive finds it instead of creating a twin \u2014 and because boundaries were snapped to real cue values upstream, that key is stable across runs. The interview entity type has no timing field, so the span rides as loose metadata; without it the entity cannot be located inside the asset.\n\nFive edges, every one sourced from the interview or the asset: containsInterview from the asset; hasParticipant to each speaking participant with evidenceModality=voice, because diarization is what placed them there, carrying the diarization speakerId and the nameSource as edge metadata; aboutTopic to each IPTC category carrying that segment's own description as the note; mentions to the people the segment merely names, with evidenceModality=text; mentions to each spoken place carrying the sentence that proves it. affiliatedWith is deliberately NOT here although this node could express it: its source is the person, not the interview, so two concurrent iterations would both read 'not linked' and both create it. It lives in collect-entities, which sees the whole list. The rule generalises \u2014 a non-root source is only Map-safe when it is unique to the item.\n\nPREREQUISITE: the 'mentions' relationship type ships on disk but is not imported on every tenant. Import it or drop that edge. The node checks the published types before writing anything, so a missing one fails the item cleanly instead of half-building it.",
+    "icon": "share-2",
+    "tags": [
+        "interview",
+        "person",
+        "topic",
+        "location",
+        "organization",
+        "news",
+        "knowledge-graph",
+        "map-processor"
+    ],
+    "version": "1.0.0",
+    "node_version_range": "^1.0.0",
+    "partial": true,
+    "configuration": {
+        "itemPath": "items.0",
+        "pageSize": 50,
+        "onlyWhen": {
+            "path": "kind",
+            "equals": [
+                "interview"
+            ]
+        },
+        "root": {
+            "entityTypeId": "interview",
+            "nameTemplate": "{subject}",
+            "namePath": "boundary_reason",
+            "externalIdKey": "medialake:interview",
+            "externalIdTemplate": "{assetId}:{start_time}",
+            "metadataPaths": {
+                "description": "boundary_reason",
+                "startTime": "start_time",
+                "endTime": "end_time"
+            }
+        },
+        "edges": [
+            {
+                "relationshipType": "contains-interview",
+                "from": {
+                    "asset": true
+                },
+                "to": {
+                    "root": true
+                }
+            },
+            {
+                "relationshipType": "has-participant",
+                "each": "participants",
+                "to": {
+                    "lookupKey": "persona",
+                    "namePath": "name"
+                },
+                "metadata": {
+                    "evidenceModality": "voice"
+                },
+                "metadataPaths": {
+                    "speakerId": "speaker_id",
+                    "nameSource": "name_source"
+                }
+            },
+            {
+                "relationshipType": "about-topic",
+                "each": "topics",
+                "to": {
+                    "lookupKey": "topic",
+                    "namePath": "category"
+                },
+                "metadataPaths": {
+                    "note": "description"
+                }
+            },
+            {
+                "relationshipType": "mentions",
+                "each": "mentioned_people",
+                "to": {
+                    "lookupKey": "mentionedPersona",
+                    "namePath": "name"
+                },
+                "metadata": {
+                    "evidenceModality": "text"
+                }
+            },
+            {
+                "relationshipType": "mentions",
+                "each": "locations",
+                "to": {
+                    "lookupKey": "location",
+                    "namePath": "name"
+                },
+                "metadataPaths": {
+                    "note": "quote"
+                }
+            }
+        ]
+    }
+}

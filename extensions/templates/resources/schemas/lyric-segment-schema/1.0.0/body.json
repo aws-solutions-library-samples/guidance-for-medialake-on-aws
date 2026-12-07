@@ -1,0 +1,31 @@
+{
+  "namespace": "audio.lyrics",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Lyrics",
+  "description": "What is sung, and when — one row per sung line, on the asset's own timeline.",
+  "fields": [
+    { "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4", "name": "label" },
+    { "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f", "name": "confidence" },
+    { "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65", "name": "notes" },
+    { "fieldId": "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3", "name": "speaker" },
+    { "fieldId": "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9", "name": "language" },
+    { "fieldId": "fld-a366d87a-64c8-4add-8cfa-3cfc95a13804", "name": "translated" }
+  ],
+  "granularityPolicy": {
+    "enabled": true,
+    "policyVersion": 1,
+    "targetDurationMs": 20000,
+    "minimumDurationMs": 5000,
+    "maximumDurationMs": 45000,
+    "boundaryStrategy": "source_aligned",
+    "boundarySnapToleranceMs": 1500,
+    "inclusionThreshold": 0.2,
+    "emitPartialFinalUnit": true,
+    "phrasePaddingMs": 5000,
+    "textFields": ["label", "notes"],
+    "correlationFields": ["speaker", "language", "translated"],
+    "aggregateFields": { "confidence": "mean" },
+    "memberFields": ["timerange"]
+  }
+}

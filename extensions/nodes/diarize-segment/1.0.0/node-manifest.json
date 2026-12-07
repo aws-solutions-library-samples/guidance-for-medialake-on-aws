@@ -1,0 +1,92 @@
+{
+  "node_id": "diarize-segment",
+  "version": "1.0.0",
+  "title": "Diarize Segments",
+  "description": "Reads a finished speaker-segmentation job and emits two timelines: speech and overlap. Pair it with Submit Speaker Segmentation across a Wait For Async Job step.",
+  "category": "content_analysis",
+  "icon": "audio-waveform",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "segmentation",
+    "vad",
+    "overlap",
+    "speaker",
+    "audio",
+    "pyannote"
+  ],
+  "parameters": [
+    {
+      "name": "min_speech_duration_sec",
+      "type": "number",
+      "label": "Min speech duration sec",
+      "description": "A speech run shorter than this is model flicker, not speech. Dropping it avoids spending a voiceprint on audio too short for one \u2014 the embedding floor is 0.75 s.",
+      "input_mode": "wired",
+      "default": 0.5,
+      "nullable": true,
+      "min": 0.0
+    },
+    {
+      "name": "min_silence_duration_sec",
+      "type": "number",
+      "label": "Min silence duration sec",
+      "description": "A silence shorter than this is a breath, not a boundary. Without it a normal sentence fragments into several regions. Applied BEFORE the flicker drop, so two halves of one word split by a short gap are joined and kept rather than dropped twice.",
+      "input_mode": "wired",
+      "default": 0.3,
+      "nullable": true,
+      "min": 0.0
+    },
+    {
+      "name": "speech_group_max_gap_sec",
+      "type": "number",
+      "label": "Speech group max gap sec",
+      "description": "Two regions closer than this merge. Coarser than min_silence on purpose: that closes a gap inside a region, this joins adjacent ones.",
+      "input_mode": "wired",
+      "default": 1.0,
+      "nullable": true,
+      "min": 0.0
+    },
+    {
+      "name": "manifestUri",
+      "type": "text",
+      "label": "Manifest Uri",
+      "description": "S3 URI of a map-items manifest whose chunks are per-chunk VAD outputs, for m2cv6's Map VAD processing fan-out. Absent collects a single segmentation job, which is the unchunked path.",
+      "input_mode": "wired"
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "job",
+        "kinds": [
+          "any"
+        ],
+        "label": "Finished segmentation job",
+        "description": "The resumed Wait For Async Job payload carrying the job handle."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Speech and overlap regions",
+        "description": "speech_regions and overlap_regions in seconds on the asset timeline, plus the model's own frame duration and frame count. No speaker identity."
+      }
+    ]
+  },
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  }
+}

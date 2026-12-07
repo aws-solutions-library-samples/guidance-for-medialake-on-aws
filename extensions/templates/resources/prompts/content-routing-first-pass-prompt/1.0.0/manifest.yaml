@@ -1,0 +1,28 @@
+# Standalone resource: Content Routing — First Pass (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: content-routing-first-pass-prompt
+  name: Content Routing — First Pass
+  kind: prompt
+  description: Labels a video for routing (content type, programme form, production stage, each with a
+    confidence) from up to 16 frames sampled across the whole asset plus technical facts.
+  category: routing
+  tags:
+  - routing
+  - content-type
+  - video
+  - vision
+  - nova
+  - prompt
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/content-routing-first-pass-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

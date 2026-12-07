@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/entity-activity/core-versions.schema.json",
+  "title": "EntityCoreVersions",
+  "description": "GET /entities/{id}/versions: the entity's immutable core version snapshots, newest first. Core versions never mix metadata versions; namespace versions have their own routes.",
+  "type": "object",
+  "required": [
+    "entityId",
+    "currentVersion",
+    "items"
+  ],
+  "properties": {
+    "entityId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "currentVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "version",
+          "snapshotAt"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "snapshotAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

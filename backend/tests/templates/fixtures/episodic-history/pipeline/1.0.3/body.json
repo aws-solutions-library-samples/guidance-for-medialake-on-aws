@@ -1,0 +1,571 @@
+{
+  "description": "Native scene extraction for episodic content. Detects shots on DINOv2, packs them into image-bounded WINDOWS, reads each window with a vision model to find where a scene opens, folds the answers into the structure.scenes lane, and materialises each scene as an entity linked to the asset and to the people who are in it. People come from the appearances.people lane a prior person-identity run landed, joined BY TIME rather than by any name the model produced \u2014 the prompt never names anyone.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "video"
+        ],
+        "fan_out_modes": [
+          "per_asset"
+        ],
+        "trigger_form": [],
+        "payload": {},
+        "label": "Extract Scenes"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_plan",
+      "nodeType": "frame-extract-plan",
+      "alias": "extract_plan",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "fps": "${coarse_fps}",
+        "windowSeconds": "${extract_window_seconds}",
+        "label": "Plan Extraction Windows"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_windows",
+      "nodeType": "map-items",
+      "alias": "extract_windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${extract_concurrency}",
+        "max_iterations": 120,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_extract"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "label": "Fan Out Over Windows"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract",
+      "nodeType": "extract-frames",
+      "alias": "extract_frames",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 380
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "jpegQuality": 3,
+        "label": "Extract Window"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_plan",
+      "nodeType": "shot-plan",
+      "alias": "shot_plan",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "sourceFps": "{{nodes.extract_plan.output.extracted_fps}}",
+        "acknowledgeUncalibratedGrid": false,
+        "label": "Plan Embed Batches",
+        "framesPrefix": "{{nodes.extract_plan.output.frames_prefix}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_batches",
+      "nodeType": "map-items",
+      "alias": "embed_batches",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "batches",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${max_concurrency}",
+        "max_iterations": 1000,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_shot_embed"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "label": "Fan Out Over Batches"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_embed",
+      "nodeType": "shot-embed",
+      "alias": "shot_embed",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 220
+      },
+      "configuration": {
+        "label": "Embed Frames"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_detect",
+      "nodeType": "shot-detect",
+      "alias": "shot_detect",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 220
+      },
+      "configuration": {
+        "mapManifestUri": "{{nodes.embed_batches.output.manifest_uri}}",
+        "frameStride": "{{nodes.shot_plan.output.frame_stride}}",
+        "sourceFps": "{{nodes.shot_plan.output.source_fps}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "label": "Detect Shot Boundaries"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_shots",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_shots",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "video.shots",
+        "itemsSourceUri": "{{nodes.shot_detect.output.shots.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "label": "Publish Shots Lane"
+      },
+      "retryPolicy": null,
+      "version": "2.0.0"
+    },
+    {
+      "instanceId": "n_store_centroids",
+      "nodeType": "store-embeddings",
+      "alias": "store_centroids",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 420
+      },
+      "configuration": {
+        "replaceAssetVectors": true,
+        "failOnEmpty": false,
+        "modelId": "dinov2-vits14-reg-cls",
+        "label": "Store Shot Centroids",
+        "routes": [
+          {
+            "representation": "visual",
+            "granularity": "segment",
+            "routeAlias": "${shot_centroid_route_alias}"
+          }
+        ],
+        "onUnmapped": "fail"
+      },
+      "retryPolicy": null,
+      "version": "2.0.0"
+    },
+    {
+      "instanceId": "n_window_plan",
+      "nodeType": "shot-window-plan",
+      "alias": "window_plan",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2800,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "shots": "{{nodes.shot_detect.output.shots}}",
+        "framesPrefix": "{{nodes.extract_plan.output.frames_prefix}}",
+        "extractedFps": "{{nodes.extract_plan.output.extracted_fps}}",
+        "shotTarget": "${window_shot_target}",
+        "imageBudget": "${window_image_budget}",
+        "label": "Plan Shot Windows"
+      }
+    },
+    {
+      "instanceId": "n_windows",
+      "nodeType": "map-items",
+      "alias": "analyze_windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3080,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${window_concurrency}",
+        "max_iterations": 350,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_analyze"
+        },
+        "failure_policy": {
+          "mode": "tolerate",
+          "tolerate_percent": 10
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "label": "Fan Out Over Windows"
+      }
+    },
+    {
+      "instanceId": "n_analyze",
+      "nodeType": "analyze-shot-window",
+      "alias": "analyze_window",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3080,
+        "y": 380
+      },
+      "retryPolicy": null,
+      "version": "1.1.0",
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.shot.window.enrichment}}",
+          "alias": "latest"
+        },
+        "model": "${scene_vision_model}",
+        "maxTokens": 8000,
+        "windowPath": "items.0",
+        "async": false,
+        "label": "Read Shot Window",
+        "slots": {
+          "frames": "frames",
+          "labels": "labels",
+          "window_index": "window_index",
+          "required_shot_ids": "required_shot_ids",
+          "context_shot_id": "context_shot_id"
+        }
+      }
+    },
+    {
+      "instanceId": "n_assemble",
+      "nodeType": "assemble-scenes",
+      "alias": "assemble_scenes",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3360,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "mapManifestUri": "{{nodes.analyze_windows.output.manifest_uri}}",
+        "shots": "{{nodes.shot_detect.output.shots}}",
+        "minOverlapSeconds": "${scene_person_min_overlap}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "label": "Assemble Scenes"
+      }
+    },
+    {
+      "instanceId": "n_write_scenes",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_scenes",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3640,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "2.0.0",
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "structure.scenes",
+        "itemsSourceUri": "{{nodes.assemble_scenes.output.scenes.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true,
+        "label": "Publish Scenes Lane"
+      }
+    },
+    {
+      "instanceId": "n_scene_items",
+      "nodeType": "map-items",
+      "alias": "scene_items",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3920,
+        "y": 220
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "scene_records",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${entity_concurrency}",
+        "max_iterations": 1100,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_materialize"
+        },
+        "failure_policy": {
+          "mode": "tolerate",
+          "tolerate_percent": 10
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "label": "Fan Out Over Scenes"
+      }
+    },
+    {
+      "instanceId": "n_materialize",
+      "nodeType": "materialize-entity-graph",
+      "alias": "materialize_scene",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3920,
+        "y": 380
+      },
+      "retryPolicy": null,
+      "version": "1.2.0",
+      "configuration": {
+        "itemPath": "items.0",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "root": {
+          "entityTypeId": "scene",
+          "namePath": "label",
+          "externalIdKey": "medialake:scene",
+          "externalIdTemplate": "{assetId}:{scene_index}",
+          "metadataPaths": {
+            "startTime": "start_time",
+            "endTime": "end_time",
+            "summary": "summary"
+          }
+        },
+        "edges": [
+          {
+            "relationshipType": "contains-scene",
+            "from": {
+              "asset": true
+            },
+            "metadataPaths": {
+              "occursAt": "start_time"
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "each": "people",
+            "to": {
+              "entityIdPath": "person_id"
+            },
+            "metadataPaths": {
+              "note": "seconds"
+            }
+          }
+        ],
+        "label": "Materialise Scene"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_plan",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_extract_plan",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_windows",
+      "source": "n_extract_plan",
+      "sourceHandle": "plan",
+      "target": "n_extract_windows",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_windows_shotplan",
+      "source": "n_extract_windows",
+      "sourceHandle": "output",
+      "target": "n_shot_plan",
+      "targetHandle": "frames_output",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_batches",
+      "source": "n_shot_plan",
+      "sourceHandle": "embed_plan",
+      "target": "n_batches",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_batches_detect",
+      "source": "n_batches",
+      "sourceHandle": "output",
+      "target": "n_shot_detect",
+      "targetHandle": "embed_manifest",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_shot_detect_store",
+      "source": "n_shot_detect",
+      "sourceHandle": "centroids",
+      "target": "n_store_centroids",
+      "targetHandle": "embeddings",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_store_write_shots",
+      "source": "n_store_centroids",
+      "sourceHandle": "stored",
+      "target": "n_write_shots",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_write_shots_window_plan",
+      "source": "n_write_shots",
+      "sourceHandle": "metadata_updated",
+      "target": "n_window_plan",
+      "targetHandle": "shots",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_window_plan_windows",
+      "source": "n_window_plan",
+      "sourceHandle": "windows",
+      "target": "n_windows",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_windows_assemble",
+      "source": "n_windows",
+      "sourceHandle": "output",
+      "target": "n_assemble",
+      "targetHandle": "window_results",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_assemble_write",
+      "source": "n_assemble",
+      "sourceHandle": "scenes",
+      "target": "n_write_scenes",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_write_scene_items",
+      "source": "n_write_scenes",
+      "sourceHandle": "metadata_updated",
+      "target": "n_scene_items",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 3,
+    "timeout": 28800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

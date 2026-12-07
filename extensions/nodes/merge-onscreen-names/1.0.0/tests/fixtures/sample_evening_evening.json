@@ -1,0 +1,1770 @@
+{
+    "source": {
+        "note": "Synthetic example programme for the merge-onscreen-names tests: analysis items, name-card frames and the merge configuration they run under. merge_1_2_0 is the participants an earlier merge rule wrote for the same input.",
+        "merge_config": {
+            "analysisPath": "",
+            "segmentsPath": "items",
+            "participantsPath": "participants",
+            "participantSpeakerField": "speaker_id",
+            "framesPath": "frames",
+            "frameSpeakerField": "speaker_id",
+            "frameAnalysisField": "analysis",
+            "nameCardField": "nameCard",
+            "nameField": "name",
+            "namePromoteThreshold": 0.55,
+            "verbatimField": "verbatimText",
+            "crossTurnThreshold": 0.72,
+            "roleField": "role",
+            "orgField": "organization",
+            "writeNameField": "name_on_screen",
+            "onScreenSpeakersField": "on_screen_speakers",
+            "itemStartField": "start_time",
+            "itemEndField": "end_time",
+            "frameTimeField": "time"
+        }
+    },
+    "analysis": {
+        "items": [
+            {
+                "start_time": "00:00:02.869",
+                "end_time": "00:01:12.350",
+                "kind": "programme_frame",
+                "participants": []
+            },
+            {
+                "start_time": "00:01:12.350",
+                "end_time": "00:05:01.590",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": "Haylee Ryons",
+                        "name_as_spoken": "Hatelyn Ryons",
+                        "name_evidence_sentence_id": 3,
+                        "name_spelling_corrected": true,
+                        "role": null,
+                        "affiliation": "Northwind"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_02",
+                        "name": "Scarlett Fen",
+                        "name_as_spoken": "Scarlett Fen",
+                        "name_evidence_sentence_id": 21,
+                        "name_spelling_corrected": false,
+                        "role": "reporter",
+                        "affiliation": "Northwind"
+                    }
+                ]
+            },
+            {
+                "start_time": "00:05:03.109",
+                "end_time": "00:05:23.933",
+                "kind": "clip",
+                "participants": []
+            },
+            {
+                "start_time": "00:05:26.498",
+                "end_time": "00:12:54.118",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_04",
+                        "name": "Paula Richardson",
+                        "name_as_spoken": "Paula Richardson",
+                        "name_evidence_sentence_id": 59,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": "Northwind"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_05",
+                        "name": "Marco Pellegrin",
+                        "name_as_spoken": "Marco Pellegrin",
+                        "name_evidence_sentence_id": 78,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": "Northwind"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    }
+                ]
+            },
+            {
+                "start_time": "00:13:12.478",
+                "end_time": "00:17:39.289",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": "Tom Bertram",
+                        "name_as_spoken": "Tom Bertram",
+                        "name_evidence_sentence_id": 3,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_06",
+                        "name": "Nina Park",
+                        "name_as_spoken": "Nina Park",
+                        "name_evidence_sentence_id": 131,
+                        "name_spelling_corrected": false,
+                        "role": "Chief U.S. Economist",
+                        "affiliation": "Northwind Research"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    }
+                ]
+            },
+            {
+                "start_time": "00:17:55.489",
+                "end_time": "00:18:23.147",
+                "kind": "clip",
+                "participants": []
+            },
+            {
+                "start_time": "00:18:25.644",
+                "end_time": "00:18:36.173",
+                "kind": "untyped",
+                "participants": []
+            },
+            {
+                "start_time": "00:18:36.173",
+                "end_time": "00:27:29.454",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_08",
+                        "name": "Mitchell Feldon",
+                        "name_as_spoken": "Mitchell Feldon",
+                        "name_evidence_sentence_id": 8,
+                        "name_spelling_corrected": false,
+                        "role": "former federal prosecutor",
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    }
+                ]
+            },
+            {
+                "start_time": "00:27:29.454",
+                "end_time": "00:34:40.710",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_10",
+                        "name": "Brent Gruin",
+                        "name_as_spoken": "Brent Garun",
+                        "name_evidence_sentence_id": 243,
+                        "name_spelling_corrected": true,
+                        "role": "president of the Meridian Advisory",
+                        "affiliation": "Meridian Advisory"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    }
+                ]
+            },
+            {
+                "start_time": "00:34:57.281",
+                "end_time": "00:47:43.695",
+                "kind": "interview",
+                "participants": [
+                    {
+                        "speaker_id": "SPEAKER_04",
+                        "name": "Sandra Whitlock",
+                        "name_as_spoken": "Sandra Whitlock",
+                        "name_evidence_sentence_id": 296,
+                        "name_spelling_corrected": false,
+                        "role": "Republican Market Square Partnership CEO",
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_11",
+                        "name": "Karin Dahlen",
+                        "name_as_spoken": "Karin Dahlen",
+                        "name_evidence_sentence_id": 296,
+                        "name_spelling_corrected": false,
+                        "role": "partner",
+                        "affiliation": "Dock Solutions"
+                    },
+                    {
+                        "speaker_id": "SPEAKER_01",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    },
+                    {
+                        "speaker_id": "SPEAKER_00",
+                        "name": null,
+                        "name_as_spoken": null,
+                        "name_evidence_sentence_id": null,
+                        "name_spelling_corrected": false,
+                        "role": null,
+                        "affiliation": null
+                    }
+                ]
+            }
+        ]
+    },
+    "frames": [
+        {
+            "time": 27.233,
+            "speaker_id": "SPEAKER_00",
+            "analysis": {
+                "nameCard": true,
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "role": null,
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "HAILEY REINZ",
+                    "TOM BERTRAND",
+                    "Northwind",
+                    "Lantern at Six"
+                ]
+            }
+        },
+        {
+            "time": 31.233,
+            "speaker_id": "SPEAKER_00",
+            "analysis": {
+                "nameCard": true,
+                "name": "HAILEY REINZ",
+                "role": null,
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "HAILEY REINZ",
+                    "TOM BERTRAND",
+                    "Northwind",
+                    "Lantern at Six"
+                ]
+            }
+        },
+        {
+            "time": 128.179,
+            "speaker_id": "SPEAKER_02",
+            "analysis": {
+                "nameCard": true,
+                "name": "SCARLET FEN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "SCARLET FEN",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK THREATENS TO EXPEL STUDENTS WHO TOOK OVER BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 133.179,
+            "speaker_id": "SPEAKER_02",
+            "analysis": {
+                "nameCard": true,
+                "name": "SCARLET FEN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "SCARLET FEN",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK THREATENS TO EXPEL STUDENTS WHO TOOK OVER BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 227.759,
+            "speaker_id": "SPEAKER_02",
+            "analysis": {
+                "nameCard": true,
+                "name": "SCARLET FEN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "SCARLET FEN",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "UNIVERSITIES GRAPPLE WITH",
+                    "PRO-PALESTINIAN DEMONSTRATIONS"
+                ]
+            }
+        },
+        {
+            "time": 232.759,
+            "speaker_id": "SPEAKER_02",
+            "analysis": {
+                "nameCard": true,
+                "name": "SCARLET FEN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "SCARLET FEN",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK STUDENTS OCCUPY CAMPUS BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 310.109,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. DALE HENDRY",
+                "role": "(R) HOUSE SPEAKER",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. DALE HENDRY",
+                    "(R) HOUSE SPEAKER"
+                ]
+            }
+        },
+        {
+            "time": 315.109,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. DALE HENDRY",
+                "role": "(R) HOUSE SPEAKER",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. DALE HENDRY",
+                    "(R) HOUSE SPEAKER"
+                ]
+            }
+        },
+        {
+            "time": 362.29,
+            "speaker_id": "SPEAKER_01",
+            "analysis": {
+                "nameCard": true,
+                "name": "Paula Richardson",
+                "role": null,
+                "organization": "NORTHWIND NE",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Paula",
+                    "Richardson",
+                    "NORTHWIND NE",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK THREATENS TO EXPEL STUDENTS WHO TOOK OVER BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 491.984,
+            "speaker_id": "SPEAKER_05",
+            "analysis": {
+                "nameCard": true,
+                "name": "Marco Pellegrin",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Marco Pellegrin",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING",
+                    "GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 496.984,
+            "speaker_id": "SPEAKER_05",
+            "analysis": {
+                "nameCard": true,
+                "name": "Marco Pellegrin",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Marco Pellegrin",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 560.01,
+            "speaker_id": "SPEAKER_05",
+            "analysis": {
+                "nameCard": true,
+                "name": "MARCO PELLEGRIN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "MARCO PELLEGRIN",
+                    "NORTHWIND NEWS"
+                ]
+            }
+        },
+        {
+            "time": 613.192,
+            "speaker_id": "SPEAKER_05",
+            "analysis": {
+                "nameCard": true,
+                "name": "MARCO PELLEGRIN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "MARCO PELLEGRIN",
+                    "NORTHWIND NEWS"
+                ]
+            }
+        },
+        {
+            "time": 618.192,
+            "speaker_id": "SPEAKER_05",
+            "analysis": {
+                "nameCard": true,
+                "name": "MARCO PELLEGRIN",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "MARCO PELLEGRIN",
+                    "NORTHWIND NEWS"
+                ]
+            }
+        },
+        {
+            "time": 677.357,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "Paula Richardson",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Paula",
+                    "Richardson",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK THREATENS TO EXPEL STUDENTS",
+                    "WHO TOOK OVER BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 682.357,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "Paula Richardson",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Paula",
+                    "Richardson",
+                    "NORTHWIND NEWS",
+                    "Northwind",
+                    "Lantern at Six",
+                    "WESTBROOK THREATENS TO EXPEL STUDENTS WHO TOOK OVER BUILDING"
+                ]
+            }
+        },
+        {
+            "time": 742.22,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "PAULA RICHARDSON",
+                "role": null,
+                "organization": "NORTHWIND NEWS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "PAULA RICHARDSON",
+                    "NORTHWIND NEWS"
+                ]
+            }
+        },
+        {
+            "time": 823.168,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "TOMORROW: FOMC RATE DECISION"
+                ]
+            }
+        },
+        {
+            "time": 828.168,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "TOMORROW: FOMC RATE DECISION"
+                ]
+            }
+        },
+        {
+            "time": 884.416,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "TOMORROW: FOMC RATE DECISION"
+                ]
+            }
+        },
+        {
+            "time": 889.416,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "TOMORROW: FOMC RATE DECISION"
+                ]
+            }
+        },
+        {
+            "time": 999.127,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "POWERS IS POISED TO KEEP FED ON HIGHER-FOR-LONGER PATH"
+                ]
+            }
+        },
+        {
+            "time": 1004.127,
+            "speaker_id": "SPEAKER_06",
+            "analysis": {
+                "nameCard": true,
+                "name": "Nina Park",
+                "role": null,
+                "organization": "NORTHWIND RESEARCH",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Nina Park",
+                    "NORTHWIND RESEARCH",
+                    "Northwind",
+                    "Lantern at Six",
+                    "POWERS IS POISED TO KEEP FED ON HIGHER-FOR-LONGER PATH"
+                ]
+            }
+        },
+        {
+            "time": 1084.83,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "JEM ZIRKIN",
+                "role": "FORMER ASSISTANT US ATTORNEY",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "JEM ZIRKIN",
+                    "FORMER ASSISTANT US ATTORNEY"
+                ]
+            }
+        },
+        {
+            "time": 1089.432,
+            "speaker_id": "SPEAKER_01",
+            "analysis": {
+                "nameCard": true,
+                "name": "JEM ZIRKIN",
+                "role": "FORMER ASSISTANT US ATTORNEY",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "JEM ZIRKIN",
+                    "FORMER ASSISTANT US ATTORNEY"
+                ]
+            }
+        },
+        {
+            "time": 1095.874,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "JEM ZIRKIN",
+                "role": "FORMER ASSISTANT US ATTORNEY",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "JEM ZIRKIN",
+                    "FORMER ASSISTANT US ATTORNEY",
+                    "Jem Zirkin"
+                ]
+            }
+        },
+        {
+            "time": 1099.874,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "JEM ZIRKIN",
+                "role": "FORMER ASSISTANT US ATTORNEY",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "JEM ZIRKIN",
+                    "FORMER ASSISTANT US ATTORNEY",
+                    "Jem Zirkin"
+                ]
+            }
+        },
+        {
+            "time": 1157.149,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 1227.69,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 1263.005,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 1319.211,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 1324.211,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 1466.71,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 1471.71,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 1590.212,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 1595.212,
+            "speaker_id": "SPEAKER_08",
+            "analysis": {
+                "nameCard": true,
+                "name": "Mitchell Feldon",
+                "role": "FORMER FEDERAL PROSECUTOR",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Mitchell Feldon",
+                    "FORMER FEDERAL PROSECUTOR",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 1671.757,
+            "speaker_id": "SPEAKER_09",
+            "analysis": {
+                "nameCard": true,
+                "name": "SEC. ANTON BLINKOV",
+                "role": "US SECRETARY OF STATE",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "SEC. ANTON BLINKOV",
+                    "US SECRETARY OF STATE"
+                ]
+            }
+        },
+        {
+            "time": 1675.757,
+            "speaker_id": "SPEAKER_09",
+            "analysis": {
+                "nameCard": true,
+                "name": "SEC. ANTON BLINKOV",
+                "role": "US SECRETARY OF STATE",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "SEC. ANTON BLINKOV",
+                    "US SECRETARY OF STATE"
+                ]
+            }
+        },
+        {
+            "time": 1680.757,
+            "speaker_id": "SPEAKER_09",
+            "analysis": {
+                "nameCard": true,
+                "name": "SEC. ANTON BLINKOV",
+                "role": "US SECRETARY OF STATE",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "SEC. ANTON BLINKOV",
+                    "US SECRETARY OF STATE"
+                ]
+            }
+        },
+        {
+            "time": 1790.017,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "Adrian Lewis Mercer",
+                "role": "SENIOR FELLOW",
+                "organization": "HARBOR INSTITUTE FOR PEACE",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "Adrian Lewis",
+                    "Miller",
+                    "HARBOR INSTITUTE",
+                    "FOR PEACE",
+                    "SENIOR FELLOW"
+                ]
+            }
+        },
+        {
+            "time": 1794.017,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "Adrian Lewis Mercer",
+                "role": "SENIOR FELLOW",
+                "organization": "HARBOR INSTITUTE FOR PEACE",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "Adrian Lewis",
+                    "Miller",
+                    "HARBOR INSTITUTE",
+                    "FOR PEACE",
+                    "SENIOR FELLOW"
+                ]
+            }
+        },
+        {
+            "time": 1799.017,
+            "speaker_id": "SPEAKER_07",
+            "analysis": {
+                "nameCard": true,
+                "name": "Adrian Lewis Mercer",
+                "role": "SENIOR FELLOW",
+                "organization": "HARBOR INSTITUTE FOR PEACE",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "Adrian Lewis",
+                    "Miller",
+                    "HARBOR INSTITUTE",
+                    "FOR PEACE",
+                    "SENIOR FELLOW"
+                ]
+            }
+        },
+        {
+            "time": 1833.916,
+            "speaker_id": "SPEAKER_10",
+            "analysis": {
+                "nameCard": true,
+                "name": "Brent Gruen",
+                "role": "MERIDIAN ADVISORY PRESIDENT",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Brent Gruen",
+                    "MERIDIAN ADVISORY",
+                    "PRESIDENT",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ISRAEL WON'T JOIN TRUCE TALKS",
+                    "UNTIL HAMAS RESPONDS, KAN SAYS"
+                ]
+            }
+        },
+        {
+            "time": 1918.433,
+            "speaker_id": "SPEAKER_10",
+            "analysis": {
+                "nameCard": true,
+                "name": "Brent Gruen",
+                "role": "MERIDIAN ADVISORY PRESIDENT",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Brent Gruen",
+                    "MERIDIAN ADVISORY",
+                    "PRESIDENT",
+                    "Northwind",
+                    "Lantern at Six",
+                    "NAVON CALLS ON WORLD LEADERS",
+                    "TO STOP ICC ARREST WARRANTS"
+                ]
+            }
+        },
+        {
+            "time": 1978.23,
+            "speaker_id": "SPEAKER_10",
+            "analysis": {
+                "nameCard": true,
+                "name": "Brent Gruen",
+                "role": "FORMER US DIPLOMAT",
+                "organization": "IN THE HARGROVE ADMINISTRATION",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Brent Gruen",
+                    "FORMER US DIPLOMAT",
+                    "IN THE HARGROVE ADMINISTRATION",
+                    "Northwind",
+                    "Lantern at Six",
+                    "NAVON CALLS ON WORLD LEADERS",
+                    "TO STOP ICC ARREST WARRANTS"
+                ]
+            }
+        },
+        {
+            "time": 2006.923,
+            "speaker_id": "SPEAKER_10",
+            "analysis": {
+                "nameCard": true,
+                "name": "Brent Gruen",
+                "role": "MERIDIAN ADVISORY PRESIDENT",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Brent Gruen",
+                    "MERIDIAN ADVISORY",
+                    "PRESIDENT",
+                    "Northwind",
+                    "Lantern at Six",
+                    "NAVON CALLS ON WORLD LEADERS",
+                    "TO STOP ICC ARREST WARRANTS"
+                ]
+            }
+        },
+        {
+            "time": 2011.923,
+            "speaker_id": "SPEAKER_10",
+            "analysis": {
+                "nameCard": true,
+                "name": "Brent Gruen",
+                "role": "MERIDIAN ADVISORY PRESIDENT",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Brent Gruen",
+                    "MERIDIAN ADVISORY",
+                    "PRESIDENT",
+                    "Northwind",
+                    "Lantern at Six",
+                    "NAVON CALLS ON WORLD LEADERS",
+                    "TO STOP ICC ARREST WARRANTS"
+                ]
+            }
+        },
+        {
+            "time": 2100.281,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. DALE HENDRY",
+                "role": "(R) HOUSE SPEAKER",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. DALE HENDRY",
+                    "(R) HOUSE SPEAKER"
+                ]
+            }
+        },
+        {
+            "time": 2104.281,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. DALE HENDRY",
+                "role": "(R) HOUSE SPEAKER",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. DALE HENDRY",
+                    "(R) HOUSE SPEAKER"
+                ]
+            }
+        },
+        {
+            "time": 2109.281,
+            "speaker_id": "SPEAKER_03",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. DALE HENDRY",
+                "role": "(R) HOUSE SPEAKER",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. DALE HENDRY",
+                    "(R) HOUSE SPEAKER"
+                ]
+            }
+        },
+        {
+            "time": 2187.251,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "Sandra Whitlock",
+                "role": "PRESIDENT & CEO",
+                "organization": "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Sandra",
+                    "Whitlock",
+                    "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                    "PRESIDENT & CEO",
+                    "Northwind",
+                    "Lantern at Six",
+                    "DEMOCRATS SAY THEY'D SAVE",
+                    "SPEAKER HENDRY FROM A GOP OUSTER"
+                ]
+            }
+        },
+        {
+            "time": 2231.428,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "DEMOCRATS SAY THEY'D SAVE SPEAKER HENDRY FROM A GOP OUSTER"
+                ]
+            }
+        },
+        {
+            "time": 2236.428,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "DEMOCRATS SAY THEY'D SAVE SPEAKER HENDRY FROM A GOP OUSTER"
+                ]
+            }
+        },
+        {
+            "time": 2358.995,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "FAA BILL SCHEDULED FOR HOUSE FLOOR VOTE ON MAY 9, CHAIRMAN SAYS"
+                ]
+            }
+        },
+        {
+            "time": 2363.995,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "FAA BILL SCHEDULED FOR HOUSE FLOOR VOTE ON MAY 9, CHAIRMAN SAYS"
+                ]
+            }
+        },
+        {
+            "time": 2413.808,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "Whitlock",
+                "role": "President & CEO",
+                "organization": "Republican Market Square Partnership",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Sandra",
+                    "Whitlock",
+                    "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                    "PRESIDENT & CEO",
+                    "Northwind",
+                    "Lantern at Six",
+                    "FAA BILL SCHEDULED FOR HOUSE FLOOR VOTE ON MAY 9, CHAIRMAN SAYS"
+                ]
+            }
+        },
+        {
+            "time": 2420.533,
+            "speaker_id": "SPEAKER_01",
+            "analysis": {
+                "nameCard": true,
+                "name": "Whitlock",
+                "role": "President & CEO",
+                "organization": "Republican Market Square Partnership",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Sandra",
+                    "Whitlock",
+                    "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                    "PRESIDENT & CEO",
+                    "Northwind",
+                    "Lantern at Six",
+                    "FAA BILL SCHEDULED FOR HOUSE FLOOR VOTE ON MAY 9, CHAIRMAN SAYS"
+                ]
+            }
+        },
+        {
+            "time": 2481.572,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "DALE HENDRY: WON'T ALLOW ANTISEMITISM TO THRIVE ON CAMPUS"
+                ]
+            }
+        },
+        {
+            "time": 2486.572,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "DALE HENDRY: WON'T ALLOW",
+                    "ANTISEMITISM TO THRIVE ON CAMPUS"
+                ]
+            }
+        },
+        {
+            "time": 2617.292,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING",
+                    "GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 2622.292,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FINED $9,000 FOR VIOLATING",
+                    "GAG ORDER IN NEW YORK TRIAL"
+                ]
+            }
+        },
+        {
+            "time": 2658.939,
+            "speaker_id": "SPEAKER_12",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. EVELYN STRAND",
+                "role": "(R) NEW YORK",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. EVELYN STRAND",
+                    "(R) NEW YORK"
+                ]
+            }
+        },
+        {
+            "time": 2662.939,
+            "speaker_id": "SPEAKER_12",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. EVELYN STRAND",
+                "role": "(R) NEW YORK",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. EVELYN STRAND",
+                    "(R) NEW YORK"
+                ]
+            }
+        },
+        {
+            "time": 2667.939,
+            "speaker_id": "SPEAKER_12",
+            "analysis": {
+                "nameCard": true,
+                "name": "REP. EVELYN STRAND",
+                "role": "(R) NEW YORK",
+                "organization": null,
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Northwind",
+                    "Lantern at Six",
+                    "REP. EVELYN STRAND",
+                    "(R) NEW YORK"
+                ]
+            }
+        },
+        {
+            "time": 2743.961,
+            "speaker_id": "SPEAKER_04",
+            "analysis": {
+                "nameCard": true,
+                "name": "Whitlock",
+                "role": "PRESIDENT & CEO",
+                "organization": "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Sandra",
+                    "Whitlock",
+                    "REPUBLICAN MARKET SQUARE PARTNERSHIP",
+                    "PRESIDENT & CEO",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 2780.283,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 2785.283,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        },
+        {
+            "time": 2832.114,
+            "speaker_id": "SPEAKER_11",
+            "analysis": {
+                "nameCard": true,
+                "name": "Karin Dahlin",
+                "role": "PARTNER",
+                "organization": "DOKK SOLUTIONS",
+                "branding": "Northwind Lantern at Six",
+                "verbatimText": [
+                    "Karin Dahlin",
+                    "DOKK SOLUTIONS",
+                    "PARTNER",
+                    "Northwind",
+                    "Lantern at Six",
+                    "ASHBY FOUND IN CONTEMPT OF COURT FOR VIOLATING GAG ORDER"
+                ]
+            }
+        }
+    ],
+    "merge_1_2_0": [
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Paula Richardson",
+                "name_as_spoken": null,
+                "name_on_screen": "Paula Richardson",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "Hailey Reinz",
+                "name_as_spoken": "Haylee Ryons",
+                "name_on_screen": "HAILEY REINZ",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_02",
+                "name": "Scarlet Fen",
+                "name_as_spoken": "Scarlett Fen",
+                "name_on_screen": "SCARLET FEN",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ],
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_04",
+                "name": "Paula Richardson",
+                "name_as_spoken": "Paula Richardson",
+                "name_on_screen": "Paula Richardson",
+                "name_source": null,
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_05",
+                "name": "Marco Pellegrin",
+                "name_as_spoken": "Marco Pellegrin",
+                "name_on_screen": "MARCO PELLEGRIN",
+                "name_source": null,
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "name_as_spoken": null,
+                "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Paula Richardson",
+                "name_as_spoken": null,
+                "name_on_screen": "Paula Richardson",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ],
+        [
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Tom Bertrand",
+                "name_as_spoken": "Tom Bertram",
+                "name_on_screen": "TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "cross_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_06",
+                "name": "Nina Park",
+                "name_as_spoken": "Nina Park",
+                "name_on_screen": "Nina Park",
+                "name_source": null,
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "name_as_spoken": null,
+                "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ],
+        [],
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Paula Richardson",
+                "name_as_spoken": null,
+                "name_on_screen": "Paula Richardson",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_08",
+                "name": "Mitchell Feldon",
+                "name_as_spoken": "Mitchell Feldon",
+                "name_on_screen": "Mitchell Feldon",
+                "name_source": null,
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "name_as_spoken": null,
+                "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ],
+        [
+            {
+                "speaker_id": "SPEAKER_10",
+                "name": "Brent Gruen",
+                "name_as_spoken": "Brent Gruin",
+                "name_on_screen": "Brent Gruen",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "name_as_spoken": null,
+                "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Paula Richardson",
+                "name_as_spoken": null,
+                "name_on_screen": "Paula Richardson",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ],
+        [
+            {
+                "speaker_id": "SPEAKER_04",
+                "name": "Sandra Whitlock",
+                "name_as_spoken": "Sandra Whitlock",
+                "name_on_screen": "Sandra Whitlock",
+                "name_source": null,
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_11",
+                "name": "Karin Dahlin",
+                "name_as_spoken": "Karin Dahlen",
+                "name_on_screen": "Karin Dahlin",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_01",
+                "name": "Paula Richardson",
+                "name_as_spoken": null,
+                "name_on_screen": "Paula Richardson",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            },
+            {
+                "speaker_id": "SPEAKER_00",
+                "name": "HAILEY REINZ, TOM BERTRAND",
+                "name_as_spoken": null,
+                "name_on_screen": "HAILEY REINZ, TOM BERTRAND",
+                "name_source": "lower_third",
+                "name_on_screen_origin": "own_turn",
+                "name_on_screen_verified": true
+            }
+        ]
+    ],
+    "merge_1_2_0_placed": [
+        [],
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_03",
+                "name": "Dale Hendry"
+            }
+        ],
+        [],
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_07",
+                "name": "Adrian Lewis Mercer"
+            }
+        ],
+        [],
+        [
+            {
+                "speaker_id": "SPEAKER_03",
+                "name": "Dale Hendry"
+            }
+        ],
+        [
+            {
+                "speaker_id": "SPEAKER_07",
+                "name": "Adrian Lewis Mercer"
+            },
+            {
+                "speaker_id": "SPEAKER_09",
+                "name": "Anton Blinkov"
+            }
+        ],
+        [
+            {
+                "speaker_id": "SPEAKER_03",
+                "name": "Dale Hendry"
+            },
+            {
+                "speaker_id": "SPEAKER_12",
+                "name": "Evelyn Strand"
+            }
+        ]
+    ]
+}

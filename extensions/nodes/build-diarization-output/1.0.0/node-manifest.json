@@ -1,0 +1,499 @@
+{
+  "node_id": "build-diarization-output",
+  "version": "1.0.0",
+  "title": "Build Transcription & Diarization Output",
+  "description": "Builds sentence-level JSON/WebVTT, managed text descriptors, and actual consecutive-speaker timeline turns with measured ASR confidence.",
+  "category": "content_analysis",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "runtime": "python3.13",
+  "deterministic": true,
+  "map_compatible": false,
+  "write_scope": "read_only",
+  "max_retries": 2,
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 120
+  },
+  "tags": [
+    "diarization",
+    "transcript",
+    "webvtt",
+    "speaker",
+    "audio"
+  ],
+  "parameters": [
+    {
+      "name": "sentencesPath",
+      "type": "text",
+      "label": "Sentences Path",
+      "description": "Dot path into the primary input holding the sentence rows, used when sentencesRef is unset. Each row needs start, end and text. A row with no speaker_id is kept unlabelled rather than dropped — a sentence whose cluster was dissolved for being too small still has transcript text.",
+      "input_mode": "wired",
+      "default": "sentences"
+    },
+    {
+      "name": "wordsPath",
+      "type": "text",
+      "label": "Words Path",
+      "description": "Dot path to word-level alignment rows in the primary input, used when wordsRef is unset. In a pipeline where the aligner sits behind an async wait this path cannot reach the words at all — use wordsRef there. A run with no aligner wired still produces a valid document.",
+      "input_mode": "wired",
+      "default": "words"
+    },
+    {
+      "name": "includeWords",
+      "type": "boolean",
+      "label": "Include Words",
+      "description": "Emit the words[] payload. Carried for parity while native runs are being diffed against m2cv6; turning it off shrinks the document substantially with no known consumer affected.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "durationPath",
+      "type": "text",
+      "label": "Duration Path",
+      "description": "Dot path to the audio duration in seconds. Required — it is reported as fact in the document, and deriving it from the last sentence end would understate it by however much trailing silence the asset has.",
+      "input_mode": "wired",
+      "default": "audio_duration_sec"
+    },
+    {
+      "name": "durationSeconds",
+      "type": "number",
+      "label": "Duration Seconds",
+      "description": "The audio duration, supplied directly — normally a whole-value reference such as {{nodes.segment.output.audio_duration_sec}}. Preferred over durationPath, and this is the property the other reference-fed descriptions here point at as the pattern: the segmenter sits several async waits upstream, so durationPath, which resolves against this node's primary input (Cluster Speakers' output), cannot reach it. Declared explicitly because every shipped template passes this key: while it was undeclared the manifest described a node that could not accept the bodies actually in the catalog. `input_mode: wired` is how that is now said.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language",
+      "description": "Language tag for the document. Normally a reference such as {{nodes.transcribe.output.language}}, which is the detected language when the transcriber detected one. Falls back to the upstream payload, then to this value.",
+      "input_mode": "wired",
+      "default": "en"
+    },
+    {
+      "name": "modelVariant",
+      "type": "text",
+      "label": "Model Variant",
+      "description": "Fallback ASR model variant recorded in the document when the upstream payload carries none.",
+      "input_mode": "wired",
+      "default": "turbo"
+    },
+    {
+      "name": "sentencesRef",
+      "type": "array",
+      "label": "Sentences Ref",
+      "description": "The sentences, supplied directly — normally as a whole-value reference such as {{nodes.split_sentences.output.sentences}}. Needed because the sentences and their speaker labels come from two different upstreams: Split Sentences has the text and times but no identity, and Cluster Speakers has identity but no text (the text was dropped at the voiceprint step, which only needed audio spans). Leave unset to read sentencesPath from the primary input instead.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true,
+      "items": "object"
+    },
+    {
+      "name": "labelsPath",
+      "type": "text",
+      "label": "Labels Path",
+      "description": "Dot path to Cluster Speakers' labelled rows. Joined onto the sentences BY ID, never by position: a positional join looks correct whenever nothing was skipped and mis-attributes every sentence after the first gap — and gaps are normal, since a sentence too overlapped to voiceprint has no label and clustering drops one whose cluster was dissolved. A sentence with no matching label keeps its words and simply does not claim who said them.",
+      "input_mode": "wired",
+      "default": "utterances"
+    },
+    {
+      "name": "dissolvedPath",
+      "type": "text",
+      "label": "Dissolved Path",
+      "description": "Dot path to Cluster Speakers' dissolved turn ids. Those turns HAVE a voiceprint and clustered away from every speaker that survived the min_turns_per_speaker floor, so they are excluded from the short-unlabelled fill however brief they are: time adjacency is the wrong evidence for a voice that measurably did not match anyone. Distinct from the soft and embedding-less tiers, which had no vector at all and ARE fillable. When the path resolves to nothing the fill behaves as it did before this existed.",
+      "input_mode": "wired",
+      "default": "dissolved_ids"
+    },
+    {
+      "name": "wordsRef",
+      "type": "array",
+      "label": "Words Ref",
+      "description": "The word-level alignment rows, supplied directly — normally as a whole-value reference such as {{nodes.align.output.words}}. Needed for the same reason as durationSeconds: the aligner runs several async waits upstream, and wordsPath resolves against this node's primary input, which is Cluster Speakers' output and carries no words. Split Sentences reports word_count but does not re-emit the array, so no path from here can reach them. An unresolved reference is refused rather than falling back to the path, because that fallback emits words: [] on a SUCCESSFUL run — indistinguishable from a pipeline with no aligner wired.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true,
+      "items": "object"
+    },
+    {
+      "name": "wordsArtifact",
+      "type": "json",
+      "label": "Words Artifact",
+      "description": "The aligner's word rows, as an artifact reference — normally {{nodes.<align>.output.words_artifact}}. Preferred over wordsRef. An unresolved reference is refused because the fallback emits words: [] on a SUCCESSFUL run, which is indistinguishable from a pipeline with no aligner.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "languageConfidence",
+      "type": "number",
+      "label": "Language Confidence",
+      "description": "How sure the transcriber was about the language. Normally a reference such as {{nodes.transcribe.output.language_confidence}}: this node sits downstream of sentence splitting and clustering, so the transcribe output does not reach its payload — the same reason durationSeconds is a reference. Leave blank when the language was supplied rather than detected; the document then reports null, which means 'not detected' and is distinct from a confidence of zero.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "asrProbabilityCoverage",
+      "type": "number",
+      "label": "ASR probability coverage",
+      "description": "Share of aligned words carrying measured ASR probability, normally {{nodes.align.output.asr_probability_coverage}}. Stored with managed file metadata so confidence quality is inspectable.",
+      "input_mode": "wired",
+      "nullable": true,
+      "allow_expression": true
+    },
+    {
+      "name": "speakerTurnMergeGapSeconds",
+      "type": "number",
+      "label": "Speaker turn merge gap seconds",
+      "description": "Largest gap between adjacent sentences from the same non-empty speaker that remains one audio.speaker-turns row. Defaults to the one-second VAD speech-gap boundary.",
+      "default": 1.0
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset id",
+      "description": "Asset receiving the managed caption and transcript representations. Required only when publishManagedOutputs is enabled.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "publishManagedOutputs",
+      "type": "boolean",
+      "label": "Publish managed outputs",
+      "description": "Copy the execution JSON and WebVTT into deterministic, content-addressed Derived locations and emit ready-to-register descriptors. Disabled by default.",
+      "input_mode": "wired",
+      "default": false
+    },
+    {
+      "name": "sourceRepresentationId",
+      "type": "text",
+      "label": "Source representation id",
+      "description": "Original source representation id included only in each bounded embedded summary.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "speechRepresentationId",
+      "type": "text",
+      "label": "Speech representation id",
+      "description": "Registered analysis/speech representation id used as text-product lineage and included in embedded summaries.",
+      "input_mode": "wired",
+      "default": ""
+    },
+    {
+      "name": "emitVtt",
+      "type": "boolean",
+      "label": "Emit Vtt",
+      "description": "Write the WebVTT rendering beside the JSON (final_transcript_vtt). Default on. Off, no VTT object is written and the pointer is null.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "emitSpeakerSidecar",
+      "type": "boolean",
+      "label": "Emit Speaker Sidecar",
+      "description": "Write the global_speakers.json side-car. Default on. Off, no side-car is written and global_speakers.global_speakers_key is null.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "fillShortUnlabelled",
+      "type": "boolean",
+      "label": "Fill Short Unlabelled",
+      "description": "Give a SHORT unlabelled sentence the speaker of its nearest labelled neighbour in time (default on). A voiceprint needs audio and an interjection does not have enough of it, so voice-embed skips it and clustering never sees it: measured on a real broadcast programme, 17 of 18 unlabelled sentences were sub-second backchannels ('Yeah.', 'Okay.', 'Thank you.') each abutting a labelled turn within 0.34 s, which left this path at a 3.5% median unattributed rate where the reference implementation attributed every sentence. Bounded by duration on purpose — see fillShortUnlabelledSeconds. The number of labels filled this way is reported as speaker_labels_filled on the node output, because the reference sentence shape is fixed at seven fields and an inferred label cannot be marked on the row.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "fillShortUnlabelledSeconds",
+      "type": "number",
+      "label": "Fill Short Unlabelled Seconds",
+      "description": "Longest unlabelled sentence that may take a neighbour's speaker, in seconds (default 2). This bound is the safety argument, not a tuning knob: clustering also drops a speaker with too few turns, and on the measured programme that was the opening continuity announcer — one 4.98 s line by a genuinely different person. Filling that from the neighbour would attribute his voice-over to the presenter, a confident wrong answer where blank was merely incomplete. The fillable backchannels ran 0.06-0.80 s, so 2 s sits clear of both cases. Raise it only if you accept that trade.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "fillShortUnlabelledGapSeconds",
+      "type": "number",
+      "label": "Fill Short Unlabelled Gap Seconds",
+      "description": "How far a labelled neighbour may be and still own the fragment, in seconds (default 2). The measured backchannels abutted their turn within 0.34 s; this allows an order of magnitude more while still refusing a fragment stranded in silence, which has no turn to belong to.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "snapToSpeechRegions",
+      "type": "boolean",
+      "label": "Snap To Speech Regions",
+      "description": "Grow turn edges outward to the VAD speech region the turn sits in (default on). A turn is tight around the words the ASR emitted, and Whisper deliberately omits backchannel and filler because it is trained on cleaned transcripts — so audio the segmenter correctly called speech ends up inside no turn and a diarization error rate charges every second of it as a miss. Measured against AMI human ground truth over 10 meetings and 11,134 s of scored reference speech: the segmenter covered 97.2% of reference speech and its total duration was nearly exact, while the final turns covered only 606 s of 671 s on one meeting; the shortfall was 8.81% of all reference words, and the lost tokens were 'um', 'uh', 'mm-hmm', 'yeah', 'okay'. Turning this on moved pooled DER from 25.13% to 18.67% — miss 13.73%->5.92% for 0.61 points of false alarm, because the region boundary tracks real speech. Edges only move OUTWARD and never past the region, so a turn cannot shrink and no speech is placed where the segmenter found none. Reported as snap_edges_moved and snap_seconds_added on the node output.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "snapMaxExtendSeconds",
+      "type": "number",
+      "label": "Snap Max Extend Seconds",
+      "description": "Longest distance a single turn edge may move to reach its speech region, in seconds (default 2). Swept on the AMI ground-truth set: 0.5 s gave 20.11% DER, 1 s 19.04%, 2 s 18.67%, 3 s 18.62%, 5 s 18.61%. The return is flat past 2 s and only confusion keeps creeping up, so 2 is where the improvement stops rather than an argmin fitted to that corpus. Set 0, or snapToSpeechRegions false, to keep the older tight boundaries.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "snapClaimForeignGaps",
+      "type": "boolean",
+      "label": "Snap Claim Foreign Gaps",
+      "description": "Also split a gap between two DIFFERENT speakers at its midpoint (default OFF). It scores better — 17.40% DER against 18.67% on the AMI set — but it buys that by asserting an identity for audio no evidence attributes, and the gain arrives partly as confusion (8.46% against 7.52%) rather than as recovered miss. That is the same trade the short-unlabelled fill refuses for dissolved clusters: a confident wrong answer where blank was merely incomplete. Enable only if a lower DER is worth mis-attributed audio. The default path fills only gaps where the turns either side already agree on the speaker, which cannot create a confusion error at all.",
+      "input_mode": "wired",
+      "default": false
+    },
+    {
+      "name": "splitAtSpeechGaps",
+      "type": "boolean",
+      "label": "Split At Speech Gaps",
+      "description": "Cut a sentence where two consecutive words are at least splitAtSpeechGapsSeconds apart and no single speech region spans the gap (default on). Sentences are cut from TEXT, and a decoder that packs VAD groups into one batch reads the end of one group and the start of the next as one utterance even when they are a minute apart. Measured on AMI ES2003a: two sentences spanning 61 s and 56 s, 109 s of it silence the segmenter had not called speech — false alarm that raised that meeting's DER from 0.15 to 0.32. Uses the same speech regions as the snap; with none reachable it does nothing. Reported as speech_gap_cuts.",
+      "input_mode": "wired",
+      "default": true
+    },
+    {
+      "name": "splitAtSpeechGapsSeconds",
+      "type": "number",
+      "label": "Split At Speech Gaps Seconds",
+      "description": "Shortest word gap splitAtSpeechGaps may cut at, in seconds (default 1.0 — the silence at which the segmenter itself separates speech groups). A pause inside a speech region is never cut, whatever its length.",
+      "input_mode": "wired",
+      "nullable": true
+    },
+    {
+      "name": "speechRegionsPath",
+      "type": "text",
+      "label": "Speech Regions Path",
+      "description": "Dot path to the segmenter's speech region list ([{start, end}, ...]) used by snapToSpeechRegions. Resolved against this node's payload, for the same reason durationPath is: the segmenter runs several async waits upstream. When it resolves to nothing the snap disables itself, logs SNAP_SKIPPED_NO_SPEECH_REGIONS and emits the older tight boundaries — a valid transcript with a higher miss term — rather than failing the run over an optional refinement.",
+      "input_mode": "wired",
+      "default": "speech_regions"
+    },
+    {
+      "name": "speechRegions",
+      "type": "array",
+      "label": "Speech Regions",
+      "description": "Whole-value reference to the segmenter's speech region list, e.g. '{{nodes.segment.output.speech_regions}}'. Preferred over speechRegionsPath for the same reason durationSeconds is preferred over durationPath: a whole-value reference is the only thing that reaches a node on the far side of an async pause, and the segmenter sits several waits upstream. An unresolved reference logs SNAP_SPEECH_REGIONS_REFERENCE_UNRESOLVED and disables the snap rather than failing the run — unlike wordsRef, whose absence would emit a silently empty transcript, a missing region list costs only the refinement.",
+      "input_mode": "wired",
+      "nullable": true,
+      "items": "object"
+    },
+    {
+      "name": "allowEmpty",
+      "type": "boolean",
+      "label": "Allow empty transcript",
+      "description": "Publish a valid empty transcript when the producer found no speech (a music bed, silence, a tone), instead of failing the run. Off keeps the native pipeline's refusal.",
+      "default": false
+    }
+  ],
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "labels",
+        "kinds": [
+          "any"
+        ],
+        "label": "Speaker labels",
+        "description": "Cluster Speakers' output. The sentence text and times arrive separately via sentencesRef, and the audio duration from the same payload."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Diarization pointers",
+        "description": "Builds sentence-level JSON/WebVTT and actual consecutive-speaker segment rows. output.segments contains merged audio.speaker-turns items with measured confidence and source-sentence traceability; confidence_coverage reports how much ASR probability landed.",
+        "output_schema": [
+          {
+            "path": "num_global_speakers",
+            "type": "number",
+            "description": "How many distinct speakers were identified across the asset."
+          },
+          {
+            "path": "num_sentences",
+            "type": "number",
+            "description": "How many sentences the transcript was split into."
+          },
+          {
+            "path": "output_bucket",
+            "type": "string",
+            "description": "Bucket holding the written diarization artefacts."
+          },
+          {
+            "path": "output_prefix",
+            "type": "string",
+            "description": "Key prefix under which the artefacts were written."
+          },
+          {
+            "path": "final_transcript_key",
+            "type": "string",
+            "description": "Key of the speaker-attributed transcript JSON."
+          },
+          {
+            "path": "final_transcript_vtt",
+            "type": "string",
+            "description": "Key of the speaker-attributed WebVTT; null when emitVtt is off."
+          },
+          {
+            "path": "global_speakers.global_speakers_key",
+            "type": "string",
+            "description": "Key of the global speaker map; null when emitSpeakerSidecar is off."
+          },
+          {
+            "path": "segments",
+            "type": "array",
+            "description": "Speaker turns as write-ready timed rows — hand to Update Asset Metadata at grain=segments targeting audio.speaker-turns (Items Source Path = 'segments')."
+          },
+          {
+            "path": "segments[].timeRange",
+            "type": "object",
+            "description": "OTIO range: start_time and duration, in seconds."
+          },
+          {
+            "path": "segments[].payload",
+            "type": "object",
+            "description": "Turn payload: spoken label, global speaker, optional measured confidence, and source sentence ids/count."
+          },
+          {
+            "path": "segments[].payload.speaker",
+            "type": "string",
+            "description": "Global speaker label from clustering.",
+            "example": "SPEAKER_00"
+          },
+          {
+            "path": "segments[].payload.source_sentence_ids",
+            "type": "array",
+            "description": "Sentence ids merged into this actual speaker turn."
+          },
+          {
+            "path": "confidence_coverage",
+            "type": "number",
+            "description": "Share of aligned words carrying measured ASR probability; null when no ASR confidence artifact was supplied."
+          },
+          {
+            "path": "confidence_method",
+            "type": "string",
+            "description": "Aggregation used for sentence and turn confidence."
+          },
+          {
+            "path": "sentence_count",
+            "type": "number",
+            "description": "Sentence-level source count retained separately from merged segments_count."
+          },
+          {
+            "path": "segments_count",
+            "type": "number",
+            "description": "How many rows are in segments."
+          },
+          {
+            "path": "segments_clamped",
+            "type": "number",
+            "description": "Rows whose end ran past the media duration and was trimmed to it."
+          },
+          {
+            "path": "segments_dropped",
+            "type": "number",
+            "description": "Sentences left out of segments because they start before 0 or at/after the media duration — there is no honest range to trim them to."
+          },
+          {
+            "path": "speaker_labels_filled",
+            "type": "number",
+            "description": "Short unlabelled sentences that took a neighbour's speaker (fillShortUnlabelled)."
+          },
+          {
+            "path": "unlabelled_sentences",
+            "type": "number",
+            "description": "Sentences that remain genuinely unattributed after the fill."
+          },
+          {
+            "path": "snap_edges_moved",
+            "type": "number",
+            "description": "Turn edges grown outward to their VAD speech region (snapToSpeechRegions); 0 when the snap was off or the region list was unreachable."
+          },
+          {
+            "path": "snap_seconds_added",
+            "type": "number",
+            "description": "Speech time the snap recovered into turns, in seconds."
+          },
+          {
+            "path": "speech_gap_cuts",
+            "type": "number",
+            "description": "Cuts made where a sentence bridged a silence no speech region covered (splitAtSpeechGaps); 0 when off or the region list was unreachable."
+          },
+          {
+            "path": "language",
+            "type": "string",
+            "description": "Language tag recorded in both durable text products."
+          },
+          {
+            "path": "caption",
+            "type": "object",
+            "description": "Ready-to-register managed WebVTT representation descriptor; null when managed publication is disabled."
+          },
+          {
+            "path": "caption.representation_id",
+            "type": "string",
+            "description": "Deterministic caption representation id."
+          },
+          {
+            "path": "caption.components",
+            "type": "array",
+            "description": "Single managed text/vtt component with SHA-256 identity."
+          },
+          {
+            "path": "caption.technical",
+            "type": "object",
+            "description": "Caption language, cue, duration, size, voice-span and hash facts."
+          },
+          {
+            "path": "caption.size_bytes",
+            "type": "number",
+            "description": "Managed WebVTT size in bytes."
+          },
+          {
+            "path": "caption.embedded_metadata",
+            "type": "object",
+            "description": "Bounded caption document summary for representation-version embedded metadata."
+          },
+          {
+            "path": "transcript",
+            "type": "object",
+            "description": "Ready-to-register managed JSON transcript representation descriptor; null when managed publication is disabled."
+          },
+          {
+            "path": "transcript.representation_id",
+            "type": "string",
+            "description": "Deterministic transcript representation id."
+          },
+          {
+            "path": "transcript.components",
+            "type": "array",
+            "description": "Single managed text/json component with SHA-256 identity."
+          },
+          {
+            "path": "transcript.technical",
+            "type": "object",
+            "description": "Transcript schema, language, sentence, word, speaker, duration, size and hash facts."
+          },
+          {
+            "path": "transcript.size_bytes",
+            "type": "number",
+            "description": "Managed JSON size in bytes."
+          },
+          {
+            "path": "transcript.embedded_metadata",
+            "type": "object",
+            "description": "Bounded transcript document summary for representation-version embedded metadata."
+          }
+        ]
+      }
+    ]
+  }
+}

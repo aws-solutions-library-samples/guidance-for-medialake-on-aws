@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/errors/error-classes.schema.json",
+  "title": "Node error class registry",
+  "description": "Schema for contracts/errors/error-classes.json \u2014 the canonical registry of the exactly six node error classes. Middleware runtimes (Python and JS) must raise/throw only these classes at the node boundary; the sfn_generator derives SFN Retry blocks from the retryable + backoff parameters. Open-content: additionalProperties:false is forbidden; unknown fields on a class entry must be ignored.",
+  "type": "object",
+  "required": [
+    "version",
+    "classes"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Registry format version."
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "description": "Exactly six error classes. Adding or removing a class is a breaking contract change requiring every registered consumer's conformance suite to pass.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "retryable",
+          "backoff"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "NodeThrottledError",
+              "NodePermanentError",
+              "NodeTransientError",
+              "NodeTimeoutError",
+              "NodeContractError",
+              "NodeCredentialError"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "True when the SFN Retry block should re-run the node for this class."
+          },
+          "backoff": {
+            "type": "object",
+            "description": "Retry/backoff parameters the sfn_generator translates into an SFN Retry block. For non-retryable classes maxAttempts is 1 and the other fields are omitted or ignored.",
+            "required": [
+              "maxAttempts"
+            ],
+            "properties": {
+              "intervalSeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Initial retry interval in seconds."
+              },
+              "maxAttempts": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Total attempts including the first (1 = no retry)."
+              },
+              "backoffRate": {
+                "type": "number",
+                "minimum": 1,
+                "description": "Multiplier applied to intervalSeconds per attempt."
+              },
+              "maxDelaySeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Cap on the computed delay."
+              },
+              "jitterStrategy": {
+                "type": "string",
+                "enum": [
+                  "FULL",
+                  "NONE"
+                ],
+                "description": "SFN jitter strategy."
+              },
+              "honorRetryAfter": {
+                "type": "boolean",
+                "description": "When true (throttle class), a provider-supplied Retry-After overrides the computed delay."
+              }
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Error class names (and base-class names) the middleware maps onto this class."
+          },
+          "awsErrorCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "AWS service error codes (botocore Error.Code; the AWS SDK v3 error name) mapped onto this class."
+          },
+          "httpStatus": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([1-5][0-9]{2}|[1-5]xx)$"
+            },
+            "description": "HTTP statuses mapped onto this class: an exact code ('429') or a class ('5xx')."
+          },
+          "syscallCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Node.js system error codes (err.code) mapped onto this class. JS-only signal; Python surfaces these as OSError subclasses matched by name."
+          }
+        }
+      }
+    },
+    "classification": {
+      "type": "object",
+      "description": "Classifier rules that are not a property of one class.",
+      "properties": {
+        "unclassified": {
+          "type": "object",
+          "properties": {
+            "retryable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "nonRetryable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "modelsService": {
+          "type": "object",
+          "properties": {
+            "errorName": {
+              "type": "string"
+            },
+            "otherClientErrorClass": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

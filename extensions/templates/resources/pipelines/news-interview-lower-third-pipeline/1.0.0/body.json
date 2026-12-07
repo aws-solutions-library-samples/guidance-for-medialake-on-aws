@@ -1,0 +1,1260 @@
+{
+  "description": "News interview + lower-third CONSUMER. Starts once an asset has a viewing proxy, the exact registered text/transcript generation, and the speech.diarization namespace (asset-conditions-trigger), reads the pinned transcript, reads on-screen name cards from the pinned proxy per speaker turn, partitions the transcript into interviews, and materialises the interview knowledge graph with participants named and corrected from the broadcaster's captions. Each interview is summarised, a re-run updates the interviews and people the first run made (no second interview, one participant link per person and interview, stale links removed, the spelling review flag kept), one person per name with pipeline state, the lane is written with its participants, the editorial.interviews-committed marker is written last, and partition_guard re-runs a placeholder partition at reasoning effort high and fails the run when it stays a placeholder.",
+  "nodes": [
+    {
+      "instanceId": "n_asset_ready",
+      "nodeType": "asset-conditions-trigger",
+      "alias": "asset_ready",
+      "label": "Proxy + Diarization Ready",
+      "category": "trigger",
+      "executionPattern": "eventbridge",
+      "position": {
+        "x": 0,
+        "y": 256
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "configuration": {
+        "conditions": [
+          {
+            "id": "proxy",
+            "kind": "representation",
+            "purposes": [
+              "proxy/viewing"
+            ],
+            "componentKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "transcript",
+            "kind": "representation",
+            "purposes": [
+              "text/transcript"
+            ],
+            "componentKinds": [
+              "text"
+            ]
+          },
+          {
+            "id": "diar",
+            "kind": "metadata",
+            "namespace": "speech.diarization"
+          }
+        ],
+        "pairing": {}
+      }
+    },
+    {
+      "instanceId": "n_resolve_transcript",
+      "nodeType": "presign-url",
+      "alias": "resolve_transcript",
+      "label": "Resolve Rich JSON Transcript",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 708,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "representationId": "{{nodes.asset_ready.output.conditions.transcript.representationId}}",
+        "representationVersionId": "{{nodes.asset_ready.output.conditions.transcript.versionId}}",
+        "purpose": "text/transcript",
+        "fallbackPurposes": [],
+        "requireMediaKind": "any",
+        "sourceUri": "",
+        "expiresIn": 3600,
+        "responseContentType": "application/json",
+        "verifyExists": true,
+        "failOnMissing": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_load_output",
+      "nodeType": "load-output",
+      "alias": "load_output",
+      "label": "Load Registered Rich JSON Transcript",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 928,
+        "y": 240
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "source": "s3_uri",
+        "metadataNamespace": "",
+        "metaVersion": "",
+        "bucketField": "",
+        "keyField": "",
+        "uriField": "",
+        "sourceUri": "{{nodes.resolve_transcript.output.uri}}",
+        "format": "json",
+        "segmentsPath": "sentences",
+        "groupPath": "",
+        "startField": "start",
+        "endField": "end",
+        "speakerField": "speaker_id",
+        "textField": "text",
+        "confidenceField": "confidence",
+        "confidenceScale": "unit",
+        "groupLabelField": "",
+        "groupConfidenceField": "",
+        "timeUnit": "seconds",
+        "timeFormat": "hms",
+        "durationSeconds": 0,
+        "mergeGapSeconds": 0,
+        "failOnEmpty": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_text",
+      "nodeType": "analyze-text",
+      "alias": "analyze_text",
+      "label": "Partition Transcript (submit)",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1232,
+        "y": 512
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 40000,
+        "slots": {
+          "transcript": "{{nodes.load_output.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_output.output.total_duration}}",
+          "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
+        },
+        "async": true,
+        "reasoningEffort": "low"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_normalize_partition",
+      "nodeType": "normalize-partition",
+      "alias": "normalize_partition",
+      "label": "Normalize Partition",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 160
+      },
+      "configuration": {
+        "cues": "{{nodes.load_output.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "segments",
+        "startField": "start_time",
+        "endField": "end_time",
+        "fillWith": {
+          "kind": "untyped",
+          "subject": "",
+          "boundary_reason": "Inserted to close a hole the partition left; nothing was extracted here.",
+          "participants": [],
+          "topics": [],
+          "locations": []
+        },
+        "speakerField": "speaker_id",
+        "participantsPath": "participants",
+        "segmentItems": {
+          "onlyWhen": {
+            "path": "kind",
+            "equals": [
+              "interview"
+            ]
+          },
+          "labelPath": "boundary_reason"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "transcript-segments",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_collect_entities",
+      "nodeType": "collect-entities",
+      "alias": "collect_entities",
+      "label": "Collect Entities",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2500,
+        "y": 160
+      },
+      "configuration": {
+        "sourcePath": "",
+        "listPath": "items",
+        "pageSize": 50,
+        "failOnEmpty": true,
+        "collect": [
+          {
+            "key": "persona",
+            "entityTypeId": "person",
+            "itemsPath": "participants",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken",
+              "name_on_screen"
+            ],
+            "externalIdKey": "medialake:voice",
+            "externalIdTemplate": "{assetId}:{speaker_id}",
+            "metadataPaths": {
+              "sortName": "name",
+              "description": "description"
+            },
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "nameReviewNote": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            },
+            "entityEdges": [
+              {
+                "relationshipType": "affiliated-with",
+                "targetKey": "organization",
+                "targetNamePath": "affiliation",
+                "metadata": {
+                  "evidenceModality": "text"
+                },
+                "metadataPaths": {
+                  "role": "role"
+                }
+              }
+            ],
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "mentionedPersona",
+            "entityTypeId": "person",
+            "itemsPath": "mentioned_people",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_as_spoken"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            },
+            "unverifiedWhenPath": "name_spelling_corrected",
+            "unverifiedMetadata": {
+              "nameReviewNote": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            },
+            "assetEdge": {
+              "relationshipType": "mentions"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "onScreenSpeaker",
+            "entityTypeId": "person",
+            "itemsPath": "on_screen_speakers",
+            "namePath": "name",
+            "aliasPaths": [
+              "name_on_screen"
+            ],
+            "metadataPaths": {
+              "sortName": "name"
+            },
+            "excludeMatching": {
+              "itemsPath": "participants",
+              "namePath": "name"
+            },
+            "mintKeyTemplate": "{entityTypeId}:{assetId}:{normalizedName}"
+          },
+          {
+            "key": "topic",
+            "entityTypeId": "topic",
+            "itemsPath": "topics",
+            "namePath": "category",
+            "metadataPaths": {
+              "description": "description"
+            }
+          },
+          {
+            "key": "organization",
+            "entityTypeId": "organization",
+            "itemsPath": "participants",
+            "namePath": "affiliation"
+          },
+          {
+            "key": "location",
+            "entityTypeId": "location",
+            "itemsPath": "locations",
+            "namePath": "name",
+            "assetEdge": {
+              "relationshipType": "mentions"
+            }
+          }
+        ],
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "state_documents": {
+          "names": "names"
+        },
+        "requireSameName": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "news-interview",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_materialize_graph",
+      "nodeType": "materialize-entity-graph",
+      "alias": "materialize_graph",
+      "label": "Materialize Interview",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3920,
+        "y": 320
+      },
+      "configuration": {
+        "itemPath": "items.0",
+        "pageSize": 50,
+        "onlyWhen": {
+          "path": "kind",
+          "equals": [
+            "interview"
+          ]
+        },
+        "root": {
+          "entityTypeId": "interview",
+          "nameTemplate": "{subject}",
+          "namePath": "boundary_reason",
+          "externalIdKey": "medialake:interview",
+          "externalIdTemplate": "{assetId}:{start_time}",
+          "metadataPaths": {
+            "description": "description",
+            "summaryStatus": "summary_status",
+            "startTime": "start_time",
+            "endTime": "end_time",
+            "summaryReason": "summary_reason"
+          },
+          "metadataNamespace": "entity.interview",
+          "rewriteWhen": {
+            "path": "summary_status",
+            "equals": [
+              "summarized"
+            ]
+          },
+          "matchOverlapping": {
+            "relationshipType": "contains-interview",
+            "startPath": "start_time",
+            "endPath": "end_time"
+          }
+        },
+        "edges": [
+          {
+            "relationshipType": "contains-interview",
+            "from": {
+              "asset": true
+            },
+            "to": {
+              "root": true
+            },
+            "metadataPaths": {
+              "startTime": "start_time",
+              "endTime": "end_time"
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "each": "participants",
+            "to": {
+              "lookupKey": "persona",
+              "namePath": "name"
+            },
+            "metadata": {
+              "evidenceModality": "voice"
+            },
+            "metadataPaths": {
+              "speakerId": "speaker_id",
+              "nameSource": "name_source"
+            },
+            "describeTargetPath": "description",
+            "replaceUnplanned": {
+              "startPath": "start_time",
+              "endPath": "end_time",
+              "keepUnclaimed": "speakerId",
+              "orphanWindowsOf": "contains-interview"
+            },
+            "targetUnverifiedWhenPath": "name_spelling_corrected",
+            "targetUnverifiedMetadata": {
+              "nameReviewNote": "Spelling normalised by the extraction model and NOT present in the transcript; the verbatim reading is kept as an alias. Confirm against an on-screen caption before treating the surname as authoritative."
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "from": {
+              "asset": true
+            },
+            "to": {
+              "lookupKey": "persona",
+              "namePath": "name"
+            },
+            "each": "participants",
+            "metadataPaths": {
+              "speakerId": "speaker_id",
+              "nameSource": "name_source"
+            },
+            "itemMetadataPaths": {
+              "startTime": "start_time",
+              "endTime": "end_time"
+            },
+            "replaceOverlapping": {
+              "containedExceptWindowsOf": "contains-interview"
+            }
+          },
+          {
+            "relationshipType": "has-participant",
+            "from": {
+              "asset": true
+            },
+            "to": {
+              "lookupKey": "onScreenSpeaker",
+              "namePath": "name"
+            },
+            "each": "on_screen_speakers",
+            "metadata": {
+              "evidenceModality": "image",
+              "nameSource": "lower_third"
+            },
+            "metadataPaths": {
+              "speakerId": "speaker_id",
+              "startTime": "time"
+            }
+          },
+          {
+            "relationshipType": "about-topic",
+            "each": "topics",
+            "to": {
+              "lookupKey": "topic",
+              "namePath": "category"
+            },
+            "metadataPaths": {
+              "note": "description"
+            }
+          },
+          {
+            "relationshipType": "features-organization",
+            "each": "participants",
+            "to": {
+              "lookupKey": "organization",
+              "namePath": "affiliation"
+            },
+            "metadata": {
+              "evidenceModality": "text"
+            },
+            "metadataPaths": {
+              "role": "role"
+            }
+          },
+          {
+            "relationshipType": "mentions",
+            "each": "mentioned_people",
+            "to": {
+              "lookupKey": "mentionedPersona",
+              "namePath": "name"
+            },
+            "metadata": {
+              "evidenceModality": "text"
+            }
+          },
+          {
+            "relationshipType": "mentions",
+            "each": "locations",
+            "to": {
+              "lookupKey": "location",
+              "namePath": "name"
+            },
+            "metadataPaths": {
+              "note": "quote"
+            }
+          }
+        ],
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "lookupPath": "{{nodes.collect_entities.output.lookup}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "news-interview",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_map_items",
+      "nodeType": "map-items",
+      "alias": "map_items",
+      "label": "Map Segments",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3660,
+        "y": 160
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "items",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 5,
+        "max_iterations": 1000,
+        "processor": {
+          "node_instance_id": "n_materialize_graph"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "initial_jitter_ms": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_wait_analysis",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_analysis",
+      "label": "Wait for Analysis",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 1080,
+        "y": 160
+      },
+      "configuration": {
+        "timeout_seconds": 28800
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_collect",
+      "nodeType": "analyze-text",
+      "alias": "analyze_collect",
+      "label": "Read Analysis",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1340,
+        "y": 160
+      },
+      "configuration": {
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 40000,
+        "slots": {
+          "transcript": "{{nodes.load_output.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_output.output.total_duration}}",
+          "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
+        },
+        "async": true,
+        "reasoningEffort": "low"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_extract_frames",
+      "nodeType": "extract-lower-third-frames",
+      "alias": "extract_frames",
+      "label": "Extract Frames (pinned proxy)",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1080,
+        "y": 420
+      },
+      "configuration": {
+        "source_uri": "",
+        "asset_id": "{{nodes.asset_ready.output.assetId}}",
+        "segmentsPath": "segments",
+        "startField": "timeRange.start_time.value",
+        "speakerField": "payload.speaker",
+        "offsetsSeconds": [
+          3,
+          7,
+          12
+        ],
+        "cropBottomFraction": 0.33,
+        "maxFrames": 1500,
+        "frameWidth": 960,
+        "failOnEmpty": false,
+        "concurrency": 16,
+        "sourceRepresentationId": "{{nodes.asset_ready.output.conditions.proxy.representationId}}",
+        "sourceVersionId": "{{nodes.asset_ready.output.conditions.proxy.versionId}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_analyze_frame",
+      "nodeType": "analyze-image",
+      "alias": "analyze_frame",
+      "label": "Read One Lower Third",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1180,
+        "y": 600
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.lower_third.extraction}}",
+          "alias": "latest"
+        },
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "imageUri": "{{items.0.frameUri}}",
+        "slots": {},
+        "imageSlot": "image_url",
+        "maxTokens": 2048
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_map_read",
+      "nodeType": "map-items",
+      "alias": "map_read",
+      "label": "Fan Out Over Frames",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1180,
+        "y": 420
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "frames",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": 40,
+        "max_iterations": 1600,
+        "processor": {
+          "node_instance_id": "n_analyze_frame"
+        },
+        "failure_policy": {
+          "mode": "tolerate",
+          "tolerate_percent": 100
+        },
+        "reduce": {
+          "strategy": "manifest"
+        },
+        "initial_jitter_ms": 0
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_read_lower_thirds",
+      "nodeType": "read-lower-thirds",
+      "alias": "read_lower_thirds",
+      "label": "Read Lower Thirds",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1340,
+        "y": 420
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.lower_third.extraction}}",
+          "alias": "latest"
+        },
+        "framesPath": "frames",
+        "frameUriField": "frameUri",
+        "imageSlot": "image_url",
+        "maxTokens": 2048,
+        "failOnError": false,
+        "mapManifestUri": "{{nodes.map_read.output.manifest_uri ?? null}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_merge_onscreen",
+      "nodeType": "merge-onscreen-names",
+      "alias": "merge_onscreen",
+      "label": "Merge On-Screen Names",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1860,
+        "y": 300
+      },
+      "configuration": {
+        "analysisPath": "",
+        "segmentsPath": "items",
+        "participantsPath": "participants",
+        "participantSpeakerField": "speaker_id",
+        "framesPath": "frames",
+        "frameSpeakerField": "speaker_id",
+        "frameAnalysisField": "analysis",
+        "nameCardField": "nameCard",
+        "nameField": "name",
+        "namePromoteThreshold": 0.55,
+        "verbatimField": "verbatimText",
+        "crossTurnThreshold": 0.72,
+        "roleField": "role",
+        "orgField": "organization",
+        "writeNameField": "name_on_screen",
+        "onScreenSpeakersField": "on_screen_speakers",
+        "itemStartField": "start_time",
+        "itemEndField": "end_time",
+        "frameTimeField": "time",
+        "oneParticipantPerSpeaker": true,
+        "maxCardSpeakers": 0,
+        "exclusiveCardNames": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_interview_segments",
+      "nodeType": "update-asset-metadata",
+      "alias": "interview_segments",
+      "label": "Interview Lane",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 420
+      },
+      "configuration": {
+        "grain": "segments",
+        "commit": true,
+        "fail_on_invalid": true,
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "segmentsNamespace": "${lower_third_interview_lane}",
+        "itemsSourcePath": "segment_items",
+        "skipIfEmpty": true,
+        "publishMode": "${lower_third_publish_mode}",
+        "producerLabel": "${lower_third_producer_label}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": "diarization-to-metadata",
+      "sourcePresetVersion": "1.0.0",
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": "system"
+    },
+    {
+      "instanceId": "n_lane_project",
+      "nodeType": "normalize-partition",
+      "alias": "lane_project",
+      "label": "Project Interview Lane",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2000,
+        "y": 420
+      },
+      "configuration": {
+        "cues": "{{nodes.load_output.output.transcript}}",
+        "sourcePath": "analysis",
+        "listPath": "items",
+        "startField": "start_time",
+        "endField": "end_time",
+        "speakerField": "speaker_id",
+        "participantsPath": "participants",
+        "segmentItems": {
+          "onlyWhen": {
+            "path": "kind",
+            "equals": [
+              "interview"
+            ]
+          },
+          "labelPath": "boundary_reason",
+          "payloadPaths": {
+            "participants": "participants"
+          }
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_summarize",
+      "nodeType": "summarize-interview-segments",
+      "alias": "summarize",
+      "label": "Summarize Each Interview And Its Participants",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2000,
+        "y": 160
+      },
+      "configuration": {
+        "enabled": "${lower_third_interview_summaries}",
+        "transcript": "{{nodes.load_output.output.transcript}}",
+        "listPath": "items",
+        "onlyWhen": {
+          "path": "kind",
+          "equals": [
+            "interview"
+          ]
+        },
+        "prompt": {
+          "promptId": "{{ref:prompt.interview.summary_live}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "maxTokens": 16000,
+        "reasoningEffort": "medium",
+        "retryReasoningEffort": "high",
+        "maxRetries": 1
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_reconcile_graph",
+      "nodeType": "materialize-entity-graph",
+      "alias": "reconcile_graph",
+      "label": "Reconcile Interviews",
+      "category": "entities",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3780,
+        "y": 300
+      },
+      "configuration": {
+        "mode": "reconcile",
+        "items": "{{nodes.collect_entities.output.items}}",
+        "lookupPath": "{{nodes.collect_entities.output.lookup}}",
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "pageSize": 50,
+        "onlyWhen": {
+          "path": "kind",
+          "equals": [
+            "interview"
+          ]
+        },
+        "root": {
+          "entityTypeId": "interview"
+        },
+        "reconcile": {
+          "rootRelationshipType": "contains-interview",
+          "startPath": "start_time",
+          "endPath": "end_time",
+          "participants": {
+            "relationshipType": "has-participant",
+            "each": "participants",
+            "lookupKey": "persona",
+            "namePath": "name",
+            "slotPath": "speaker_id",
+            "slotField": "speakerId"
+          },
+          "onScreen": {
+            "relationshipType": "has-participant",
+            "each": "on_screen_speakers",
+            "lookupKey": "onScreenSpeaker",
+            "namePath": "name",
+            "timePath": "time",
+            "modality": "image",
+            "describeTemplate": [
+              "{name}, shown on a name card",
+              " as {role}",
+              ", {organization}",
+              "."
+            ]
+          }
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_partition_guard",
+      "nodeType": "guard-partition-output",
+      "alias": "partition_guard",
+      "label": "Check The Partition (retry a placeholder)",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1800,
+        "y": 160
+      },
+      "configuration": {
+        "retryOnDegenerate": true,
+        "maxRetries": 2,
+        "minCoverageFraction": 0.5,
+        "cues": "{{nodes.load_output.output.transcript}}",
+        "prompt": {
+          "promptId": "{{ref:prompt.dialogue.extraction}}",
+          "alias": "latest"
+        },
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "${lower_third_model_id}",
+          "region": "us-east-1"
+        },
+        "slots": {
+          "transcript": "{{nodes.load_output.output.transcript}}",
+          "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
+          "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
+          "total_duration": "{{nodes.load_output.output.total_duration}}",
+          "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
+        },
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "high"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    },
+    {
+      "instanceId": "n_faces_handoff",
+      "nodeType": "update-asset-metadata",
+      "alias": "faces_handoff",
+      "label": "Interviews Committed",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 3900,
+        "y": 256
+      },
+      "configuration": {
+        "assetId": "{{nodes.asset_ready.output.assetId}}",
+        "grain": "asset",
+        "namespace": "editorial.interviews-committed",
+        "commit": true,
+        "fail_on_invalid": true,
+        "metadata": {
+          "producer": "news-interview-lower-third-pipeline",
+          "pipelineVersion": "2.4.1"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0",
+      "sourcePresetId": null,
+      "sourcePresetVersion": null,
+      "sourcePresetRevision": null,
+      "sourcePresetOrigin": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "n_load_output-transcript-n_extract_frames-transcript",
+      "source": "n_load_output",
+      "sourceHandle": "transcript",
+      "target": "n_extract_frames",
+      "targetHandle": "transcript",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_extract_frames-frames-n_map_read-input",
+      "source": "n_extract_frames",
+      "sourceHandle": "frames",
+      "target": "n_map_read",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_map_read-output-n_read_lower_thirds-frames",
+      "source": "n_map_read",
+      "sourceHandle": "output",
+      "target": "n_read_lower_thirds",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_extract_frames-frames-n_read_lower_thirds-frames",
+      "source": "n_extract_frames",
+      "sourceHandle": "frames",
+      "target": "n_read_lower_thirds",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_read_lower_thirds-frames-n_analyze_text-input",
+      "source": "n_read_lower_thirds",
+      "sourceHandle": "frames",
+      "target": "n_analyze_text",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_analyze_text-job_handle-n_wait_analysis-job_handle",
+      "source": "n_analyze_text",
+      "sourceHandle": "job_handle",
+      "target": "n_wait_analysis",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_wait_analysis-completion_result-n_analyze_collect-input",
+      "source": "n_wait_analysis",
+      "sourceHandle": "completion_result",
+      "target": "n_analyze_collect",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_analyze_collect-analysis-n_partition_guard-analysis",
+      "source": "n_analyze_collect",
+      "sourceHandle": "analysis",
+      "target": "n_partition_guard",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_partition_guard-analysis-n_normalize_partition-analysis",
+      "source": "n_partition_guard",
+      "sourceHandle": "analysis",
+      "target": "n_normalize_partition",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_normalize_partition-normalized-n_merge_onscreen-analysis",
+      "source": "n_normalize_partition",
+      "sourceHandle": "normalized",
+      "target": "n_merge_onscreen",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_summarize-analysis-n_collect_entities-analysis",
+      "source": "n_summarize",
+      "sourceHandle": "analysis",
+      "target": "n_collect_entities",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_collect_entities-lookup-n_map_items-input",
+      "source": "n_collect_entities",
+      "sourceHandle": "lookup",
+      "target": "n_map_items",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_read_lower_thirds-frames-n_merge_onscreen-frames",
+      "source": "n_read_lower_thirds",
+      "sourceHandle": "frames",
+      "target": "n_merge_onscreen",
+      "targetHandle": "frames",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_lane_project-normalized-n_interview_segments-upstream_result",
+      "source": "n_lane_project",
+      "sourceHandle": "normalized",
+      "target": "n_interview_segments",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_trigger_resolve_transcript",
+      "source": "n_asset_ready",
+      "sourceHandle": "trigger",
+      "target": "n_resolve_transcript",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_resolve_transcript_load_output",
+      "source": "n_resolve_transcript",
+      "sourceHandle": "presigned",
+      "target": "n_load_output",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "n_merge_onscreen-analysis-n_summarize-analysis",
+      "source": "n_merge_onscreen",
+      "sourceHandle": "analysis",
+      "target": "n_summarize",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_merge_onscreen-analysis-n_lane_project-analysis",
+      "source": "n_merge_onscreen",
+      "sourceHandle": "analysis",
+      "target": "n_lane_project",
+      "targetHandle": "analysis",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_map_items-output-n_reconcile_graph-item",
+      "source": "n_map_items",
+      "sourceHandle": "output",
+      "target": "n_reconcile_graph",
+      "targetHandle": "item",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_reconcile_graph-materialized-n_faces_handoff-upstream_result",
+      "source": "n_reconcile_graph",
+      "sourceHandle": "materialized",
+      "target": "n_faces_handoff",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "n_interview_segments-metadata_updated-n_faces_handoff-upstream_result",
+      "source": "n_interview_segments",
+      "sourceHandle": "metadata_updated",
+      "target": "n_faces_handoff",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": false
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 3600,
+    "maxConcurrentExecutions": 40,
+    "state": {
+      "epoch": 1,
+      "partitions": 8,
+      "groupKey": "{{trigger.subject.assetId}}",
+      "scopes": {
+        "pipeline": {
+          "ttlDays": 7,
+          "maxDocumentBytes": 4194304
+        }
+      }
+    }
+  },
+  "variables": {}
+}

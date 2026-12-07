@@ -1,0 +1,48 @@
+{
+  "passed": false,
+  "text": {
+    "wer": 0.58,
+    "gate": 0.15,
+    "comparable": false,
+    "reference_words": 150,
+    "unmatched_reference_sentences": 5,
+    "unmatched_hypothesis_sentences": 5
+  },
+  "speakers": {
+    "reference": [
+      "SPEAKER_00",
+      "SPEAKER_01"
+    ],
+    "hypothesis": [
+      "SPEAKER_00",
+      "SPEAKER_01"
+    ],
+    "agree": true,
+    "mapping": {
+      "SPEAKER_00": "SPEAKER_00",
+      "SPEAKER_01": "SPEAKER_01"
+    },
+    "unpaired_hypothesis": [],
+    "unpaired_reference": []
+  },
+  "der": {
+    "strict": 0.62941,
+    "collared": 0.53134,
+    "gate": 0.1,
+    "collar_seconds": 0.25,
+    "components_collared": {
+      "missed": 7.486,
+      "false_alarm": 6.99,
+      "confusion": 2.62,
+      "scored_reference_speech": 32.175,
+      "unattributed_hypothesis_speech": 1.334,
+      "unattributed_reference_speech": 0.0
+    }
+  },
+  "boundaries": {
+    "start_bias": -0.4914,
+    "end_bias": -0.0261,
+    "start_p95_abs": 3.429,
+    "end_p95_abs": 1.989
+  }
+}

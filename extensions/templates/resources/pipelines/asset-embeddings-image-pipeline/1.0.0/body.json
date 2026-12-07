@@ -1,0 +1,145 @@
+{
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "service-event-trigger",
+      "alias": "proxy_registered",
+      "label": "Image Proxy Registered",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "configuration": {
+        "service": "media-lake.assets",
+        "event_types": [
+          "RepresentationRegistered"
+        ],
+        "detail_filter": {
+          "purposes": [
+            "proxy/viewing"
+          ],
+          "components": {
+            "kind": [
+              "image"
+            ]
+          }
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_embed",
+      "nodeType": "generate-embeddings",
+      "alias": "embed_image",
+      "label": "Embed Image Proxy",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 320,
+        "y": 200
+      },
+      "configuration": {
+        "model": {
+          "kind": "providerModel",
+          "providerId": "bedrock",
+          "providerModelId": "twelvelabs.marengo-embed-3-0-v1:0"
+        },
+        "modality": "image",
+        "execution": "async",
+        "purpose": "proxy/viewing",
+        "dimension": 512,
+        "failOnMissing": true,
+        "embeddingOptions": [],
+        "embeddingScopes": [],
+        "segmentationMethod": "",
+        "fusedEmbedding": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_wait",
+      "nodeType": "wait-for-async-job",
+      "alias": "wait_embed",
+      "label": "Wait For Embedding",
+      "category": "flow",
+      "executionPattern": "task_token",
+      "position": {
+        "x": 640,
+        "y": 200
+      },
+      "configuration": {
+        "timeout_seconds": 3600,
+        "dry_run": false
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_store",
+      "nodeType": "store-embeddings",
+      "alias": "store_image_vectors",
+      "label": "Store Image Vectors",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 960,
+        "y": 200
+      },
+      "configuration": {
+        "replaceAssetVectors": true,
+        "modelVersion": "3.0",
+        "failOnEmpty": true,
+        "routes": [
+          {
+            "representation": "visual",
+            "granularity": "asset",
+            "routeAlias": "image-visual-asset"
+          }
+        ],
+        "onUnmapped": "fail"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_embed",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_embed",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_embed_wait",
+      "source": "n_embed",
+      "sourceHandle": "job_handle",
+      "target": "n_wait",
+      "targetHandle": "job_handle",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_wait_store",
+      "source": "n_wait",
+      "sourceHandle": "completion_result",
+      "target": "n_store",
+      "targetHandle": "completion_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "retryAttempts": 1,
+    "timeout": 4500,
+    "maxConcurrentExecutions": 20
+  },
+  "variables": null
+}

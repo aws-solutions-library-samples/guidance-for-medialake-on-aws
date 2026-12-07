@@ -1,0 +1,144 @@
+version: 0.2
+
+# Cache the pnpm content-addressable store across builds so repeated
+# `pnpm install` runs skip re-downloading packages. Paired with
+# cache=codebuild.Cache.bucket(...) on the CodeBuild project in
+# infra/stacks/node_build_stack.py. The store lives outside the S3 source
+# tree (which is replaced each build) at a stable, cacheable path.
+cache:
+  paths:
+    - "/root/.pnpm-store/**/*"
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: latest
+    commands:
+      - corepack enable
+      - corepack prepare pnpm@10.11.1 --activate
+      # Pin the pnpm store to the cached location before any install runs.
+      - pnpm config set store-dir /root/.pnpm-store
+      - node --version
+      - pnpm --version
+
+  pre_build:
+    commands:
+      - |
+        set -euo pipefail
+
+        echo "=== Node.js Lambda Build Starting ==="
+        echo "Artifact bucket: $ARTIFACT_BUCKET"
+        echo "SSM prefix: $SSM_PREFIX"
+        echo "Region: $AWS_REGION"
+
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        echo "Build date: $BUILD_DATE"
+
+        if [ ! -f node-build-manifest.json ]; then
+          echo "ERROR: node-build-manifest.json not found"
+          exit 1
+        fi
+
+        echo "--- node-build-manifest.json ---"
+        cat node-build-manifest.json
+
+        TOTAL_FUNCTIONS=$(jq '.functions | length' node-build-manifest.json)
+        echo "Total functions to build: $TOTAL_FUNCTIONS"
+
+        if [ ! -f "$CODEBUILD_SRC_DIR/shared-node/utilities/package.json" ]; then
+          echo "ERROR: shared-node/utilities/package.json not found"
+          exit 1
+        fi
+
+        echo "--- Installing shared utilities dependencies ---"
+        cd "$CODEBUILD_SRC_DIR/shared-node/utilities"
+        if [ -f pnpm-lock.yaml ]; then
+          pnpm install --frozen-lockfile
+        else
+          pnpm install --no-frozen-lockfile
+        fi
+
+        echo "--- Installing service dependencies once ---"
+        cd "$CODEBUILD_SRC_DIR/models"
+        pnpm install --frozen-lockfile
+
+        cd "$CODEBUILD_SRC_DIR"
+
+  build:
+    commands:
+      - |
+        set -euo pipefail
+
+        TOTAL_FUNCTIONS=$(jq '.functions | length' node-build-manifest.json)
+        FUNCTIONS_BUILT=0
+        BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+        for i in $(seq 0 $((TOTAL_FUNCTIONS - 1))); do
+          SERVICE=$(jq -r ".functions[$i].service" node-build-manifest.json)
+          FUNC_NAME=$(jq -r ".functions[$i].name" node-build-manifest.json)
+          ENTRY=$(jq -r ".functions[$i].entry" node-build-manifest.json)
+          SOURCE_PATH=$(jq -r ".functions[$i].sourcePath" node-build-manifest.json)
+          SOURCE_DIGEST=$(printf '%s' "${SOURCE_DIGESTS:-{\}}" | jq -r --arg k "$SERVICE/$FUNC_NAME" '.[$k] // empty')
+
+          echo ""
+          echo "============================================"
+          echo "Building $SERVICE/$FUNC_NAME ($((i + 1))/$TOTAL_FUNCTIONS)"
+          echo "  Entry: $ENTRY  Source: $SOURCE_PATH"
+          echo "============================================"
+
+          SERVICE_DIR=$(echo "$SOURCE_PATH" | sed 's|^backend/src/||')
+          SERVICE_PATH="$CODEBUILD_SRC_DIR/$SERVICE_DIR"
+          cd "$SERVICE_PATH"
+
+          echo "--- Typecheck ---"
+          pnpm run typecheck || echo "WARN: typecheck issues, continuing"
+
+          echo "--- Tests ---"
+          pnpm test -- --run 2>&1 || echo "WARN: test issues, continuing"
+
+          echo "--- Bundling with esbuild ---"
+          if [ -f esbuild.config.ts ]; then
+            npx tsx esbuild.config.ts
+          else
+            echo "ERROR: esbuild.config.ts not found"
+            exit 1
+          fi
+
+          echo "--- Creating ZIP ---"
+          ENTRY_DIR=$(dirname "$ENTRY")
+          DIST_DIR="dist/$ENTRY_DIR"
+          if [ ! -d "$DIST_DIR" ]; then
+            DIST_DIR="dist"
+          fi
+
+          cd "$DIST_DIR"
+          zip -r "$CODEBUILD_SRC_DIR/$FUNC_NAME.zip" . -q
+          cd "$CODEBUILD_SRC_DIR"
+
+          ZIP_SIZE=$(du -h "$FUNC_NAME.zip" | cut -f1)
+          S3_HASH=$(shasum -a 256 "$FUNC_NAME.zip" | cut -d' ' -f1)
+          S3_KEY="node-lambdas/$SERVICE/$FUNC_NAME/$S3_HASH/lambda.zip"
+          echo "  ZIP: $ZIP_SIZE  S3: $S3_KEY"
+
+          aws s3 cp "$FUNC_NAME.zip" "s3://$ARTIFACT_BUCKET/$S3_KEY" --region "$AWS_REGION"
+
+          SSM_BASE="$SSM_PREFIX/node-lambdas/$SERVICE/$FUNC_NAME"
+          aws ssm put-parameter --name "$SSM_BASE/s3-key" --value "$S3_KEY" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/s3-hash" --value "sha256:$S3_HASH" --type String --overwrite --region "$AWS_REGION"
+          aws ssm put-parameter --name "$SSM_BASE/built-at" --value "$BUILD_DATE" --type String --overwrite --region "$AWS_REGION"
+          # Last, after the artifact key: the service stack's freshness Rule reads this,
+          # so it must only ever name a build whose artifact is already in place.
+          if [ -n "$SOURCE_DIGEST" ]; then
+            aws ssm put-parameter --name "$SSM_BASE/source-digest" --value "$SOURCE_DIGEST" --type String --overwrite --region "$AWS_REGION"
+          fi
+
+          rm -f "$FUNC_NAME.zip"
+          FUNCTIONS_BUILT=$((FUNCTIONS_BUILT + 1))
+          echo "=== $FUNC_NAME built ($FUNCTIONS_BUILT/$TOTAL_FUNCTIONS) ==="
+        done
+
+        echo "All $FUNCTIONS_BUILT functions built successfully"
+
+  post_build:
+    commands:
+      - echo "=== Build completed ==="

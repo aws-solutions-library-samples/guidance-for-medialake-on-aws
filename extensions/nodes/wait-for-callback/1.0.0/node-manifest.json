@@ -1,0 +1,193 @@
+{
+  "node_id": "wait-for-callback",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Wait for Callback",
+  "description": "Sends a single-use callback URL to an HTTPS endpoint, then pauses the run until something POSTs to that URL. Resumes with the posted output, or routes to Timed Out when no callback arrives in time.",
+  "icon": "clock",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. Sent as the delivery's payload when Payload is empty."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "data"
+        ],
+        "label": "Result",
+        "description": "What the callback posted, after the run resumed. When Timed Out is connected, only a callback runs the steps here.",
+        "output_schema": [
+          {
+            "path": "external_result",
+            "type": "object",
+            "description": "The callback's `output` object, validated at the boundary (reserved envelope keys removed)."
+          },
+          {
+            "path": "terminal_status",
+            "type": "string",
+            "description": "Always 'COMPLETE' on this output.",
+            "example": "COMPLETE"
+          },
+          {
+            "path": "completed_at",
+            "type": "string",
+            "description": "When the callback resumed the run (ISO 8601)."
+          },
+          {
+            "path": "job_handle",
+            "type": "object",
+            "description": "The wait that resumed: its job id and event source. Never the callback URL."
+          },
+          {
+            "path": "job_handle.job_id",
+            "type": "string",
+            "description": "The wait's id; also the delivery's webhook-id."
+          },
+          {
+            "path": "terminal_event_ref",
+            "type": "string",
+            "description": "S3 URI of the completion event the router recorded (the callback's screened body)."
+          },
+          {
+            "path": "submitted_request_ref",
+            "type": "string",
+            "description": "Empty for a callback: only a job that submitted a request snapshot records one."
+          },
+          {
+            "path": "output_paths",
+            "type": "object",
+            "description": "Empty for a callback: output locations a media job reports."
+          }
+        ]
+      },
+      {
+        "name": "timed_out",
+        "kinds": [
+          "data"
+        ],
+        "label": "Timed Out",
+        "description": "Runs when no callback arrived within Timeout, instead of failing the step. Leave it unconnected and a timeout fails the step.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "timed_out",
+            "type": "boolean",
+            "description": "Always true on this output."
+          },
+          {
+            "path": "timeout_seconds",
+            "type": "number",
+            "description": "The timeout that ran out."
+          },
+          {
+            "path": "error",
+            "type": "string",
+            "description": "The Step Functions error, States.Timeout.",
+            "example": "States.Timeout"
+          },
+          {
+            "path": "cause",
+            "type": "string",
+            "description": "Step Functions' description of the timeout."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "url",
+      "type": "text",
+      "label": "Delivery URL",
+      "description": "HTTPS endpoint that receives the callback URL. Private, loopback and link-local addresses are refused.",
+      "required": true,
+      "face": true,
+      "min_length": 9,
+      "max_length": 2048,
+      "pattern": "^https://",
+      "placeholder": "https://approvals.example.com/medialake",
+      "allow_expression": true
+    },
+    {
+      "name": "timeout_seconds",
+      "type": "number",
+      "label": "Timeout (seconds)",
+      "description": "How long to wait for the callback. Then the run goes to Timed Out if it is connected, otherwise the step fails. 300 to 604800 (seven days, the longest a callback URL lives).",
+      "default": 86400,
+      "integer": true,
+      "min": 300,
+      "max": 604800,
+      "face": true
+    },
+    {
+      "name": "event_type",
+      "type": "text",
+      "label": "Event Type",
+      "description": "The 'type' field of the delivery.",
+      "default": "medialake.callback.requested",
+      "face": false,
+      "min_length": 1,
+      "max_length": 128
+    },
+    {
+      "name": "payload",
+      "type": "json",
+      "label": "Payload",
+      "description": "Data sent with the callback URL, for the receiver to act on. Leave empty to send the upstream data. Supports {{...}} references.",
+      "input_mode": "either",
+      "default": {},
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "signing",
+      "type": "integration_reference",
+      "label": "Signing Secret",
+      "description": "Optional secure value holding a Standard Webhooks secret (whsec_…). When set, the delivery carries webhook-signature so the receiver can verify it came from this pipeline. The secret itself is never sent.",
+      "required": false,
+      "face": false,
+      "source": "integrations-service",
+      "integration_type": "secure_value",
+      "auth_methods": [
+        "opaque"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "headers",
+      "type": "keyvalue",
+      "label": "Extra Headers",
+      "description": "Additional delivery headers. The webhook-* and Content-Type headers are set by the node. Do not paste API keys here: a request carrying a stored secret is refused.",
+      "default": {},
+      "face": false
+    }
+  ],
+  "tags": [
+    "callback",
+    "wait",
+    "webhook",
+    "human-in-the-loop",
+    "external",
+    "egress"
+  ]
+}

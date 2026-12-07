@@ -1,0 +1,214 @@
+{
+  "node_id": "audio-analysis-submit",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Audio Analysis (submit)",
+  "description": "Submits a speaker diarization, music detection, music identification, lyric transcription or lyric alignment job to the Models Service and hands back a job handle.",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "connections": {
+    "inputs": [
+      {
+        "name": "audio",
+        "kinds": [
+          "any"
+        ],
+        "label": "Audio",
+        "description": "Any upstream step. The audio is read from Audio URI when set, else from the upstream output's uri (Presigned URL), normalized.uri (Audio Normalize), audio_uri or s3_uri \u2014 always an s3:// location."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Models Service job reference ({event_source, job_id}) for Wait For Async Job, plus the analysis and asset the collect step reads back from metadata.",
+        "output_schema": [
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The Models Service job id \u2014 what Wait For Async Job waits on."
+          },
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always 'media-lake.models'.",
+            "example": "media-lake.models"
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "What the collect step needs, carried with the job through Wait For Async Job."
+          },
+          {
+            "path": "metadata.asset_id",
+            "type": "string",
+            "description": "The asset the analysis belongs to."
+          },
+          {
+            "path": "metadata.analysis",
+            "type": "string",
+            "description": "diarize, detect-music, identify-music, transcribe-lyrics or align-lyrics."
+          },
+          {
+            "path": "metadata.capability",
+            "type": "string",
+            "description": "The Models Service mode the job runs: audio-diarize, audio-detect-music, audio-identify-music, audio-transcribe or audio-align."
+          },
+          {
+            "path": "metadata.model",
+            "type": "string",
+            "description": "The model reference the job was submitted to."
+          },
+          {
+            "path": "metadata.language",
+            "type": "string",
+            "description": "The language a lyric analysis was told (ISO 639-1, a region allowed); null when it was left to AudioShake to detect, and for every other analysis."
+          },
+          {
+            "path": "metadata.transcript_supplied",
+            "type": "boolean",
+            "description": "Whether a lyric alignment was sent a transcript to place in time; false when AudioShake transcribed before it aligned, and for every other analysis."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the analysis belongs to."
+          },
+          {
+            "path": "audio_uri",
+            "type": "string",
+            "description": "s3:// URI of the audio that was submitted."
+          },
+          {
+            "path": "analysis",
+            "type": "string",
+            "description": "diarize, detect-music, identify-music, transcribe-lyrics or align-lyrics."
+          },
+          {
+            "path": "model",
+            "type": "string",
+            "description": "The model reference the job was submitted to."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The job's status when it was accepted (normally 'queued')."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the job could not be submitted."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "analysis",
+      "type": "select",
+      "label": "Analysis",
+      "description": "What to find. Speaker diarization: who speaks when, written as speaker turns. Music detection: where music plays. Music identification: which recording plays, and when. Lyric transcription: the lyrics as text, untimed. Lyric alignment: the lyrics line by line and word by word, timed.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "diarize",
+          "label": "Speaker diarization"
+        },
+        {
+          "value": "detect-music",
+          "label": "Music detection"
+        },
+        {
+          "value": "identify-music",
+          "label": "Music identification"
+        },
+        {
+          "value": "transcribe-lyrics",
+          "label": "Lyric transcription"
+        },
+        {
+          "value": "align-lyrics",
+          "label": "Lyric alignment"
+        }
+      ]
+    },
+    {
+      "name": "model",
+      "type": "text",
+      "label": "Model",
+      "description": "Models Service alias, or a providerId/providerModelId reference, for the chosen analysis. Leave blank for AudioShake's model: audioshake/diarization, audioshake/music_detection, audioshake/music_identification, audioshake/transcription or audioshake/alignment. AudioShake needs its provider onboarded with an API key and bills credits per minute of audio analysed.",
+      "default": "",
+      "placeholder": "audioshake/music_detection",
+      "face": false
+    },
+    {
+      "name": "audioUri",
+      "type": "text",
+      "label": "Audio URI",
+      "description": "Optional explicit s3:// URI of the audio to analyse. Leave blank to read it from the upstream output. Sent as an S3 location; the Models Service presigns it when it submits the task, so a queued job never holds a link that can expire.",
+      "default": "",
+      "placeholder": "s3://bucket/path/audio.wav",
+      "face": false
+    },
+    {
+      "name": "language",
+      "type": "text",
+      "label": "Language",
+      "description": "Lyric analyses only, optional: the language of the lyrics as an ISO 639-1 code such as en, or with a region such as en-US (sent as en). Leave blank, or auto, to let AudioShake detect it.",
+      "default": "",
+      "placeholder": "en",
+      "face": false
+    },
+    {
+      "name": "transcript",
+      "type": "text",
+      "label": "Transcript",
+      "description": "Lyric alignment only, optional: the lyrics to place in time, one line per line, or a reference to an upstream step's text. Leave blank to let AudioShake transcribe the audio before it aligns.",
+      "default": "",
+      "placeholder": "{{nodes.lyrics_text.output.text}}",
+      "face": false
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the analysis belongs to. Defaults to the upstream asset id.",
+      "default": "",
+      "face": false
+    }
+  ],
+  "tags": [
+    "audio",
+    "speech",
+    "music",
+    "diarization",
+    "speaker-turns",
+    "music-detection",
+    "music-identification",
+    "compliance",
+    "audioshake",
+    "async",
+    "lyrics",
+    "transcription",
+    "alignment"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "startTime": {
+    "value": 1234,
+    "rate": 24.0
+  },
+  "endTime": {
+    "value": 1480,
+    "rate": 24.0
+  }
+}

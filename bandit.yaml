@@ -1,0 +1,39 @@
+# Bandit configuration (Python security analysis).
+#
+# Applied automatically when bandit runs from the repo root, e.g.:
+#   bandit -r infra backend layers contracts scripts extensions -c bandit.yaml
+#
+# The pre-commit hook (.pre-commit-config.yaml) also references this file so the
+# local and CI scans agree.
+#
+# Philosophy: keep every MEDIUM/HIGH real finding visible. Only skip checks that
+# are pure noise in this codebase, and record inline `# nosec <ID>` (with a
+# reason) for the handful of documented false positives instead of blanket
+# skipping their rule.
+
+# Directories excluded from every scan (comma-joined at the CLI; listed here for
+# documentation and for `bandit -c` runs).
+exclude_dirs:
+  - ".venv"
+  - "node_modules"
+  - "__pycache__"
+  - ".ruff_cache"
+  - ".pytest_cache"
+  - "build"
+  - "cdk.out"
+  - "tests"
+  - "tests_e2e"
+
+# Skipped tests (repo-wide), each with the reason it is noise here:
+#   B101 assert_used - asserts are used as internal invariants / test helpers,
+#     not as the sole security control on any request path. 300+ benign hits
+#     would otherwise bury real findings.
+skips:
+  - "B101"
+
+# NOTE: intentionally NOT skipped (handled inline with `# nosec <ID>` + reason,
+# or fixed with usedforsecurity=False):
+#   B303/B324 weak hash - either non-security digests (content ids, ETags:
+#     usedforsecurity=False) or the RSA-SHA1 mandated by the CloudFront
+#     signed-URL protocol (backend/src/media/domain/cloudfront_signer.py,
+#     scoped `# nosec B303`).

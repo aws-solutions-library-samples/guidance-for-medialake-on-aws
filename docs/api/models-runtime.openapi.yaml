@@ -1,0 +1,1499 @@
+openapi: 3.1.0
+info:
+  title: Media Lake runtime models admin API (modelctl-api)
+  version: 1.5.0
+  description: |
+    The platform-plane runtime model routes under `/models/runtime`, served by the Python
+    `modelctl-api` Lambda. Every route is in the platform carve-out of `route_permissions.py`: a tenant
+    `*:*` grant never satisfies `platform.models:*` or `platform.locations:*`, and the
+    handler re-asserts the same scope (`x-required-permission`).
+
+    Every mutation except preview creation requires an `Idempotency-Key` header: an exact
+    replay returns the stored result, the same key with another payload (or another
+    operation) is `409 IDEMPOTENCY_KEY_REUSED`. Install and upgrade name a placement
+    preview; that call is the single confirmation.
+
+    JSON is camelCase. Responses never carry a role ARN, an external ID, a signing key ARN,
+    a bucket policy, a driver config or a physical resource name other than the descriptor's
+    endpoint name. Contract test: `backend/tests/models/runtime/api/test_openapi_contract.py`.
+servers:
+  - url: /v1
+tags:
+  - name: installations
+  - name: previews
+  - name: locations
+  - name: drivers
+paths:
+  /models/runtime:
+    get:
+      operationId: listRuntimeInstallations
+      tags: [installations]
+      x-required-permission: platform.models:read
+      parameters:
+        - name: includeRemoved
+          in: query
+          required: false
+          schema: {type: string, enum: ["true", "false"]}
+      responses:
+        "200":
+          description: Every installation (removed ones only on request).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/InstallationList"}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/health:
+    get:
+      operationId: runtimeHealth
+      tags: [installations]
+      x-required-permission: platform.observability:read
+      responses:
+        "200": {description: The runtime table self-test.}
+        "503": {description: A dependency check failed.}
+  /models/runtime/drivers:
+    get:
+      operationId: listRuntimeDrivers
+      tags: [drivers]
+      x-required-permission: platform.models:read
+      responses:
+        "200": {description: The trusted driver registry's public declaration.}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/hub-catalog:
+    get:
+      operationId: listHubImportCatalog
+      tags: [installations]
+      x-required-permission: platform.models:read
+      description: >-
+        The reviewed Hugging Face import entries, with trust, license, profile, instance type and
+        selected size, each one's installation when installed and whether a newer reviewed
+        commit is available, and whether admin import is enabled.
+      responses:
+        "200": {description: The import catalog.}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/packages:
+    get:
+      operationId: listBuiltInPackages
+      tags: [installations]
+      x-required-permission: platform.models:read
+      description: >-
+        The built-in model packages the platform ships (Demucs, All-In-One, DINOv2, Whisper,
+        the MOSS and decider models and the rest), each at its newest release with its capability,
+        license, how it runs (driver, image, instance or Lambda memory), and its installation when
+        installed. The echo test stubs are not listed. Install one with a placement preview and
+        `POST /models/runtime/install` using `{type: package, modelId, version}`.
+      responses:
+        "200": {description: The built-in packages.}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/locations:
+    get:
+      operationId: listRuntimeLocations
+      tags: [locations]
+      x-required-permission: platform.locations:read
+      responses:
+        "200": {description: "Every runtime location (home)."}
+        "403": {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createRuntimeLocation
+      tags: [locations]
+      x-required-permission: platform.locations:manage
+      description: >-
+        Attach a runtime-model location to an active PLATFORM satellite. Writes the satellite's
+        model_runtime extension and the location in one transaction; the location starts
+        registering and installs nothing. Refusals: SATELLITE_NOT_PLATFORM, PARTITION_UNSUPPORTED,
+        SATELLITE_NOT_ACTIVE, SATELLITE_ALREADY_ATTACHED, LOCATION_EXISTS.
+      parameters:
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateLocationRequest"}
+      responses:
+        "202": {description: "The location, registering until its foundation exists and probes pass."}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /models/runtime/locations/{locationId}:
+    get:
+      operationId: getRuntimeLocation
+      tags: [locations]
+      x-required-permission: platform.locations:read
+      parameters:
+        - {$ref: "#/components/parameters/LocationId"}
+      responses:
+        "200": {description: One runtime location.}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateRuntimeLocation
+      tags: [locations]
+      x-required-permission: platform.locations:manage
+      description: >-
+        Enable, disable, or change residency and cost tier, under recordVersion. Enabling
+        installs nothing; a satellite location goes to probing and is enabled when its probe
+        passes. Refusals: RECORD_VERSION_CONFLICT, STATE_CONFLICT, LOCATION_IN_USE.
+      parameters:
+        - {$ref: "#/components/parameters/LocationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateLocationRequest"}
+      responses:
+        "202": {description: The change was accepted.}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: decommissionRuntimeLocation
+      tags: [locations]
+      x-required-permission: platform.locations:manage
+      description: >-
+        Decommission a satellite location: the agent verifies an empty registry and empties
+        storage, the status-bus statement and pins are removed, the foundation is deleted, and
+        the satellite is released. Refusals: LOCATION_PROTECTED (home), LOCATION_IN_USE.
+      parameters:
+        - name: force
+          in: query
+          required: false
+          description: >-
+            Remove every Deployment in the location first (each Model's placement drops the
+            member). Still refused while one is cleanup_abandoned, is its Model's only member,
+            or its Model has an open Rollout.
+          schema: {type: boolean}
+        - {$ref: "#/components/parameters/LocationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202": {description: Decommission started.}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /models/runtime/locations/{locationId}/probe:
+    post:
+      operationId: probeRuntimeLocation
+      tags: [locations]
+      x-required-permission: platform.locations:manage
+      description: Probe the location now; the result is in its health.
+      parameters:
+        - {$ref: "#/components/parameters/LocationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202": {description: The probe was requested.}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /models/runtime/locations/{locationId}/health:
+    get:
+      operationId: getRuntimeLocationHealth
+      tags: [locations]
+      x-required-permission: platform.locations:read
+      parameters:
+        - {$ref: "#/components/parameters/LocationId"}
+      responses:
+        "200": {description: "The last probe, the last verified signed snapshot and the foundation phase."}
+        "404": {$ref: "#/components/responses/Error"}
+  /models/runtime/locations/{locationId}/capabilities:
+    get:
+      operationId: getRuntimeLocationCapabilities
+      tags: [locations]
+      x-required-permission: platform.locations:read
+      parameters:
+        - {$ref: "#/components/parameters/LocationId"}
+      responses:
+        "200": {description: The location's enabled drivers and their capabilities.}
+        "404": {$ref: "#/components/responses/Error"}
+  /models/runtime/placement-previews:
+    post:
+      operationId: createPlacementPreview
+      tags: [previews]
+      x-required-permission: platform.models:manage
+      description: |
+        Evaluates an `install` or `upgrade` proposal without side effects on the Model and
+        stores an immutable preview (ULID `previewId`, `expiresAt` one hour after creation,
+        retained seven days more). A refusal is recorded on a `refused` preview.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PreviewRequest"}
+      responses:
+        "201":
+          description: The stored preview, `applicable` or `refused`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Preview"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /models/runtime/placement-previews/{previewId}:
+    get:
+      operationId: getPlacementPreview
+      tags: [previews]
+      x-required-permission: platform.models:read
+      parameters:
+        - {$ref: "#/components/parameters/PreviewId"}
+      responses:
+        "200":
+          description: The preview; `status` is `expired` from `expiresAt` on.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Preview"}
+        "404": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+  /models/runtime/preflights:
+    post:
+      operationId: createHubPreflight
+      tags: [preflights]
+      x-required-permission: platform.models:manage
+      description: |
+        Starts `modelctl-preflight` in `VET_ONLY` mode for one Hub repository.
+        A reviewed catalog entry fixes the commit and profile; any other repository needs
+        `models.huggingface.admin_import` and names both. The staging build is the only
+        component that calls the Hub. Emits a `PLATFORM` audit event with the actor, repo,
+        commit, profile and whether the Hub import token is used. The result is usable for
+        one hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PreflightRequest"}
+      responses:
+        "202":
+          description: The running preflight.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Preflight"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/preflights/{preflightId}:
+    get:
+      operationId: getHubPreflight
+      tags: [preflights]
+      x-required-permission: platform.models:read
+      parameters:
+        - {$ref: "#/components/parameters/PreflightId"}
+      responses:
+        "200":
+          description: >-
+            The preflight; `status` is `expired` one hour after creation. Each refusal names
+            its rule and, where there is something to do (a gated repository), a `help` block.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Preflight"}
+        "404": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+  /models/runtime/hub-token:
+    put:
+      operationId: setHubImportToken
+      tags: [preflights]
+      x-required-permission: platform.models:manage
+      description: |
+        Writes the deployment Hub import token to its secret and starts `TOKEN_CHECK`.
+        The value is never returned, stored in the table or logged. The token is usable only
+        once the check marks it `valid`: fine-grained, able to read gated public repositories,
+        and holding no write, admin or inference permission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/HubTokenRequest"}
+      responses:
+        "202":
+          description: The token is `pending` until the check finishes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/HubToken"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    get:
+      operationId: getHubImportToken
+      tags: [preflights]
+      x-required-permission: platform.models:read
+      responses:
+        "200":
+          description: The token's state, never its value.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/HubToken"}
+  /models/runtime/matrix:
+    get:
+      operationId: getRuntimeModelLocationMatrix
+      tags: [installations]
+      x-required-permission: platform.models:read
+      description: >-
+        The model × location matrix: each live Deployment per Model and location with
+        its driver, image key, version, status and cost basis (the instance's hourly rate, one
+        instance for a month, and bundle plus image storage per month, in the Deployment's
+        region). An unpriced part is absent. The handler also requires
+        `platform.locations:read`.
+      responses:
+        "200":
+          description: The matrix.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Matrix"}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/install:
+    post:
+      operationId: installRuntimeModel
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      parameters:
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/InstallRequest"}
+      responses:
+        "202":
+          description: Installation, Deployment and Rollout created; deploy_model has the command.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/InstallAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/requirements:
+    post:
+      operationId: ensureRuntimeModelRequirement
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        A template package's model requirement. Installs the newest shipped release of
+        modelId inside versionRange (one member at home, the package's lambda-container driver
+        when declared), or upgrades an installation outside it, unless one in range is ready
+        or on its way. dryRun answers the same action and writes nothing. No Idempotency-Key:
+        a met or pending requirement writes nothing, and the install it starts carries its
+        own key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [modelId, versionRange]
+              properties:
+                modelId: {type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,127}$"}
+                versionRange: {type: string, minLength: 1, maxLength: 64}
+                dryRun: {type: boolean, default: false}
+      responses:
+        "200":
+          description: What was done (or would be, on a dry run).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [modelId, versionRange, action, dryRun]
+                    properties:
+                      modelId: {type: string}
+                      versionRange: {type: string}
+                      action:
+                        type: string
+                        enum: [met, pending, install, upgrade, waiting, unavailable, refused]
+                      version: {type: string, nullable: true}
+                      installationId: {type: string, nullable: true}
+                      status: {type: string, nullable: true}
+                      detail: {type: string, nullable: true}
+                      dryRun: {type: boolean}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}:
+    get:
+      operationId: getRuntimeInstallation
+      tags: [installations]
+      x-required-permission: platform.models:read
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+      responses:
+        "200":
+          description: The installation with its Versions, Deployments and Rollouts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Installation"}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: uninstallRuntimeModel
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The Model is `removing`; deploy_model removes every Deployment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/UninstallAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/upgrade:
+    post:
+      operationId: upgradeRuntimeModel
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpgradeRequest"}
+      responses:
+        "202":
+          description: Version, ArtifactSets and an upgrade Rollout `running`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/UpgradeAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/retry:
+    post:
+      operationId: retryRuntimeModel
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RetryRequest"}
+      responses:
+        "202":
+          description: The `failed` / `waiting_for_capacity` Deployments go to deploy_model.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/RetryAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/rollouts/{rolloutId}/abort:
+    post:
+      operationId: abortRuntimeModelRollout
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Abort a running or baking Rollout. No later wave starts; an install or add keeps its ready Deployments (keep-successful) or removes every Deployment it created (rollback-all), and an upgrade upgrades its members back. 409 unless the Rollout is running or baking.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: rolloutId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The deploy worker applies the abort rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/RolloutActionAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/rollouts/{rolloutId}/retry:
+    post:
+      operationId: retryRuntimeModelRollback
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Retry the rollback of a rollback_failed Rollout. It goes rolling_back again and closes rolled_back when everything is back. 409 unless the Rollout is rollback_failed.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: rolloutId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The deploy worker retries the rollback.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/RolloutActionAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/plans/{planId}:
+    get:
+      operationId: getRuntimeModelPlan
+      tags: [installations]
+      x-required-permission: platform.models:read
+      description: A followLocationSet plan; status expired is derived from expiresAt.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: planId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Plan"}
+        "404": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/plans/{planId}/confirm:
+    post:
+      operationId: confirmRuntimeModelPlan
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Apply a pending plan. Revalidates the Model versionToken and policyVersion, the Version record and every evaluated location record; any change is 409 PLAN_STALE and the plan becomes superseded. 409 ROLLOUT_IN_PROGRESS while a Rollout is open and PLAN_EXPIRED after expiresAt.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: planId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The plan is applied.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/PlanActionAccepted"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/plans/{planId}/reject:
+    post:
+      operationId: rejectRuntimeModelPlan
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Reject a pending plan; it can no longer be confirmed.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: planId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The plan is rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/PlanActionAccepted"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/placement:
+    put:
+      operationId: changeRuntimeModelPlacement
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Confirm a placement-change preview. Kept members take their new role, priority and
+        weight at once (policyVersion + 1). Added members are provisioned by a placement Rollout
+        in the policy's waves, and dropped members are removed when it completes (at once when
+        nothing is added). An aborted Rollout skips the removals and restores the old policy.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlacementChangeRequest"}
+      responses:
+        "202":
+          description: The change is applied or its Rollout started.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/PlacementChangeAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/deployments:
+    post:
+      operationId: addRuntimeModelDeployment
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Confirm an add-deployment preview. The member joins the placement (policyVersion + 1) and
+        its Deployment is provisioned by a one-wave add-deployment Rollout. The member reuses
+        the images the served version already built.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AddDeploymentRequest"}
+      responses:
+        "202":
+          description: The Deployment is queued and handed to the deploy worker.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/DeploymentChangeAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/deployments/{deploymentId}/abandon:
+    post:
+      operationId: abandonRuntimeModelCleanup
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Break-glass for a cleanup_pending Deployment whose leftovers cannot be removed now. It becomes cleanup_abandoned and keeps its DEPLOYKEY, the source item and its location's attachment until a verified cleanup or a reconciliation. The reason and evidence are recorded and audited.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: deploymentId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AbandonCleanupRequest"}
+      responses:
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/CleanupActionAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/deployments/{deploymentId}/reconcile:
+    post:
+      operationId: reconcileRuntimeModelCleanup
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Re-run every existence probe of a cleanup_abandoned Deployment; when nothing is left it becomes removed and releases its DEPLOYKEY.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: deploymentId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/CleanupActionAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/failover:
+    post:
+      operationId: failoverRuntimeModel
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Confirm a `failover` preview of an active-passive placement. The promoted passive
+        member becomes active and the old active member passive, with policyVersion + 1.
+        No Deployment resource changes; the next routing decision uses the new roles.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FailoverRequest"}
+      responses:
+        "202":
+          description: The roles are swapped; routing reads them on its next decision.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/FailoverApplied"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/versions/{version}:
+    delete:
+      operationId: deleteRuntimeModelVersion
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: version
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      responses:
+        "202":
+          description: The Version is `removing` (`409 VERSION_IN_USE` while used).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/DeleteVersionAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/deployments/{deploymentId}:
+    delete:
+      operationId: removeRuntimeModelDeployment
+      tags: [installations]
+      x-required-permission: platform.models:manage
+      description: >-
+        Confirm a remove-deployment preview. The member leaves the placement (policyVersion + 1;
+        with one member left it becomes single) and the deploy worker drains and deletes the
+        Deployment. The last Deployment is removed by uninstalling the model.
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: deploymentId
+          in: path
+          required: true
+          schema: {type: string}
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RemoveDeploymentRequest"}
+      responses:
+        "202":
+          description: The removal is handed to the deploy worker.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/DeploymentChangeAccepted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    get:
+      operationId: getRuntimeDeployment
+      tags: [installations]
+      x-required-permission: platform.models:read
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: deploymentId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: One Deployment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Deployment"}
+        "404": {$ref: "#/components/responses/Error"}
+  /models/runtime/{installationId}/rollouts/{rolloutId}:
+    get:
+      operationId: getRuntimeRollout
+      tags: [installations]
+      x-required-permission: platform.models:read
+      parameters:
+        - {$ref: "#/components/parameters/InstallationId"}
+        - name: rolloutId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: One Rollout.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Rollout"}
+        "404": {$ref: "#/components/responses/Error"}
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 1-128 printable characters; one key, one request.
+      schema: {type: string, minLength: 1, maxLength: 128}
+    InstallationId:
+      name: installationId
+      in: path
+      required: true
+      description: The URL-safe ULID installationId.
+      schema: {type: string}
+    PreviewId:
+      name: previewId
+      in: path
+      required: true
+      schema: {type: string}
+    PreflightId:
+      name: preflightId
+      in: path
+      required: true
+      schema: {type: string}
+    LocationId:
+      name: locationId
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    Error:
+      description: >-
+        The standard error envelope. `error.code` is the runtime ErrorCode
+        (`PREVIEW_EXPIRED` 410; `PREVIEW_NOT_FOUND`/`NOT_FOUND` 404; `PREVIEW_STALE`,
+        `PREVIEW_MISMATCH`, `PREVIEW_CONSUMED`, `IDEMPOTENCY_KEY_REUSED`, `VERSION_IN_USE`,
+        `ROLLOUT_IN_PROGRESS`, `SOURCE_CONFLICT` 409; `MODEL_LOCKED` 423; placement, driver
+        and deadline refusals 422; `WORKER_UNAVAILABLE` 503).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            field: {type: string}
+            details: {type: object}
+        meta: {type: object}
+    PackageSource:
+      type: object
+      additionalProperties: false
+      required: [type, modelId, version]
+      properties:
+        type: {type: string, const: package}
+        modelId: {type: string}
+        version: {type: string}
+        variant: {type: string}
+    PlacementMember:
+      type: object
+      required: [locationId, profile, driver, imageKey]
+      properties:
+        locationId: {type: string}
+        profile: {type: string}
+        driver: {type: string}
+        imageKey: {type: string, description: "<imageContract>#<amd64|arm64>"}
+        role: {type: string, enum: [active, passive]}
+        priority: {type: integer, minimum: 0}
+        weight: {type: integer, minimum: 0}
+    Matrix:
+      type: object
+      required: [locations, rows, locationTotals]
+      properties:
+        locations:
+          type: array
+          items:
+            type: object
+            required: [locationId, status]
+            properties:
+              locationId: {type: string}
+              region: {type: string}
+              status: {type: string}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/MatrixRow"}
+        locationTotals:
+          type: object
+          description: Per location, the sum of oneInstanceMonthUsd and storagePerMonthUsd; absent when any cell is unpriced.
+          additionalProperties:
+            type: object
+            properties:
+              oneInstanceMonthUsd: {type: number}
+              storagePerMonthUsd: {type: number}
+    MatrixRow:
+      type: object
+      required: [installationId, displaySlug, displayName, status, cells]
+      properties:
+        installationId: {type: string}
+        displaySlug: {type: string}
+        displayName:
+          type: string
+          description: The Hub repository for a Hub install (owner/name), else the package model id.
+        status: {type: string}
+        cells:
+          type: array
+          items: {$ref: "#/components/schemas/MatrixCell"}
+    MatrixCell:
+      type: object
+      required: [locationId, deploymentId, driver, imageKey, profile, role, status]
+      properties:
+        locationId: {type: string}
+        deploymentId: {type: string}
+        driver: {type: string}
+        imageKey: {type: string}
+        profile: {type: string}
+        role: {type: string}
+        version: {type: string}
+        status: {type: string}
+        statusReason: {type: string}
+        region: {type: string}
+        instanceType: {type: string}
+        runtimePerHourUsd: {type: number}
+        oneInstanceMonthUsd: {type: number}
+        storagePerMonthUsd: {type: number}
+    Placement:
+      type: object
+      additionalProperties: false
+      description: The policy; only `single` with one `home` member.
+      properties:
+        strategy: {type: string, enum: [single, active-active, active-passive]}
+        members:
+          type: array
+          items: {$ref: "#/components/schemas/PlacementMember"}
+        selector: {type: object}
+        minReady: {type: integer, minimum: 0}
+        rollout:
+          type: object
+          properties:
+            waves: {type: array, items: {type: object}}
+            planDeadline: {type: string, description: "ISO-8601; default PT8H, above PT24H refused"}
+            abort: {type: object}
+        failover: {type: object}
+        constraints: {type: object}
+        onPartialFailure: {type: string, enum: [keep-successful, rollback-all]}
+        followLocationSet: {type: boolean}
+    UpdateLocationRequest:
+      type: object
+      required: [recordVersion]
+      properties:
+        recordVersion: {type: integer, minimum: 1}
+        status: {type: string, enum: [enabled, disabled]}
+        residency:
+          type: object
+          properties:
+            jurisdictions: {type: array, items: {type: string}}
+            tags: {type: array, items: {type: string}}
+        costTier: {type: string, minLength: 1, maxLength: 32}
+    CreateLocationRequest:
+      type: object
+      required: [locationId, satelliteId]
+      properties:
+        locationId: {type: string, pattern: "^loc-[a-z0-9][a-z0-9-]{1,60}$"}
+        satelliteId: {type: string}
+        drivers:
+          type: array
+          items:
+            type: object
+            required: [id, versionRange]
+            properties:
+              id: {type: string}
+              versionRange: {type: string}
+        residency:
+          type: object
+          properties:
+            jurisdictions: {type: array, items: {type: string}}
+            tags: {type: array, items: {type: string}}
+        costTier: {type: string}
+        networkProfile: {type: string}
+    PreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [operation]
+      properties:
+        operation: {type: string, enum: [install, upgrade, add-deployment, remove-deployment, placement-change, failover]}
+        installationId: {type: string}
+        source:
+          oneOf:
+            - {$ref: "#/components/schemas/PackageSource"}
+            - {$ref: "#/components/schemas/HubInstallSource"}
+        targetVersion: {type: string}
+        placement: {$ref: "#/components/schemas/Placement"}
+        preflightId:
+          type: string
+          description: A Hub installation's upgrade; the passing upgrade preflight for targetVersion.
+        promoteLocationId:
+          type: string
+          description: failover; the passive member's location to make active.
+        member: {$ref: "#/components/schemas/PlacementMember"}
+        deploymentId:
+          type: string
+          description: remove-deployment; the Deployment to remove.
+    PreviewMember:
+      allOf:
+        - {$ref: "#/components/schemas/PlacementMember"}
+        - type: object
+          properties:
+            accepted: {type: boolean}
+            refusalCode: {type: string}
+            message: {type: string}
+            estimates: {type: object}
+    Preview:
+      type: object
+      required: [previewId, operation, status, createdAt, expiresAt, consumed, warnings, members, estimates]
+      properties:
+        previewId: {type: string}
+        operation: {type: string}
+        status: {type: string, enum: [applicable, refused, consumed, expired]}
+        installationId: {type: string}
+        sourceKey: {type: string}
+        targetVersion: {type: string}
+        planDeadline: {type: string}
+        createdAt: {type: string}
+        expiresAt: {type: string}
+        consumed: {type: boolean}
+        warnings: {type: array, items: {type: string}}
+        members: {type: array, items: {$ref: "#/components/schemas/PreviewMember"}}
+        estimates: {type: object}
+        refusal:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+    InstallRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId, source]
+      properties:
+        previewId: {type: string}
+        source:
+          oneOf:
+            - {$ref: "#/components/schemas/PackageSource"}
+            - {$ref: "#/components/schemas/HubInstallSource"}
+        acknowledgeBudgetBreach: {type: boolean}
+    HubInstallSource:
+      type: object
+      additionalProperties: false
+      required: [type, preflightId]
+      description: >-
+        Install what a passing preflight vetted. The repo, commit, profile and variant come
+        from the preflight; the install transaction consumes it once.
+      properties:
+        type: {type: string, enum: [huggingface]}
+        preflightId: {type: string}
+        instanceType:
+          type: string
+          description: >-
+            A larger instance than the fitted one, from the Hub catalog entry's instanceChoices.
+            The preview and the install must name the same one; INSTANCE_NOT_ALLOWED otherwise.
+    HubSource:
+      type: object
+      additionalProperties: false
+      required: [type, repo]
+      properties:
+        type: {type: string, enum: [huggingface]}
+        repo: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"}
+        revision: {type: string, pattern: "^[0-9a-f]{40}$"}
+        variant: {type: string}
+        profile: {type: string}
+    PreflightRequest:
+      type: object
+      additionalProperties: false
+      required: [operation, source]
+      properties:
+        operation: {type: string, enum: [install, upgrade]}
+        installationId: {type: string}
+        source: {$ref: "#/components/schemas/HubSource"}
+    Preflight:
+      type: object
+      required: [preflightId, operation, status, sourceKey, repo, revision, profile, variant, adminImport, trust, tokenUsed, createdAt, expiresAt, result]
+      properties:
+        preflightId: {type: string}
+        operation: {type: string, enum: [install, upgrade]}
+        status: {type: string, enum: [running, passed, refused, failed, consumed, expired]}
+        installationId: {type: [string, "null"]}
+        sourceKey: {type: string}
+        repo: {type: string}
+        revision: {type: string}
+        profile: {type: string}
+        variant: {type: string}
+        adminImport: {type: boolean}
+        trust: {type: string, enum: [catalog, unreviewed]}
+        tokenUsed: {type: boolean}
+        createdAt: {type: string}
+        expiresAt: {type: string}
+        finishedAt: {type: [string, "null"]}
+        errorCode: {type: [string, "null"]}
+        message: {type: [string, "null"]}
+        result:
+          type: object
+          description: >-
+            The redacted vetting outcome: files (with SHA-256), license, gated, fit, weightBytes,
+            rulesVersion and refusals ({code, rule, message, help?}).
+        serving:
+          oneOf:
+            - {$ref: "#/components/schemas/HubServing"}
+            - {type: "null"}
+    HubServing:
+      type: object
+      description: >-
+        How a serving profile runs: the home placement member an install of it uses (driver and
+        image key), endpoint or Lambda, and the billing basis. A Lambda profile adds its memory
+        and timeout.
+      required: [driver, imageKey, kind, billing]
+      properties:
+        driver: {type: string}
+        imageKey: {type: string}
+        kind: {type: string, enum: [endpoint, lambda]}
+        billing: {type: string}
+        memoryMb: {type: integer}
+        timeoutSeconds: {type: integer}
+    HubTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, writeOnly: true}
+    HubToken:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [not_set, pending, valid, invalid]}
+        reason: {type: [string, "null"]}
+        account: {type: [string, "null"]}
+        canReadGatedRepos: {type: [boolean, "null"]}
+        forbiddenPermissions: {type: array, items: {type: string}}
+        updatedAt: {type: [string, "null"]}
+        checkedAt: {type: [string, "null"]}
+    UpgradeRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId, targetVersion]
+      properties:
+        previewId: {type: string}
+        targetVersion: {type: string}
+        acknowledgeBudgetBreach: {type: boolean}
+        preflightId:
+          type: string
+          description: Required for a Hub installation; a new, passing upgrade preflight.
+    RetryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        deploymentId: {type: string}
+    InstallAccepted:
+      type: object
+      required: [installationId, deploymentId]
+      properties:
+        installationId: {type: string}
+        deploymentId: {type: string}
+        rolloutId: {type: string}
+    UpgradeAccepted:
+      type: object
+      required: [installationId, rolloutId, targetVersion]
+      properties:
+        installationId: {type: string}
+        rolloutId: {type: string}
+        targetVersion: {type: string}
+    DeleteVersionAccepted:
+      type: object
+      required: [installationId, version, status]
+      properties:
+        installationId: {type: string}
+        version: {type: string}
+        status: {type: string}
+    UninstallAccepted:
+      type: object
+      required: [installationId, status]
+      properties:
+        installationId: {type: string}
+        status: {type: string}
+    RolloutActionAccepted:
+      type: object
+      required: [installationId, rolloutId, action]
+      properties:
+        installationId: {type: string}
+        rolloutId: {type: string}
+        action: {type: string, enum: [abort, retry]}
+    Plan:
+      type: object
+      required: [installationId, planId, status, add, remove, cost, residency, createdAt, expiresAt]
+      properties:
+        installationId: {type: string}
+        planId: {type: string}
+        status: {type: string, enum: [pending, applied, rejected, expired, superseded]}
+        reason: {type: string}
+        add: {type: array, items: {$ref: "#/components/schemas/PlacementMember"}}
+        remove: {type: array, items: {type: string}}
+        cost: {type: object}
+        residency: {type: object}
+        createdAt: {type: string}
+        expiresAt: {type: string}
+    PlanActionAccepted:
+      type: object
+      required: [installationId, planId, status]
+      properties:
+        installationId: {type: string}
+        planId: {type: string}
+        status: {type: string, enum: [applied, rejected]}
+        policyVersion: {type: integer}
+        rolloutId: {type: string}
+    PlacementChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId, placement]
+      properties:
+        previewId: {type: string}
+        acknowledgeBudgetBreach: {type: boolean}
+        placement: {$ref: "#/components/schemas/Placement"}
+    PlacementChangeAccepted:
+      type: object
+      required: [installationId, policyVersion, addedDeploymentIds, removedDeploymentIds]
+      properties:
+        installationId: {type: string}
+        policyVersion: {type: integer}
+        rolloutId: {type: string}
+        addedDeploymentIds: {type: array, items: {type: string}}
+        removedDeploymentIds: {type: array, items: {type: string}}
+    AddDeploymentRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId, member]
+      properties:
+        previewId: {type: string}
+        acknowledgeBudgetBreach: {type: boolean}
+        member: {$ref: "#/components/schemas/PlacementMember"}
+    RemoveDeploymentRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId]
+      properties:
+        previewId: {type: string}
+    DeploymentChangeAccepted:
+      type: object
+      required: [installationId, deploymentId, policyVersion]
+      properties:
+        installationId: {type: string}
+        deploymentId: {type: string}
+        policyVersion: {type: integer}
+        rolloutId: {type: string}
+    AbandonCleanupRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, evidence]
+      properties:
+        reason: {type: string, minLength: 20}
+        evidence: {type: string, minLength: 3}
+    CleanupActionAccepted:
+      type: object
+      required: [installationId, deploymentId, status]
+      properties:
+        installationId: {type: string}
+        deploymentId: {type: string}
+        status: {type: string}
+    FailoverRequest:
+      type: object
+      additionalProperties: false
+      required: [previewId, promoteLocationId]
+      properties:
+        previewId: {type: string}
+        promoteLocationId: {type: string}
+    FailoverApplied:
+      type: object
+      required: [installationId, policyVersion, activeLocationId]
+      properties:
+        installationId: {type: string}
+        policyVersion: {type: integer}
+        activeLocationId: {type: string}
+    RetryAccepted:
+      type: object
+      required: [installationId, deploymentIds]
+      properties:
+        installationId: {type: string}
+        deploymentIds: {type: array, items: {type: string}}
+    Version:
+      type: object
+      properties:
+        version: {type: string}
+        status: {type: string, enum: [available, removing, removed]}
+        license: {type: string}
+        sourceCommit: {type: string}
+        trust: {type: string}
+        recordVersion: {type: integer}
+    Deployment:
+      type: object
+      properties:
+        priority: {type: integer}
+        weight: {type: integer}
+        deploymentId: {type: string}
+        installationId: {type: string}
+        status: {type: string}
+        locationId: {type: string}
+        profile: {type: string}
+        driverId: {type: string}
+        driverVersion: {type: string}
+        imageKey: {type: string}
+        currentVersion: {type: string}
+        desiredVersion: {type: string}
+        role: {type: string}
+        errorCode: {type: string}
+        statusReason: {type: string}
+        deadlineAt: {type: string}
+        updatedAt: {type: string}
+        removedAt: {type: string}
+        descriptor:
+          type: object
+          description: mode, version, invocationTimeoutSeconds and endpointName only.
+    Rollout:
+      type: object
+      properties:
+        planId: {type: string}
+        rolloutId: {type: string}
+        installationId: {type: string}
+        operation: {type: string}
+        status: {type: string}
+        previewId: {type: string}
+        fromVersion: {type: string}
+        toVersion: {type: string}
+        currentWave: {type: integer}
+        waves: {type: array, items: {type: object}}
+        planDeadline: {type: string}
+        startedAt: {type: string}
+        deadlineAt: {type: string}
+        errorCode: {type: string}
+        statusReason: {type: string}
+        members:
+          type: array
+          description: >-
+            Each member's outcome: its status, the resource kinds it holds (never a
+            physical name or ARN) and whether it may still be billing.
+          items:
+            type: object
+            properties:
+              deploymentId: {type: string}
+              locationId: {type: string}
+              driverId: {type: string}
+              status: {type: string}
+              currentVersion: {type: string}
+              errorCode: {type: string}
+              statusReason: {type: string}
+              resources: {type: array, items: {type: string}}
+              billing: {type: boolean}
+    Installation:
+      type: object
+      properties:
+        pendingPlans: {type: array, items: {$ref: "#/components/schemas/Plan"}}
+        platformManaged:
+          type: boolean
+          description: >-
+            Installed and kept current by the platform (the search intent router). Clients list
+            it nowhere and offer no uninstall; DELETE is refused PLATFORM_BINDING_REFUSED.
+        installationId: {type: string}
+        sourceKey: {type: string}
+        providerModelId: {type: string}
+        modelId: {type: string}
+        variant: {type: string}
+        displaySlug: {type: string}
+        desiredVersion: {type: string}
+        status: {type: string}
+        placement: {type: object}
+        installedBy: {type: string}
+        installedAt: {type: string}
+        updatedAt: {type: string}
+        versions: {type: array, items: {$ref: "#/components/schemas/Version"}}
+        deployments: {type: array, items: {$ref: "#/components/schemas/Deployment"}}
+        rollouts: {type: array, items: {$ref: "#/components/schemas/Rollout"}}
+    InstallationList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Installation"}}

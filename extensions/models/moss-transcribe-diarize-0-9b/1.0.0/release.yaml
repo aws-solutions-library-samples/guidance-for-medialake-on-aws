@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Self-hosted English transcription with native speaker diarization in one
+  pass, served on a scale-to-zero SageMaker async GPU endpoint.

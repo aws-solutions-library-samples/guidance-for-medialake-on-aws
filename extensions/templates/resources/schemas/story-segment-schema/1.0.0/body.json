@@ -1,0 +1,129 @@
+{
+  "namespace": "editorial.stories",
+  "scope": "asset",
+  "plane": "segment",
+  "displayName": "Story",
+  "description": "Story segments over the timeline, each pointing at the story entity it belongs to.",
+  "fields": [
+    {
+      "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
+      "name": "label"
+    },
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
+      "name": "notes"
+    },
+    {
+      "fieldId": "fld-be2e0988-192b-48dd-9554-b3d90526d220",
+      "name": "headline"
+    },
+    {
+      "fieldId": "fld-20282ea0-7bb6-48a7-93dd-81515f714b51",
+      "name": "storyRef"
+    },
+    {
+      "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
+      "name": "summary"
+    },
+    {
+      "fieldId": "fld-56a63974-ca5e-415d-a499-e925b9768264",
+      "name": "keywords"
+    },
+    {
+      "fieldId": "fld-eeab747f-f185-4470-a38d-b2f2ba514219",
+      "name": "storyType",
+      "tightenings": {
+        "enum": [
+          "headline_story",
+          "report",
+          "interview",
+          "live_shot",
+          "analysis",
+          "weather",
+          "markets",
+          "sports",
+          "programme_frame",
+          "advertising",
+          "other"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
+      "name": "sentiment",
+      "tightenings": {
+        "enum": [
+          "positive",
+          "neutral",
+          "negative",
+          "mixed"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-52246231-42ba-4b6a-97d6-312553ef1148",
+      "name": "people"
+    },
+    {
+      "fieldId": "fld-e4a10fb2-314b-4ae9-b415-2f7ce3b113be",
+      "name": "locations"
+    },
+    {
+      "fieldId": "fld-64cb9561-688a-4249-b14e-bce66be89eee",
+      "name": "locationsReportedFrom"
+    },
+    {
+      "fieldId": "fld-8767ad5a-5f06-43ed-8508-5750b30d71ff",
+      "name": "locationsMentioned"
+    },
+    {
+      "fieldId": "fld-6dc4b3b2-bae7-469c-8278-d3a0eab88482",
+      "name": "organizations"
+    },
+    {
+      "fieldId": "fld-6b987a22-f3f0-4a97-81ae-63284dfdddd1",
+      "name": "topicCategory",
+      "tightenings": {
+        "enum": [
+          "politics",
+          "economy_business_finance",
+          "conflict_war_peace",
+          "crime_law_justice",
+          "disaster_accident",
+          "environment_climate",
+          "health",
+          "science_technology",
+          "society",
+          "labour",
+          "sport",
+          "arts_culture_entertainment",
+          "other"
+        ]
+      }
+    },
+    {
+      "fieldId": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
+      "name": "keyQuote"
+    },
+    {
+      "fieldId": "fld-88ae287b-efdd-46ea-a9d2-703511859b8c",
+      "name": "onScreenText"
+    },
+    {
+      "fieldId": "fld-e052f63d-59e1-4f81-badf-522300c20878",
+      "name": "partKind"
+    }
+  ],
+  "granularityPolicy": {
+    "enabled": false,
+    "policyVersion": 1
+  },
+  "presentation": {
+    "colorBy": "storyEntityId",
+    "order": 1000001
+  }
+}

@@ -1,0 +1,425 @@
+{
+  "node_id": "append-window-filmstrip",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "media_processing",
+  "title": "Append Window Filmstrip",
+  "description": "Captures a live window's frames at each configured size into the hour's managed still/filmstrip with a WebVTT scrub index, plus 7-day faces frames; the ocr crop is a setting. Seal re-registers.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "memory_mb": 3008,
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "window",
+        "kinds": [
+          "any"
+        ],
+        "label": "Window",
+        "description": "Usually stage-media-range's staged window (window mode) or the hour pipeline's readiness step (seal mode). Supplies asset_id when 'assetId' is not configured.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "filmstrip",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Filmstrip",
+        "description": "What the run did to the hour's filmstrip. Status is 'skipped' with a reason when nothing was registered.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The hour asset."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "The hour's filmstrip representation: the same id on every run for one asset.",
+            "example": "rep-filmstrip-0123456789abcdef0123"
+          },
+          {
+            "path": "version",
+            "type": "number",
+            "description": "Always null since the object-version model (1.1.2): representation versions are opaque ids. Use version_id."
+          },
+          {
+            "path": "version_id",
+            "type": "string",
+            "description": "1.1.2: the representation's version id as registered, or its current version id when this run did not register; null when it does not exist."
+          },
+          {
+            "path": "registered",
+            "type": "boolean",
+            "description": "Whether this run registered (created, superseded or reaffirmed) the filmstrip."
+          },
+          {
+            "path": "reason",
+            "type": "string",
+            "description": "Why the run skipped: no_video, no_frames, not_larger, no_filmstrip, asset_not_active, conflict or seal_failed. null when it registered.",
+            "example": "not_larger"
+          },
+          {
+            "path": "frame_count",
+            "type": "number",
+            "description": "Scrub frames in the filmstrip's index after this run."
+          },
+          {
+            "path": "window_frame_count",
+            "type": "number",
+            "description": "Frame times this run captured (window mode)."
+          },
+          {
+            "path": "existing_skipped_count",
+            "type": "number",
+            "description": "Frame times already stored at every size, so not captured again."
+          },
+          {
+            "path": "failed_count",
+            "type": "number",
+            "description": "Frame times ffmpeg could not decode (a hole in the staged range)."
+          },
+          {
+            "path": "register_attempts",
+            "type": "number",
+            "description": "Register calls this run made (at most 3)."
+          },
+          {
+            "path": "covered_until_seconds",
+            "type": "number",
+            "description": "End of the index's last cue, in seconds on the hour's timeline."
+          },
+          {
+            "path": "index_uri",
+            "type": "string",
+            "description": "s3:// URI of the WebVTT index the filmstrip's current version points at."
+          },
+          {
+            "path": "faces_size",
+            "type": "string",
+            "description": "1.1.0: present when this window captured the configured ephemeral sizes, absent when the hour was opened without them (an hour opened before the upgrade; only its stored sizes were captured), none when no ephemeral size is configured (seal mode always none)."
+          },
+          {
+            "path": "ephemeral_sizes_skipped",
+            "type": "array",
+            "description": "1.1.0: names of the configured ephemeral sizes this window did not capture because the hour stored none (faces_size: absent)."
+          },
+          {
+            "path": "frame_sizes_kept",
+            "type": "boolean",
+            "description": "1.1.1: true when the hour's stored crops differ from the configured ones and the window captured the stored sizes (a crop change applies from the next hour)."
+          },
+          {
+            "path": "ocr_crop_fraction",
+            "type": "number",
+            "description": "1.1.1: the crop fraction of the ocr size this window captured (1 = the full frame); null when there is no ocr size or the run captured nothing."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a configuration error, a register contract error, or a transient failure that outlasts the retries.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "'Window' captures one window's frames and registers when the index grew. 'Seal' captures nothing and re-registers the hour's complete set, once, after the hour closes.",
+      "default": "window",
+      "face": true,
+      "options": [
+        {
+          "value": "window",
+          "label": "Window"
+        },
+        {
+          "value": "seal",
+          "label": "Seal"
+        }
+      ]
+    },
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "The hour asset. If blank, falls back to the upstream output's asset_id, then params.asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.asset_id}}"
+    },
+    {
+      "name": "clipUri",
+      "type": "text",
+      "label": "Clip URI",
+      "description": "Window mode: s3:// URI of the staged clip, normally {{nodes.fetch.output.video.uri ?? null}}. Empty or null means the window staged no picture; the run ends skipped (no_video).",
+      "default": "",
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "clipOffsetSeconds",
+      "type": "number",
+      "label": "Clip Offset (seconds)",
+      "description": "Window mode: where the clip starts on the hour's timeline.",
+      "default": null,
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "clipDurationSeconds",
+      "type": "number",
+      "label": "Clip Duration (seconds)",
+      "description": "Window mode: the clip's length.",
+      "default": null,
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "sliceStartSeconds",
+      "type": "number",
+      "label": "Slice Start (seconds)",
+      "description": "Window mode: start of the window's slice on the hour's timeline.",
+      "default": null,
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "sliceEndSeconds",
+      "type": "number",
+      "label": "Slice End (seconds)",
+      "description": "Window mode: end of the window's slice on the hour's timeline (at most 600 s after its start).",
+      "default": null,
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "intervalSeconds",
+      "type": "number",
+      "label": "Interval (seconds)",
+      "description": "One frame every this many seconds, on a grid aligned to the hour's time 0. Must equal the value the hour's filmstrip was started with; seal mode uses the stored value.",
+      "default": 2,
+      "min": 1.0,
+      "max": 10.0
+    },
+    {
+      "name": "frameSizes",
+      "type": "json",
+      "label": "Frame Sizes",
+      "description": "1 to 4 sizes captured at every frame time: {name, width (160-1920), crop ('full' or 'bottom'), crop_fraction (for 'bottom', in (0, 1])}. Names match ^[a-z][a-z0-9_]{0,15}$ and are unique; exactly one size has role 'scrub' (its frames are the scrub track). These are the permanent sizes (1.1.0 stores each with retention: permanent). Must equal the permanent sizes the hour's filmstrip was started with; seal mode uses the stored sizes and registers the permanent ones only.",
+      "default": [
+        {
+          "name": "scrub",
+          "role": "scrub",
+          "width": 320,
+          "crop": "full"
+        },
+        {
+          "name": "ocr",
+          "width": 960,
+          "crop": "bottom",
+          "crop_fraction": 0.33
+        }
+      ],
+      "value_schema": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "width"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,15}$"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "scrub"
+              ]
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 160,
+              "maximum": 1920
+            },
+            "crop": {
+              "type": "string",
+              "enum": [
+                "full",
+                "bottom"
+              ]
+            },
+            "crop_fraction": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "allow_expression": true
+    },
+    {
+      "name": "ephemeralFrameSizes",
+      "type": "json",
+      "label": "Ephemeral Frame Sizes",
+      "description": "Window mode (1.1.0): 0 to 2 extra sizes captured at every frame time for the hour pipeline's face detection, with frameSizes' rules but no role; names are unique across both lists. Ephemeral frames are never in the scrub index or a registered component, carry the medialake:retention=ephemeral tag and are deleted by the Derived bucket after 7 days. An hour opened without them captures its stored sizes only and reports faces_size: absent. An invalid list fails with FILMSTRIP_SIZES_INVALID.",
+      "default": [],
+      "value_schema": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 2,
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "width"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,15}$"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 160,
+              "maximum": 1920
+            },
+            "crop": {
+              "type": "string",
+              "enum": [
+                "full",
+                "bottom"
+              ]
+            },
+            "crop_fraction": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "ocrCropFraction",
+      "type": "number",
+      "label": "Name Card Crop",
+      "description": "Window mode (1.1.1): the bottom fraction of the frame the ocr size keeps, in (0, 1]; 1 captures the full frame. Overrides the ocr entry of frameSizes; empty keeps it. A new value applies from the next hour (an open hour keeps the crop it was opened with).",
+      "default": null,
+      "nullable": true,
+      "min": 0.01,
+      "max": 1.0,
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "ocrCropFractionBySource",
+      "type": "json",
+      "label": "Name Card Crop Per Source",
+      "description": "Window mode (1.1.1): a map of live source asset id to its own ocr crop fraction, for a channel whose layout puts the name card elsewhere. Wins over ocrCropFraction for that source.",
+      "default": {},
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "sourceAssetId",
+      "type": "text",
+      "label": "Source Asset ID",
+      "description": "Window mode (1.1.1): the live source the window is on, read against ocrCropFractionBySource. Falls back to the upstream output's source_asset_id.",
+      "default": "",
+      "placeholder": "{{nodes.fetch.output.source_asset_id ?? null}}",
+      "nullable": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    },
+    {
+      "name": "maxFramesPerWindow",
+      "type": "number",
+      "label": "Max Frames Per Window",
+      "description": "Window mode: a slice that needs more frame times than this is refused before decoding.",
+      "default": 300,
+      "integer": true,
+      "min": 1.0,
+      "max": 600.0,
+      "visible_when": {
+        "field": "mode",
+        "equals": "window"
+      }
+    }
+  ],
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "tags": [
+    "ephemeral",
+    "faces",
+    "ffmpeg",
+    "filmstrip",
+    "frames",
+    "live",
+    "representation",
+    "scrub"
+  ]
+}

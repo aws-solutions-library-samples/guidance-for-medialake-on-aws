@@ -1,0 +1,30 @@
+# Standalone resource: Interview Extraction (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  # Renamed from `northwind-interview-prompt`, which named the customer this was
+  # first built for rather than what it does. The prompt is not customer-specific:
+  # it extracts interviews from a diarized news transcript, whoever produced it.
+  #
+  # `name` is not cosmetic. The `prompts` destination declares a `name_field` and
+  # the body carries no `name`, so THIS is the name the created tenant prompt gets.
+  standalone_resource_id: interview-extraction-prompt
+  name: Interview Extraction
+  kind: prompt
+  description: >-
+    Extracts interviews — span, participants, topics, sentiment and key points —
+    from a diarized news transcript.
+  category: interview-extraction
+  tags: [interview, prompt, extraction, transcript, diarization]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/prompts/interview-extraction-prompt/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/yaml
+    path: body.yaml
+  variables: []
+  dependencies: []

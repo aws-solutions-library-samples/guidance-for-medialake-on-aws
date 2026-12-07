@@ -1,0 +1,9 @@
+{
+  "detail-type": "IdentityProposalClosed",
+  "source": "media-lake.entities",
+  "detail": {
+    "tenant_id": "default",
+    "proposal_kind": "name.variant",
+    "proposal_id": "a~b"
+  }
+}

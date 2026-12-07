@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Pegasus 1.5 prompt logging a news programme as stories, interviews and
+  speaker turns, with people, roles, locations, topic, sentiment and quotes.

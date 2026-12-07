@@ -1,0 +1,128 @@
+{
+  "node_id": "fault-injector",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Fault Injector",
+  "description": "Permanent test node with a fixed, allowlisted failure repertoire: raise one of the six contract error classes, succeed on attempt N (retry-path testing), sleep-then-timeout, or long-sleep for abort\u2026",
+  "icon": "flame",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Passed through unchanged when the configured behavior succeeds. Optional: a Map chunk processor receives its input from the map-run chunk payload, not a canvas edge.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Output",
+        "description": "The upstream payload plus fault-injection bookkeeping"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "behavior",
+      "type": "select",
+      "label": "Behavior",
+      "description": "The fixed allowlisted behavior this node performs.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "succeed",
+          "label": "Succeed"
+        },
+        {
+          "value": "fail_throttled",
+          "label": "Fail \u2014 throttled"
+        },
+        {
+          "value": "fail_transient",
+          "label": "Fail \u2014 transient"
+        },
+        {
+          "value": "fail_permanent",
+          "label": "Fail \u2014 permanent"
+        },
+        {
+          "value": "fail_timeout",
+          "label": "Fail \u2014 timeout"
+        },
+        {
+          "value": "fail_contract",
+          "label": "Fail \u2014 contract"
+        },
+        {
+          "value": "fail_credential",
+          "label": "Fail \u2014 credential"
+        },
+        {
+          "value": "succeed_on_attempt",
+          "label": "Succeed on Nth attempt"
+        },
+        {
+          "value": "sleep_then_succeed",
+          "label": "Sleep then succeed"
+        },
+        {
+          "value": "sleep_forever",
+          "label": "Sleep past timeout (abort testing)"
+        }
+      ]
+    },
+    {
+      "name": "succeed_on_attempt",
+      "type": "number",
+      "label": "Succeed On Attempt",
+      "description": "For \"Succeed on Nth attempt\": the 1-based retry that succeeds.",
+      "default": 2,
+      "integer": true,
+      "min": 1.0,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "sleep_seconds",
+      "type": "number",
+      "label": "Sleep Seconds",
+      "description": "For the sleep behaviors.",
+      "default": 10,
+      "integer": true,
+      "min": 0.0,
+      "max": 110.0,
+      "face": false
+    },
+    {
+      "name": "message",
+      "type": "text",
+      "label": "Message",
+      "description": "Optional message carried into the failure or output.",
+      "default": "Injected fault",
+      "max_length": 500,
+      "face": false
+    }
+  ]
+}

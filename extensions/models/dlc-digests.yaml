@@ -1,0 +1,28 @@
+# AWS Deep Learning Container digests by region.
+#
+# A package may name a DLC image by `uri` (`<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…`)
+# instead of building one. Outside the uri's own region the same digest has to be pullable from that
+# region's DLC registry; this file records where it is. A member in a region not listed for its DLC
+# digest is refused at preview time with DLC_DIGEST_UNRESOLVED.
+#
+# Resolved 2026-11-16 with `aws ecr describe-images --registry-id <account>` in each region (the
+# task 8.0 probe found the same). Add a region only after resolving the digest there.
+api_version: medialake.models/v1
+kind: DlcDigests
+images:
+- repository: pytorch-inference
+  tag: 2.6.0-gpu-py312-cu124-ubuntu22.04-sagemaker
+  account: '763104351884'
+  digest: sha256:f5c4556668fe14fb9b7f97db0dd54cca324736c6ecd9cfa390b08c5c5aab0172
+  regions: [us-east-1, eu-west-1, eu-central-1]
+- repository: huggingface-vllm
+  tag: 0.33-gpu-py312-cu130-ubuntu24.04-v1
+  account: '763104351884'
+  digest: sha256:5009e0a9f0509c83ca57308909d8c57748450731793f2f54ffb5cb190eca8174
+  regions: [us-east-1, eu-west-1, eu-central-1]
+- repository: tei-cpu
+  tag: 2.0.1-tei1.9.3-cpu-py310-ubuntu24.04
+  account: '683313688378'
+  digest: sha256:dace9216b7e8e5f807dbad67acb9c21f045fc16b53480cb56dd2ada75a280dd0
+  # DescribeImages is refused for this registry outside us-east-1 from these accounts.
+  regions: [us-east-1]

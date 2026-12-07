@@ -1,0 +1,146 @@
+{
+  "node_id": "conditional-branch",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Conditional Branch",
+  "description": "Evaluates an ordered list of conditional rules against the incoming data and routes the payload to the first matching output branch.",
+  "icon": "git-branch-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 0,
+  "deterministic": true,
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Data to evaluate against the configured branch rules"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "default",
+        "kinds": [
+          "any"
+        ],
+        "label": "Default",
+        "description": "Output for data that does not match any defined branch rule"
+      }
+    ],
+    "dynamic_outputs": {
+      "enabled": true,
+      "mode": "field_driven",
+      "source_field": "branches",
+      "output_template": {
+        "name_prefix": "branch_",
+        "name_from": "id",
+        "types": [
+          "any"
+        ],
+        "label_from": "label"
+      },
+      "min_outputs": 1,
+      "max_outputs": 20,
+      "static_outputs": [
+        "default"
+      ]
+    }
+  },
+  "parameters": [
+    {
+      "name": "branches",
+      "type": "conditional_branch_rules",
+      "label": "WORKFLOWS.CONDITIONAL_BRANCH.FIELD.LABEL",
+      "description": "WORKFLOWS.CONDITIONAL_BRANCH.FIELD.DESCRIPTION",
+      "required": true,
+      "default": [],
+      "face": true,
+      "min_items": 1,
+      "max_items": 20,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,57}$",
+              "description": "Unique branch identifier \u2014 used to derive the output handle name: branch_{id}"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Human-readable branch name shown in the pipeline editor"
+            },
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dot-path to the field on inputs.data to evaluate (e.g. 'asset.status', 'metadata.type')"
+            },
+            "operator": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "ne",
+                "gt",
+                "gte",
+                "lt",
+                "lte",
+                "exists",
+                "notExists",
+                "contains",
+                "startsWith",
+                "endsWith",
+                "in",
+                "regex"
+              ],
+              "description": "Comparison operator to apply"
+            },
+            "value": {
+              "description": "Right-hand comparison value. Required for all operators except exists and notExists. For 'in' operator, must be a list. For 'regex' operator, must be a valid Python regex pattern."
+            },
+            "value_type": {
+              "type": "string",
+              "enum": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Optional type hint for coercion: 'string' \u2192 str(), 'number' \u2192 float(), 'boolean' \u2192 bool(). Omit to use as-is."
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "field",
+            "operator"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 20
+      }
+    }
+  ],
+  "tags": [
+    "condition",
+    "branch",
+    "conditional",
+    "routing",
+    "flow",
+    "if",
+    "rule",
+    "filter"
+  ]
+}

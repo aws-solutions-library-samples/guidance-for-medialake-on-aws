@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-11-30
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Reads a completed song-structure job after Wait For Async Job resumes the
+  execution and emits three things (audio-intelligence B4): section_items, OTIO timeline
+  segments ready for Update Asset…

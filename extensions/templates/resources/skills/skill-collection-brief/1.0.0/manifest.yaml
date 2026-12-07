@@ -1,0 +1,27 @@
+# Standalone resource: starter skill — collection brief (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: skill-collection-brief
+  name: Collection Brief
+  kind: skill
+  description: >-
+    Starter skill: produces a written brief of a collection's contents — composition,
+    coverage, and gaps — from read-only collection and asset metadata.
+  category: skills
+  tags: [skill, starter-pack, collections]
+spec:
+  # Ships inside the auto-hydrated starter pack: no bindings, no
+  # default-less variables - the publish gate holds it to that.
+  hydration:
+    auto: true
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/skills/skill-collection-brief/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

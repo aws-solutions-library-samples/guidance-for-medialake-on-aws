@@ -1,0 +1,32 @@
+# Standalone resource: "Learn: Sub-workflow Child" (StandaloneResource source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: learn-sub-workflow-child
+  name: "Learn: Sub-workflow Child"
+  kind: pipeline
+  description: >-
+    Teaching pipeline invoked by Learn: Sub-workflow Parent. Waits briefly and finishes — a child execution the parent starts and waits for.
+  category: learning
+  tags: [learn, tutorial, chaining, sub-workflow]
+spec:
+  hydration:
+    auto: false
+    platform: false
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/pipelines/learn-sub-workflow-child/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables:
+    - name: sub_workflow_child_pipeline_name
+      substitute_into: display_name
+      type: string
+      required: false
+      description: >-
+        Display name for the pipeline.
+      default: "Learn-Sub-Workflow-Child"
+  dependencies: []

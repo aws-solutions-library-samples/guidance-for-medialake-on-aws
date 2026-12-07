@@ -1,0 +1,26 @@
+{
+  "detail-type": "AgentHumanReviewNeeded",
+  "source": "media-lake.agents",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K2R1",
+    "correlation_id": "corr-7f3a",
+    "performed_by": "user-aria",
+    "schema_version": "2",
+    "occurred_at": "2026-08-25T10:15:00Z",
+    "x_extension_field": "unknown fields must be ignored, never rejected",
+    "asset_ids": [
+      "ast-01J8Z4K2QW3RS"
+    ],
+    "type_id": "review-type-triage",
+    "assignees": [
+      "user-reviewer"
+    ],
+    "title": "Review flagged asset",
+    "agent_id": "ag-01",
+    "agent_execution_id": "run-01",
+    "run_id": "run-01",
+    "on_behalf_of": "user-aria",
+    "agent_context": "The agent flagged possible licensing issues."
+  }
+}

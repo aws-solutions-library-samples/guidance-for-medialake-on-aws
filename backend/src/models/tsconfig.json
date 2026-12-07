@@ -1,0 +1,19 @@
+{
+    "extends": "../shared-node/tsconfig.base.json",
+    "compilerOptions": {
+        "rootDir": ".",
+        "outDir": "dist",
+        "noEmit": true
+    },
+    "include": [
+        "api/**/*.ts",
+        "domain/**/*.ts",
+        "infra/**/*.ts",
+        "workers/**/*.ts"
+    ],
+    "exclude": [
+        "node_modules",
+        "dist",
+        "**/*.test.ts"
+    ]
+}

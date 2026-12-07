@@ -1,0 +1,321 @@
+{
+  "node_id": "web-search",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src",
+    "architecture": "arm64"
+  },
+  "category": "data_transformation",
+  "title": "Web Search",
+  "description": "Searches the web with AgentCore Web Search and returns citations per query (URL, title, date, domain), optionally with a model's answer. Never stores result text.",
+  "icon": "globe",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "tags": [
+    "web-search",
+    "search",
+    "agentcore",
+    "citations",
+    "enrichment",
+    "research"
+  ],
+  "parameters": [
+    {
+      "name": "query",
+      "type": "text",
+      "label": "Query",
+      "description": "One static query. Ignored when Queries Path or Query Template is set.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "queriesPath",
+      "type": "text",
+      "label": "Queries Path",
+      "description": "Dot-path in the input to a query string or a list of query strings.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "queryTemplate",
+      "type": "text",
+      "label": "Query Template",
+      "description": "One query per item, with {field} placeholders read from the item, for example {name} {affiliation}. An item whose placeholders are all empty gets no query.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "itemsPath",
+      "type": "text",
+      "label": "Items Path",
+      "description": "Dot-path in the input to the list Query Template runs over. Empty for the input itself. In Map Items the chunk's items are used.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "maxResults",
+      "type": "number",
+      "label": "Max Results",
+      "description": "Results per query (1-25).",
+      "default": 5,
+      "integer": true,
+      "min": 1,
+      "max": 25,
+      "face": true
+    },
+    {
+      "name": "includeDomains",
+      "type": "array",
+      "label": "Only These Domains",
+      "description": "Search only these domains (up to 100), for example reuters.com.",
+      "face": false,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "name": "excludeDomains",
+      "type": "array",
+      "label": "Exclude Domains",
+      "description": "Never return results from these domains (up to 100).",
+      "face": false,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    {
+      "name": "publishedAfter",
+      "type": "text",
+      "label": "Published After",
+      "description": "Only results published on or after this ISO date or date-time. A reference to an earlier step's date works too.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "publishedBefore",
+      "type": "text",
+      "label": "Published Before",
+      "description": "Only results published on or before this ISO date or date-time.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "searchConcurrency",
+      "type": "number",
+      "label": "Search Concurrency",
+      "description": "Searches run at once (1-10). Web Search allows 10 requests per second per account and Region, shared by every pipeline.",
+      "default": 2,
+      "integer": true,
+      "min": 1,
+      "max": 10,
+      "face": false
+    },
+    {
+      "name": "timeBudgetSeconds",
+      "type": "number",
+      "label": "Time Budget (seconds)",
+      "description": "Queries not reached in this time come back with error time_budget.",
+      "default": 120,
+      "min": 5,
+      "max": 840,
+      "face": false
+    },
+    {
+      "name": "answer",
+      "type": "boolean",
+      "label": "Answer",
+      "description": "Send each query's results to a model and return its answer with the citations. The prompt gets {{query}} and {{results}} (JSON: n, title, url, publishedAt, text).",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Answer Model",
+      "description": "Model that answers from the results.",
+      "face": false,
+      "visible_when": {
+        "field": "answer",
+        "equals": true
+      },
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "chat",
+      "allow_direct": true
+    },
+    {
+      "name": "prompt",
+      "type": "prompt_reference",
+      "label": "Answer Prompt",
+      "description": "Prompt with query and results slots. The answer is the model's object or text.",
+      "face": false,
+      "visible_when": {
+        "field": "answer",
+        "equals": true
+      },
+      "value_schema": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "promptId"
+        ]
+      },
+      "source": "prompts-service"
+    },
+    {
+      "name": "maxTokens",
+      "type": "number",
+      "label": "Max Tokens",
+      "description": "Most tokens per answer.",
+      "default": 2000,
+      "integer": true,
+      "min": 64,
+      "max": 32000,
+      "face": false,
+      "visible_when": {
+        "field": "answer",
+        "equals": true
+      }
+    },
+    {
+      "name": "reasoningEffort",
+      "type": "select",
+      "label": "Reasoning Effort",
+      "description": "How much the model may think before it answers. None sends no reasoning setting.",
+      "default": "none",
+      "face": false,
+      "visible_when": {
+        "field": "answer",
+        "equals": true
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ]
+    }
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "The step output holding the queries or the items Query Template runs over."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "data"
+        ],
+        "label": "Search Results",
+        "description": "results: one entry per query source, in order (null where a source had no query): {query, status, results[{rank, url, title, publishedAt, domain}], answer?, error?}. web_search: the run report.",
+        "output_schema": [
+          {
+            "path": "results",
+            "type": "array",
+            "description": "One entry per query source in input order, or null where a source produced no query. Duplicate queries share one entry."
+          },
+          {
+            "path": "web_search",
+            "type": "object",
+            "description": "Run report: status (ok, partial, degraded), degraded_reason (access_denied, tool_not_found, sdk_missing_operation), queries, distinct, searched, errored, results and snippets_neutralized. Never result text."
+          }
+        ]
+      }
+    ]
+  }
+}

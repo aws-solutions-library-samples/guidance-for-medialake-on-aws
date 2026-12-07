@@ -1,0 +1,86 @@
+{
+  "node_id": "generate-items",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Generate Items",
+  "description": "Deterministic test-item generation for exercising Map/Reduce and playback end-to-end.",
+  "icon": "list-plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Trigger",
+        "description": "Any upstream output (content unused; presence drives execution order). Optional: a Map chunk processor receives its input from the map-run chunk payload, not a canvas edge.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "The generated item array under 'items', plus item_count"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "count",
+      "type": "number",
+      "label": "Item Count",
+      "description": "How many synthetic items to generate.",
+      "required": true,
+      "face": true,
+      "integer": true,
+      "min": 1.0,
+      "max": 100000.0
+    },
+    {
+      "name": "seed",
+      "type": "number",
+      "label": "Seed",
+      "description": "Deterministic seed — the same seed yields the same items.",
+      "default": 0,
+      "face": true,
+      "integer": true
+    },
+    {
+      "name": "burst_mode",
+      "type": "boolean",
+      "label": "Burst Mode",
+      "description": "Pack timestamps sub-second so many items share a wall-clock second.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "item_bytes",
+      "type": "number",
+      "label": "Item Size (bytes)",
+      "description": "Pad each item to roughly this size.",
+      "default": 0,
+      "integer": true,
+      "min": 0.0,
+      "max": 10240.0,
+      "face": false
+    }
+  ]
+}

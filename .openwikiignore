@@ -1,0 +1,31 @@
+# OpenWiki read boundary — keep the run focused on source, not on artifacts it must not restate.
+node_modules/
+**/node_modules/
+**/dist/
+**/build/
+**/.venv/
+**/__pycache__/
+cdk.out/
+results/
+deploy-validation/
+qa/
+docs/
+frontend/src/**/*.test.*
+frontend/src/**/__tests__/
+backend/tests/
+infra/tests/
+layers/tests/
+**/*.lock
+**/uv.lock
+**/pnpm-lock.yaml
+# The wiki itself: OpenWiki owns only the pages that carry claims sidecars. The rest of the
+# bundle is the system of record, written and verified by the knowledge tooling, and is not
+# source material for the model to restate.
+openwiki/reviews/
+openwiki/indexes/
+openwiki/records/
+openwiki/runbooks/
+openwiki/contracts/
+openwiki/integrations/
+openwiki/README.md
+openwiki/SCHEMA.md

@@ -1,0 +1,165 @@
+{
+ "probe": "replicate_wait_short",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"input\": {\"prompt\": \"a blue kite over sand dunes\"}}",
+   "request_headers": {
+    "Content-Type": "application/json",
+    "Prefer": "wait=1"
+   },
+   "response_body": {
+    "data_removed": false,
+    "error": null,
+    "id": "3z2eh6gm5hrmt0d1rgkva4vyeg",
+    "input": {
+     "prompt": "a blue kite over sand dunes"
+    },
+    "model": "stability-ai/stable-diffusion-3.5-large-turbo",
+    "output": null,
+    "source": "api",
+    "status": "starting",
+    "urls": {
+     "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+     "get": "https://api.replicate.com/v1/predictions/prediction-id",
+     "stream": "https://stream.replicate.com/v1/files/generated-stream",
+     "web": "https://replicate.com/p/prediction-id"
+    },
+    "version": "hidden"
+   },
+   "response_headers": {
+    "content-length": "629",
+    "content-type": "application/json",
+    "x-inference-provider": "replicate"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/replicate/v1/models/stability-ai/stable-diffusion-3.5-large-turbo/predictions"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "data_removed": false,
+    "error": null,
+    "id": "3z2eh6gm5hrmt0d1rgkva4vyeg",
+    "input": {
+     "prompt": "a blue kite over sand dunes"
+    },
+    "model": "stability-ai/stable-diffusion-3.5-large-turbo",
+    "output": null,
+    "source": "api",
+    "status": "processing",
+    "urls": {
+     "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+     "get": "https://api.replicate.com/v1/predictions/prediction-id",
+     "stream": "https://stream.replicate.com/v1/files/generated-stream",
+     "web": "https://replicate.com/p/prediction-id"
+    },
+    "version": "hidden"
+   },
+   "response_headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "replicate"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/replicate/v1/predictions/prediction-id"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "data_removed": false,
+    "error": null,
+    "id": "3z2eh6gm5hrmt0d1rgkva4vyeg",
+    "input": {
+     "prompt": "a blue kite over sand dunes"
+    },
+    "model": "stability-ai/stable-diffusion-3.5-large-turbo",
+    "output": null,
+    "source": "api",
+    "status": "processing",
+    "urls": {
+     "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+     "get": "https://api.replicate.com/v1/predictions/prediction-id",
+     "stream": "https://stream.replicate.com/v1/files/generated-stream",
+     "web": "https://replicate.com/p/prediction-id"
+    },
+    "version": "hidden"
+   },
+   "response_headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "replicate"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/replicate/v1/predictions/prediction-id"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "data_removed": false,
+    "error": null,
+    "id": "3z2eh6gm5hrmt0d1rgkva4vyeg",
+    "input": {
+     "prompt": "a blue kite over sand dunes"
+    },
+    "model": "stability-ai/stable-diffusion-3.5-large-turbo",
+    "output": "https://replicate.delivery/generated/output",
+    "source": "api",
+    "status": "succeeded",
+    "urls": {
+     "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+     "get": "https://api.replicate.com/v1/predictions/prediction-id",
+     "stream": "https://stream.replicate.com/v1/files/generated-stream",
+     "web": "https://replicate.com/p/prediction-id"
+    },
+    "version": "hidden"
+   },
+   "response_headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-inference-provider": "replicate"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/replicate/v1/predictions/prediction-id"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": "<159358 bytes image/webp>",
+   "response_headers": {
+    "content-length": "159358",
+    "content-type": "image/webp"
+   },
+   "status": 200,
+   "url": "https://replicate.delivery/generated/output"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 159358,
+    "content_type": "image/webp",
+    "host": "replicate.delivery",
+    "status": 200
+   }
+  ],
+  "final": "succeeded",
+  "final_output": "https://replicate.delivery/generated/output",
+  "get_host": "api.replicate.com",
+  "output": null,
+  "prediction_status": "starting",
+  "routed_get": "https://router.huggingface.co/replicate/v1/predictions/prediction-id",
+  "routed_get_status": 200,
+  "status": 202,
+  "urls": {
+   "cancel": "https://api.replicate.com/v1/predictions/prediction-id/cancel",
+   "get": "https://api.replicate.com/v1/predictions/prediction-id",
+   "stream": "https://stream.replicate.com/v1/files/generated-stream",
+   "web": "https://replicate.com/p/prediction-id"
+  }
+ }
+}

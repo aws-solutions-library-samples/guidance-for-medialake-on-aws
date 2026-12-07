@@ -1,0 +1,194 @@
+{
+  "node_id": "face-cluster",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Face Cluster",
+  "description": "Groups tracks that are the same person and emits cluster ids that are STABLE within the run.",
+  "icon": "users",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "layers": [
+    "imaging-python"
+  ],
+  "connections": {
+    "inputs": [
+      {
+        "name": "tracks",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_tracks",
+        "label": "Tracks",
+        "description": "face-track's output \u2014 the track artifact reference plus the asset id. The frames artifact reference is needed too, to locate the source frames the crops are cut from."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "clusters",
+        "kinds": [
+          "data"
+        ],
+        "shape": "face_clusters",
+        "label": "Clusters",
+        "description": "clusters is the reference to the immutable cluster artifact \u2014 one row per cluster with its track ids, total sampled screen time, frame span, recurring flag and best frames. Every row also carries frame_intervals: the member tracks' frame ranges merged into when the person is ACTUALLY on screen \u2014 inclusive ends, sorted, disjoint. frame_start/frame_end are a BOUNDING BOX and overstate presence badly on real material (one cluster spanned 349 s for 22 s of footage, 6.3%), so anything correlating a cluster to a timeline must read the intervals, not the span. cluster_count, recurring_cluster_count and track_count describe the grouping; transient_collection_id records the sandbox that was used and deleted.",
+        "output_schema": [
+          {
+            "path": "clusters",
+            "type": "object",
+            "description": "The cluster artifact reference. The BARE block, so a consumer can hand it straight to another node's clustersArtifact setting without unwrapping."
+          },
+          {
+            "path": "clusters.uri",
+            "type": "string",
+            "description": "s3:// URI of the artifact manifest. The rows live in S3 rather than on the payload because a broadcast hour's clusters and their best frames do not fit in a Step Functions state."
+          },
+          {
+            "path": "clusters.total_items",
+            "type": "number",
+            "description": "Rows in the artifact, which is the cluster count."
+          },
+          {
+            "path": "clusters.sha256",
+            "type": "string",
+            "description": "Checksum of the artifact manifest, so a consumer can prove it read the same bytes this run wrote."
+          },
+          {
+            "path": "clusters.schema_version",
+            "type": "number",
+            "description": "Artifact manifest schema version."
+          },
+          {
+            "path": "clusters.parts",
+            "type": "number",
+            "description": "Number of parts the artifact was written in."
+          },
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset the clusters belong to."
+          },
+          {
+            "path": "cluster_count",
+            "type": "number",
+            "description": "Clusters the merge produced. Zero is a legitimate result and still writes a real empty artifact, distinctly from a stage that did not run."
+          },
+          {
+            "path": "recurring_cluster_count",
+            "type": "number",
+            "description": "Clusters seen in enough SEPARATE tracks to count as recurring. Tracks and not frames: 200 consecutive frames of one person standing still is one appearance."
+          },
+          {
+            "path": "track_count",
+            "type": "number",
+            "description": "Tracks the clustering was given \u2014 the denominator for how much the merge collapsed."
+          },
+          {
+            "path": "transient_collection_id",
+            "type": "string",
+            "description": "The per-run Rekognition collection this run opened and deleted through the entities transient-collections routes (1.2.0: {prefix}-{env}-ft-run-{tenant_hash8}-{run}). Reported so an operator can tell which id to look for if a run was killed before its cleanup."
+          },
+          {
+            "path": "unsearchable_crop_count",
+            "type": "number",
+            "description": "Crops Rekognition refused to index, so they were never searched. Reported rather than only logged: a run where most crops were unsearchable produced its clusters from very little evidence, and a reviewer of the resulting identities should see that without reading logs."
+          },
+          {
+            "path": "skipped",
+            "type": "string",
+            "description": "Empty when the run clustered. \"faces_off\" when the tenant's face switch is off (1.2.0): the clusters artifact is empty and no collection was opened."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Falls back to the asset id on face-track's output.",
+      "face": true
+    },
+    {
+      "name": "tracksArtifact",
+      "type": "json",
+      "label": "Tracks Artifact",
+      "description": "Explicit track-artifact reference. Normally wired from face-track's output.",
+      "face": false
+    },
+    {
+      "name": "framesArtifact",
+      "type": "json",
+      "label": "Frames Artifact",
+      "description": "Reference to face-plan's frames artifact, used to resolve a frame index back to its S3 key so a crop can be cut.",
+      "face": false
+    },
+    {
+      "name": "framesBucket",
+      "type": "text",
+      "label": "Frames Bucket",
+      "description": "Bucket holding the extracted frames. Defaults to the pipeline data bucket.",
+      "face": false
+    },
+    {
+      "name": "cropsPerTrack",
+      "type": "number",
+      "label": "Crops Per Track",
+      "description": "How many best-frame crops of each track are indexed into the sandbox. More than one because a single crop of a person turning their head is a poor probe for the same person facing the other way; a small number because each crop costs an IndexFaces plus a SearchFaces.",
+      "default": 3,
+      "integer": true,
+      "min": 1.0,
+      "max": 10.0,
+      "face": false
+    },
+    {
+      "name": "searchThreshold",
+      "type": "number",
+      "label": "Sandbox Search Threshold",
+      "description": "Similarity floor for the per-run clustering search. Also the WEAK tier: a match at or above this but below the merge threshold counts as one corroborating observation.",
+      "default": 75,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "mergeSimilarity",
+      "type": "number",
+      "label": "Merge Similarity",
+      "description": "Similarity at which one observation merges two tracks outright.",
+      "default": 90,
+      "min": 0.0,
+      "max": 100.0,
+      "face": false
+    },
+    {
+      "name": "weakCorroboration",
+      "type": "number",
+      "label": "Weak Corroboration",
+      "description": "Weak observations of the SAME pair required to merge it. Corroboration is per pair \u2014 counting across pairs would let three unrelated weak matches merge three people.",
+      "default": 2,
+      "integer": true,
+      "min": 1.0,
+      "face": false
+    }
+  ],
+  "tags": [
+    "face",
+    "identity",
+    "clustering",
+    "rekognition",
+    "transient",
+    "analysis"
+  ]
+}

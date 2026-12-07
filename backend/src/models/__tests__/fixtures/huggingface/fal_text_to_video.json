@@ -1,0 +1,144 @@
+{
+ "probe": "fal_text_to_video",
+ "steps": [
+  {
+   "method": "POST",
+   "request_body": "{\"prompt\": \"waves rolling onto a pebble beach, slow pan\"}",
+   "request_headers": {
+    "Content-Type": "application/json"
+   },
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "queue_position": 0,
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_QUEUE",
+    "status_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status",
+    "user_queue_position": 0,
+    "user_queued_count": 1
+   },
+   "response_headers": {
+    "content-length": "473",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_PROGRESS",
+    "status_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "411",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000",
+    "status": "IN_PROGRESS",
+    "status_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "411",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 202,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "cancel_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/cancel",
+    "request_id": "00000000-0000-0000-0000-000000000000",
+    "response_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000",
+    "status": "COMPLETED",
+    "status_url": "https://queue.fal.run/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status"
+   },
+   "response_headers": {
+    "content-length": "444",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": {
+    "video": {
+     "content_type": "video/mp4",
+     "file_name": "3sn5WDBQRiGAJXjIM5lDg_Qt6sLQfl.mp4",
+     "file_size": 10060983,
+     "url": "https://v3b.fal.media/files/generated/output"
+    }
+   },
+   "response_headers": {
+    "content-length": "208",
+    "content-type": "application/json",
+    "x-inference-provider": "fal-ai"
+   },
+   "status": 200,
+   "url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue"
+  },
+  {
+   "method": "GET",
+   "request_body": null,
+   "request_headers": {},
+   "response_body": "<10060983 bytes video/mp4>",
+   "response_headers": {
+    "content-length": "10060983",
+    "content-type": "video/mp4"
+   },
+   "status": 200,
+   "url": "https://v3b.fal.media/files/generated/output"
+  }
+ ],
+ "summary": {
+  "artifacts": [
+   {
+    "bytes": 10060983,
+    "content_type": "video/mp4",
+    "host": "v3b.fal.media",
+    "status": 200
+   }
+  ],
+  "final_state": "COMPLETED",
+  "polls": 46,
+  "request_id": "00000000-0000-0000-0000-000000000000",
+  "response_url_host": "queue.fal.run",
+  "response_url_path": "/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000",
+  "result": {
+   "video": {
+    "content_type": "video/mp4",
+    "file_name": "3sn5WDBQRiGAJXjIM5lDg_Qt6sLQfl.mp4",
+    "file_size": 10060983,
+    "url": "https://v3b.fal.media/files/generated/output"
+   }
+  },
+  "result_status": 200,
+  "result_url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000?_subdomain=queue",
+  "status_url": "https://router.huggingface.co/fal-ai/fal-ai/wan-t2v/requests/00000000-0000-0000-0000-000000000000/status?_subdomain=queue"
+ }
+}

@@ -1,0 +1,85 @@
+# Search intent router (Qwen2.5 0.5B). Converted from the CDK model registry with the same pins
+# as before.
+api_version: medialake.models/v1
+kind: ModelPackage
+metadata:
+  model_id: qwen25-05b-search-intent
+  version: 1.0.0
+  name: Search intent router (Qwen2.5 0.5B)
+  description: Routes a search query to visual, audio, transcription and metadata weights with a LoRA-tuned
+    Qwen2.5 0.5B, Q5_K_M GGUF on CPU in Lambda.
+  capability: text
+  license: Apache-2.0
+  source:
+    type: huggingface
+    repo: Qwen/Qwen2.5-0.5B-Instruct
+    revision: 7ae557604adf67be50417f59c2c2f167def9a775
+spec:
+  variants:
+  - default
+  runtime:
+    drivers:
+    - driver: lambda-container
+      driver_version: '>=1.0.0 <2.0.0'
+      image_contract: lambda-runtime-v1
+      architectures:
+      - arm64
+      config:
+        memory_mb: 10240
+        timeout_seconds: 15
+        ephemeral_storage_mb: 1536
+  images:
+  - contract: lambda-runtime-v1
+    architecture: arm64
+    ref: extensions/images/intent-router/1.0.0
+  weights:
+  - path: model.gguf
+    upstream:
+      type: export
+      recipe: qwen-lora-gguf@1
+      sources:
+      - path: adapter.tar.gz
+        upstream:
+          type: https
+          url: https://dx2y1cac29mt3.cloudfront.net/opensource_models/qwen25/model.tar.gz
+        sha256: 795938720f6adbff21df81b4e6100e8da547d227b52027d73472aff8eebc0f01
+      - path: config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/config.json
+        sha256: 18e18afcaccafade98daf13a54092927904649e1dd4eba8299ab717d5d94ff45
+      - path: generation_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/generation_config.json
+        sha256: e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6
+      - path: merges.txt
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/merges.txt
+        sha256: 599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3
+      - path: model.safetensors
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/model.safetensors
+        sha256: fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe
+      - path: tokenizer.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/tokenizer.json
+        sha256: c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539
+      - path: tokenizer_config.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/tokenizer_config.json
+        sha256: 5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583
+      - path: vocab.json
+        upstream:
+          type: https
+          url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/vocab.json
+        sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
+    member: model.gguf
+    sha256: d1df639fba82c82c7facda1477893f13d88207e780c0367e821e0c1d28c101c7
+  billing:
+    basis: invocation_duration
+  platform_binding: search-intent-router

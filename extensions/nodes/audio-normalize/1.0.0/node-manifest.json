@@ -1,0 +1,317 @@
+{
+  "node_id": "audio-normalize",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "category": "media_processing",
+  "title": "Audio Normalize (canonical WAV)",
+  "description": "Decodes the audio essence of any ffmpeg-decodable source (audio file, or the audio track of a video container) into a canonical PCM WAV analysis master \u2014 deterministic decode, explicit sample rate\u2026",
+  "icon": "audio-waveform",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "HEAVY",
+    "timeout_seconds": 600
+  },
+  "max_retries": 2,
+  "connections": {
+    "inputs": [
+      {
+        "name": "source",
+        "kinds": [
+          "any"
+        ],
+        "label": "Source Media",
+        "description": "The original/source media to normalize \u2014 an audio file, or a video whose audio track is extracted. Resolved from the upstream ingest payload (detail.uri / location.uri / s3_uri / bucket+key) or an explicit Source URI. Read by streaming, so source size is not bounded by the function's ephemeral storage."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "normalized",
+        "kinds": [
+          "audio"
+        ],
+        "label": "Normalized Audio",
+        "description": "Canonical PCM WAV analysis master (managed origin) under output.normalized (null when emit_analysis_master is off), output.analysis_profile facts, an optional output.asr_derivative (16 kHz mono WAV, identity-addressed), and output.source_representation_id when the source was resolved through the Asset Service. output.reused is true when the ASR derivative was taken from the catalog instead of decoded.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset this ran on. Pass to any node that takes an asset id."
+          },
+          {
+            "path": "source_uri",
+            "type": "string",
+            "description": "The source media this read, forwarded so a linear chain can reuse it."
+          },
+          {
+            "path": "source_representation_id",
+            "type": "string",
+            "description": "The source representation the audio was decoded from, when the caller named one."
+          },
+          {
+            "path": "normalized",
+            "type": "object",
+            "description": "The WAV analysis master; null when emit_analysis_master is off or the ASR derivative was reused (the master is not decoded on that path)."
+          },
+          {
+            "path": "normalized.uri",
+            "type": "string",
+            "description": "S3 URI of the analysis master.",
+            "example": "s3://bucket/key.wav"
+          },
+          {
+            "path": "normalized.bucket",
+            "type": "string",
+            "description": "Bucket holding the analysis master."
+          },
+          {
+            "path": "normalized.key",
+            "type": "string",
+            "description": "Key of the analysis master."
+          },
+          {
+            "path": "normalized.components",
+            "type": "array",
+            "description": "Registerable components for the analysis master \u2014 hand to Representation Register."
+          },
+          {
+            "path": "normalized.technical",
+            "type": "object",
+            "description": "Technical metadata measured off the analysis master."
+          },
+          {
+            "path": "normalized.technical.duration_seconds",
+            "type": "number",
+            "description": "Duration of the analysis master in seconds."
+          },
+          {
+            "path": "normalized.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the analysis master in bytes."
+          },
+          {
+            "path": "normalized.representation_id",
+            "type": "string",
+            "description": "Representation id, once the analysis master is registered."
+          },
+          {
+            "path": "asr_derivative",
+            "type": "object",
+            "description": "The 16 kHz mono speech derivative; null when emit_asr_derivative is off."
+          },
+          {
+            "path": "asr_derivative.uri",
+            "type": "string",
+            "description": "S3 URI of the ASR derivative \u2014 what Transcribe Speech wants."
+          },
+          {
+            "path": "asr_derivative.representation_id",
+            "type": "string",
+            "description": "Deterministic id of the ASR derivative \u2014 the same on a re-run, which is what lets representation-register reuse rather than duplicate it."
+          },
+          {
+            "path": "asr_derivative.components",
+            "type": "array",
+            "description": "Ready-to-register managed component list for representation-register (derive)."
+          },
+          {
+            "path": "asr_derivative.technical",
+            "type": "object",
+            "description": "Technical metadata for the ASR derivative."
+          },
+          {
+            "path": "asr_derivative.technical.duration_seconds",
+            "type": "number",
+            "description": "Duration of the ASR derivative in seconds."
+          },
+          {
+            "path": "asr_derivative.technical.size_bytes",
+            "type": "number",
+            "description": "Size of the ASR derivative in bytes."
+          },
+          {
+            "path": "analysis_profile",
+            "type": "object",
+            "description": "Measured facts about the audio (loudness, peak, channels)."
+          },
+          {
+            "path": "reused",
+            "type": "boolean",
+            "description": "True when an existing ASR derivative was handed back without decoding the source. Absent when the source has no audio stream (see skipped)."
+          },
+          {
+            "path": "partial",
+            "type": "object",
+            "description": "The clip that was processed. Present on every run that had audio; absent when the source has no audio stream (see skipped)."
+          },
+          {
+            "path": "partial.used",
+            "type": "boolean",
+            "description": "True when only part of the asset was processed."
+          },
+          {
+            "path": "partial.offset_seconds",
+            "type": "number",
+            "description": "Seconds from the asset start to this clip's start \u2014 add it to any time measured downstream to get back to asset time.",
+            "example": "12.5"
+          },
+          {
+            "path": "skipped",
+            "type": "object",
+            "description": "Present only when the source has no audio stream: {reason: 'no_audio_stream', detail}. normalized, asr_derivative and analysis_profile are then null, and reused/partial are absent."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when audio decoding or normalization fails."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "source_uri",
+      "type": "text",
+      "label": "Source URI",
+      "description": "Optional explicit s3:// URI of the source media. Leave blank to auto-resolve from the upstream payload (detail.uri / location.uri / s3_uri / bucket+key, or the canonical asset path).",
+      "default": "",
+      "placeholder": "s3://bucket/path/to/original.wav"
+    },
+    {
+      "name": "asset_id",
+      "type": "text",
+      "label": "Asset ID",
+      "description": "Asset the normalized audio belongs to (used for the Derived key + downstream registration). Defaults to the ingest asset id resolved from the upstream payload. With no explicit source_uri and no upstream location, this is the asset whose source/original is resolved and streamed.",
+      "default": ""
+    },
+    {
+      "name": "source_representation_id",
+      "type": "text",
+      "label": "Source representation id",
+      "description": "The representation 'source_uri' points at \u2014 normally {{nodes.<presign>.output.representation_id}}. Emitted as output.source_representation_id for exact lineage, and used by the reuse check so a derivative made from an older source version is not reused. When empty and the source is resolved through the Asset Service, the resolver's id is used.",
+      "default": "",
+      "placeholder": "{{nodes.resolve_audio.output.representation_id}}",
+      "nullable": true
+    },
+    {
+      "name": "sample_rate",
+      "type": "select",
+      "label": "Sample Rate",
+      "description": "Analysis-master sample rate in Hz. 44.1 kHz preserves full musical bandwidth and is what structure/beat models expect.",
+      "default": 44100,
+      "options": [
+        {
+          "value": 44100,
+          "label": "44.1 kHz"
+        },
+        {
+          "value": 48000,
+          "label": "48 kHz"
+        }
+      ],
+      "value_schema": {
+        "type": "integer",
+        "enum": [
+          44100,
+          48000
+        ]
+      }
+    },
+    {
+      "name": "channels",
+      "type": "select",
+      "label": "Channels",
+      "description": "Analysis-master channel count (multichannel sources are downmixed).",
+      "default": 2,
+      "options": [
+        {
+          "value": 1,
+          "label": "Mono"
+        },
+        {
+          "value": 2,
+          "label": "Stereo"
+        }
+      ],
+      "value_schema": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "emit_asr_derivative",
+      "type": "boolean",
+      "label": "Emit 16 kHz Mono Derivative",
+      "description": "Also produce a 16 kHz mono PCM WAV derivative (the input profile speech/lyrics models expect). Derived from the analysis master, not the source, so both share one decode.",
+      "default": false
+    },
+    {
+      "name": "emit_analysis_master",
+      "type": "boolean",
+      "label": "Publish analysis master",
+      "description": "Publish the full-rate PCM analysis master (output.normalized). Default on. Turn OFF for a speech-only pipeline: the master is still decoded as the intermediate the ASR derivative is made from, but is not written to Derived and output.normalized is null (downstream registration skips). Requires 'emit_asr_derivative' when off.",
+      "default": true
+    },
+    {
+      "name": "reuse_existing_asr",
+      "type": "boolean",
+      "label": "Reuse existing ASR derivative",
+      "description": "When emit_analysis_master is off: if this asset already has the identity-addressed ASR derivative (purpose analysis/speech, profile wav-16000-1ch, and the same source lineage when source_representation_id is set), return it as output.asr_derivative without decoding the master. output.reused reports the outcome. Turn off to force a fresh decode.",
+      "default": true
+    },
+    {
+      "name": "usePartial",
+      "type": "boolean",
+      "label": "Process a partial clip",
+      "description": "Process only the region named by markInOut (m2cv6's input_config.use_partial). The clip's timeline becomes the pipeline's \u2014 every downstream cue, word and speaker time is relative to markInOut[0], exactly as in m2cv6 \u2014 and the offset is published as output.partial.offset_seconds, which is the only way back to asset time. Silently disabled for a source of 10 s or less: there is not enough audio to diarize a clip of.",
+      "default": false,
+      "placeholder": "false",
+      "nullable": true
+    },
+    {
+      "name": "markInOut",
+      "type": "text",
+      "label": "Mark in / out (seconds)",
+      "description": "[in, out] in seconds, used only when usePartial is on (m2cv6's input_config.mark_in_out). The out point is CLAMPED to the source duration; the in point is not \u2014 one past the end is refused, because clamping it would silently process a different region than was asked for. The resulting clip must be at least 10 s.",
+      "placeholder": "[30, 90]",
+      "nullable": true,
+      "value_schema": {
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    }
+  ],
+  "build": {
+    "source_path": ".",
+    "packaging": "container",
+    "dockerfile": "Dockerfile"
+  },
+  "tags": [
+    "audio",
+    "normalize",
+    "wav",
+    "pcm",
+    "canonical",
+    "analysis",
+    "music",
+    "ffmpeg",
+    "streaming"
+  ],
+  "deterministic": true,
+  "consumes": {
+    "subject": "required",
+    "accepts": [
+      "source/original"
+    ],
+    "components": "primary"
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "jonatasgrosman/wav2vec2-large-xlsr-53-english": {
+    "repo": "jonatasgrosman/wav2vec2-large-xlsr-53-english",
+    "files": {
+      "alphabet.json": {
+        "size": 200,
+        "sha256": "371e424e32d966e70fd7c0a11ad6bdc419990ba604ea7dd22d8748f11db044bf"
+      },
+      "config.json": {
+        "size": 1531,
+        "sha256": "ffcc5c417fe11433447975d5053b2279fbeafd6bca03dd2753082e72ad2d36b7"
+      },
+      "eval.py": {
+        "size": 6198,
+        "sha256": "9873f495d1b1768853bde2bf9f2ebf280a3f5e765e2ab8f67b75421ea4aa525f"
+      },
+      "full_eval.sh": {
+        "size": 1372,
+        "sha256": "518b83a534d41202ea12589d876a9ba65cc7becab121b5afe2ab5dba497ec330"
+      },
+      "language_model/attrs.json": {
+        "size": 78,
+        "sha256": "f5ffd02e1ceef6517476e72ebe7997ddef7e92d27cb5a23d6695d64c4317d6ad"
+      },
+      "language_model/lm.binary": {
+        "size": 862913451,
+        "sha256": "47e16abf6384ebd1b3395144330b60710dc43f3d16c4b2b4794071cd117230e5"
+      },
+      "language_model/unigrams.txt": {
+        "size": 3509871,
+        "sha256": "6fc518fbbfa10e8ba827925aad2f1cfd0eb85d2a7eb088f88600547916663159"
+      },
+      "log_mozilla-foundation_common_voice_6_0_en_test_predictions.txt": {
+        "size": 924339,
+        "sha256": "3b4a7587a1b4bdfc4a87cc86c6e675e2966fa7e68a139f5a6a49416ec631f0b1"
+      },
+      "log_mozilla-foundation_common_voice_6_0_en_test_predictions_greedy.txt": {
+        "size": 925177,
+        "sha256": "07511dab71f2967a11278d30281dd60d5a063cd719814fa771c2bd5d57a8a1c0"
+      },
+      "log_mozilla-foundation_common_voice_6_0_en_test_targets.txt": {
+        "size": 932146,
+        "sha256": "b9c0b8a326e9322eb9c7f285def5d038603036fe8c3ea0b886b3a8f0b8fb562a"
+      },
+      "log_speech-recognition-community-v2_dev_data_en_validation_predictions.txt": {
+        "size": 130354,
+        "sha256": "e34a4a81da0b8b7dbe5411484a7f0c40991360a5f64d430d34c0bfa2d177c587"
+      },
+      "log_speech-recognition-community-v2_dev_data_en_validation_predictions_greedy.txt": {
+        "size": 130796,
+        "sha256": "4f6ad10d5e015ca3aa2dd08cd327ed2deec45fff2140ed1f396df59b9fb89fa4"
+      },
+      "log_speech-recognition-community-v2_dev_data_en_validation_targets.txt": {
+        "size": 131489,
+        "sha256": "2568daef2db3a01a7f42a9e58b2c6c095301d29b6bdc67984fb8f81ad5459337"
+      },
+      "model.safetensors": {
+        "size": 1261942732,
+        "sha256": "6144f8464c6aaa220dd57c5a2ad4039b5710dcf8ee6e67057675f76597c19875"
+      },
+      "mozilla-foundation_common_voice_6_0_en_test_eval_results.txt": {
+        "size": 48,
+        "sha256": "cfbf7ffebbb2315cb769cd88fd9487af480d92a6c8239207aca6f8795736fead"
+      },
+      "mozilla-foundation_common_voice_6_0_en_test_eval_results_greedy.txt": {
+        "size": 49,
+        "sha256": "d5165a6453337f1e6fd1f67f3946931c185974d97896e46bf0641089950d0fdf"
+      },
+      "preprocessor_config.json": {
+        "size": 262,
+        "sha256": "ca5999a45e98bb76ea87a461ba28a23ad32a5bb9f733b8e0f6546ff38b6c612d"
+      },
+      "pytorch_model.bin": {
+        "size": 1262069143,
+        "sha256": "7b7688644eeefe1f5760bb4c4a61d085793a3740159fdbf19fd37c5d4f3729bf"
+      },
+      "special_tokens_map.json": {
+        "size": 85,
+        "sha256": "bb7068de1150661a10b55f9e4b12a0e77af8bf91f5e45e1b58afaf1d0e17f675"
+      },
+      "speech-recognition-community-v2_dev_data_en_validation_eval_results.txt": {
+        "size": 48,
+        "sha256": "7a3f552b55e683b2557f3e981ebad4706ce7d431908b18bc57ceb04cf1a8082b"
+      },
+      "speech-recognition-community-v2_dev_data_en_validation_eval_results_greedy.txt": {
+        "size": 49,
+        "sha256": "789f4080332e1622dca828014dc800a7abe8388382d32f4e6094ea72356640e9"
+      },
+      "vocab.json": {
+        "size": 300,
+        "sha256": "1ec5eeced764da0e4a4d2e95c1c3470c3235222db0182088beac3e7c67eda8ff"
+      }
+    },
+    "commit": "569a6236e92bd5f7652a0420bfe9bb94c5664080",
+    "license": "apache-2.0",
+    "gated": false
+  },
+  "kresnik/wav2vec2-large-xlsr-korean": {
+    "repo": "kresnik/wav2vec2-large-xlsr-korean",
+    "files": {
+      "config.json": {
+        "size": 2313,
+        "sha256": "51dc5f213d247606740afc690711e9880349d2e2ff29c922c657e2116b660ffa"
+      },
+      "model.safetensors": {
+        "size": 1266747952,
+        "sha256": "29be111b9247cfc2c72f125c1b1f50021ecfded8f0d947bbfb7e31dc7f0ddd07"
+      },
+      "optimizer.pt": {
+        "size": 2499939985,
+        "sha256": "df158ff3490ae298748294678bec50722b56effd9d4bb121a32c8da3765e7a9d"
+      },
+      "preprocessor_config.json": {
+        "size": 214,
+        "sha256": "60ca5a31e13f69ee2fbf147504c8676db5f6398fd7a6b12294341dff838edfcf"
+      },
+      "pytorch_model.bin": {
+        "size": 1266864241,
+        "sha256": "762e434b6f07fc1da2a582e8888cefce2ee7678f531828bc9b628c985b7607d3"
+      },
+      "rng_state.pth": {
+        "size": 14503,
+        "sha256": "edea941b5d49f358f73d9504900db37ea6449df1de0107e6a7aba17d4b17278c"
+      },
+      "scaler.pt": {
+        "size": 559,
+        "sha256": "58caf7038dad4ca536e1476dadb807a48c3b1a6aa3ce03a83304b115aab16cf4"
+      },
+      "scheduler.pt": {
+        "size": 623,
+        "sha256": "18e7c2b053fc7ae6ac01c8afb3b26b2943235bfefe5bbb6b926257488d0367d2"
+      },
+      "special_tokens_map.config": {
+        "size": 85,
+        "sha256": "50eb73d51191696209d30d42d6ede50e57e7a542ca1db12df714b2c0aa3da8e2"
+      },
+      "tokenizer_config.json": {
+        "size": 161,
+        "sha256": "739a1c535c79132847eba6488d1160638450012037d9114ea2f9b01bcd64cbb1"
+      },
+      "trainer_state.json": {
+        "size": 511605,
+        "sha256": "6f38b27ca44ba0bf90f0c4a81ac71f6e721a63b891bf060b0b2fb9f7d1b08a32"
+      },
+      "training_args.bin": {
+        "size": 2927,
+        "sha256": "beb15ba46f1b37e65dd9dcce750f08425e9205ddd49ef396f2e6102699c11cbc"
+      },
+      "vocab.json": {
+        "size": 18163,
+        "sha256": "4db1411162e9603b3b555a7dbc08807256b885ea0beb60ab110b283c338cfc85"
+      }
+    },
+    "commit": "629c9a3501c10ba128bf3fa1eebb12af3be03f61",
+    "license": "apache-2.0",
+    "gated": false
+  },
+  "segment-any-text/sat-3l-sm": {
+    "repo": "segment-any-text/sat-3l-sm",
+    "files": {
+      "config.json": {
+        "size": 965,
+        "sha256": "d61498bc239f773126ee794446cdcad88822967e0b02ae7bd070f725c98be791"
+      },
+      "model.onnx": {
+        "size": 428360875,
+        "sha256": "036276f1ed362ceb4191deeeaef20e1931d2b5c1173ea9938a071ff35c062a71"
+      },
+      "model.safetensors": {
+        "size": 854658420,
+        "sha256": "3e19cb0e5dbe9790d37d918d7e87880cb6577d497833f0f0627d80ae6ca1fe90"
+      },
+      "model_optimized.onnx": {
+        "size": 427756189,
+        "sha256": "8573277b4dbea9c5fb1b4cfd8c21e5aa628069ac8258d1342ba664e1b64ada6d"
+      },
+      "trainer_state.json": {
+        "size": 18302563,
+        "sha256": "e9e45debe59f515a8570bbb8d2bb9d1f5581f60e6bd73359f3550a0f92d2bb75"
+      },
+      "training_args.bin": {
+        "size": 4984,
+        "sha256": "58eb0a87e07b34b1109e2fea44d1727f0be51043aefd0756990efe39e2786ea2"
+      }
+    },
+    "commit": "137da054051ad9f1eac42025f758db4ac9f22535",
+    "license": "mit",
+    "gated": false
+  },
+  "FacebookAI/xlm-roberta-base": {
+    "repo": "FacebookAI/xlm-roberta-base",
+    "files": {
+      "config.json": {
+        "size": 615,
+        "sha256": "d66ed8cd4f2a93b358c245e50736fa389ed4f35c0bae7aad0b32abb20c62b579"
+      },
+      "model.onnx": {
+        "size": 1881470773,
+        "sha256": "a76bfe6a405f1a9ace42b2dbd8fbd284dd8127a732ddcf2145b0fc9413b30d40"
+      },
+      "model.safetensors": {
+        "size": 1115567652,
+        "sha256": "6fd4797bc397c3b8b55d6bb5740366b57e6a3ce91c04c77f22aafc0c128e6feb"
+      },
+      "pytorch_model.bin": {
+        "size": 1115590446,
+        "sha256": "9d83baaafea92d36de26002c8135a427d55ee6fdc4faaa6e400be4c47724a07e"
+      },
+      "sentencepiece.bpe.model": {
+        "size": 5069051,
+        "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
+      },
+      "tokenizer.json": {
+        "size": 9096718,
+        "sha256": "a898ea75433890f6610f4e470b8ebeb0c21dce5c8dd61f892eb09eb5919d2e2c"
+      },
+      "tokenizer_config.json": {
+        "size": 25,
+        "sha256": "994f46754c5bf4014f1aa92d34b1374319c3a6b3f702105cd5b742beaecd18ce"
+      }
+    },
+    "commit": "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
+    "license": "mit",
+    "gated": false
+  }
+}

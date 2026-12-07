@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/webhooks/connector-notification.schema.json",
+  "title": "ConnectorNotification",
+  "description": "One message on a connector's hooks queue (a FIFO queue, group = connectorId). The webhooks ingress sends tams.notification after it verified the store's key on a connector endpoint; tenantId and connectorId come from the endpoint record, never from the request body. The connector's worker enqueues the other kinds itself: sweep (reconcile one watched source), check (repair the store webhook), rotate (start a key rotation), pause and resume. A hint is a reason to observe a source, never data the worker trusts: the worker re-reads the store. No key, header, URL or raw body is ever on a message. Open-content: consumers must ignore unknown fields.",
+  "type": "object",
+  "required": ["v", "kind"],
+  "properties": {
+    "v": { "const": 1, "description": "Message version." },
+    "kind": { "enum": ["tams.notification", "sweep", "check", "rotate", "pause", "resume"] }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/notification" },
+    { "$ref": "#/$defs/sweep" },
+    { "$ref": "#/$defs/check" },
+    { "$ref": "#/$defs/rotate" },
+    { "$ref": "#/$defs/pause" },
+    { "$ref": "#/$defs/resume" }
+  ],
+  "$defs": {
+    "tamsId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "A TAMS resource id (UUID)."
+    },
+    "notification": {
+      "type": "object",
+      "description": "A store webhook delivery, reduced to a hint by the ingress.",
+      "required": ["v", "kind", "deliveryId", "endpointId", "tenantId", "connectorId", "receivedAt", "hint"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "tams.notification" },
+        "deliveryId": { "type": "string", "pattern": "^dlv_[a-z2-7]+$" },
+        "endpointId": { "type": "string", "pattern": "^whk_[a-z2-7]{32}$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "hint": {
+          "type": "object",
+          "required": ["eventType"],
+          "properties": {
+            "eventType": {
+              "enum": [
+                "flows/created",
+                "flows/segments_added",
+                "flows/segments_deleted",
+                "flows/updated",
+                "flows/deleted",
+                "sources/created",
+                "sources/updated",
+                "sources/deleted"
+              ],
+              "description": "The eight store events the connector subscribes to: every event type the TAMS webhook standard defines (live-source)."
+            },
+            "eventTimestamp": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string", "maxLength": 40, "format": "date-time" }
+              ]
+            },
+            "flowId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tamsId" }] },
+            "sourceId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tamsId" }] },
+            "timerange": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[\\[(]?(-?(0|[1-9][0-9]*):(0|[1-9][0-9]{0,8}))?(_)?(-?(0|[1-9][0-9]*):(0|[1-9][0-9]{0,8}))?[\\])]?$",
+                  "description": "TAMS timerange grammar."
+                }
+              ]
+            }
+          },
+          "anyOf": [
+            { "required": ["flowId"], "properties": { "flowId": { "$ref": "#/$defs/tamsId" } } },
+            { "required": ["sourceId"], "properties": { "sourceId": { "$ref": "#/$defs/tamsId" } } }
+          ],
+          "description": "At least one of flowId and sourceId names the subject."
+        }
+      }
+    },
+    "sweep": {
+      "type": "object",
+      "description": "Reconcile one watched source: enqueued by the tick and by the worker's observe action in webhook mode.",
+      "required": ["v", "kind", "sourceRef"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "sweep" },
+        "sourceRef": { "type": "string", "pattern": "^[a-z0-9._~-]{1,128}$" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "description": "Check and repair the store webhook, after the sweeps that precede it in the group.",
+      "required": ["v", "kind"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "check" }
+      }
+    },
+    "rotate": {
+      "type": "object",
+      "description": "Start a key rotation (phase 1), from the on-demand rotate route.",
+      "required": ["v", "kind"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "rotate" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "pause": {
+      "type": "object",
+      "description": "Disable the store webhook because the administrator paused the connector.",
+      "required": ["v", "kind"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "pause" }
+      }
+    },
+    "resume": {
+      "type": "object",
+      "description": "Re-enable the store webhook with the current key after a pause.",
+      "required": ["v", "kind"],
+      "properties": {
+        "v": { "const": 1 },
+        "kind": { "const": "resume" }
+      }
+    }
+  }
+}

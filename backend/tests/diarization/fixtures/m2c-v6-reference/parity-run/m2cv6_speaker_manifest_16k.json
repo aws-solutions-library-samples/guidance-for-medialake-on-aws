@@ -1,0 +1,23 @@
+{
+  "channel_mode": "aligned",
+  "source_audio_key": "parity/qa-diar-clip65-16k-20260905.wav",
+  "sample_rate": 16000,
+  "source_duration_sec": 65.016,
+  "num_speakers": 2,
+  "merge_gap_sec": 0.5,
+  "fade_ms": 10.0,
+  "speakers": {
+    "SPEAKER_00": {
+      "wav_key": "k16-75fae920/speakers/SPEAKER_00.wav",
+      "num_sentences": 10,
+      "num_segments": 6,
+      "total_speech_sec": 22.595
+    },
+    "SPEAKER_01": {
+      "wav_key": "k16-75fae920/speakers/SPEAKER_01.wav",
+      "num_sentences": 11,
+      "num_segments": 7,
+      "total_speech_sec": 22.46
+    }
+  }
+}

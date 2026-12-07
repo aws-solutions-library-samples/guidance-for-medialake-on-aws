@@ -1,0 +1,45 @@
+[project]
+name = "lambda-examples"
+version = "0.1.0"
+description = "Example Lambda handlers demonstrating Powertools patterns"
+requires-python = ">=3.13"
+
+# Runtime dependencies - these would be in layers or bundled
+# Powertools is provided via AWS managed layer
+# Pydantic v2 is required for Parser utility
+dependencies = [
+    "pydantic>=2.5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    # Powertools for local development and testing
+    "aws-lambda-powertools[all]>=3.0.0",
+    # AWS SDK
+    "boto3>=1.35.0",
+    "boto3-stubs[dynamodb,s3,sqs]>=1.35.0",
+    # Testing
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.24.0",
+    "moto>=5.0.0",
+    # Type checking
+    "mypy>=1.8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "ARG", "SIM"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+asyncio_mode = "auto"

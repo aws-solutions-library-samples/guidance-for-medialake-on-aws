@@ -1,0 +1,18 @@
+{
+  "name": "Transcrire vers les métadonnées",
+  "description": "Présigne la source, la transcrit dans une tâche en file d'attente et écrit la transcription dans les métadonnées de la ressource.",
+  "members.m1.label": "Résoudre l'audio",
+  "members.m2.label": "Lancer la transcription",
+  "members.m3.label": "Attendre la transcription",
+  "members.m4.label": "Lire la transcription",
+  "members.m5.label": "Écrire les segments de transcription",
+  "presets.speech-aws.name": "Parole — Amazon Transcribe (en-US)",
+  "presets.speech-aws.description": "Les réglages propres au bloc : parole en anglais, une piste de chronologie à audio.transcript.",
+  "presets.speech-auto-detect.name": "Parole — détection automatique de la langue (Wizper)",
+  "presets.speech-auto-detect.description": "N'importe quelle langue, détectée pour chaque ressource par le modèle Wizper.",
+  "presets.interview.name": "Entretien — locuteurs identifiés",
+  "presets.interview.description": "Qui a dit quoi, dimensionné pour un entretien de deux à quatre personnes en anglais. Amazon Transcribe en mode lot exige que la langue soit nommée : il ne la détecte jamais.",
+  "presets.lyrics.name": "Paroles de chanson",
+  "presets.lyrics.description": "Les mots chantés, écrits sur leur propre piste audio.lyrics pour ne pas se mêler à une transcription parlée. Donnez-lui une piste vocale séparée pour de meilleurs résultats.",
+  "release.notes": "Version initiale. Présigne la source, la transcrit dans une tâche en file d'attente et écrit la transcription dans les métadonnées de la ressource."
+}

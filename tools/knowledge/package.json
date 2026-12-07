@@ -1,0 +1,17 @@
+{
+  "name": "@medialake/knowledge-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node tooling for the openwiki/ knowledge bundle: Mermaid diagram validation.",
+  "type": "module",
+  "scripts": {
+    "check-mermaid": "node check_mermaid.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "mermaid": "11.12.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

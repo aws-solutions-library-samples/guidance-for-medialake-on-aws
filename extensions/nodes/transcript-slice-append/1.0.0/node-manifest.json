@@ -1,0 +1,161 @@
+{
+  "node_id": "transcript-slice-append",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Transcript Slice Append",
+  "description": "Adds one chunk's transcript cues to a transcript lane that grows while the video uploads, keeping the slices other chunks already published.",
+  "icon": "file-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "tags": [
+    "transcript",
+    "segments",
+    "timeline",
+    "streaming",
+    "getpart",
+    "slice",
+    "append",
+    "live"
+  ],
+  "lineage": {
+    "outputPolicy": "pass_through",
+    "produces": [
+      "segment_version"
+    ]
+  },
+  "connections": {
+    "inputs": [
+      {
+        "name": "transcript",
+        "kinds": [
+          "any"
+        ],
+        "label": "Transcript",
+        "description": "Read Transcript's output for one chunk's padded audio: segments in the stem's own time ({timeRange, payload})."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "written",
+        "kinds": [
+          "data"
+        ],
+        "label": "Slice Written",
+        "description": "What was published for the slice.",
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset written to."
+          },
+          {
+            "path": "namespace",
+            "type": "string",
+            "description": "The lane written."
+          },
+          {
+            "path": "slice_start_ms",
+            "type": "number",
+            "description": "Start of the slice on the asset timeline (ms)."
+          },
+          {
+            "path": "slice_end_ms",
+            "type": "number",
+            "description": "End of the slice (ms, exclusive)."
+          },
+          {
+            "path": "cue_count",
+            "type": "number",
+            "description": "Cues this chunk published in its slice."
+          },
+          {
+            "path": "version",
+            "type": "number",
+            "description": "The lane's production version after the write."
+          },
+          {
+            "path": "attempts",
+            "type": "number",
+            "description": "How many read-merge-publish rounds it took."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "'published', or 'empty' when the lane is empty and the chunk had no speech."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "assetId",
+      "type": "text",
+      "label": "Asset",
+      "description": "The asset whose lane grows. Usually {{nodes.<trigger>.output.params.item.asset_id}}.",
+      "default": "",
+      "face": true
+    },
+    {
+      "name": "segmentsNamespace",
+      "type": "text",
+      "label": "Lane",
+      "description": "The transcript lane.",
+      "default": "audio.transcript",
+      "face": false
+    },
+    {
+      "name": "timeOffsetMs",
+      "type": "text",
+      "label": "Stem Offset (ms)",
+      "description": "Where the chunk's audio starts on the asset timeline; added to every cue. Streaming Transcode's item.offset_ms.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "sliceStartMs",
+      "type": "text",
+      "label": "Slice Start (ms)",
+      "description": "Start of the slice this chunk owns. Only cues that start inside the slice are published; the padding's cues belong to the neighbours.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "sliceEndMs",
+      "type": "text",
+      "label": "Slice End (ms)",
+      "description": "End of the slice (exclusive).",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "producerLabel",
+      "type": "text",
+      "label": "Producer Label",
+      "description": "How the lane version names the method that wrote it.",
+      "default": "Streaming transcript",
+      "face": false
+    },
+    {
+      "name": "maxAttempts",
+      "type": "number",
+      "label": "Max Attempts",
+      "description": "Read-merge-publish rounds before failing, when other chunks keep publishing in between.",
+      "default": 8,
+      "integer": true,
+      "min": 1.0,
+      "max": 20.0,
+      "face": false
+    }
+  ]
+}

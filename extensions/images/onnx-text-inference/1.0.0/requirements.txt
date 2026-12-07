@@ -1,0 +1,23 @@
+# The HF tokenizers library, and ONLY it. Pinned exactly, not floored.
+#
+# WHY A DEPENDENCY HERE WHEN onnx-asr HAND-ROLLED ITS TOKENIZER
+#
+# onnx-asr needs only the DECODE direction — ids to text, a vocabulary lookup plus the
+# byte-level unicode inverse — and its Dockerfile says so explicitly: "the BPE merge
+# machinery is encode-only and never runs here."
+#
+# This image needs ENCODE. XLM-R's tokenizer is SentencePiece Unigram with a
+# `Precompiled` normalizer: a 316 KB serialized charsmap, which is a compiled trie
+# rather than a list of rules. Viterbi over the 250,002-entry unigram vocabulary is
+# tedious but tractable; re-deriving the charsmap is reverse-engineering a binary
+# artifact, and getting it wrong would shift tokenisation — and therefore sentence
+# boundaries — on exactly the non-ASCII text the Korean path exists for. Silently.
+#
+# The cost is 9.9 MB and no torch. That is a far better trade than the one onnx-asr
+# declined, because what it declined was importing torch to avoid sixty lines of
+# arithmetic; this avoids re-implementing a compiled normalizer.
+#
+# Pinned exactly because a tokeniser change is a boundary change: sentence boundaries
+# are the clustering units downstream, so a minor bump that re-tokenises one character
+# class differently would re-cut sentences and therefore re-cluster speakers.
+tokenizers==0.23.2

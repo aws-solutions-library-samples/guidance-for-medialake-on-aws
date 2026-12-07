@@ -1,0 +1,159 @@
+{
+  "node_id": "retrieve-offline-media",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Retrieve Offline Media",
+  "description": "Makes an offline representation (Glacier, Deep Archive, Intelligent-Tiering archive) readable before the next step: passes through when readable, else retrieves and pauses the run.",
+  "icon": "cloud-download",
+  "execution_pattern": "task_token",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 900
+  },
+  "max_retries": 0,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "subject",
+        "kinds": [
+          "any"
+        ],
+        "label": "Subject",
+        "description": "The upstream payload naming the asset (and optionally the representation) whose bytes the next step needs.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "readable",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Readable Media",
+        "description": "The representation, readable: either it already was, or the retrieval the node waited for completed.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "asset_id",
+            "type": "string",
+            "description": "The asset."
+          },
+          {
+            "path": "representation_id",
+            "type": "string",
+            "description": "The representation whose bytes are readable."
+          },
+          {
+            "path": "readable",
+            "type": "boolean",
+            "description": "Always true on this handle."
+          },
+          {
+            "path": "waited",
+            "type": "boolean",
+            "description": "False when the bytes were readable on arrival; true when a retrieval was requested and completed."
+          },
+          {
+            "path": "request_id",
+            "type": "string",
+            "description": "The retrieval request id when one was made; empty otherwise."
+          },
+          {
+            "path": "storage_class",
+            "type": "string",
+            "description": "The representation's S3 storage class.",
+            "example": "DEEP_ARCHIVE"
+          },
+          {
+            "path": "storage_tier",
+            "type": "string",
+            "description": "online, nearline or offline (an offline file reads as offline even while retrieved).",
+            "example": "offline"
+          },
+          {
+            "path": "restore_expiry",
+            "type": "string",
+            "description": "When a retrieved copy stops being readable, when known."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the retrieval is refused, fails in storage or does not complete within the timeout.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "representation_id",
+      "type": "text",
+      "label": "Representation",
+      "description": "The representation to make readable. Leave empty to use the upstream payload's representation, else the asset's source representation.",
+      "required": false,
+      "face": true,
+      "allow_expression": true,
+      "max_length": 128
+    },
+    {
+      "name": "retrieval_tier",
+      "type": "select",
+      "label": "Retrieval Speed",
+      "description": "How fast S3 should bring the bytes back. Expedited is not offered for Deep Archive; when S3 refuses it for capacity the retrieval goes on as Standard.",
+      "default": "Standard",
+      "face": true,
+      "options": [
+        {
+          "value": "Expedited",
+          "label": "Expedited (1-5 minutes)"
+        },
+        {
+          "value": "Standard",
+          "label": "Standard (3-5 hours; up to 12 for Deep Archive)"
+        },
+        {
+          "value": "Bulk",
+          "label": "Bulk (5-12 hours; up to 48 for Deep Archive)"
+        }
+      ]
+    },
+    {
+      "name": "days",
+      "type": "number",
+      "label": "Keep Readable For (days)",
+      "description": "How long the retrieved copy stays readable (1-30). Ignored for Intelligent-Tiering, where the object returns to Frequent Access permanently.",
+      "default": 7,
+      "face": true,
+      "min": 1,
+      "max": 30
+    },
+    {
+      "name": "timeout_minutes",
+      "type": "number",
+      "label": "Timeout (minutes)",
+      "description": "How long to wait for the retrieval before the step fails. Leave empty for the high end of the documented wait for the chosen speed and class, plus an hour.",
+      "required": false,
+      "face": false,
+      "min": 5,
+      "max": 4320
+    }
+  ],
+  "tags": [
+    "storage",
+    "tiering",
+    "retrieval",
+    "glacier",
+    "archive"
+  ]
+}

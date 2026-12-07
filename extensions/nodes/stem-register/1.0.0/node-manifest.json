@@ -1,0 +1,72 @@
+{
+  "node_id": "stem-register",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Register Stem",
+  "icon": "audio-lines",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "map_compatible": true,
+  "write_scope": "item_isolated",
+  "description": "Copies one separation stem into the managed Derived plane and registers it as a derived representation (audio-intelligence B3).",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Stem Item",
+        "description": "The map-items chunk document holding exactly one separation-collect stem item. A producer on the item (set by separation-collect) gives the stem a producer-qualified identity, so two providers' stems of one asset register side by side"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "output",
+        "kinds": [
+          "any"
+        ],
+        "label": "Registered Stem",
+        "description": "The registered representation id, purpose and managed destination for this stem"
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Label",
+      "description": "Display label on the canvas.",
+      "input_mode": "wired",
+      "face": false
+    },
+    {
+      "name": "contentType",
+      "type": "text",
+      "label": "Content Type",
+      "description": "Content type stamped on the copied object. The separation container writes WAV, which is also what the structure and lyrics stages read.",
+      "input_mode": "wired",
+      "default": "audio/wav",
+      "face": false
+    },
+    {
+      "name": "componentFormat",
+      "type": "text",
+      "label": "Component Format",
+      "description": "Component format recorded on the registered representation. Must describe the bytes the model actually wrote -- it is what a downstream reader dispatches on.",
+      "input_mode": "wired",
+      "default": "wav",
+      "face": false
+    }
+  ]
+}

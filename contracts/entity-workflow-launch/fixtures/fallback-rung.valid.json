@@ -1,0 +1,13 @@
+{
+  "source": "entity-view",
+  "slotId": "header:0",
+  "placement": "header",
+  "entity": {
+    "entityId": "ent-loose-v1-record",
+    "entityTypeId": null
+  },
+  "view": {
+    "scope": null,
+    "version": null
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$comment": "Webhook signature test vectors. Every expected value is either published by the vendor or was computed with `openssl dgst -sha256 -hmac`, never with the library under test. A TypeScript port must pass the same vectors.",
+  "hmac": [
+    {
+      "name": "jira-cloud-documented",
+      "source": "https://developer.atlassian.com/cloud/jira/platform/webhooks/ (Validating webhook deliveries)",
+      "secret": "It's a Secret to Everybody",
+      "body": "Hello World!",
+      "header": "X-Hub-Signature",
+      "headerValue": "sha256=a4771c39fbe90f317c7824e83ddef3caae9cb3d976c214ace1f2937e133263c9"
+    },
+    {
+      "name": "github-documented",
+      "source": "https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries",
+      "secret": "It's a Secret to Everybody",
+      "body": "Hello, World!",
+      "header": "X-Hub-Signature-256",
+      "headerValue": "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"
+    },
+    {
+      "name": "jira-openssl",
+      "source": "openssl dgst -sha256 -hmac 'jira-secret'",
+      "secret": "jira-secret",
+      "body": "{\"webhookEvent\":\"jira:issue_created\"}",
+      "header": "X-Hub-Signature",
+      "headerValue": "sha256=4ce4f83412227a95fec604b770261b97c7f5650cf98949a1edb42156781a6f57"
+    }
+  ],
+  "standardWebhooks": [
+    {
+      "name": "spec-example",
+      "source": "Standard Webhooks spec / Svix example; re-derived with openssl",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "msgId": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      "timestamp": 1614265330,
+      "body": "{\"test\": 2432232314}",
+      "signature": "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
+    }
+  ],
+  "twelvelabs": [
+    {
+      "name": "docs-payload-openssl",
+      "source": "Signed payload format from docs.twelvelabs.io (\"{t}.{raw body}\"); digest from openssl dgst -sha256 -hmac 'tl_test_secret'",
+      "secret": "tl_test_secret",
+      "timestamp": 1659342128,
+      "body": "{\"name\":\"test\"}",
+      "headerValue": "t=1659342128,v1=385d14560af4ef4d9ed6a143f1dfbc2529c720b560bc3f463582bcabd146a44c"
+    }
+  ]
+}
